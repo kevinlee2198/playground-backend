@@ -1,0 +1,61 @@
+package com.wilton.playground.configuration;
+
+import com.wilton.playground.api.game.converter.GameDtoRequestSaveToGameSaveRequest;
+import com.wilton.playground.api.game.converter.GameToGameDtoResponseFull;
+import com.wilton.playground.api.game.converter.PlayerDtoRequestSaveToPlayerSaveRequest;
+import com.wilton.playground.api.game.converter.PlayerToPlayerDtoResponseFull;
+import com.wilton.playground.api.game.converter.TeamDtoRequestSaveToTeamSaveRequest;
+import com.wilton.playground.api.game.converter.TeamInstanceDtoRequestSaveToTeamInstanceSaveRequest;
+import com.wilton.playground.api.game.converter.TeamInstanceToTeamInstanceDtoResponseFull;
+import com.wilton.playground.api.game.converter.TeamToTeamDtoResponseFull;
+import com.wilton.playground.api.statistic.converter.BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest;
+import com.wilton.playground.api.statistic.converter.BasketballBoxScoreToBasketBoxScoreDtoResponseFull;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.format.FormatterRegistry;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+public class WebConfiguration implements WebMvcConfigurer {
+    private final PlaygroundConfigurationProperties configurationProperties;
+
+    @Autowired
+    public WebConfiguration(PlaygroundConfigurationProperties configurationProperties) {
+        this.configurationProperties = configurationProperties;
+    }
+
+    @Override
+    // see https://docs.spring.io/spring-framework/docs/current/reference/html/web.html#mvc-config-conversion
+    public void addFormatters(FormatterRegistry registry) {
+        WebMvcConfigurer.super.addFormatters(registry);
+
+        // converters are used to convert between contract obj/dtos of different modules
+        registry.addConverter(new PlayerDtoRequestSaveToPlayerSaveRequest());
+        registry.addConverter(new PlayerToPlayerDtoResponseFull());
+        registry.addConverter(new TeamDtoRequestSaveToTeamSaveRequest());
+        registry.addConverter(new TeamToTeamDtoResponseFull());
+        registry.addConverter(new TeamDtoRequestSaveToTeamSaveRequest());
+        registry.addConverter(new TeamInstanceDtoRequestSaveToTeamInstanceSaveRequest());
+        registry.addConverter(new TeamInstanceToTeamInstanceDtoResponseFull());
+        registry.addConverter(new GameDtoRequestSaveToGameSaveRequest());
+        registry.addConverter(new GameToGameDtoResponseFull());
+        registry.addConverter(new BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest());
+        registry.addConverter(new BasketballBoxScoreToBasketBoxScoreDtoResponseFull());
+    }
+
+    @Bean
+    public CorsFilter corsFilter() {
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        CorsConfiguration config = configurationProperties.getCors();
+        if (!CollectionUtils.isEmpty(config.getAllowedOrigins()) || !CollectionUtils.isEmpty(config.getAllowedOriginPatterns())) {
+            source.registerCorsConfiguration("/api/**", config);
+            source.registerCorsConfiguration("/graphql/**", config);
+        }
+        return new CorsFilter(source);
+    }
+}
