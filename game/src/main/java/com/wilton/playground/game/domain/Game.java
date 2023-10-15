@@ -62,10 +62,10 @@ public class Game extends AbstractAuditingEntity<Long> {
     }
 
     public Game(GameSaveRequest gameSaveRequest) {
-        this.id = gameSaveRequest.id();
-        this.startDate = gameSaveRequest.startDate();
-        this.endDate = gameSaveRequest.endDate();
-        this.sportType = gameSaveRequest.sportType();
+        this.id = gameSaveRequest.getId();
+        this.startDate = gameSaveRequest.getStartDate();
+        this.endDate = gameSaveRequest.getEndDate();
+        this.sportType = gameSaveRequest.getSportType();
     }
 
     public Long getId() {
@@ -124,9 +124,9 @@ public class Game extends AbstractAuditingEntity<Long> {
     }
 
     public void addGameSaveRequestData(GameSaveRequest request) {
-        this.id = request.id();
-        this.startDate = request.startDate();
-        this.endDate = request.endDate();
-        this.sportType = request.sportType();
+        this.id = request.getId();
+        this.startDate = request.getStartDate();
+        this.endDate = request.getEndDate();
+        this.sportType = request.getSportType();
     }
 }

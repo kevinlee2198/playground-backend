@@ -1,6 +1,5 @@
 package com.wilton.playground.game.service.impl;
 
-import com.wilton.playground.common.game.SportType;
 import com.wilton.playground.game.domain.Game;
 import com.wilton.playground.game.repository.GameRepository;
 import com.wilton.playground.game.service.TeamInstanceService;
@@ -13,7 +12,6 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
 import java.time.Instant;
-import java.util.Collections;
 import java.util.Optional;
 import java.util.Set;
 
@@ -62,17 +60,19 @@ public class GameServiceImplTest {
 
     @Test
     public void testSaveGame_create() {
-        TeamInstanceSaveRequest homeTeam = new TeamInstanceSaveRequest(
-                null, "Home Team", "Home Team Playing", Set.of(1L, 2L, 3L), null, Collections.emptyMap()
-        );
+        TeamInstanceSaveRequest homeTeam = new TeamInstanceSaveRequest();
+        homeTeam.setName("Home Team");
+        homeTeam.setDescription("Home Team Playing");
+        homeTeam.setPlayerIds(Set.of(1L, 2L, 3L));
 
-        TeamInstanceSaveRequest awayTeam = new TeamInstanceSaveRequest(
-                null, "Away Team", "Away Team Playing", Set.of(4L, 5L, 6L), null, Collections.emptyMap()
-        );
+        TeamInstanceSaveRequest awayTeam = new TeamInstanceSaveRequest();
+        awayTeam.setName("Away Team");
+        awayTeam.setDescription("Away Team Playing");
+        awayTeam.setPlayerIds(Set.of(4L, 5L, 6L));
 
-        GameSaveRequest gameSaveRequest = new GameSaveRequest(
-                null, Instant.now(), null, SportType.BASKETBALL, Set.of(homeTeam, awayTeam)
-        );
+        GameSaveRequest gameSaveRequest = new GameSaveRequest();
+        gameSaveRequest.addTeamInstanceSaveRequests(Set.of(homeTeam, awayTeam));
+        gameSaveRequest.setStartDate(Instant.now());
 
         Game expected = new Game();
         expected.setId(10L);

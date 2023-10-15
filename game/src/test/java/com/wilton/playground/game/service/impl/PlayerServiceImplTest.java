@@ -57,11 +57,11 @@ public class PlayerServiceImplTest {
         );
 
         Player expected = new Player();
-        expected.setFirstName(request.firstName());
-        expected.setLastName(request.lastName());
-        expected.setAge(request.age());
-        expected.setHeight(request.height());
-        expected.setWeight(request.weight());
+        expected.setFirstName(request.getFirstName());
+        expected.setLastName(request.getLastName());
+        expected.setAge(request.getAge());
+        expected.setHeight(request.getHeight());
+        expected.setWeight(request.getWeight());
         expected.setId(10L);
         when(playerRepository.save(any(Player.class))).thenReturn(expected);
 

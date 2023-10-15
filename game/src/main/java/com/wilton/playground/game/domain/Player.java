@@ -50,12 +50,12 @@ public class Player extends AbstractAuditingEntity<Long> {
     }
 
     public Player(PlayerSaveRequest playerSaveRequest) {
-        this.id = playerSaveRequest.id();
-        this.firstName = playerSaveRequest.firstName();
-        this.lastName = playerSaveRequest.lastName();
-        this.age = playerSaveRequest.age();
-        this.height = playerSaveRequest.height();
-        this.weight = playerSaveRequest.weight();
+        this.id = playerSaveRequest.getId();
+        this.firstName = playerSaveRequest.getFirstName();
+        this.lastName = playerSaveRequest.getLastName();
+        this.age = playerSaveRequest.getAge();
+        this.height = playerSaveRequest.getHeight();
+        this.weight = playerSaveRequest.getWeight();
     }
 
     public Long getId() {

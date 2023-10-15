@@ -79,8 +79,8 @@ public class TeamServiceImplTest {
 
         Team expected = new Team();
         expected.setId(5L);
-        expected.setName(teamSaveRequest.name());
-        expected.setDescription(teamSaveRequest.description());
+        expected.setName(teamSaveRequest.getName());
+        expected.setDescription(teamSaveRequest.getDescription());
         when(teamRepository.save(any(Team.class))).thenReturn(expected);
 
         Team savedTeam = teamService.saveTeam(teamSaveRequest);

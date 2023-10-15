@@ -39,15 +39,15 @@ public class GameServiceImpl implements GameService {
     @Transactional
     public Game saveGame(GameSaveRequest gameSaveRequest) {
         Game gameToSave;
-        if (gameSaveRequest.id() == null) {
+        if (gameSaveRequest.getId() == null) {
             gameToSave = new Game(gameSaveRequest);
         } else {
             gameToSave = gameRepository.findById(gameSaveRequest.id())
-                    .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameSaveRequest.id()));
+                    .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameSaveRequest.getEndDate()));
             gameToSave.addGameSaveRequestData(gameSaveRequest);
         }
         Game savedGame = gameRepository.save(gameToSave);
-        teamInstanceService.saveTeamInstances(savedGame, gameSaveRequest.teamInstanceSaveRequests());
+        teamInstanceService.saveTeamInstances(savedGame, gameSaveRequest.getTeamInstanceSaveRequests());
         return savedGame;
     }
 
