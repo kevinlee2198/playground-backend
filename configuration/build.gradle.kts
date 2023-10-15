@@ -7,6 +7,7 @@ plugins {
 
 dependencies {
     implementation(project(mapOf("path" to ":common")))
+    implementation(project(mapOf("path" to ":game")))
 
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-cache")
