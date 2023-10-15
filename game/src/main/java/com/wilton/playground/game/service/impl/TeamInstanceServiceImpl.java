@@ -6,6 +6,7 @@ import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.repository.TeamInstanceRepository;
 import com.wilton.playground.game.repository.TeamRepository;
 import com.wilton.playground.game.service.TeamInstanceService;
+import com.wilton.playground.game.service.dto.TeamInstanceSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -41,13 +42,13 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
     private TeamInstance convertTeamInstances(Game game, TeamInstanceSaveRequest saveRequest) {
         TeamInstance detachedInstance = new TeamInstance(saveRequest);
         detachedInstance.setGame(game);
-        detachedInstance.setPlayers(saveRequest.playerIds()
+        detachedInstance.setPlayers(saveRequest.getPlayerIds()
                 .stream()
                 .map(playerRepository::getReferenceById)
                 .collect(Collectors.toSet()));
 
-        if (saveRequest.teamId() != null) {
-            detachedInstance.setTeam(teamRepository.getReferenceById(saveRequest.teamId()));
+        if (saveRequest.getTeamId() != null) {
+            detachedInstance.setTeam(teamRepository.getReferenceById(saveRequest.getTeamId()));
         }
         return detachedInstance;
     }

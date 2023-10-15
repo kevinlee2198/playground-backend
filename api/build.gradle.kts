@@ -1,0 +1,17 @@
+plugins {
+    id("spring-conventions")
+    id("playground-config")
+}
+
+dependencies {
+    implementation(project(mapOf("path" to ":common")))
+    implementation(project(mapOf("path" to ":game")))
+    implementation(project(mapOf("path" to ":statistic")))
+
+    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-web")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+
+    implementation(libs.apache.commons.collections)
+}

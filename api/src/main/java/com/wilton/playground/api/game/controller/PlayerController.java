@@ -1,0 +1,49 @@
+package com.wilton.playground.api.game.controller;
+
+import com.wilton.playground.api.game.controller.dto.PlayerDto;
+import com.wilton.playground.api.game.service.PlayerApiService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/player")
+public class PlayerController {
+    private final PlayerApiService playerApiService;
+
+    @Autowired
+    public PlayerController(PlayerApiService playerApiService) {
+        this.playerApiService = playerApiService;
+    }
+
+    @GetMapping("/{id}")
+    public PlayerDto.Response.Full getPlayer(@PathVariable Long id) {
+        return playerApiService.getPlayer(id);
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    public PlayerDto.Response.Full createNewPlayer(@Validated @RequestBody PlayerDto.Request.Save savePlayerRequest) {
+        return playerApiService.createNewPlayer(savePlayerRequest);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    public PlayerDto.Response.Full savePlayer(@PathVariable Long id, @Validated @RequestBody PlayerDto.Request.Save savePlayerRequest) {
+        return playerApiService.savePlayer(id, savePlayerRequest);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    public void deletePlayer(@PathVariable Long id) {
+        playerApiService.deletePlayer(id);
+    }
+}

@@ -2,6 +2,7 @@ package com.wilton.playground.game.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.domain.EntityAttributeConverter;
+import com.wilton.playground.game.service.dto.TeamInstanceSaveRequest;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -63,10 +64,10 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
     }
 
     public TeamInstance(TeamInstanceSaveRequest updateRequest) {
-        this.id = updateRequest.id();
-        this.name = updateRequest.name();
-        this.description = updateRequest.description();
-        this.attributes = updateRequest.attributes();
+        this.id = updateRequest.getId();
+        this.name = updateRequest.getName();
+        this.description = updateRequest.getDescription();
+        this.attributes = updateRequest.getAttributes();
     }
 
     public Long getId() {

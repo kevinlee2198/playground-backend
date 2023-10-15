@@ -6,6 +6,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(mapOf("path" to ":api")))
     implementation(project(mapOf("path" to ":common")))
     implementation(project(mapOf("path" to ":game")))
     implementation(project(mapOf("path" to ":statistic")))

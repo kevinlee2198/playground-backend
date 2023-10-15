@@ -42,7 +42,7 @@ public class GameServiceImpl implements GameService {
         if (gameSaveRequest.getId() == null) {
             gameToSave = new Game(gameSaveRequest);
         } else {
-            gameToSave = gameRepository.findById(gameSaveRequest.id())
+            gameToSave = gameRepository.findById(gameSaveRequest.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameSaveRequest.getEndDate()));
             gameToSave.addGameSaveRequestData(gameSaveRequest);
         }
