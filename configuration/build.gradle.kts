@@ -1,8 +1,8 @@
 plugins {
     id("spring-conventions")
     id("playground-config")
-//    alias(libs.plugins.nohttp)
-//    alias(libs.plugins.gradle.modernizer)
+    alias(libs.plugins.nohttp)
+    alias(libs.plugins.gradle.modernizer)
 }
 
 dependencies {
