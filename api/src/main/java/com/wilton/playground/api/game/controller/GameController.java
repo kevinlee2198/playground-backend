@@ -4,7 +4,6 @@ import com.wilton.playground.api.game.controller.dto.GameDto;
 import com.wilton.playground.api.game.service.GameApiService;
 import com.wilton.playground.common.game.SportType;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,19 +31,16 @@ public class GameController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     public GameDto.Response.Full createNewGame(@Validated @RequestBody GameDto.Request.Save saveGameRequest) {
         return gameApiService.createNewGame(saveGameRequest);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     public GameDto.Response.Full saveGame(@PathVariable Long id, @Validated @RequestBody GameDto.Request.Save saveGameRequest) {
         return gameApiService.saveGame(id, saveGameRequest);
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     public void deleteGame(@PathVariable Long id) {
         gameApiService.deleteGame(id);
     }
