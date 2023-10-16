@@ -46,6 +46,7 @@ public class SecurityConfiguration {
                         .requestMatchers(mvc.pattern(HttpMethod.OPTIONS, "/**")).permitAll()
                         .requestMatchers(mvc.pattern("/i18n/**")).permitAll()
                         .requestMatchers(mvc.pattern("/h2-console/**")).permitAll()
+                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/player/personal")).authenticated()
                         .requestMatchers(mvc.pattern(HttpMethod.GET,"/api/player/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/team/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/game/**")).permitAll()

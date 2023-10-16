@@ -9,10 +9,19 @@ public interface PlayerApiService {
      * Get player from ID
      *
      * @param id player ID
-     * @return player model of interest
+     * @return player of interest
      * @throws ResourceNotFoundException if cannot find player with the specified id
      */
     PlayerDto.Response.Full getPlayer(Long id);
+
+    /**
+     * Get player from the user who created it
+     *
+     * @param email the email of the user who created the player
+     * @return player of interest
+     * @throws ResourceNotFoundException if cannot find player with the specified email
+     */
+    PlayerDto.Response.Full getPlayer(String email);
 
     /**
      * Creates a player from an API request
@@ -27,7 +36,7 @@ public interface PlayerApiService {
      * Creates new player in DB if does not exist, updates if it does
      *
      * @param id                id of player to update
-     * @param savePlayerRequest player model to save
+     * @param savePlayerRequest player to save
      * @return saved player
      */
     PlayerDto.Response.Full savePlayer(Long id, PlayerDto.Request.Save savePlayerRequest);

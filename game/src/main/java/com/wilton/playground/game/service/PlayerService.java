@@ -15,6 +15,14 @@ public interface PlayerService {
     Optional<Player> getPlayer(Long id);
 
     /**
+     * Get player from owner's email
+     *
+     * @param email the email of the user who created the player
+     * @return player of interest
+     */
+    Optional<Player> getPlayer(String email);
+
+    /**
      * Saves changes to a player
      * Creates new player in DB if does not exist, updates if it does
      *

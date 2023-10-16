@@ -29,6 +29,12 @@ public class PlayerApiServiceImpl implements PlayerApiService {
     }
 
     @Override
+    public PlayerDto.Response.Full getPlayer(String email) {
+        return playerService.getPlayer(email)
+                .map(player -> conversionService.convert(player, PlayerDto.Response.Full.class))
+                .orElseThrow(() -> new ResourceNotFoundException("player", "created_by", email));    }
+
+    @Override
     public PlayerDto.Response.Full createNewPlayer(PlayerDto.Request.Save savePlayerRequest) {
         return savePlayer(null, savePlayerRequest);
     }

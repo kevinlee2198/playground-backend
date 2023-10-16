@@ -4,6 +4,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.server.resource.BearerTokenError;
+import org.springframework.security.oauth2.server.resource.BearerTokenErrorCodes;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -25,7 +29,20 @@ public class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptio
     @ExceptionHandler(InvalidBearerTokenException.class)
     public ProblemDetail handleInvalidBearerTokenException(InvalidBearerTokenException e) {
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
-        problemDetail.setType(URI.create("invalid_token"));
+        problemDetail.setType(URI.create(BearerTokenErrorCodes.INVALID_TOKEN));
+        return problemDetail;
+    }
+
+    @ExceptionHandler(OAuth2AuthenticationException.class)
+    public ProblemDetail handleOAuth2AuthenticationException(OAuth2AuthenticationException e) {
+        OAuth2Error error = e.getError();
+        ProblemDetail problemDetail;
+        if (error instanceof BearerTokenError) {
+            problemDetail = ProblemDetail.forStatusAndDetail(((BearerTokenError) error).getHttpStatus(), e.getMessage());
+        } else {
+            problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+        }
+        problemDetail.setType(URI.create(e.getError().getErrorCode()));
         return problemDetail;
     }
 

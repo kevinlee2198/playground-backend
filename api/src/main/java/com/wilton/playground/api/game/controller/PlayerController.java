@@ -3,6 +3,8 @@ package com.wilton.playground.api.game.controller;
 import com.wilton.playground.api.game.controller.dto.PlayerDto;
 import com.wilton.playground.api.game.service.PlayerApiService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +28,11 @@ public class PlayerController {
     @GetMapping("/{id}")
     public PlayerDto.Response.Full getPlayer(@PathVariable Long id) {
         return playerApiService.getPlayer(id);
+    }
+
+    @GetMapping("/personal")
+    public PlayerDto.Response.Full getPlayer(@AuthenticationPrincipal Jwt jwt) {
+        return playerApiService.getPlayer(jwt.getClaimAsString("email"));
     }
 
     @PostMapping

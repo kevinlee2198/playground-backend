@@ -25,6 +25,11 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     @Override
+    public Optional<Player> getPlayer(String email) {
+        return playerRepository.findByCreatedBy(email);
+    }
+
+    @Override
     @Transactional
     public Player savePlayer(PlayerSaveRequest playerSaveRequest) {
         return playerRepository.save(new Player(playerSaveRequest));
