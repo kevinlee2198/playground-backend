@@ -4,7 +4,6 @@ import com.wilton.playground.api.game.controller.dto.GameDto;
 import com.wilton.playground.api.game.controller.dto.PlayerDto;
 import com.wilton.playground.api.game.controller.dto.TeamInstanceDto;
 import com.wilton.playground.api.game.converter.TeamInstanceDtoRequestSaveToTeamInstanceSaveRequest;
-import com.wilton.playground.common.game.GameStateConstants;
 import com.wilton.playground.common.game.SportType;
 import com.wilton.playground.game.domain.Game;
 import com.wilton.playground.game.domain.Player;
@@ -25,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static com.wilton.playground.common.game.GameStateConstants.GameState;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.when;
@@ -55,7 +55,7 @@ public class GameApiServiceImplTest {
         basketballGame.setSportType(SportType.BASKETBALL);
         when(gameService.getGame(1L)).thenReturn(Optional.of(basketballGame));
 
-        GameDto.Response.Full expected = new GameDto.Response.Full(1L, Instant.now(), null, SportType.BASKETBALL, GameStateConstants.GameState.PENDING, null);
+        GameDto.Response.Full expected = new GameDto.Response.Full(1L, Instant.now(), null, SportType.BASKETBALL, GameState.PENDING, null);
         when(conversionService.convert(basketballGame, GameDto.Response.Full.class)).thenReturn(expected);
 
         GameDto.Response.Full returnedGame = gameApiService.getGame(1L);
@@ -102,7 +102,7 @@ public class GameApiServiceImplTest {
         game.setId(6L);
         game.setSportType(saveRequest.sportType());
         game.setStartDate(saveRequest.startDate());
-        game.setGameState(GameStateConstants.GameState.PENDING);
+        game.setGameState(GameState.PENDING);
         game.addTeamInstances(Set.of(homeTeamInstance, awayTeamInstance));
 
         when(gameService.saveGame(internalSaveRequest)).thenReturn(game);
@@ -166,7 +166,7 @@ public class GameApiServiceImplTest {
         game.setId(6L);
         game.setSportType(saveRequest.sportType());
         game.setStartDate(saveRequest.startDate());
-        game.setGameState(GameStateConstants.GameState.PENDING);
+        game.setGameState(GameState.PENDING);
         game.addTeamInstances(Set.of(homeTeamInstance, awayTeamInstance));
 
         when(gameService.saveGame(internalSaveRequest)).thenReturn(game);

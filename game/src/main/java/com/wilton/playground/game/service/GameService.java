@@ -1,12 +1,13 @@
 package com.wilton.playground.game.service;
 
-import com.wilton.playground.common.game.GameStateConstants;
 import com.wilton.playground.game.domain.Game;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+
+import static com.wilton.playground.common.game.GameStateConstants.GameState;
 
 public interface GameService {
     /**
@@ -27,7 +28,7 @@ public interface GameService {
 
     /**
      * Saves a game
-     * Games can only be saved when they are in the {@link GameStateConstants.GameState#PENDING} state
+     * Games can only be saved when they are in the {@link GameState#PENDING} state
      *
      * @param gameSaveRequest game to be saved
      * @return saved game

@@ -1,7 +1,6 @@
 package com.wilton.playground.game.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.common.game.GameStateConstants;
 import com.wilton.playground.common.game.SportType;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
 import jakarta.persistence.CascadeType;
@@ -19,6 +18,8 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
+
+import static com.wilton.playground.common.game.GameStateConstants.GameState;
 
 /**
  * Table Containing Information about a game
@@ -46,7 +47,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     @NotNull
     @Column(name = "game_status")
     @Enumerated(value = EnumType.STRING)
-    private GameStateConstants.GameState gameState = GameStateConstants.GameState.PENDING;
+    private GameState gameState = GameState.PENDING;
 
     @OneToMany(
             mappedBy = "game",
@@ -121,11 +122,11 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.sportType = sportType;
     }
 
-    public GameStateConstants.GameState getGameState() {
+    public GameState getGameState() {
         return gameState;
     }
 
-    public void setGameState(GameStateConstants.GameState gameState) {
+    public void setGameState(GameState gameState) {
         this.gameState = gameState;
     }
 

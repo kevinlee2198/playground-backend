@@ -1,6 +1,6 @@
 package com.wilton.playground.game.state;
 
-import com.wilton.playground.common.game.GameStateConstants;
+import static com.wilton.playground.common.game.GameStateConstants.GameEvent;
 
 public interface GameEventService {
     /**
@@ -9,5 +9,5 @@ public interface GameEventService {
      * @param gameEvent The event is
      * @return true if the event + state change is successful, false otherwise
      */
-    boolean triggerEvent(Long gameId, GameStateConstants.GameEvent gameEvent);
+    boolean triggerEvent(Long gameId, GameEvent gameEvent);
 }

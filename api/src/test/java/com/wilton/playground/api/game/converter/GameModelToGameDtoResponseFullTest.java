@@ -2,7 +2,6 @@ package com.wilton.playground.api.game.converter;
 
 
 import com.wilton.playground.api.game.controller.dto.GameDto;
-import com.wilton.playground.common.game.GameStateConstants;
 import com.wilton.playground.common.game.SportType;
 import com.wilton.playground.game.domain.Game;
 import com.wilton.playground.game.domain.Player;
@@ -13,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.Set;
 
+import static com.wilton.playground.common.game.GameStateConstants.GameState;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -42,7 +42,7 @@ public class GameModelToGameDtoResponseFullTest {
 
         Game game = new Game();
         game.setId(10L);
-        game.setGameState(GameStateConstants.GameState.PENDING);
+        game.setGameState(GameState.PENDING);
         game.setSportType(SportType.BASKETBALL);
         game.setStartDate(Instant.now());
         game.addTeamInstances(Set.of(teamInstance));

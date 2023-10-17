@@ -1,6 +1,5 @@
 package com.wilton.playground.game.configuration;
 
-import com.wilton.playground.common.game.GameStateConstants;
 import com.wilton.playground.game.state.FinishGameAction;
 import com.wilton.playground.game.state.StartGameAction;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,9 +11,12 @@ import org.springframework.statemachine.config.builders.StateMachineTransitionCo
 
 import java.util.EnumSet;
 
+import static com.wilton.playground.common.game.GameStateConstants.GameEvent;
+import static com.wilton.playground.common.game.GameStateConstants.GameState;
+
 @EnableStateMachineFactory
 @Configuration
-public class GameStateMachineConfiguration extends StateMachineConfigurerAdapter<GameStateConstants.GameState, GameStateConstants.GameEvent> {
+public class GameStateMachineConfiguration extends StateMachineConfigurerAdapter<GameState, GameEvent> {
     private final StartGameAction startGameAction;
     private final FinishGameAction finishGameAction;
 
@@ -25,26 +27,26 @@ public class GameStateMachineConfiguration extends StateMachineConfigurerAdapter
     }
 
     @Override
-    public void configure(StateMachineStateConfigurer<GameStateConstants.GameState, GameStateConstants.GameEvent> states) throws Exception {
+    public void configure(StateMachineStateConfigurer<GameState, GameEvent> states) throws Exception {
         states.withStates()
-                .initial(GameStateConstants.GameState.PENDING)
-                .states(EnumSet.allOf(GameStateConstants.GameState.class))
-                .end(GameStateConstants.GameState.COMPLETE);
+                .initial(GameState.PENDING)
+                .states(EnumSet.allOf(GameState.class))
+                .end(GameState.COMPLETE);
     }
 
     @Override
-    public void configure(StateMachineTransitionConfigurer<GameStateConstants.GameState, GameStateConstants.GameEvent> transitions) throws Exception {
+    public void configure(StateMachineTransitionConfigurer<GameState, GameEvent> transitions) throws Exception {
         transitions
                 .withExternal()
-                .source(GameStateConstants.GameState.PENDING)
-                .target(GameStateConstants.GameState.LIVE)
-                .event(GameStateConstants.GameEvent.START)
+                .source(GameState.PENDING)
+                .target(GameState.LIVE)
+                .event(GameEvent.START)
                 .action(startGameAction)
                 .and()
                 .withExternal()
-                .source(GameStateConstants.GameState.LIVE)
-                .target(GameStateConstants.GameState.COMPLETE)
-                .event(GameStateConstants.GameEvent.FINISH)
+                .source(GameState.LIVE)
+                .target(GameState.COMPLETE)
+                .event(GameEvent.FINISH)
                 .action(finishGameAction);
     }
 }

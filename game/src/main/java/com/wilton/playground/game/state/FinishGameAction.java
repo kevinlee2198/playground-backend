@@ -1,7 +1,6 @@
 package com.wilton.playground.game.state;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.game.GameStateConstants;
 import com.wilton.playground.game.domain.Game;
 import com.wilton.playground.game.repository.GameRepository;
 import com.wilton.playground.game.state.impl.GameEventServiceImpl;
@@ -12,8 +11,11 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 
+import static com.wilton.playground.common.game.GameStateConstants.GameEvent;
+import static com.wilton.playground.common.game.GameStateConstants.GameState;
+
 @Component
-public class FinishGameAction implements Action<GameStateConstants.GameState, GameStateConstants.GameEvent> {
+public class FinishGameAction implements Action<GameState, GameEvent> {
     private final GameRepository gameRepository;
 
     @Autowired
@@ -22,7 +24,7 @@ public class FinishGameAction implements Action<GameStateConstants.GameState, Ga
     }
 
     @Override
-    public void execute(StateContext<GameStateConstants.GameState, GameStateConstants.GameEvent> context) {
+    public void execute(StateContext<GameState, GameEvent> context) {
         Long gameId = context.getExtendedState().get(GameEventServiceImpl.GAME_ID_HEADER, Long.class);
         Game game = gameRepository.findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
