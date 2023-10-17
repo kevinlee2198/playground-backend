@@ -1,6 +1,7 @@
 package com.wilton.playground.configuration;
 
 import com.wilton.playground.configuration.security.PlaygroundDelegatingHandlerExceptionResolver;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Scope;
@@ -26,6 +27,7 @@ public class SecurityConfiguration {
     private final CorsFilter corsFilter;
     private final PlaygroundDelegatingHandlerExceptionResolver playgroundDelegatingHandlerExceptionResolver;
 
+    @Autowired
     public SecurityConfiguration(CorsFilter corsFilter, PlaygroundDelegatingHandlerExceptionResolver playgroundDelegatingHandlerExceptionResolver) {
         this.corsFilter = corsFilter;
         this.playgroundDelegatingHandlerExceptionResolver = playgroundDelegatingHandlerExceptionResolver;
