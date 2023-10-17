@@ -2,6 +2,7 @@ package com.wilton.playground.api.game.controller;
 
 import com.wilton.playground.api.game.controller.dto.GameDto;
 import com.wilton.playground.api.game.service.GameApiService;
+import com.wilton.playground.api.game.service.GameEventApiService;
 import com.wilton.playground.common.game.SportType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
@@ -19,10 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class GameController {
 
     private final GameApiService gameApiService;
+    private final GameEventApiService gameEventApiService;
 
     @Autowired
-    public GameController(GameApiService gameApiService) {
+    public GameController(GameApiService gameApiService, GameEventApiService gameEventApiService) {
         this.gameApiService = gameApiService;
+        this.gameEventApiService = gameEventApiService;
     }
 
     @GetMapping("/{id}")
@@ -43,6 +46,16 @@ public class GameController {
     @DeleteMapping("/{id}")
     public void deleteGame(@PathVariable Long id) {
         gameApiService.deleteGame(id);
+    }
+
+    @PutMapping("/{id}/start")
+    public boolean startGame(@PathVariable Long id) {
+        return gameEventApiService.startGame(id);
+    }
+
+    @PutMapping("/{id}/finish")
+    public boolean finishGame(@PathVariable Long id) {
+        return gameEventApiService.finishGame(id);
     }
 
     @GetMapping("/sport-types")
