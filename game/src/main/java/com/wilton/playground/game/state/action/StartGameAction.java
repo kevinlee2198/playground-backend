@@ -1,4 +1,4 @@
-package com.wilton.playground.game.state;
+package com.wilton.playground.game.state.action;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.game.domain.Game;
@@ -15,11 +15,11 @@ import static com.wilton.playground.common.game.GameStateConstants.GameEvent;
 import static com.wilton.playground.common.game.GameStateConstants.GameState;
 
 @Component
-public class FinishGameAction implements Action<GameState, GameEvent> {
+public class StartGameAction implements Action<GameState, GameEvent> {
     private final GameRepository gameRepository;
 
     @Autowired
-    public FinishGameAction(GameRepository gameRepository) {
+    public StartGameAction(GameRepository gameRepository) {
         this.gameRepository = gameRepository;
     }
 
@@ -29,7 +29,7 @@ public class FinishGameAction implements Action<GameState, GameEvent> {
         Game game = gameRepository.findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
         game.setGameState(context.getTarget().getId());
-        game.setEndDate(Instant.now());
+        game.setStartDate(Instant.now());
         gameRepository.save(game);
     }
 }

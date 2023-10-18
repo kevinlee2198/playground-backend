@@ -1,7 +1,7 @@
 package com.wilton.playground.game.configuration;
 
-import com.wilton.playground.game.state.FinishGameAction;
-import com.wilton.playground.game.state.StartGameAction;
+import com.wilton.playground.game.state.action.FinishGameAction;
+import com.wilton.playground.game.state.action.StartGameAction;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.statemachine.config.EnableStateMachineFactory;
