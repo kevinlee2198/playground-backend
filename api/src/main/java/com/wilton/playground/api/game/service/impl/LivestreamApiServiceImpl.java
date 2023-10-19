@@ -33,4 +33,9 @@ public class LivestreamApiServiceImpl implements LivestreamApiService {
         saveRequest.setStreamer(streamer);
         return conversionService.convert(livestreamService.saveLivestream(saveRequest), LivestreamDto.Response.Full.class);
     }
+
+    @Override
+    public LivestreamDto.Response.Full endLivestream(Long gameId, String streamer) {
+        return conversionService.convert(livestreamService.endLivestream(gameId, streamer), LivestreamDto.Response.Full.class);
+    }
 }

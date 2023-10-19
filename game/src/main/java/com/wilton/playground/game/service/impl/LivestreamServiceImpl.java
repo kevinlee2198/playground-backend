@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
 
 @Service
@@ -45,6 +46,13 @@ public class LivestreamServiceImpl implements LivestreamService {
         livestream.setStartDate(livestreamSaveRequest.getStartDate());
         livestream.setGame(game);
 
+        return livestreamRepository.save(livestream);
+    }
+
+    @Override
+    public Livestream endLivestream(Long gameId, String streamer) {
+        Livestream livestream = getLivestream(gameId, streamer).orElseThrow(() -> new ResourceNotFoundException("livestream", "id", streamer + " " + gameId));
+        livestream.setEndDate(Instant.now());
         return livestreamRepository.save(livestream);
     }
 }

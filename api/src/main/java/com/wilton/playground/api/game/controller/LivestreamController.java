@@ -34,4 +34,9 @@ public class LivestreamController {
                                                       @Validated @RequestBody LivestreamDto.Request.Save saveLivestreamRequest) {
         return livestreamApiService.saveLivestream(jwt.getClaimAsString("email"), saveLivestreamRequest);
     }
+
+    public LivestreamDto.Response.Full endLivestream(@AuthenticationPrincipal Jwt jwt,
+                                                     @RequestParam(name = "game_id") Long gameId) {
+        return livestreamApiService.endLivestream(gameId, jwt.getClaimAsString("email"));
+    }
 }
