@@ -107,6 +107,11 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.teamInstances = teamInstances;
     }
 
+    public void addTeamInstance(TeamInstance teamInstance) {
+        this.teamInstances.add(teamInstance);
+        teamInstance.setGame(this);
+    }
+
     public void addTeamInstances(Set<TeamInstance> teamInstances) {
         for (TeamInstance teamInstance : teamInstances) {
             this.teamInstances.add(teamInstance);

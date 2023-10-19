@@ -50,6 +50,7 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
         if (saveRequest.getTeamId() != null) {
             detachedInstance.setTeam(teamRepository.getReferenceById(saveRequest.getTeamId()));
         }
+        game.addTeamInstance(detachedInstance);
         return detachedInstance;
     }
 }
