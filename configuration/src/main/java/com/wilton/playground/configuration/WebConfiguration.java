@@ -2,6 +2,8 @@ package com.wilton.playground.configuration;
 
 import com.wilton.playground.api.game.converter.GameDtoRequestSaveToGameSaveRequest;
 import com.wilton.playground.api.game.converter.GameToGameDtoResponseFull;
+import com.wilton.playground.api.game.converter.LivestreamDtoRequestSaveToLivestreamSaveRequest;
+import com.wilton.playground.api.game.converter.LivestreamToLivestreamDtoResponseFull;
 import com.wilton.playground.api.game.converter.PlayerDtoRequestSaveToPlayerSaveRequest;
 import com.wilton.playground.api.game.converter.PlayerToPlayerDtoResponseFull;
 import com.wilton.playground.api.game.converter.TeamDtoRequestSaveToTeamSaveRequest;
@@ -46,6 +48,8 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new GameToGameDtoResponseFull());
         registry.addConverter(new BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest());
         registry.addConverter(new BasketballBoxScoreToBasketBoxScoreDtoResponseFull());
+        registry.addConverter(new LivestreamDtoRequestSaveToLivestreamSaveRequest());
+        registry.addConverter(new LivestreamToLivestreamDtoResponseFull());
     }
 
     @Bean

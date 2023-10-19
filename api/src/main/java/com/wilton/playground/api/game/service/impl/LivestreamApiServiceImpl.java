@@ -1,0 +1,36 @@
+package com.wilton.playground.api.game.service.impl;
+
+import com.wilton.playground.api.game.controller.dto.LivestreamDto;
+import com.wilton.playground.api.game.service.LivestreamApiService;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.game.service.LivestreamService;
+import com.wilton.playground.game.service.dto.LivestreamSaveRequest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.stereotype.Service;
+
+@Service
+public class LivestreamApiServiceImpl implements LivestreamApiService {
+    private final LivestreamService livestreamService;
+    private final ConversionService conversionService;
+
+    @Autowired
+    public LivestreamApiServiceImpl(LivestreamService livestreamService, ConversionService conversionService) {
+        this.livestreamService = livestreamService;
+        this.conversionService = conversionService;
+    }
+
+    @Override
+    public LivestreamDto.Response.Full getLivestream(Long gameId, String streamer) {
+        return livestreamService.getLivestream(gameId, streamer)
+                .map(Livestream -> conversionService.convert(livestreamService, LivestreamDto.Response.Full.class))
+                .orElseThrow(() -> new ResourceNotFoundException("livestream", "game_id, streamer", gameId + ", " + streamer));
+    }
+
+    @Override
+    public LivestreamDto.Response.Full saveLivestream(String streamer, LivestreamDto.Request.Save saveLivestreamRequest) {
+        LivestreamSaveRequest saveRequest = conversionService.convert(saveLivestreamRequest, LivestreamSaveRequest.class);
+        saveRequest.setStreamer(streamer);
+        return conversionService.convert(livestreamService.saveLivestream(saveRequest), LivestreamDto.Response.Full.class);
+    }
+}

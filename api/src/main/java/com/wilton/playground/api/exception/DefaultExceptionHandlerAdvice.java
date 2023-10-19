@@ -11,6 +11,10 @@ import java.net.URI;
 
 @RestControllerAdvice
 public class DefaultExceptionHandlerAdvice extends ResponseEntityExceptionHandler {
+    @ExceptionHandler(Exception.class)
+    public ProblemDetail handleBaseException(Exception e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
+    }
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ProblemDetail handleResourceNotFoundException(ResourceNotFoundException e) {
