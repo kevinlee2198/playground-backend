@@ -10,10 +10,13 @@ import com.wilton.playground.game.service.GameService;
 import com.wilton.playground.game.service.LivestreamService;
 import com.wilton.playground.game.service.dto.LivestreamSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -30,6 +33,11 @@ public class LivestreamServiceImpl implements LivestreamService {
     @Override
     public Optional<Livestream> getLivestream(Long gameId, String streamer) {
         return livestreamRepository.findById(new LivestreamId(gameId, streamer));
+    }
+
+    @Override
+    public Page<Livestream> getLivestreamsByGameIds(List<Long> gameIds, Pageable pageable) {
+        return livestreamRepository.findAllByGame_IdIn(gameIds, pageable);
     }
 
     @Override

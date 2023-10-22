@@ -7,7 +7,11 @@ import com.wilton.playground.game.service.LivestreamService;
 import com.wilton.playground.game.service.dto.LivestreamSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 @Service
 public class LivestreamApiServiceImpl implements LivestreamApiService {
@@ -25,6 +29,12 @@ public class LivestreamApiServiceImpl implements LivestreamApiService {
         return livestreamService.getLivestream(gameId, streamer)
                 .map(Livestream -> conversionService.convert(livestreamService, LivestreamDto.Response.Full.class))
                 .orElseThrow(() -> new ResourceNotFoundException("livestream", "game_id, streamer", gameId + ", " + streamer));
+    }
+
+    @Override
+    public Page<LivestreamDto.Response.Full> getLivestreamsByGameIds(List<Long> gameIds, Pageable pageable) {
+        return livestreamService.getLivestreamsByGameIds(gameIds, pageable)
+                .map(livestream -> conversionService.convert(livestream, LivestreamDto.Response.Full.class));
     }
 
     @Override

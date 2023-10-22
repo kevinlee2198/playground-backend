@@ -1,6 +1,10 @@
 package com.wilton.playground.api.game.service;
 
 import com.wilton.playground.api.game.controller.dto.LivestreamDto;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import java.util.List;
 
 public interface LivestreamApiService {
     /**
@@ -10,6 +14,14 @@ public interface LivestreamApiService {
      * @return the livestream
      */
     LivestreamDto.Response.Full getLivestream(Long gameId, String streamer);
+
+    /**
+     * Get all livestreams associated with certain games
+     * @param gameIds the games to get livestreams for
+     * @param pageable the page of data
+     * @return page of livestream data
+     */
+    Page<LivestreamDto.Response.Full> getLivestreamsByGameIds(List<Long> gameIds, Pageable pageable);
 
     /**
      * Saves a livestream

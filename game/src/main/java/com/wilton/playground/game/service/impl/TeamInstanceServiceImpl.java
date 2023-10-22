@@ -10,6 +10,7 @@ import com.wilton.playground.game.service.dto.TeamInstanceSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -34,9 +35,11 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
 
     @Override
     public List<TeamInstance> saveTeamInstances(Game game, Set<TeamInstanceSaveRequest> saveRequests) {
-        return teamInstanceRepository.saveAll(saveRequests.stream()
+        List<TeamInstance> teamInstances = teamInstanceRepository.saveAll(saveRequests.stream()
                 .map(saveRequest -> convertTeamInstances(game, saveRequest))
                 .collect(Collectors.toSet()));
+        game.setTeamInstances(new HashSet<>(teamInstances));
+        return teamInstances;
     }
 
     private TeamInstance convertTeamInstances(Game game, TeamInstanceSaveRequest saveRequest) {
@@ -50,7 +53,6 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
         if (saveRequest.getTeamId() != null) {
             detachedInstance.setTeam(teamRepository.getReferenceById(saveRequest.getTeamId()));
         }
-        game.addTeamInstance(detachedInstance);
         return detachedInstance;
     }
 }
