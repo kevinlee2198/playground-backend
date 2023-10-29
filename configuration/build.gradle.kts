@@ -1,7 +1,6 @@
 plugins {
     id("spring-conventions")
     id("playground-config")
-    alias(libs.plugins.nohttp)
     alias(libs.plugins.gradle.modernizer)
 }
 
@@ -19,7 +18,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-web")
 
-    developmentOnly("org.springframework.boot:spring-boot-devtools")
+    runtimeOnly("org.springframework.boot:spring-boot-devtools") // using developmentOnly breaks bootJar task for some reason
 
     runtimeOnly("com.h2database:h2")
     testImplementation("org.springframework.security:spring-security-test")

@@ -7,5 +7,4 @@ apache-commons-collections = { module = "org.apache.commons:commons-collections4
 spring-state-machine = { module = "org.springframework.statemachine:spring-statemachine-core", version.ref = "spring-state-machine"}
 
 [plugins]
-nohttp = { id = "io.spring.nohttp", version = "0.0.10" }
 gradle-modernizer = { id = "com.github.andygoossens.modernizer", version = "1.6.2" }
