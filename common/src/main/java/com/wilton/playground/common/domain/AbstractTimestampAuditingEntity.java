@@ -14,10 +14,7 @@ import java.time.Instant;
  */
 @MappedSuperclass
 @EntityListeners(AuditingEntityListener.class)
-public abstract class AbstractTimestampAuditingEntity<T> {
-
-    public abstract T getId();
-
+public abstract class AbstractTimestampAuditingEntity<T> extends AbstractEntity<T> {
     @CreatedDate
     @Column(name = "created_date", nullable = false, updatable = false)
     private Instant createdDate = Instant.now();
