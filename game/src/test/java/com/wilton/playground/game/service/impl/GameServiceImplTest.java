@@ -1,23 +1,31 @@
 package com.wilton.playground.game.service.impl;
 
 import com.wilton.playground.game.domain.Game;
+import com.wilton.playground.game.domain.Player;
+import com.wilton.playground.game.domain.TeamInstance;
 import com.wilton.playground.game.repository.GameRepository;
-import com.wilton.playground.game.service.TeamInstanceService;
+import com.wilton.playground.game.repository.PlayerRepository;
+import com.wilton.playground.game.repository.TeamRepository;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
 import com.wilton.playground.game.service.dto.TeamInstanceSaveRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,12 +36,16 @@ public class GameServiceImplTest {
     @Mock
     private GameRepository gameRepository;
     @Mock
-    private TeamInstanceService teamInstanceService;
+    private PlayerRepository playerRepository;
+    @Mock
+    private TeamRepository teamRepository;
+    @Captor
+    private ArgumentCaptor<Game> gameArgumentCaptor;
 
     @BeforeEach
     public void setUp() {
         closeable = MockitoAnnotations.openMocks(this);
-        gameService = new GameServiceImpl(gameRepository, teamInstanceService);
+        gameService = new GameServiceImpl(gameRepository, playerRepository, teamRepository);
     }
 
     @AfterEach
@@ -45,7 +57,7 @@ public class GameServiceImplTest {
     public void testGetGameById() {
         Game game = new Game();
         game.setId(1L);
-        when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+        when(gameRepository.findEagerById(1L)).thenReturn(Optional.of(game));
 
         Optional<Game> result = gameService.getGame(1L);
         assertTrue(result.isPresent());
@@ -77,8 +89,74 @@ public class GameServiceImplTest {
         Game expected = new Game();
         expected.setId(10L);
 
+        when(playerRepository.getReferenceById(anyLong())).thenAnswer(invocationOnMock -> {
+            Player player = new Player();
+            player.setId(invocationOnMock.getArgument(0));
+            return player;
+        });
         when(gameRepository.save(any(Game.class))).thenReturn(expected);
         Game result = gameService.saveGame(gameSaveRequest);
         assertEquals(expected.getId(), result.getId());
+
+        verify(gameRepository).save(gameArgumentCaptor.capture());
+        Game game = gameArgumentCaptor.getValue();
+        assertEquals(2, game.getTeamInstances().size());
+        for (TeamInstance teamInstance : game.getTeamInstances()) {
+            assertNull(teamInstance.getId());
+            assertEquals(3, teamInstance.getPlayers().size());
+        }
+    }
+
+    @Test
+    public void testUpdateGame_changeTeam() {
+        TeamInstanceSaveRequest homeTeam = new TeamInstanceSaveRequest();
+        homeTeam.setId(2L);
+        homeTeam.setName("Home Team");
+        homeTeam.setDescription("Home Team Playing");
+        homeTeam.setPlayerIds(Set.of(1L, 2L, 3L));
+
+        TeamInstanceSaveRequest awayTeam = new TeamInstanceSaveRequest();
+        awayTeam.setName("Away Team");
+        awayTeam.setDescription("Away Team Playing");
+        awayTeam.setPlayerIds(Set.of(4L, 5L, 6L));
+
+        GameSaveRequest gameSaveRequest = new GameSaveRequest();
+        gameSaveRequest.addTeamInstanceSaveRequests(Set.of(homeTeam, awayTeam));
+        gameSaveRequest.setStartDate(Instant.now());
+        gameSaveRequest.setId(1L);
+
+        Game existingGame = new Game();
+        existingGame.setId(1L);
+        TeamInstance existingTeamInstance = new TeamInstance();
+        existingTeamInstance.setId(2L);
+        existingTeamInstance.setName("Existing Game");
+        existingTeamInstance.setDescription("I am already saved in the database");
+        Player player1 = new Player();
+        player1.setId(5L);
+        Player player2 = new Player();
+        player2.setId(6L);
+        existingTeamInstance.setPlayers(Set.of(player1, player2));
+
+        Set<TeamInstance> existingTeamInstances = new HashSet<>();
+        existingTeamInstances.add(existingTeamInstance);
+        existingGame.setTeamInstances(existingTeamInstances);
+
+        when(gameService.getGame(1L)).thenReturn(Optional.of(existingGame));
+
+        when(playerRepository.getReferenceById(anyLong())).thenAnswer(invocationOnMock -> {
+            Player player = new Player();
+            player.setId(invocationOnMock.getArgument(0));
+            return player;
+        });
+
+        Game expected = new Game();
+        expected.setId(10L);
+        when(gameRepository.save(any(Game.class))).thenReturn(expected);
+        Game result = gameService.saveGame(gameSaveRequest);
+        assertEquals(expected.getId(), result.getId());
+
+        verify(gameRepository).save(gameArgumentCaptor.capture());
+        Game game = gameArgumentCaptor.getValue();
+        assertEquals(2, game.getTeamInstances().size());
     }
 }

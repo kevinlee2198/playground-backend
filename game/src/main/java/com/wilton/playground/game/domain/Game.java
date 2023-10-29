@@ -51,7 +51,7 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     @OneToMany(
             mappedBy = "game",
-            cascade = CascadeType.REMOVE,
+            cascade = CascadeType.ALL,
             orphanRemoval = true)
     private Set<TeamInstance> teamInstances = new HashSet<>();
 
