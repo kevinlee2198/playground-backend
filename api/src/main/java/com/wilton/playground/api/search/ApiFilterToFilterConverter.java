@@ -26,7 +26,7 @@ public class ApiFilterToFilterConverter {
 
     private static <T extends Enum<T> & SearchableField> T getCorrespondingEnum(ApiFilter source, Class<T> clazz) {
         return Arrays.stream(clazz.getEnumConstants())
-                .filter(candidate -> candidate.getField().equalsIgnoreCase(source.field()))
+                .filter(candidate -> candidate.name().equalsIgnoreCase(source.field()))
                 .filter(candidate -> candidate.getOperators().contains(source.operator()))
                 .findAny()
                 .orElseThrow(() -> new IllegalArgumentException("No supported query operation " + source.operator() + " for field " + source.field()));

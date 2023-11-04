@@ -3,8 +3,11 @@ package com.wilton.playground.api.game.controller;
 import com.wilton.playground.api.game.controller.dto.GameDto;
 import com.wilton.playground.api.game.service.GameApiService;
 import com.wilton.playground.api.game.service.GameEventApiService;
+import com.wilton.playground.api.search.ApiFilter;
 import com.wilton.playground.common.game.SportType;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +17,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/game")
@@ -31,6 +36,11 @@ public class GameController {
     @GetMapping("/{id}")
     public GameDto.Response.Full getGame(@PathVariable Long id) {
         return gameApiService.getGame(id);
+    }
+
+    @PostMapping("/search/summary")
+    public Page<GameDto.Response.Summary> searchGameSummaries(@RequestBody List<ApiFilter> filters, Pageable pageable) {
+        return gameApiService.searchGames(filters, pageable);
     }
 
     @PostMapping

@@ -1,24 +1,36 @@
 package com.wilton.playground.game.service.impl;
 
+import com.wilton.playground.common.domain.search.AbstractFilter;
+import com.wilton.playground.common.domain.search.MultipleItemFilter;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.game.domain.Game;
+import com.wilton.playground.game.domain.Player;
 import com.wilton.playground.game.domain.TeamInstance;
+import com.wilton.playground.game.domain.search.SearchableGameField;
 import com.wilton.playground.game.repository.GameRepository;
 import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.repository.TeamRepository;
 import com.wilton.playground.game.service.GameService;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
 import com.wilton.playground.game.service.dto.TeamInstanceSaveRequest;
+import jakarta.persistence.criteria.Join;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import static com.wilton.playground.common.domain.search.FilterToSpecificationConverter.createSpecification;
+import static org.springframework.data.jpa.domain.Specification.allOf;
 
 @Service
 public class GameServiceImpl implements GameService {
@@ -39,8 +51,29 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public List<Game> getGames(Set<Long> ids) {
-        return gameRepository.findAllEagerByIdIn(ids);
+    public Page<Game> searchGames(List<AbstractFilter<SearchableGameField>> filters, Pageable pageable) {
+        List<Specification<Game>> specifications = new ArrayList<>();
+
+        for (AbstractFilter<SearchableGameField> filter : filters) {
+            if (SearchableGameField.PLAYER_ID.equals(filter.getField())) {
+                specifications.add(joinPlayerId(filter));
+            } else {
+                specifications.add(createSpecification(filter));
+            }
+        }
+        Specification<Game> finalSpecification = allOf(specifications);
+        return gameRepository.findAll(finalSpecification, pageable);
+    }
+
+    // todo - im pretty sure this doesn't work yet
+    // https://stackoverflow.com/questions/66451136/how-to-write-a-spring-boot-jpa-specification-joining-multiple-tables
+    private Specification<Game> joinPlayerId(AbstractFilter<SearchableGameField> filter) {
+        return (root, query, criteriaBuilder) -> {
+            Join<Game, TeamInstance> gameTeamInstanceJoin = root.join("teamInstances");
+            Join<TeamInstance, Player> teamInstancePlayerJoin = gameTeamInstanceJoin.join("players");
+            return criteriaBuilder.in(teamInstancePlayerJoin.get("id"))
+                    .value(((MultipleItemFilter<SearchableGameField>) filter).getValues());
+        };
     }
 
     @Override

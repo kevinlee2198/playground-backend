@@ -1,11 +1,14 @@
 package com.wilton.playground.game.service;
 
+import com.wilton.playground.common.domain.search.AbstractFilter;
 import com.wilton.playground.game.domain.Game;
+import com.wilton.playground.game.domain.search.SearchableGameField;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import static com.wilton.playground.common.game.GameStateConstants.GameState;
 
@@ -19,12 +22,13 @@ public interface GameService {
     Optional<Game> getGame(Long id);
 
     /**
-     * Get games from IDs
+     * Search for games that meet the filter criteria
      *
-     * @param ids games IDS to get
+     * @param filters the filters to run on the games
+     * @param pageable how to page the data
      * @return games of interest
      */
-    List<Game> getGames(Set<Long> ids);
+    Page<Game> searchGames(List<AbstractFilter<SearchableGameField>> filters, Pageable pageable);
 
     /**
      * Saves a game

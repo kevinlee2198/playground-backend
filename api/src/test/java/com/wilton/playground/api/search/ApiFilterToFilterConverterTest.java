@@ -24,6 +24,16 @@ public class ApiFilterToFilterConverterTest {
     }
 
     @Test
+    public void testConvertSingleItemFilter2() {
+        ApiFilter apiFilter = new ApiFilter("start_date", QueryOperator.GREATER_THAN, "2023", Collections.emptySet());
+
+        AbstractFilter<SearchableGameField> result = ApiFilterToFilterConverter.convert(apiFilter, SearchableGameField.class);
+        assertEquals("startDate", result.getField().getField());
+        assertEquals(QueryOperator.GREATER_THAN, result.getOperator());
+        assertEquals("2023", ((SingleItemFilter<SearchableGameField>) result).getValue());
+    }
+
+    @Test
     public void testConvertMultipleItemFilter() {
         ApiFilter apiFilter = new ApiFilter("id", QueryOperator.IN, null, Set.of(1, 2, 3));
 
