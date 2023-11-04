@@ -1,0 +1,35 @@
+package com.wilton.playground.api.search;
+
+import com.wilton.playground.common.domain.search.AbstractFilter;
+import com.wilton.playground.common.domain.search.MultipleItemFilter;
+import com.wilton.playground.common.domain.search.QueryOperator;
+import com.wilton.playground.common.domain.search.SingleItemFilter;
+import com.wilton.playground.game.domain.search.SearchableGameField;
+import org.junit.jupiter.api.Test;
+
+import java.util.Collections;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+public class ApiFilterToFilterConverterTest {
+    @Test
+    public void testConvertSingleItemFilter() {
+        ApiFilter apiFilter = new ApiFilter("id", QueryOperator.EQUALS, 1, Collections.emptySet());
+
+        AbstractFilter<SearchableGameField> result = ApiFilterToFilterConverter.convert(apiFilter, SearchableGameField.class);
+        assertEquals("id", result.getField().getField());
+        assertEquals(QueryOperator.EQUALS, result.getOperator());
+        assertEquals(1, ((SingleItemFilter<SearchableGameField>) result).getValue());
+    }
+
+    @Test
+    public void testConvertMultipleItemFilter() {
+        ApiFilter apiFilter = new ApiFilter("id", QueryOperator.IN, null, Set.of(1, 2, 3));
+
+        AbstractFilter<SearchableGameField> result = ApiFilterToFilterConverter.convert(apiFilter, SearchableGameField.class);
+        assertEquals("id", result.getField().getField());
+        assertEquals(QueryOperator.IN, result.getOperator());
+        assertEquals(Set.of(1, 2, 3), ((MultipleItemFilter<SearchableGameField>) result).getValues());
+    }
+}
