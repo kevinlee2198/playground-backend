@@ -56,7 +56,7 @@ public class SecurityConfiguration {
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/statistics/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/livestream/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/actuator/**")).permitAll()
-                        .anyRequest().authenticated())
+                        .anyRequest().permitAll())
                 .exceptionHandling(httpSecurityExceptionHandlingConfigurer -> httpSecurityExceptionHandlingConfigurer
                         .authenticationEntryPoint(playgroundDelegatingHandlerExceptionResolver)
                         .accessDeniedHandler(playgroundDelegatingHandlerExceptionResolver));

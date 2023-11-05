@@ -16,7 +16,7 @@ public enum SearchableGameField implements SearchableField {
     START_DATE("startDate", QueryOperator.getNumericQueryOperators(), TypeConverter::convertToInstant),
     END_DATE("endDate", QueryOperator.getNumericQueryOperators(), TypeConverter::convertToInstant),
     SPORT_TYPE("sportType", Set.of(QueryOperator.EQUALS, QueryOperator.NOT_EQUALS, QueryOperator.IN), (Object o) -> TypeConverter.convertToEnum(o, SportType.class)),
-    PLAYER_ID("playerId", QueryOperator.getNumericQueryOperators(), TypeConverter::convertToLong);
+    PLAYER_ID("playerId", Set.of(QueryOperator.IN), TypeConverter::convertToLong);
 
     private final String field;
     private final Set<QueryOperator> operators;

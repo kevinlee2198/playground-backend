@@ -4,7 +4,9 @@ import com.wilton.playground.api.game.controller.dto.GameDto;
 import com.wilton.playground.api.game.service.GameApiService;
 import com.wilton.playground.api.game.service.GameEventApiService;
 import com.wilton.playground.api.search.ApiFilter;
+import com.wilton.playground.api.search.SearchableFieldInformation;
 import com.wilton.playground.common.game.SportType;
+import com.wilton.playground.game.domain.search.SearchableGameField;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,7 +20,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/game")
@@ -36,6 +40,15 @@ public class GameController {
     @GetMapping("/{id}")
     public GameDto.Response.Full getGame(@PathVariable Long id) {
         return gameApiService.getGame(id);
+    }
+
+    @GetMapping("/search")
+    public List<SearchableFieldInformation> getSupportedFields() {
+        return Arrays.stream(SearchableGameField.values())
+                .map(searchableField -> new SearchableFieldInformation(
+                        searchableField,
+                        searchableField.getOperators()
+                )).collect(Collectors.toList());
     }
 
     @PostMapping("/search/summary")
