@@ -5,6 +5,7 @@ import org.springframework.util.CollectionUtils;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public class MultipleItemFilter<E extends SearchableField> extends AbstractFilter<E> {
     private final Set<Object> values;
@@ -23,7 +24,7 @@ public class MultipleItemFilter<E extends SearchableField> extends AbstractFilte
     }
 
     public static class Builder<E extends SearchableField> extends AbstractFilter.Builder<Builder<E>, E> {
-        private final Set<Object> values = new HashSet<>();
+        private Set<Object> values = new HashSet<>();
 
         private Builder() {
         }
@@ -50,6 +51,10 @@ public class MultipleItemFilter<E extends SearchableField> extends AbstractFilte
         }
 
         public MultipleItemFilter<E> build() {
+            validate();
+            values = values.stream()
+                    .map(value -> field.getConvertingFunction().apply(value))
+                    .collect(Collectors.toSet());
             return new MultipleItemFilter<>(this);
         }
     }

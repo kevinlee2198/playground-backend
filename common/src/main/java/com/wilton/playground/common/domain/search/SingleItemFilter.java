@@ -45,6 +45,7 @@ public class SingleItemFilter<E extends SearchableField> extends AbstractFilter<
 
         public SingleItemFilter<E> build() {
             validate();
+            this.value = field.getConvertingFunction().apply(value);
             return new SingleItemFilter<>(this);
         }
     }
