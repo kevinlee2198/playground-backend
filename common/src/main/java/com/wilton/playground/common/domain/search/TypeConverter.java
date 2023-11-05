@@ -28,6 +28,10 @@ public class TypeConverter {
         return convert(value, destinationEnum, (Object o) -> Enum.valueOf(destinationEnum, String.valueOf(o)));
     }
 
+    public static String convertToString(Object value) {
+        return convert(value, String.class, String::valueOf);
+    }
+
     /**
      * Converts from an arbitrary object to a specific class
      * For example:

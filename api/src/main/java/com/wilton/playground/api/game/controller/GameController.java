@@ -39,7 +39,7 @@ public class GameController {
     }
 
     @PostMapping("/search/summary")
-    public Page<GameDto.Response.Summary> searchGameSummaries(@RequestBody List<ApiFilter> filters, Pageable pageable) {
+    public Page<GameDto.Response.Summary> searchGameSummaries(@Validated @RequestBody List<ApiFilter> filters, Pageable pageable) {
         return gameApiService.searchGames(filters, pageable);
     }
 

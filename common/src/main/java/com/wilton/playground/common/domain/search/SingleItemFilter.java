@@ -5,7 +5,16 @@ public class SingleItemFilter<E extends SearchableField> extends AbstractFilter<
 
     public SingleItemFilter(Builder<E> builder) {
         super(builder);
-        this.value = builder.value;
+        if (builder.value == null) {
+            throw new IllegalStateException("value must have value");
+        } else if (QueryOperator.IN.equals(builder.operator)) {
+            throw new IllegalStateException("operator cannot be " + QueryOperator.IN);
+        }
+        try {
+            this.value = getField().getConvertingFunction().apply(builder.value);
+        } catch (Exception e) {
+            throw new IllegalStateException("value " + builder.value + " is not right for " + builder.field.getField());
+        }
     }
 
     public Object getValue() {
@@ -32,20 +41,7 @@ public class SingleItemFilter<E extends SearchableField> extends AbstractFilter<
             return this;
         }
 
-        @Override
-        protected void validate() {
-            super.validate();
-            if (value == null) {
-                throw new IllegalArgumentException("value must have value");
-            }
-            if (QueryOperator.IN.equals(operator)) {
-                throw new IllegalArgumentException("operator cannot be " + QueryOperator.IN);
-            }
-        }
-
         public SingleItemFilter<E> build() {
-            validate();
-            this.value = field.getConvertingFunction().apply(value);
             return new SingleItemFilter<>(this);
         }
     }

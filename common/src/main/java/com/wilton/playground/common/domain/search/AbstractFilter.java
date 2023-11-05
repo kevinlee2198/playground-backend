@@ -5,6 +5,14 @@ public abstract class AbstractFilter<E extends SearchableField> {
     private final QueryOperator operator;
 
     protected AbstractFilter(Builder<?, E> builder) {
+        if (builder.field == null) {
+            throw new IllegalStateException("field must have value");
+        } else if (builder.operator == null) {
+            throw new IllegalStateException("operator must have value");
+        } else if (!builder.field.getOperators().contains(builder.operator)) {
+            throw new IllegalStateException("operator is not supported");
+        }
+
         this.field = builder.field;
         this.operator = builder.operator;
     }
@@ -31,14 +39,6 @@ public abstract class AbstractFilter<E extends SearchableField> {
         public T operator(QueryOperator operator) {
             this.operator = operator;
             return self();
-        }
-
-        protected void validate() {
-            if (field == null) {
-                throw new IllegalArgumentException("field must have value");
-            } else if (operator == null) {
-                throw new IllegalArgumentException("operator must have value");
-            }
         }
     }
 }

@@ -1,6 +1,6 @@
 package com.wilton.playground.common.domain.search;
 
-import org.springframework.util.CollectionUtils;
+import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -12,7 +12,18 @@ public class MultipleItemFilter<E extends SearchableField> extends AbstractFilte
 
     private MultipleItemFilter(Builder<E> builder) {
         super(builder);
-        this.values = builder.values;
+        if (CollectionUtils.isEmpty(builder.values)) {
+            throw new IllegalStateException("values must have values");
+        } else if (!QueryOperator.IN.equals(builder.operator)) {
+            throw new IllegalStateException("operator must be " + QueryOperator.IN);
+        }
+        try {
+            this.values = builder.values.stream()
+                    .map(value -> getField().getConvertingFunction().apply(value))
+                    .collect(Collectors.toSet());
+        } catch (Exception e) {
+            throw new IllegalStateException("illegal value for field " + builder.field.getField());
+        }
     }
 
     public Set<Object> getValues() {
@@ -24,13 +35,13 @@ public class MultipleItemFilter<E extends SearchableField> extends AbstractFilte
     }
 
     public static class Builder<E extends SearchableField> extends AbstractFilter.Builder<Builder<E>, E> {
-        private Set<Object> values = new HashSet<>();
+        private final Set<Object> values = new HashSet<>();
 
         private Builder() {
         }
 
         public Builder<E> values(Collection<?> values) {
-            this.values.addAll(values);
+            this.values.addAll(CollectionUtils.emptyIfNull(values));
             return self();
         }
 
@@ -39,22 +50,7 @@ public class MultipleItemFilter<E extends SearchableField> extends AbstractFilte
             return this;
         }
 
-        @Override
-        protected void validate() {
-            super.validate();
-            if (CollectionUtils.isEmpty(values)) {
-                throw new IllegalArgumentException("values must have values");
-            }
-            if (!QueryOperator.IN.equals(operator)) {
-                throw new IllegalArgumentException("operator must be " + QueryOperator.IN);
-            }
-        }
-
         public MultipleItemFilter<E> build() {
-            validate();
-            values = values.stream()
-                    .map(value -> field.getConvertingFunction().apply(value))
-                    .collect(Collectors.toSet());
             return new MultipleItemFilter<>(this);
         }
     }
