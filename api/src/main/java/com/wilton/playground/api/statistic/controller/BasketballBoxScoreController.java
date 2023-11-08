@@ -44,4 +44,9 @@ public class BasketballBoxScoreController {
                                         @RequestParam(name = "player_ids", required = false) Set<Long> playerIds) {
         basketballBoxScoreApiService.deleteBasketballBoxScore(gameIds, playerIds);
     }
+
+    @GetMapping("/gamescores")
+    public Set<BasketballBoxScoreDto.Response.GameScore> getBasketballGameScores(@RequestParam(name = "game_ids") Set<Long> gameIds) {
+        return basketballBoxScoreApiService.getBasketballGameScores(gameIds);
+    }
 }

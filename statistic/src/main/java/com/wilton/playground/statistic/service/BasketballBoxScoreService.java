@@ -2,6 +2,7 @@ package com.wilton.playground.statistic.service;
 
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
+import com.wilton.playground.statistic.service.dto.BasketballGameScore;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -25,7 +26,7 @@ public interface BasketballBoxScoreService {
      * Updates a basketball box score model and creates a new one if does not exist
      *
      * @param saveRequest basketball box to save
-     * @return saved basketball box score model
+     * @return saved basketball box score
      */
     BasketballBoxScore saveBoxScore(BasketballBoxScoreSaveRequest saveRequest);
 
@@ -37,4 +38,12 @@ public interface BasketballBoxScoreService {
      * @param playerIds if null, method will delete all stats for specified games
      */
     void deleteBoxScores(Set<Long> gameIds, Set<Long> playerIds);
+
+    /**
+     * Gets the scores of the specified games
+     *
+     * @param gameIds the game IDs to get the scores for
+     * @return the scores of the specified games
+     */
+    Set<BasketballGameScore> getScores(Set<Long> gameIds);
 }
