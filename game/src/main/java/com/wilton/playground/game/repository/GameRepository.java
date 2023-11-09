@@ -1,6 +1,9 @@
 package com.wilton.playground.game.repository;
 
 import com.wilton.playground.game.domain.Game;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -8,6 +11,9 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import java.util.Optional;
 
 public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificationExecutor<Game> {
-    @EntityGraph(attributePaths = {"teamInstances"})
+    @EntityGraph(attributePaths = {"teamInstances", "teamInstances.players"})
     Optional<Game> findEagerById(Long id);
+
+    @EntityGraph(attributePaths = {"teamInstances", "teamInstances.players"})
+    Page<Game> findAll(Specification<Game> spec, Pageable pageable);
 }

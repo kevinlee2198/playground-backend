@@ -23,9 +23,9 @@ public interface GameApiService {
      *
      * @param apiFilters the filters from the api
      * @param pageable the page of data to get
-     * @return the searched for games as a summary
+     * @return page of the searched for games
      */
-    Page<GameDto.Response.Summary> searchGames(List<ApiFilter> apiFilters, Pageable pageable);
+    Page<GameDto.Response.Full> searchGames(List<ApiFilter> apiFilters, Pageable pageable);
 
     /**
      * Create a new game

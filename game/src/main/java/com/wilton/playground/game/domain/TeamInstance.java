@@ -5,7 +5,6 @@ import com.wilton.playground.common.domain.EntityAttributeConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -45,7 +44,7 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
     @Column(name = "description")
     private String description;
 
-    @ManyToMany(fetch = FetchType.EAGER)
+    @ManyToMany
     @JoinTable(
             name = "team_instance_player",
             joinColumns = @JoinColumn(name = "team_instance_id"),

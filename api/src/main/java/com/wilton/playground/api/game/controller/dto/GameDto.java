@@ -34,25 +34,6 @@ public enum GameDto {
     public enum Response {
         ;
 
-        public record Summary(
-                @NotNull
-                Long id,
-                @NotNull
-                @JsonProperty("start_date")
-                @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-                Instant startDate,
-                @JsonProperty("end_date")
-                @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-                Instant endDate,
-                @NotNull
-                @JsonProperty("sport_type")
-                SportType sportType,
-                @NotNull
-                @JsonProperty("game_state")
-                GameState gameState
-        ) {
-        }
-
         public record Full(
                 @NotNull
                 Long id,

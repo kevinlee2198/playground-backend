@@ -37,12 +37,12 @@ public class GameApiServiceImpl implements GameApiService {
     }
 
     @Override
-    public Page<GameDto.Response.Summary> searchGames(List<ApiFilter> apiFilters, Pageable pageable) {
+    public Page<GameDto.Response.Full> searchGames(List<ApiFilter> apiFilters, Pageable pageable) {
         List<AbstractFilter<SearchableGameField>> filters = apiFilters.stream()
                 .map(apiFilter -> ApiFilterToFilterConverter.convert(apiFilter, SearchableGameField.class))
                 .toList();
         return gameService.searchGames(filters, pageable)
-                .map(game -> conversionService.convert(game, GameDto.Response.Summary.class));
+                .map(game -> conversionService.convert(game, GameDto.Response.Full.class));
     }
 
     @Override
