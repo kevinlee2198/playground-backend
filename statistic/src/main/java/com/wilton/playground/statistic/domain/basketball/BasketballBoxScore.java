@@ -4,7 +4,7 @@ import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.game.domain.Game;
 import com.wilton.playground.game.domain.Player;
 import com.wilton.playground.statistic.domain.StatisticEntityId;
-import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
+import com.wilton.playground.statistic.service.basketball.dto.BasketballBoxScoreSaveRequest;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.Column;

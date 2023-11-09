@@ -1,4 +1,4 @@
-package com.wilton.playground.statistic.service.impl;
+package com.wilton.playground.statistic.service.basketball.impl;
 
 import com.wilton.playground.game.service.GameService;
 import com.wilton.playground.statistic.domain.StatisticEntityId;

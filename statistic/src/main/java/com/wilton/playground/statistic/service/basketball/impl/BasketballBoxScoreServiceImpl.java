@@ -1,4 +1,4 @@
-package com.wilton.playground.statistic.service.impl;
+package com.wilton.playground.statistic.service.basketball.impl;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.game.SportType;
@@ -9,10 +9,10 @@ import com.wilton.playground.statistic.domain.StatisticEntityId;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.domain.basketball.InternalBasketballGameTeamScore;
 import com.wilton.playground.statistic.repository.basketball.BasketballBoxScoreRepository;
-import com.wilton.playground.statistic.service.BasketballBoxScoreService;
-import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
-import com.wilton.playground.statistic.service.dto.BasketballGameScore;
-import com.wilton.playground.statistic.service.dto.BasketballTeamScore;
+import com.wilton.playground.statistic.service.basketball.BasketballBoxScoreService;
+import com.wilton.playground.statistic.service.basketball.dto.BasketballBoxScoreSaveRequest;
+import com.wilton.playground.statistic.service.basketball.dto.BasketballGameScore;
+import com.wilton.playground.statistic.service.basketball.dto.BasketballTeamScore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

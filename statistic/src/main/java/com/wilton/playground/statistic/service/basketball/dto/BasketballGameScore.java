@@ -1,4 +1,4 @@
-package com.wilton.playground.statistic.service.dto;
+package com.wilton.playground.statistic.service.basketball.dto;
 
 import java.util.Set;
 
