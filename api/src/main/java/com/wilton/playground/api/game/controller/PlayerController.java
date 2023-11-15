@@ -25,14 +25,14 @@ public class PlayerController {
         this.playerApiService = playerApiService;
     }
 
+    @GetMapping
+    public PlayerDto.Response.Full getPlayer(@AuthenticationPrincipal Jwt jwt) {
+        return playerApiService.getPlayer(jwt.getClaimAsString("email"));
+    }
+
     @GetMapping("/{id}")
     public PlayerDto.Response.Full getPlayer(@PathVariable Long id) {
         return playerApiService.getPlayer(id);
-    }
-
-    @GetMapping("/personal")
-    public PlayerDto.Response.Full getPlayer(@AuthenticationPrincipal Jwt jwt) {
-        return playerApiService.getPlayer(jwt.getClaimAsString("email"));
     }
 
     @PostMapping
