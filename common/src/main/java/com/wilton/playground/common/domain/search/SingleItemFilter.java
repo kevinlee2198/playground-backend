@@ -3,7 +3,7 @@ package com.wilton.playground.common.domain.search;
 public class SingleItemFilter<E extends SearchableField> extends AbstractFilter<E> {
     private final Object value;
 
-    public SingleItemFilter(Builder<E> builder) {
+    SingleItemFilter(Builder<E> builder) {
         super(builder);
         if (builder.value == null) {
             throw new IllegalStateException("value must have value");
@@ -19,30 +19,5 @@ public class SingleItemFilter<E extends SearchableField> extends AbstractFilter<
 
     public Object getValue() {
         return this.value;
-    }
-
-    public static <E extends SearchableField> Builder<E> builder() {
-        return new Builder<>();
-    }
-
-    public static class Builder<E extends SearchableField> extends AbstractFilter.Builder<Builder<E>, E> {
-        private Object value;
-
-        private Builder() {
-        }
-
-        public Builder<E> value(Object value) {
-            this.value = value;
-            return self();
-        }
-
-        @Override
-        protected Builder<E> self() {
-            return this;
-        }
-
-        public SingleItemFilter<E> build() {
-            return new SingleItemFilter<>(this);
-        }
     }
 }

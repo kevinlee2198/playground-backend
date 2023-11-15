@@ -1,10 +1,16 @@
 package com.wilton.playground.common.domain.search;
 
+import org.apache.commons.collections4.CollectionUtils;
+
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
+
 public abstract class AbstractFilter<E extends SearchableField> {
     private final E field;
     private final QueryOperator operator;
 
-    protected AbstractFilter(Builder<?, E> builder) {
+    protected AbstractFilter(Builder<E> builder) {
         if (builder.field == null) {
             throw new IllegalStateException("field must have value");
         } else if (builder.operator == null) {
@@ -25,20 +31,40 @@ public abstract class AbstractFilter<E extends SearchableField> {
         return operator;
     }
 
-    protected static abstract class Builder<T extends Builder<T, E>, E extends SearchableField> {
-        protected E field;
-        protected QueryOperator operator;
+    public static <E extends SearchableField> Builder<E> builder() {
+        return new Builder<>();
+    }
 
-        protected abstract T self();
+    public static class Builder<E extends SearchableField> {
+        E field;
+        QueryOperator operator;
+        Object value;
+        Set<Object> values = new HashSet<>();
 
-        public T field(E field) {
+        public Builder<E> field(E field) {
             this.field = field;
-            return self();
+            return this;
         }
 
-        public T operator(QueryOperator operator) {
+        public Builder<E> operator(QueryOperator operator) {
             this.operator = operator;
-            return self();
+            return this;
+        }
+
+        public Builder<E> value(Object value) {
+            this.value = value;
+            return this;
+        }
+
+        public Builder<E> values(Collection<?> values) {
+            this.values.addAll(CollectionUtils.emptyIfNull(values));
+            return this;
+        }
+
+        public AbstractFilter<E> build() {
+            return QueryOperator.IN.equals(operator) ?
+                    new SingleItemFilter<>(this) :
+                    new MultipleItemFilter<>(this);
         }
     }
 }
