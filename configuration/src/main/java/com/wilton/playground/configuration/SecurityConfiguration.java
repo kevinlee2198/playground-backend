@@ -52,7 +52,7 @@ public class SecurityConfiguration {
                         .requestMatchers(mvc.pattern(HttpMethod.GET,"/api/player/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/team/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/game/**")).permitAll()
-                        .requestMatchers(mvc.pattern(HttpMethod.POST, "/api/search/**")).permitAll()
+                        .requestMatchers(mvc.pattern(HttpMethod.POST, "/api/game/search/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/statistics/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/livestream/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/actuator/**")).permitAll()

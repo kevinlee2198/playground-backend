@@ -63,8 +63,8 @@ public abstract class AbstractFilter<E extends SearchableField> {
 
         public AbstractFilter<E> build() {
             return QueryOperator.IN.equals(operator) ?
-                    new SingleItemFilter<>(this) :
-                    new MultipleItemFilter<>(this);
+                    new MultipleItemFilter<>(this) :
+                    new SingleItemFilter<>(this) ;
         }
     }
 }
