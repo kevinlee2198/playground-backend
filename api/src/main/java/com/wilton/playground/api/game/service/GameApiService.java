@@ -1,12 +1,7 @@
 package com.wilton.playground.api.game.service;
 
 import com.wilton.playground.api.game.controller.dto.GameDto;
-import com.wilton.playground.api.search.ApiFilter;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-
-import java.util.List;
 
 public interface GameApiService {
     /**
@@ -17,15 +12,6 @@ public interface GameApiService {
      * @throws ResourceNotFoundException if cannot find game with the specified id
      */
     GameDto.Response.Full getGame(Long id);
-
-    /**
-     * Search games given filters
-     *
-     * @param apiFilters the filters from the api
-     * @param pageable the page of data to get
-     * @return page of the searched for games
-     */
-    Page<GameDto.Response.Full> searchGames(List<ApiFilter> apiFilters, Pageable pageable);
 
     /**
      * Create a new game

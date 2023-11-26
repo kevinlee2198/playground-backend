@@ -47,15 +47,19 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorizationManagerRequestMatcherRegistry -> authorizationManagerRequestMatcherRegistry
                         .requestMatchers(mvc.pattern(HttpMethod.OPTIONS, "/**")).permitAll()
                         .requestMatchers(mvc.pattern("/i18n/**")).permitAll()
-                        .requestMatchers(mvc.pattern("/h2-console/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET,"/api/player")).authenticated()
                         .requestMatchers(mvc.pattern(HttpMethod.GET,"/api/player/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/team/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/game/**")).permitAll()
-                        .requestMatchers(mvc.pattern(HttpMethod.POST, "/api/game/search/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/statistics/**")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/livestream/**")).permitAll()
+                        // search
+                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/search/**")).permitAll()
+                        .requestMatchers(mvc.pattern(HttpMethod.POST, "/api/search/**")).permitAll()
+                        // actuator
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/actuator/**")).permitAll()
+                        // h2 console for dev db access
+                        .requestMatchers(mvc.pattern("/h2-console/**")).permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(httpSecurityExceptionHandlingConfigurer -> httpSecurityExceptionHandlingConfigurer
                         .authenticationEntryPoint(playgroundDelegatingHandlerExceptionResolver)

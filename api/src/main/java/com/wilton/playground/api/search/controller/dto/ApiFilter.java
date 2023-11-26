@@ -1,4 +1,4 @@
-package com.wilton.playground.api.search;
+package com.wilton.playground.api.search.controller.dto;
 
 import com.wilton.playground.common.domain.search.QueryOperator;
 import jakarta.validation.constraints.NotEmpty;

@@ -1,5 +1,6 @@
-package com.wilton.playground.api.search;
+package com.wilton.playground.api.search.service.impl;
 
+import com.wilton.playground.api.search.controller.dto.ApiFilter;
 import com.wilton.playground.common.domain.search.AbstractFilter;
 import com.wilton.playground.common.domain.search.SearchableField;
 
