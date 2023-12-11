@@ -23,3 +23,7 @@ dependencies {
     runtimeOnly("com.h2database:h2")
     testImplementation("org.springframework.security:spring-security-test")
 }
+
+tasks.getByName<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
+    this.archiveBaseName.set("playground")
+}
