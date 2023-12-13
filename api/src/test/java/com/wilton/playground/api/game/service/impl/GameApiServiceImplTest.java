@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.Instant;
 import java.util.Collections;
@@ -27,6 +28,8 @@ import java.util.stream.Collectors;
 import static com.wilton.playground.common.game.GameStateConstants.GameState;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 public class GameApiServiceImplTest {
@@ -36,6 +39,7 @@ public class GameApiServiceImplTest {
     private GameService gameService;
     @Mock
     private ConversionService conversionService;
+    private Jwt principal;
 
     @BeforeEach
     public void setUp() {
@@ -105,7 +109,7 @@ public class GameApiServiceImplTest {
         game.setGameState(GameState.PENDING);
         game.addTeamInstances(Set.of(homeTeamInstance, awayTeamInstance));
 
-        when(gameService.saveGame(internalSaveRequest)).thenReturn(game);
+        when(gameService.saveGame(any(), eq(internalSaveRequest))).thenReturn(game);
 
         GameDto.Response.Full expected = new GameDto.Response.Full(
                 game.getId(),
@@ -117,7 +121,7 @@ public class GameApiServiceImplTest {
                         new TeamInstanceDto.Response.Public(11L, "away team", "away team description", Set.of(new PlayerDto.Response.Full(4L, "", "", 52, 180F, 5180F)), 5L, Collections.emptyMap())));
         when(conversionService.convert(game, GameDto.Response.Full.class)).thenReturn(expected);
 
-        GameDto.Response.Full response = gameApiService.createNewGame(saveRequest);
+        GameDto.Response.Full response = gameApiService.createNewGame(principal, saveRequest);
         assertNotNull(response);
         assertEquals(expected.id(), response.id());
         assertEquals(expected.gameState(), response.gameState());
@@ -169,7 +173,7 @@ public class GameApiServiceImplTest {
         game.setGameState(GameState.PENDING);
         game.addTeamInstances(Set.of(homeTeamInstance, awayTeamInstance));
 
-        when(gameService.saveGame(internalSaveRequest)).thenReturn(game);
+        when(gameService.saveGame(any(), eq(internalSaveRequest))).thenReturn(game);
 
         GameDto.Response.Full expected = new GameDto.Response.Full(
                 game.getId(),
@@ -181,7 +185,7 @@ public class GameApiServiceImplTest {
                         new TeamInstanceDto.Response.Public(11L, "away team", "away team description", Set.of(new PlayerDto.Response.Full(4L, "", "", 52, 180F, 5180F)), 5L, Collections.emptyMap())));
         when(conversionService.convert(game, GameDto.Response.Full.class)).thenReturn(expected);
 
-        GameDto.Response.Full response = gameApiService.saveGame(6L, saveRequest);
+        GameDto.Response.Full response = gameApiService.saveGame(principal, 6L, saveRequest);
         assertNotNull(response);
         assertEquals(expected.id(), response.id());
         assertEquals(expected.gameState(), response.gameState());

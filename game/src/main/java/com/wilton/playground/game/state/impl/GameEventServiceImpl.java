@@ -7,6 +7,7 @@ import com.wilton.playground.game.state.GameEventService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.statemachine.StateMachine;
 import org.springframework.statemachine.config.StateMachineFactory;
 import org.springframework.statemachine.support.DefaultStateMachineContext;
@@ -31,7 +32,7 @@ public class GameEventServiceImpl implements GameEventService {
 
     @Override
     @Transactional
-    public boolean triggerEvent(Long gameId, GameEvent gameEvent) {
+    public boolean triggerEvent(Jwt principal, Long gameId, GameEvent gameEvent) {
         StateMachine<GameState, GameEvent> stateMachine = buildStateMachine(gameId);
         return sendEvent(gameId, stateMachine, gameEvent);
     }

@@ -2,6 +2,7 @@ package com.wilton.playground.api.game.service;
 
 import com.wilton.playground.api.game.controller.dto.GameDto;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 public interface GameApiService {
     /**
@@ -16,24 +17,27 @@ public interface GameApiService {
     /**
      * Create a new game
      *
-     * @param request - must be a specific sport type
+     * @param principal user who is creating the game
+     * @param request   must be a specific sport type
      * @return the game that was saved
      */
-    GameDto.Response.Full createNewGame(GameDto.Request.Save request);
+    GameDto.Response.Full createNewGame(Jwt principal, GameDto.Request.Save request);
 
     /**
      * Saves a game
      *
-     * @param id      id of the game to be saved
-     * @param request game to be saved - must be a specific sport type
+     * @param principal user who is creating the game
+     * @param id        id of the game to be saved
+     * @param request   game to be saved - must be a specific sport type
      * @return the game that was saved
      */
-    GameDto.Response.Full saveGame(Long id, GameDto.Request.Save request);
+    GameDto.Response.Full saveGame(Jwt principal, Long id, GameDto.Request.Save request);
 
     /**
      * Delete a game
      *
-     * @param id game id
+     * @param principal user who is deleting a game
+     * @param id        game id
      */
-    void deleteGame(Long id);
+    void deleteGame(Jwt principal, Long id);
 }
