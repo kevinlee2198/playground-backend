@@ -1,5 +1,6 @@
 package com.wilton.playground.game.service.impl;
 
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.game.domain.Player;
 import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.service.PlayerService;
@@ -27,7 +28,7 @@ public class PlayerServiceImpl implements PlayerService {
 
     @Override
     public Optional<Player> getPlayer(Jwt principal) {
-        return playerRepository.findByCreatedBy(principal.getClaimAsString("email"));
+        return playerRepository.findByCreatedBy(SecurityUtil.getPrincipalEmail(principal));
     }
 
     @Override

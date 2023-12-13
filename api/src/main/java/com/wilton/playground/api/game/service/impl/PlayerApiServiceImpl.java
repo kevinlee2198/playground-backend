@@ -4,6 +4,7 @@ import com.wilton.playground.api.game.controller.dto.PlayerDto;
 import com.wilton.playground.api.game.service.PlayerApiService;
 import com.wilton.playground.common.exception.PlaygroundConversionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.game.service.PlayerService;
 import com.wilton.playground.game.service.dto.PlayerSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,7 +34,8 @@ public class PlayerApiServiceImpl implements PlayerApiService {
     public PlayerDto.Response.Full getPlayer(Jwt principal) {
         return playerService.getPlayer(principal)
                 .map(player -> conversionService.convert(player, PlayerDto.Response.Full.class))
-                .orElseThrow(() -> new ResourceNotFoundException("player", "created_by", principal.getClaimAsString("email")));    }
+                .orElseThrow(() -> new ResourceNotFoundException("player", "created_by", SecurityUtil.getPrincipalEmail(principal)));
+    }
 
     @Override
     public PlayerDto.Response.Full createNewPlayer(Jwt principal, PlayerDto.Request.Save savePlayerRequest) {
