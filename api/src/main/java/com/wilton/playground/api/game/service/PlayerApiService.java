@@ -2,6 +2,7 @@ package com.wilton.playground.api.game.service;
 
 import com.wilton.playground.api.game.controller.dto.PlayerDto;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 public interface PlayerApiService {
 
@@ -15,36 +16,39 @@ public interface PlayerApiService {
     PlayerDto.Response.Full getPlayer(Long id);
 
     /**
-     * Get player from the user who created it
+     * Get player for the user making the request
      *
-     * @param email the email of the user who created the player
+     * @param principal the current user
      * @return player of interest
      * @throws ResourceNotFoundException if cannot find player with the specified email
      */
-    PlayerDto.Response.Full getPlayer(String email);
+    PlayerDto.Response.Full getPlayer(Jwt principal);
 
     /**
      * Creates a player from an API request
      *
+     * @param principal         user making the request
      * @param savePlayerRequest player request to be saved
      * @return saved player
      */
-    PlayerDto.Response.Full createNewPlayer(PlayerDto.Request.Save savePlayerRequest);
+    PlayerDto.Response.Full createNewPlayer(Jwt principal, PlayerDto.Request.Save savePlayerRequest);
 
     /**
-     * Saves a player model
+     * Saves a player
      * Creates new player in DB if does not exist, updates if it does
      *
+     * @param principal         user making the request
      * @param id                id of player to update
      * @param savePlayerRequest player to save
      * @return saved player
      */
-    PlayerDto.Response.Full savePlayer(Long id, PlayerDto.Request.Save savePlayerRequest);
+    PlayerDto.Response.Full savePlayer(Jwt principal, Long id, PlayerDto.Request.Save savePlayerRequest);
 
     /**
      * Deletes a player
      *
-     * @param id player ID to be deleted
+     * @param principal user making the request
+     * @param id        player ID to be deleted
      */
-    void deletePlayer(Long id);
+    void deletePlayer(Jwt principal, Long id);
 }

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Optional;
 
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,6 +29,7 @@ public class PlayerApiServiceImplTest {
     private PlayerService playerService;
     @Mock
     private ConversionService conversionService;
+    private Jwt principal;
 
     @BeforeEach
     public void setUp() {
@@ -93,11 +96,11 @@ public class PlayerApiServiceImplTest {
                 request.weight()
         );
 
-        when(playerService.savePlayer(any(PlayerSaveRequest.class))).thenReturn(savedPlayer);
+        when(playerService.savePlayer(any(), any(PlayerSaveRequest.class))).thenReturn(savedPlayer);
         when(conversionService.convert(request, PlayerSaveRequest.class)).thenReturn(playerSaveRequest);
         when(conversionService.convert(savedPlayer, PlayerDto.Response.Full.class)).thenReturn(expected);
 
-        PlayerDto.Response.Full savedDto = playerApiService.createNewPlayer(request);
+        PlayerDto.Response.Full savedDto = playerApiService.createNewPlayer(principal, request);
 
         assertEquals(expected.id(), savedDto.id());
         assertEquals(expected.firstName(), savedDto.firstName());
@@ -143,11 +146,11 @@ public class PlayerApiServiceImplTest {
                 request.weight()
         );
 
-        when(playerService.savePlayer(any(PlayerSaveRequest.class))).thenReturn(savedPlayer);
+        when(playerService.savePlayer(any(), any(PlayerSaveRequest.class))).thenReturn(savedPlayer);
         when(conversionService.convert(request, PlayerSaveRequest.class)).thenReturn(playerSaveRequest);
         when(conversionService.convert(savedPlayer, PlayerDto.Response.Full.class)).thenReturn(expected);
 
-        PlayerDto.Response.Full savedDto = playerApiService.savePlayer(1L, request);
+        PlayerDto.Response.Full savedDto = playerApiService.savePlayer(principal, 1L, request);
 
         assertEquals(expected.id(), savedDto.id());
         assertEquals(expected.firstName(), savedDto.firstName());
@@ -161,7 +164,7 @@ public class PlayerApiServiceImplTest {
     @Test
     public void testDeletePlayer() {
         final Long idToDelete = 2L;
-        playerApiService.deletePlayer(idToDelete);
-        verify(playerService).deletePlayer(idToDelete);
+        playerApiService.deletePlayer(principal, idToDelete);
+        verify(playerService).deletePlayer(any(), eq(idToDelete));
     }
 }

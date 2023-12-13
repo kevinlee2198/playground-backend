@@ -27,7 +27,7 @@ public class PlayerController {
 
     @GetMapping
     public PlayerDto.Response.Full getPlayer(@AuthenticationPrincipal Jwt jwt) {
-        return playerApiService.getPlayer(jwt.getClaimAsString("email"));
+        return playerApiService.getPlayer(jwt);
     }
 
     @GetMapping("/{id}")
@@ -36,17 +36,20 @@ public class PlayerController {
     }
 
     @PostMapping
-    public PlayerDto.Response.Full createNewPlayer(@Validated @RequestBody PlayerDto.Request.Save savePlayerRequest) {
-        return playerApiService.createNewPlayer(savePlayerRequest);
+    public PlayerDto.Response.Full createNewPlayer(@AuthenticationPrincipal Jwt principal,
+                                                   @Validated @RequestBody PlayerDto.Request.Save savePlayerRequest) {
+        return playerApiService.createNewPlayer(principal, savePlayerRequest);
     }
 
     @PutMapping("/{id}")
-    public PlayerDto.Response.Full savePlayer(@PathVariable Long id, @Validated @RequestBody PlayerDto.Request.Save savePlayerRequest) {
-        return playerApiService.savePlayer(id, savePlayerRequest);
+    public PlayerDto.Response.Full savePlayer(@AuthenticationPrincipal Jwt principal,
+                                              @PathVariable Long id, @Validated @RequestBody PlayerDto.Request.Save savePlayerRequest) {
+        return playerApiService.savePlayer(principal, id, savePlayerRequest);
     }
 
     @DeleteMapping("/{id}")
-    public void deletePlayer(@PathVariable Long id) {
-        playerApiService.deletePlayer(id);
+    public void deletePlayer(@AuthenticationPrincipal Jwt principal,
+                             @PathVariable Long id) {
+        playerApiService.deletePlayer(principal, id);
     }
 }

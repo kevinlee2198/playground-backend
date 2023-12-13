@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Optional;
 
@@ -25,6 +26,7 @@ public class PlayerServiceImplTest {
     private PlayerService playerService;
     @Mock
     private PlayerRepository playerRepository;
+    private Jwt principal;
 
     @BeforeEach
     public void setUp() {
@@ -65,7 +67,7 @@ public class PlayerServiceImplTest {
         expected.setId(10L);
         when(playerRepository.save(any(Player.class))).thenReturn(expected);
 
-        Player savedPlayer = playerService.savePlayer(request);
+        Player savedPlayer = playerService.savePlayer(principal, request);
 
         assertEquals(expected.getId(), savedPlayer.getId());
         assertEquals(expected.getFirstName(), savedPlayer.getFirstName());
@@ -79,7 +81,7 @@ public class PlayerServiceImplTest {
     @Test
     public void testDeletePlayer() {
         final Long idToDelete = 2L;
-        playerService.deletePlayer(idToDelete);
+        playerService.deletePlayer(principal, idToDelete);
         verify(playerRepository).deleteById(idToDelete);
     }
 }
