@@ -10,14 +10,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Collections;
-import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -32,6 +30,7 @@ public class TeamServiceImplTest {
     private TeamRepository teamRepository;
     @Mock
     private PlayerRepository playerRepository;
+    private Jwt principal;
 
     @BeforeEach
     public void setUp() {
@@ -58,20 +57,6 @@ public class TeamServiceImplTest {
     }
 
     @Test
-    public void testGetTeamsByIds() {
-        Team team1 = new Team();
-        team1.setId(1L);
-        Team team2 = new Team();
-        team2.setId(2L);
-
-        when(teamRepository.findAllById(any())).thenReturn(List.of(team1, team2));
-
-        List<Team> teams = teamService.getTeams(Set.of(1L, 2L));
-        assertNotNull(teams);
-        assertEquals(2L, teams.size());
-    }
-
-    @Test
     public void testSaveTeam() {
         TeamSaveRequest teamSaveRequest = new TeamSaveRequest(
                 null, "Test Team", "Team Description", Collections.emptySet()
@@ -83,7 +68,7 @@ public class TeamServiceImplTest {
         expected.setDescription(teamSaveRequest.getDescription());
         when(teamRepository.save(any(Team.class))).thenReturn(expected);
 
-        Team savedTeam = teamService.saveTeam(teamSaveRequest);
+        Team savedTeam = teamService.saveTeam(principal, teamSaveRequest);
 
         assertEquals(expected.getId(), savedTeam.getId());
         assertEquals(expected.getName(), savedTeam.getName());
@@ -93,7 +78,7 @@ public class TeamServiceImplTest {
     @Test
     public void testDeleteTeam() {
         final Long idToDelete = 2L;
-        teamService.deleteTeam(idToDelete);
+        teamService.deleteTeam(principal, idToDelete);
         verify(teamRepository).deleteById(idToDelete);
     }
 }

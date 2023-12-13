@@ -3,6 +3,8 @@ package com.wilton.playground.api.game.controller;
 import com.wilton.playground.api.game.controller.dto.TeamDto;
 import com.wilton.playground.api.game.service.TeamApiService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,17 +31,20 @@ public class TeamController {
     }
 
     @PostMapping
-    public TeamDto.Response.Full createNewTeam(@Validated @RequestBody TeamDto.Request.Save saveTeamRequest) {
-        return teamApiService.createNewTeam(saveTeamRequest);
+    public TeamDto.Response.Full createNewTeam(@AuthenticationPrincipal Jwt principal,
+                                               @Validated @RequestBody TeamDto.Request.Save saveTeamRequest) {
+        return teamApiService.createNewTeam(principal, saveTeamRequest);
     }
 
     @PutMapping("/{id}")
-    public TeamDto.Response.Full saveTeam(@PathVariable Long id, @Validated @RequestBody TeamDto.Request.Save saveTeamRequest) {
-        return teamApiService.saveTeam(id, saveTeamRequest);
+    public TeamDto.Response.Full saveTeam(@AuthenticationPrincipal Jwt principal,
+                                          @PathVariable Long id, @Validated @RequestBody TeamDto.Request.Save saveTeamRequest) {
+        return teamApiService.saveTeam(principal, id, saveTeamRequest);
     }
 
     @DeleteMapping("/{id}")
-    public void deleteTeam(@PathVariable Long id) {
-        teamApiService.deleteTeam(id);
+    public void deleteTeam(@AuthenticationPrincipal Jwt principal,
+                           @PathVariable Long id) {
+        teamApiService.deleteTeam(principal, id);
     }
 }
