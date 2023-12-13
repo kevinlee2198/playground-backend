@@ -18,6 +18,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-web")
 
+    implementation(libs.cerbos)
+
     runtimeOnly("org.springframework.boot:spring-boot-devtools") // using developmentOnly breaks bootJar task for some reason
 
     runtimeOnly("com.h2database:h2")

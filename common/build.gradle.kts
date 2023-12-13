@@ -11,5 +11,11 @@ dependencies {
 
     implementation(libs.apache.commons.collections)
 
+    // Google
+    implementation(platform(libs.google.cloud.bom))
+    implementation(libs.grpc)
+
+    implementation(libs.cerbos)
+
     testImplementation("io.projectreactor:reactor-test")
 }

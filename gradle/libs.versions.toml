@@ -1,10 +1,18 @@
 [versions]
 apache-commons-collections = '4.4'
 spring-state-machine = '3.2.1'
+google-cloud-bom = '26.28.0'
+cerbos = '0.8.0'
 
 [libraries]
 apache-commons-collections = { module = "org.apache.commons:commons-collections4", version.ref = "apache-commons-collections" }
-spring-state-machine = { module = "org.springframework.statemachine:spring-statemachine-core", version.ref = "spring-state-machine"}
+spring-state-machine = { module = "org.springframework.statemachine:spring-statemachine-core", version.ref = "spring-state-machine" }
+
+# Google
+google-cloud-bom = { module = "com.google.cloud:libraries-bom", version.ref = "google-cloud-bom" }
+grpc = { module = "io.grpc:grpc-core" }
+
+cerbos = { module = "dev.cerbos:cerbos-sdk-java", version.ref = "cerbos" }
 
 [plugins]
 gradle-modernizer = { id = "com.github.andygoossens.modernizer", version = "1.6.2" }
