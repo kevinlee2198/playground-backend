@@ -40,14 +40,14 @@ public class LivestreamController {
     }
 
     @PutMapping
-    public LivestreamDto.Response.Full saveLivestream(@AuthenticationPrincipal Jwt jwt,
+    public LivestreamDto.Response.Full saveLivestream(@AuthenticationPrincipal Jwt principal,
                                                       @Validated @RequestBody LivestreamDto.Request.Save saveLivestreamRequest) {
-        return livestreamApiService.saveLivestream(jwt.getClaimAsString("email"), saveLivestreamRequest);
+        return livestreamApiService.saveLivestream(principal, saveLivestreamRequest);
     }
 
     @PutMapping("/end")
-    public LivestreamDto.Response.Full endLivestream(@AuthenticationPrincipal Jwt jwt,
+    public LivestreamDto.Response.Full endLivestream(@AuthenticationPrincipal Jwt principal,
                                                      @RequestParam(name = "game_id") Long gameId) {
-        return livestreamApiService.endLivestream(gameId, jwt.getClaimAsString("email"));
+        return livestreamApiService.endLivestream(principal, gameId);
     }
 }
