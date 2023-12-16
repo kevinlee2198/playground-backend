@@ -1,4 +1,4 @@
-package com.wilton.playground.statistic.domain.basketball;
+package com.wilton.playground.domain.statistic.basketball;
 
 /**
  * Internal representation of the points a team has scored in a game

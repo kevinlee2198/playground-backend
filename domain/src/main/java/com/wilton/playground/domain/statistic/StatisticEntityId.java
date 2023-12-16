@@ -1,4 +1,4 @@
-package com.wilton.playground.statistic.domain;
+package com.wilton.playground.domain.statistic;
 
 import jakarta.persistence.Embeddable;
 

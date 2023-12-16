@@ -2,7 +2,7 @@ package com.wilton.playground.api.statistic.service.impl;
 
 import com.wilton.playground.api.statistic.controller.dto.BasketballBoxScoreDto;
 import com.wilton.playground.api.statistic.service.BasketballBoxScoreApiService;
-import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
+import com.wilton.playground.domain.statistic.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.service.basketball.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.basketball.dto.BasketballBoxScoreSaveRequest;
 import com.wilton.playground.statistic.service.basketball.dto.BasketballTeamScore;

@@ -1,10 +1,9 @@
-package com.wilton.playground.statistic.domain.basketball;
+package com.wilton.playground.domain.statistic.basketball;
 
 import com.wilton.playground.domain.AbstractAuditingEntity;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Player;
-import com.wilton.playground.statistic.domain.StatisticEntityId;
-import com.wilton.playground.statistic.service.basketball.dto.BasketballBoxScoreSaveRequest;
+import com.wilton.playground.domain.statistic.StatisticEntityId;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.Column;
@@ -92,30 +91,6 @@ public class BasketballBoxScore extends AbstractAuditingEntity<StatisticEntityId
     private Integer points;
 
     public BasketballBoxScore() {
-    }
-
-    public BasketballBoxScore(BasketballBoxScoreSaveRequest saveRequest) {
-        GenericShotGroup fieldGoals = new GenericShotGroup(saveRequest.getFieldGoalsMade(), saveRequest.getFieldGoalsAttempted(), saveRequest.getFieldGoalPercentage());
-        this.setFieldGoals(fieldGoals);
-
-        GenericShotGroup threePointers = new GenericShotGroup(saveRequest.getThreePointersMade(), saveRequest.getThreePointersAttempted(), saveRequest.getThreePointerPercentage());
-        this.setThreePointers(threePointers);
-
-        GenericShotGroup twoPointers = new GenericShotGroup(saveRequest.getTwoPointersMade(), saveRequest.getTwoPointersAttempted(), saveRequest.getTwoPointerPercentage());
-        this.setTwoPointers(twoPointers);
-
-        GenericShotGroup freeThrows = new GenericShotGroup(saveRequest.getFreeThrowsMade(), saveRequest.getFreeThrowsAttempted(), saveRequest.getFreeThrowPercentage());
-        this.setFreeThrows(freeThrows);
-
-        this.setOffensiveRebounds(saveRequest.getOffensiveRebounds());
-        this.setDefensiveRebounds(saveRequest.getDefensiveRebounds());
-        this.setTotalRebounds(saveRequest.getTotalRebounds());
-        this.setAssists(saveRequest.getAssists());
-        this.setSteals(saveRequest.getSteals());
-        this.setBlocks(saveRequest.getBlocks());
-        this.setTurnovers(saveRequest.getTurnovers());
-        this.setPersonalFouls(saveRequest.getPersonalFouls());
-        this.setPoints(saveRequest.getPoints());
     }
 
     public StatisticEntityId getId() {

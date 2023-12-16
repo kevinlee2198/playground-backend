@@ -1,8 +1,8 @@
 package com.wilton.playground.statistic.repository.basketball;
 
-import com.wilton.playground.statistic.domain.StatisticEntityId;
-import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
-import com.wilton.playground.statistic.domain.basketball.InternalBasketballGameTeamScore;
+import com.wilton.playground.domain.statistic.StatisticEntityId;
+import com.wilton.playground.domain.statistic.basketball.BasketballBoxScore;
+import com.wilton.playground.domain.statistic.basketball.InternalBasketballGameTeamScore;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,7 +21,7 @@ public interface BasketballBoxScoreRepository extends JpaRepository<BasketballBo
 
     void deleteAllByGame_IdInAndPlayer_IdIn(Set<Long> gameIds, Set<Long> playerIds);
 
-    @Query("SELECT new com.wilton.playground.statistic.domain.basketball.InternalBasketballGameTeamScore(g.id, t.id, SUM(bs.points)) " +
+    @Query("SELECT new com.wilton.playground.domain.statistic.basketball.InternalBasketballGameTeamScore(g.id, t.id, SUM(bs.points)) " +
             "FROM Game g " +
             "JOIN g.teamInstances t " +
             "JOIN t.players p " +

@@ -2,7 +2,7 @@ package com.wilton.playground.api.statistic.converter;
 
 import com.wilton.playground.api.game.converter.PlayerToPlayerDtoResponseFull;
 import com.wilton.playground.api.statistic.controller.dto.BasketballBoxScoreDto;
-import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
+import com.wilton.playground.domain.statistic.basketball.BasketballBoxScore;
 import org.springframework.core.convert.converter.Converter;
 
 public class BasketballBoxScoreToBasketBoxScoreDtoResponseFull implements Converter<BasketballBoxScore, BasketballBoxScoreDto.Response.Full> {

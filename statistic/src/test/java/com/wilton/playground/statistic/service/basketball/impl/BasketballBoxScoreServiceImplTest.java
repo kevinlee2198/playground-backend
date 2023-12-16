@@ -1,8 +1,8 @@
 package com.wilton.playground.statistic.service.basketball.impl;
 
 import com.wilton.playground.game.service.GameService;
-import com.wilton.playground.statistic.domain.StatisticEntityId;
-import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
+import com.wilton.playground.domain.statistic.StatisticEntityId;
+import com.wilton.playground.domain.statistic.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.repository.basketball.BasketballBoxScoreRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
