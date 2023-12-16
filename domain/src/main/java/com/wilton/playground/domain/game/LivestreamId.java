@@ -1,4 +1,4 @@
-package com.wilton.playground.game.domain;
+package com.wilton.playground.domain.game;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;

@@ -9,7 +9,7 @@ import com.wilton.playground.common.security.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.dto.PermissionAttribute;
 import com.wilton.playground.common.security.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.dto.PermissionResource;
-import com.wilton.playground.game.domain.Player;
+import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.service.PlayerService;
 import com.wilton.playground.game.service.dto.PlayerSaveRequest;

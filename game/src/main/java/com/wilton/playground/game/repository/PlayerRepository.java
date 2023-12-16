@@ -1,6 +1,6 @@
 package com.wilton.playground.game.repository;
 
-import com.wilton.playground.game.domain.Player;
+import com.wilton.playground.domain.game.Player;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;

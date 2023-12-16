@@ -1,7 +1,6 @@
-package com.wilton.playground.game.domain;
+package com.wilton.playground.domain.game;
 
 import com.wilton.playground.domain.AbstractAuditingEntity;
-import com.wilton.playground.game.service.dto.TeamSaveRequest;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -47,12 +46,6 @@ public class Team extends AbstractAuditingEntity<Long> {
 
     public Team(Long id) {
         this.id = id;
-    }
-
-    public Team(TeamSaveRequest teamSaveRequest) {
-        this.id = teamSaveRequest.getId();
-        this.name = teamSaveRequest.getName();
-        this.description = teamSaveRequest.getDescription();
     }
 
     public Long getId() {

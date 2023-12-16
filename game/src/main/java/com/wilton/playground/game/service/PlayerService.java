@@ -1,6 +1,6 @@
 package com.wilton.playground.game.service;
 
-import com.wilton.playground.game.domain.Player;
+import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.game.service.dto.PlayerSaveRequest;
 import org.springframework.security.oauth2.jwt.Jwt;
 

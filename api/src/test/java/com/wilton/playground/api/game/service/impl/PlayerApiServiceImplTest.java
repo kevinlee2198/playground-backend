@@ -1,7 +1,7 @@
 package com.wilton.playground.api.game.service.impl;
 
 import com.wilton.playground.api.game.controller.dto.PlayerDto;
-import com.wilton.playground.game.domain.Player;
+import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.game.service.PlayerService;
 import com.wilton.playground.game.service.dto.PlayerSaveRequest;
 import org.junit.jupiter.api.AfterEach;

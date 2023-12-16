@@ -3,10 +3,10 @@ package com.wilton.playground.api.game.converter;
 
 import com.wilton.playground.api.game.controller.dto.GameDto;
 import com.wilton.playground.common.game.SportType;
-import com.wilton.playground.game.domain.Game;
-import com.wilton.playground.game.domain.Player;
-import com.wilton.playground.game.domain.Team;
-import com.wilton.playground.game.domain.TeamInstance;
+import com.wilton.playground.domain.game.Game;
+import com.wilton.playground.domain.game.Player;
+import com.wilton.playground.domain.game.Team;
+import com.wilton.playground.domain.game.TeamInstance;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;

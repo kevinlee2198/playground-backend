@@ -1,8 +1,8 @@
 package com.wilton.playground.statistic.domain.basketball;
 
 import com.wilton.playground.domain.AbstractAuditingEntity;
-import com.wilton.playground.game.domain.Game;
-import com.wilton.playground.game.domain.Player;
+import com.wilton.playground.domain.game.Game;
+import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.statistic.domain.StatisticEntityId;
 import com.wilton.playground.statistic.service.basketball.dto.BasketballBoxScoreSaveRequest;
 import jakarta.persistence.AttributeOverride;

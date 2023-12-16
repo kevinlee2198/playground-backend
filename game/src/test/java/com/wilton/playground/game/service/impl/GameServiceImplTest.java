@@ -1,8 +1,8 @@
 package com.wilton.playground.game.service.impl;
 
-import com.wilton.playground.game.domain.Game;
-import com.wilton.playground.game.domain.Player;
-import com.wilton.playground.game.domain.TeamInstance;
+import com.wilton.playground.domain.game.Game;
+import com.wilton.playground.domain.game.Player;
+import com.wilton.playground.domain.game.TeamInstance;
 import com.wilton.playground.game.repository.GameRepository;
 import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.repository.TeamRepository;

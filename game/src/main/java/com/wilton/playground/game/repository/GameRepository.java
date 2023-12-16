@@ -1,6 +1,6 @@
 package com.wilton.playground.game.repository;
 
-import com.wilton.playground.game.domain.Game;
+import com.wilton.playground.domain.game.Game;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;

@@ -1,7 +1,6 @@
-package com.wilton.playground.game.domain;
+package com.wilton.playground.domain.game;
 
 import com.wilton.playground.domain.AbstractAuditingEntity;
-import com.wilton.playground.game.service.dto.PlayerSaveRequest;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -47,15 +46,6 @@ public class Player extends AbstractAuditingEntity<Long> {
 
     public Player(Long id) {
         this.id = id;
-    }
-
-    public Player(PlayerSaveRequest playerSaveRequest) {
-        this.id = playerSaveRequest.getId();
-        this.firstName = playerSaveRequest.getFirstName();
-        this.lastName = playerSaveRequest.getLastName();
-        this.age = playerSaveRequest.getAge();
-        this.height = playerSaveRequest.getHeight();
-        this.weight = playerSaveRequest.getWeight();
     }
 
     public Long getId() {

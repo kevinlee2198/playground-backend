@@ -2,8 +2,8 @@ package com.wilton.playground.statistic.service.basketball.impl;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.game.SportType;
-import com.wilton.playground.game.domain.Game;
-import com.wilton.playground.game.domain.Player;
+import com.wilton.playground.domain.game.Game;
+import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.game.service.GameService;
 import com.wilton.playground.statistic.domain.StatisticEntityId;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;

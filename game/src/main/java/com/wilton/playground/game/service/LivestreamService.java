@@ -1,6 +1,6 @@
 package com.wilton.playground.game.service;
 
-import com.wilton.playground.game.domain.Livestream;
+import com.wilton.playground.domain.game.Livestream;
 import com.wilton.playground.game.service.dto.LivestreamSaveRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

@@ -1,8 +1,7 @@
-package com.wilton.playground.game.domain;
+package com.wilton.playground.domain.game;
 
-import com.wilton.playground.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.game.SportType;
-import com.wilton.playground.game.service.dto.GameSaveRequest;
+import com.wilton.playground.domain.AbstractAuditingEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -66,13 +65,6 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public Game(Long id) {
         this.id = id;
-    }
-
-    public Game(GameSaveRequest gameSaveRequest) {
-        this.id = gameSaveRequest.getId();
-        this.startDate = gameSaveRequest.getStartDate();
-        this.endDate = gameSaveRequest.getEndDate();
-        this.sportType = gameSaveRequest.getSportType();
     }
 
     public Long getId() {
@@ -141,12 +133,5 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setLivestreams(Set<Livestream> livestreams) {
         this.livestreams = livestreams;
-    }
-
-    public void addGameSaveRequestData(GameSaveRequest request) {
-        this.id = request.getId();
-        this.startDate = request.getStartDate();
-        this.endDate = request.getEndDate();
-        this.sportType = request.getSportType();
     }
 }

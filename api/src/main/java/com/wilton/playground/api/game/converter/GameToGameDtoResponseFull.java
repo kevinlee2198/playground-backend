@@ -1,7 +1,7 @@
 package com.wilton.playground.api.game.converter;
 
 import com.wilton.playground.api.game.controller.dto.GameDto;
-import com.wilton.playground.game.domain.Game;
+import com.wilton.playground.domain.game.Game;
 import org.springframework.core.convert.converter.Converter;
 
 import java.util.stream.Collectors;

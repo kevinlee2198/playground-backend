@@ -1,4 +1,4 @@
-package com.wilton.playground.game.domain;
+package com.wilton.playground.domain.game;
 
 import com.wilton.playground.domain.AbstractTimestampAuditingEntity;
 import jakarta.persistence.Column;

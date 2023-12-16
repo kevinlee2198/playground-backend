@@ -1,7 +1,7 @@
 package com.wilton.playground.api.game.converter;
 
 import com.wilton.playground.api.game.controller.dto.LivestreamDto;
-import com.wilton.playground.game.domain.Livestream;
+import com.wilton.playground.domain.game.Livestream;
 import org.springframework.core.convert.converter.Converter;
 
 import java.net.URI;

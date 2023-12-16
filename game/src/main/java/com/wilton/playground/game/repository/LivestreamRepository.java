@@ -1,7 +1,7 @@
 package com.wilton.playground.game.repository;
 
-import com.wilton.playground.game.domain.Livestream;
-import com.wilton.playground.game.domain.LivestreamId;
+import com.wilton.playground.domain.game.Livestream;
+import com.wilton.playground.domain.game.LivestreamId;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
