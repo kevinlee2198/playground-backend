@@ -1,4 +1,4 @@
-package com.wilton.playground.common.domain;
+package com.wilton.playground.domain;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;

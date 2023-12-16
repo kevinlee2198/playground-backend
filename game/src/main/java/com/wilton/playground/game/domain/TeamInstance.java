@@ -1,7 +1,7 @@
 package com.wilton.playground.game.domain;
 
-import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.common.domain.EntityAttributeConverter;
+import com.wilton.playground.domain.AbstractAuditingEntity;
+import com.wilton.playground.domain.EntityAttributeConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;

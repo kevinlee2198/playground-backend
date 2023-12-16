@@ -1,6 +1,6 @@
 package com.wilton.playground.game.domain;
 
-import com.wilton.playground.common.domain.AbstractTimestampAuditingEntity;
+import com.wilton.playground.domain.AbstractTimestampAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;

@@ -1,6 +1,6 @@
 package com.wilton.playground.game.domain;
 
-import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.domain.AbstractAuditingEntity;
 import com.wilton.playground.game.service.dto.TeamSaveRequest;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

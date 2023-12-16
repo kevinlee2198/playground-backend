@@ -1,4 +1,4 @@
-package com.wilton.playground.common.domain;
+package com.wilton.playground.domain;
 
 import jakarta.persistence.MappedSuperclass;
 

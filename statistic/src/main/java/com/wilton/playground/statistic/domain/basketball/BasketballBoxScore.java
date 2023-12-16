@@ -1,6 +1,6 @@
 package com.wilton.playground.statistic.domain.basketball;
 
-import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.domain.AbstractAuditingEntity;
 import com.wilton.playground.game.domain.Game;
 import com.wilton.playground.game.domain.Player;
 import com.wilton.playground.statistic.domain.StatisticEntityId;
