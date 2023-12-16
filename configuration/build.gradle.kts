@@ -1,3 +1,5 @@
+import org.springframework.boot.gradle.tasks.bundling.BootJar
+
 plugins {
     id("spring-conventions")
     id("playground-config")
@@ -26,6 +28,6 @@ dependencies {
     testImplementation("org.springframework.security:spring-security-test")
 }
 
-tasks.getByName<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
+tasks.getByName<BootJar>("bootJar") {
     this.archiveBaseName.set("playground")
 }
