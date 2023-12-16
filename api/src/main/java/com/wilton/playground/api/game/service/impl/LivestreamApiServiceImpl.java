@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -38,14 +39,13 @@ public class LivestreamApiServiceImpl implements LivestreamApiService {
     }
 
     @Override
-    public LivestreamDto.Response.Full saveLivestream(String streamer, LivestreamDto.Request.Save saveLivestreamRequest) {
+    public LivestreamDto.Response.Full saveLivestream(Jwt principal, LivestreamDto.Request.Save saveLivestreamRequest) {
         LivestreamSaveRequest saveRequest = conversionService.convert(saveLivestreamRequest, LivestreamSaveRequest.class);
-        saveRequest.setStreamer(streamer);
-        return conversionService.convert(livestreamService.saveLivestream(saveRequest), LivestreamDto.Response.Full.class);
+        return conversionService.convert(livestreamService.saveLivestream(principal, saveRequest), LivestreamDto.Response.Full.class);
     }
 
     @Override
-    public LivestreamDto.Response.Full endLivestream(Long gameId, String streamer) {
-        return conversionService.convert(livestreamService.endLivestream(gameId, streamer), LivestreamDto.Response.Full.class);
+    public LivestreamDto.Response.Full endLivestream(Jwt principal, Long gameId) {
+        return conversionService.convert(livestreamService.endLivestream(principal, gameId), LivestreamDto.Response.Full.class);
     }
 }

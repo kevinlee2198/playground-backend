@@ -14,3 +14,8 @@ playground:
     allowed-headers: '*'
     allow-credentials: true
     max-age: 1800
+
+abac:
+  cerbos:
+    server:
+      url: 'localhost:3593'

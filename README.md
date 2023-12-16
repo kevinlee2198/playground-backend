@@ -1,7 +1,7 @@
 # playground-backend
 
 # How to Create Spring Boot Jar for Production
-In development we run the Spring Boot server by executing the following command:
+In development, we run the Spring Boot server by executing the following command:
 `./gradlew bootRun`
 This is not ideal for production b/c it will download all the dependencies, compile, and then package it into a jar file. This is not ideal, since we want an immediately runnable executable for production. Further, `bootRun` will apply certain development defaults that slow down performance and are not ideal for production.
 
@@ -12,14 +12,36 @@ First you want to clean any artifacts left over by the old build. To do this run
 # Generate a Fat Jar
 This option is useful if you want to launch an embedded web server. This option will build a fat jar, which includes a tomcat server inside the jar file.  
 Run the following commands to generate the fat jar
-```
+```bash
 cd configuration
 ../gradlew bootJar
 ```
 This will generate a fat jar in `configuration/build/libs`  
 To run it, use
-```
+```bash
 java -jar ./playground-0.0.1-SNAPSHOT.jar
 ```
 # Generate a War
 This option is useful if you already have a tomcat server. This option will build a war.
+
+# How to run Cerbos
+Cerbos is an open core, language-agnostic, scalable authorization solution that makes user permissions and authorization simple to implement and manage by writing context-aware access control policies for application resources.
+It is an implementation of an ABAC (Attributed-Based Access Control). It allows the application to check if a user is allowed to perform an action.
+
+See https://docs.cerbos.dev/cerbos/latest/what-is-cerbos
+
+For example, I should not be allowed to modify Amudhan's player even if I am authenticated.
+
+Cerbos runs on a Docker image. To start the Docker image, make sure the server has Docker installed.
+Then run this command (assuming you are at the main playground-background dir)
+```bash
+cd cerbos
+docker run --rm --name cerbos -t  -v $(pwd)/policies:/policies -p 3592:3592 -p 3593:3593 ghcr.io/cerbos/cerbos:latest server
+```
+
+This will run the latest cerbos image and expose two ports:
+- port 3592 exposes http
+- port 3593 exposes grpc which is basically a fast version of http
+To see some documentation, go to `http://localhost:3592/`
+
+Make sure that the `$(pwd)/policies:/policies` portion points to the policies folder with all the yaml files

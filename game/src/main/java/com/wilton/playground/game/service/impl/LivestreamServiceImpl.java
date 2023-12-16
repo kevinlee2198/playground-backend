@@ -2,6 +2,7 @@ package com.wilton.playground.game.service.impl;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.game.GameStateConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.game.domain.Game;
 import com.wilton.playground.game.domain.Livestream;
 import com.wilton.playground.game.domain.LivestreamId;
@@ -12,6 +13,7 @@ import com.wilton.playground.game.service.dto.LivestreamSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,7 +44,7 @@ public class LivestreamServiceImpl implements LivestreamService {
 
     @Override
     @Transactional
-    public Livestream saveLivestream(LivestreamSaveRequest livestreamSaveRequest) {
+    public Livestream saveLivestream(Jwt principal, LivestreamSaveRequest livestreamSaveRequest) {
         Game game = gameService.getGame(livestreamSaveRequest.getGameId()).orElseThrow(() -> new ResourceNotFoundException("game", "id", livestreamSaveRequest.getGameId()));
         if (!GameStateConstants.GameState.LIVE.equals(game.getGameState())) {
             throw new IllegalStateException("Game with id " + livestreamSaveRequest.getGameId() + " is not in correct state to start livestream");
@@ -58,7 +60,8 @@ public class LivestreamServiceImpl implements LivestreamService {
     }
 
     @Override
-    public Livestream endLivestream(Long gameId, String streamer) {
+    public Livestream endLivestream(Jwt principal, Long gameId) {
+        String streamer = SecurityUtil.getPrincipalEmail(principal);
         Livestream livestream = getLivestream(gameId, streamer).orElseThrow(() -> new ResourceNotFoundException("livestream", "id", streamer + " " + gameId));
         livestream.setEndDate(Instant.now());
         return livestreamRepository.save(livestream);

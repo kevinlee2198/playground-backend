@@ -1,5 +1,10 @@
 package com.wilton.playground.game.service.impl;
 
+import com.wilton.playground.common.security.CommonClaims;
+import com.wilton.playground.common.security.PermissionService;
+import com.wilton.playground.common.security.PlaygroundResourceAction;
+import com.wilton.playground.common.security.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.dto.PermissionPrincipal;
 import com.wilton.playground.game.domain.Player;
 import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.service.PlayerService;
@@ -9,7 +14,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.security.oauth2.jwt.Jwt;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -25,11 +36,28 @@ public class PlayerServiceImplTest {
     private PlayerService playerService;
     @Mock
     private PlayerRepository playerRepository;
+    @Mock
+    private PermissionService permissionService;
+    private Jwt principal;
 
     @BeforeEach
     public void setUp() {
         closeable = MockitoAnnotations.openMocks(this);
-        playerService = new PlayerServiceImpl(playerRepository);
+        playerService = new PlayerServiceImpl(playerRepository, permissionService);
+
+        Map<PlaygroundResourceAction, Boolean> permissionMap = new HashMap<>();
+        permissionMap.put(PlaygroundResourceAction.READ, true);
+        permissionMap.put(PlaygroundResourceAction.CREATE, true);
+        permissionMap.put(PlaygroundResourceAction.UPDATE, true);
+        permissionMap.put(PlaygroundResourceAction.DELETE, true);
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class))).thenReturn(permissionMap);
+
+        String tokenValue = "token-value";
+        Instant issuedAt = Instant.now();
+        Instant expiresAt = issuedAt.plus(6, ChronoUnit.DAYS);
+        Map<String, Object> headers = Collections.singletonMap("some-header", "header-value");
+        Map<String, Object> claims = Collections.singletonMap(CommonClaims.EMAIL, "user@email.com");
+        principal = new Jwt(tokenValue, issuedAt, expiresAt, headers, claims);
     }
 
     @AfterEach
@@ -51,7 +79,7 @@ public class PlayerServiceImplTest {
     }
 
     @Test
-    public void testSavePlayer() {
+    public void testSavePlayer_create() {
         PlayerSaveRequest request = new PlayerSaveRequest(
                 null, "Kevin", "Lee", 24, 80F, 180F
         );
@@ -62,10 +90,9 @@ public class PlayerServiceImplTest {
         expected.setAge(request.getAge());
         expected.setHeight(request.getHeight());
         expected.setWeight(request.getWeight());
-        expected.setId(10L);
         when(playerRepository.save(any(Player.class))).thenReturn(expected);
 
-        Player savedPlayer = playerService.savePlayer(request);
+        Player savedPlayer = playerService.savePlayer(principal, request);
 
         assertEquals(expected.getId(), savedPlayer.getId());
         assertEquals(expected.getFirstName(), savedPlayer.getFirstName());
@@ -79,7 +106,12 @@ public class PlayerServiceImplTest {
     @Test
     public void testDeletePlayer() {
         final Long idToDelete = 2L;
-        playerService.deletePlayer(idToDelete);
-        verify(playerRepository).deleteById(idToDelete);
+        Player player = new Player();
+        player.setId(idToDelete);
+        Optional<Player> playerOptional = Optional.of(player);
+        when(playerRepository.findById(anyLong())).thenReturn(playerOptional);
+
+        playerService.deletePlayer(principal, idToDelete);
+        verify(playerRepository).delete(player);
     }
 }

@@ -7,13 +7,13 @@ import com.wilton.playground.game.repository.TeamRepository;
 import com.wilton.playground.game.service.TeamService;
 import com.wilton.playground.game.service.dto.TeamSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import java.util.Collection;
 import java.util.Collections;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -35,13 +35,8 @@ public class TeamServiceImpl implements TeamService {
     }
 
     @Override
-    public List<Team> getTeams(Set<Long> ids) {
-        return teamRepository.findAllById(ids);
-    }
-
-    @Override
     @Transactional
-    public Team saveTeam(TeamSaveRequest teamSaveRequest) {
+    public Team saveTeam(Jwt principal, TeamSaveRequest teamSaveRequest) {
         return teamRepository.save(convertTeamSaveRequestToTeam(teamSaveRequest));
     }
 
@@ -63,7 +58,7 @@ public class TeamServiceImpl implements TeamService {
     }
 
     @Override
-    public void deleteTeam(Long id) {
+    public void deleteTeam(Jwt principal, Long id) {
         teamRepository.deleteById(id);
     }
 }

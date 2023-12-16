@@ -8,6 +8,7 @@ import com.wilton.playground.game.service.TeamService;
 import com.wilton.playground.game.service.dto.TeamSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -29,22 +30,22 @@ public class TeamApiServiceImpl implements TeamApiService {
     }
 
     @Override
-    public TeamDto.Response.Full createNewTeam(TeamDto.Request.Save saveTeamRequest) {
-        return saveTeam(null, saveTeamRequest);
+    public TeamDto.Response.Full createNewTeam(Jwt principal, TeamDto.Request.Save saveTeamRequest) {
+        return saveTeam(principal, null, saveTeamRequest);
     }
 
     @Override
-    public TeamDto.Response.Full saveTeam(Long id, TeamDto.Request.Save saveTeamRequest) {
+    public TeamDto.Response.Full saveTeam(Jwt principal, Long id, TeamDto.Request.Save saveTeamRequest) {
         TeamSaveRequest requestInternal = conversionService.convert(saveTeamRequest, TeamSaveRequest.class);
         if (requestInternal == null) {
             throw new PlaygroundConversionException("Unable to convert saveTeamRequest to TeamSaveRequest");
         }
         requestInternal.setId(id);
-        return conversionService.convert(teamService.saveTeam(requestInternal), TeamDto.Response.Full.class);
+        return conversionService.convert(teamService.saveTeam(principal, requestInternal), TeamDto.Response.Full.class);
     }
 
     @Override
-    public void deleteTeam(Long id) {
-        teamService.deleteTeam(id);
+    public void deleteTeam(Jwt principal, Long id) {
+        teamService.deleteTeam(principal, id);
     }
 }

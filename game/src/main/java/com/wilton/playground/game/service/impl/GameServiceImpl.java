@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,7 +79,7 @@ public class GameServiceImpl implements GameService {
 
     @Override
     @Transactional
-    public Game saveGame(GameSaveRequest gameSaveRequest) {
+    public Game saveGame(Jwt principal, GameSaveRequest gameSaveRequest) {
         Game gameToSave;
         if (gameSaveRequest.getId() == null) {
             gameToSave = new Game(gameSaveRequest);
@@ -146,7 +147,7 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public void deleteGame(Long id) {
+    public void deleteGame(Jwt principal, Long id) {
         gameRepository.deleteById(id);
     }
 }

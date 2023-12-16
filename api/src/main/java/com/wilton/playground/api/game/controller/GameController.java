@@ -5,6 +5,8 @@ import com.wilton.playground.api.game.service.GameApiService;
 import com.wilton.playground.api.game.service.GameEventApiService;
 import com.wilton.playground.common.game.SportType;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,28 +35,33 @@ public class GameController {
     }
 
     @PostMapping
-    public GameDto.Response.Full createNewGame(@Validated @RequestBody GameDto.Request.Save saveGameRequest) {
-        return gameApiService.createNewGame(saveGameRequest);
+    public GameDto.Response.Full createNewGame(@AuthenticationPrincipal Jwt principal,
+                                               @Validated @RequestBody GameDto.Request.Save saveGameRequest) {
+        return gameApiService.createNewGame(principal, saveGameRequest);
     }
 
     @PutMapping("/{id}")
-    public GameDto.Response.Full saveGame(@PathVariable Long id, @Validated @RequestBody GameDto.Request.Save saveGameRequest) {
-        return gameApiService.saveGame(id, saveGameRequest);
+    public GameDto.Response.Full saveGame(@AuthenticationPrincipal Jwt principal,
+                                          @PathVariable Long id, @Validated @RequestBody GameDto.Request.Save saveGameRequest) {
+        return gameApiService.saveGame(principal, id, saveGameRequest);
     }
 
     @DeleteMapping("/{id}")
-    public void deleteGame(@PathVariable Long id) {
-        gameApiService.deleteGame(id);
+    public void deleteGame(@AuthenticationPrincipal Jwt principal,
+                           @PathVariable Long id) {
+        gameApiService.deleteGame(principal, id);
     }
 
     @PutMapping("/{id}/start")
-    public boolean startGame(@PathVariable Long id) {
-        return gameEventApiService.startGame(id);
+    public boolean startGame(@AuthenticationPrincipal Jwt principal,
+                             @PathVariable Long id) {
+        return gameEventApiService.startGame(principal, id);
     }
 
     @PutMapping("/{id}/finish")
-    public boolean finishGame(@PathVariable Long id) {
-        return gameEventApiService.finishGame(id);
+    public boolean finishGame(@AuthenticationPrincipal Jwt principal,
+                              @PathVariable Long id) {
+        return gameEventApiService.finishGame(principal, id);
     }
 
     @GetMapping("/sport-types")

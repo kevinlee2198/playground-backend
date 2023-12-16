@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Collections;
 import java.util.Optional;
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +30,7 @@ public class TeamApiServiceImplTest {
     private TeamService teamService;
     @Mock
     private ConversionService conversionService;
+    private Jwt principal;
 
     @BeforeEach
     public void setUp() {
@@ -85,11 +88,11 @@ public class TeamApiServiceImplTest {
                 Collections.emptySet()
         );
 
-        when(teamService.saveTeam(any(TeamSaveRequest.class))).thenReturn(savedTeam);
+        when(teamService.saveTeam(any(), any(TeamSaveRequest.class))).thenReturn(savedTeam);
         when(conversionService.convert(request, TeamSaveRequest.class)).thenReturn(teamSaveRequest);
         when(conversionService.convert(savedTeam, TeamDto.Response.Full.class)).thenReturn(expected);
 
-        TeamDto.Response.Full savedDto = teamApiService.createNewTeam(request);
+        TeamDto.Response.Full savedDto = teamApiService.createNewTeam(principal, request);
 
         assertEquals(expected.id(), savedDto.id());
         assertEquals(expected.name(), savedDto.name());
@@ -121,11 +124,11 @@ public class TeamApiServiceImplTest {
                 Collections.emptySet()
         );
 
-        when(teamService.saveTeam(any(TeamSaveRequest.class))).thenReturn(savedTeam);
+        when(teamService.saveTeam(any(), any(TeamSaveRequest.class))).thenReturn(savedTeam);
         when(conversionService.convert(request, TeamSaveRequest.class)).thenReturn(teamSaveRequest);
         when(conversionService.convert(savedTeam, TeamDto.Response.Full.class)).thenReturn(expected);
 
-        TeamDto.Response.Full savedDto = teamApiService.createNewTeam(request);
+        TeamDto.Response.Full savedDto = teamApiService.createNewTeam(principal, request);
 
         assertEquals(expected.id(), savedDto.id());
         assertEquals(expected.name(), savedDto.name());
@@ -135,7 +138,7 @@ public class TeamApiServiceImplTest {
     @Test
     public void testDeleteTeam() {
         final Long idToDelete = 2L;
-        teamApiService.deleteTeam(idToDelete);
-        verify(teamService).deleteTeam(idToDelete);
+        teamApiService.deleteTeam(principal, idToDelete);
+        verify(teamService).deleteTeam(any(), eq(idToDelete));
     }
 }

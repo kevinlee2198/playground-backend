@@ -2,6 +2,7 @@ package com.wilton.playground.api.game.service;
 
 import com.wilton.playground.api.game.controller.dto.TeamDto;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 public interface TeamApiService {
 
@@ -17,25 +18,28 @@ public interface TeamApiService {
     /**
      * Creates a new team
      *
+     * @param principal       the user creating the team
      * @param saveTeamRequest team to be saved
      * @return saved team
      */
-    TeamDto.Response.Full createNewTeam(TeamDto.Request.Save saveTeamRequest);
+    TeamDto.Response.Full createNewTeam(Jwt principal, TeamDto.Request.Save saveTeamRequest);
 
     /**
      * Saves a team
      * Creates a new team if it does not exist, otherwise updates it
      *
+     * @param principal       the user saving the team
      * @param id              team id to update
      * @param saveTeamRequest team to be saved
      * @return saved team
      */
-    TeamDto.Response.Full saveTeam(Long id, TeamDto.Request.Save saveTeamRequest);
+    TeamDto.Response.Full saveTeam(Jwt principal, Long id, TeamDto.Request.Save saveTeamRequest);
 
     /**
      * Deletes a team
      *
-     * @param id team ID
+     * @param principal the user deleting the team
+     * @param id        team ID
      */
-    void deleteTeam(Long id);
+    void deleteTeam(Jwt principal, Long id);
 }

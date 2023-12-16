@@ -15,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.Instant;
 import java.util.HashSet;
@@ -41,6 +42,7 @@ public class GameServiceImplTest {
     private TeamRepository teamRepository;
     @Captor
     private ArgumentCaptor<Game> gameArgumentCaptor;
+    private Jwt principal;
 
     @BeforeEach
     public void setUp() {
@@ -66,7 +68,7 @@ public class GameServiceImplTest {
 
     @Test
     public void testDeleteGame() {
-        gameService.deleteGame(1L);
+        gameService.deleteGame(principal, 1L);
         verify(gameRepository).deleteById(1L);
     }
 
@@ -95,7 +97,7 @@ public class GameServiceImplTest {
             return player;
         });
         when(gameRepository.save(any(Game.class))).thenReturn(expected);
-        Game result = gameService.saveGame(gameSaveRequest);
+        Game result = gameService.saveGame(principal, gameSaveRequest);
         assertEquals(expected.getId(), result.getId());
 
         verify(gameRepository).save(gameArgumentCaptor.capture());
@@ -152,7 +154,7 @@ public class GameServiceImplTest {
         Game expected = new Game();
         expected.setId(10L);
         when(gameRepository.save(any(Game.class))).thenReturn(expected);
-        Game result = gameService.saveGame(gameSaveRequest);
+        Game result = gameService.saveGame(principal, gameSaveRequest);
         assertEquals(expected.getId(), result.getId());
 
         verify(gameRepository).save(gameArgumentCaptor.capture());

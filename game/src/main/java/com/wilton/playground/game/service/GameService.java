@@ -6,6 +6,7 @@ import com.wilton.playground.game.domain.search.SearchableGameField;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
 import java.util.Optional;
@@ -24,7 +25,7 @@ public interface GameService {
     /**
      * Search for games that meet the filter criteria
      *
-     * @param filters the filters to run on the games
+     * @param filters  the filters to run on the games
      * @param pageable how to page the data
      * @return games of interest
      */
@@ -34,15 +35,17 @@ public interface GameService {
      * Saves a game
      * Games can only be saved when they are in the {@link GameState#PENDING} state
      *
+     * @param principal       user who is saving the game
      * @param gameSaveRequest game to be saved
      * @return saved game
      */
-    Game saveGame(GameSaveRequest gameSaveRequest);
+    Game saveGame(Jwt principal, GameSaveRequest gameSaveRequest);
 
     /**
      * Delete a game
      *
-     * @param id game id
+     * @param principal user who is deleting the game
+     * @param id        game id
      */
-    void deleteGame(Long id);
+    void deleteGame(Jwt principal, Long id);
 }
