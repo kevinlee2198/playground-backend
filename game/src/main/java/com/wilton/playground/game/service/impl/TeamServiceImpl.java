@@ -7,6 +7,7 @@ import com.wilton.playground.game.repository.TeamRepository;
 import com.wilton.playground.game.service.TeamService;
 import com.wilton.playground.game.service.dto.TeamSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,11 +23,13 @@ import java.util.stream.Collectors;
 public class TeamServiceImpl implements TeamService {
     private final TeamRepository teamRepository;
     private final PlayerRepository playerRepository;
+    private final ConversionService conversionService;
 
     @Autowired
-    public TeamServiceImpl(TeamRepository teamRepository, PlayerRepository playerRepository) {
+    public TeamServiceImpl(TeamRepository teamRepository, PlayerRepository playerRepository, ConversionService conversionService) {
         this.teamRepository = teamRepository;
         this.playerRepository = playerRepository;
+        this.conversionService = conversionService;
     }
 
     @Override
@@ -41,7 +44,7 @@ public class TeamServiceImpl implements TeamService {
     }
 
     private Team convertTeamSaveRequestToTeam(TeamSaveRequest teamSaveRequest) {
-        Team detachedTeam = new Team(teamSaveRequest);
+        Team detachedTeam = conversionService.convert(teamSaveRequest, Team.class);
         detachedTeam.setPlayers(getPlayersInTeam(teamSaveRequest.getPlayerIds()));
         return detachedTeam;
     }

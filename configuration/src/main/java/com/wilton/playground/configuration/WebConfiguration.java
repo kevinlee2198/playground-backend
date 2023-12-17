@@ -12,6 +12,9 @@ import com.wilton.playground.api.game.converter.TeamInstanceToTeamInstanceDtoRes
 import com.wilton.playground.api.game.converter.TeamToTeamDtoResponseFull;
 import com.wilton.playground.api.statistic.converter.BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.api.statistic.converter.BasketballBoxScoreToBasketBoxScoreDtoResponseFull;
+import com.wilton.playground.game.converter.GameSaveRequestToGame;
+import com.wilton.playground.game.converter.PlayerSaveRequestToPlayer;
+import com.wilton.playground.game.converter.TeamSaveRequestToTeam;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,12 +44,15 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest());
         registry.addConverter(new BasketballBoxScoreToBasketBoxScoreDtoResponseFull());
         registry.addConverter(new GameDtoRequestSaveToGameSaveRequest());
+        registry.addConverter(new GameSaveRequestToGame());
         registry.addConverter(new GameToGameDtoResponseFull());
         registry.addConverter(new LivestreamDtoRequestSaveToLivestreamSaveRequest());
         registry.addConverter(new LivestreamToLivestreamDtoResponseFull());
         registry.addConverter(new PlayerDtoRequestSaveToPlayerSaveRequest());
+        registry.addConverter(new PlayerSaveRequestToPlayer());
         registry.addConverter(new PlayerToPlayerDtoResponseFull());
         registry.addConverter(new TeamDtoRequestSaveToTeamSaveRequest());
+        registry.addConverter(new TeamSaveRequestToTeam());
         registry.addConverter(new TeamToTeamDtoResponseFull());
         registry.addConverter(new TeamInstanceDtoRequestSaveToTeamInstanceSaveRequest());
         registry.addConverter(new TeamInstanceToTeamInstanceDtoResponseFull());

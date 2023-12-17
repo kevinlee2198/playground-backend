@@ -14,6 +14,7 @@ import com.wilton.playground.statistic.service.basketball.dto.BasketballBoxScore
 import com.wilton.playground.statistic.service.basketball.dto.BasketballGameScore;
 import com.wilton.playground.statistic.service.basketball.dto.BasketballTeamScore;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -31,11 +32,13 @@ import static java.util.stream.Collectors.groupingBy;
 public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService {
     private final BasketballBoxScoreRepository basketballBoxScoreRepository;
     private final GameService gameService;
+    private final ConversionService conversionService;
 
     @Autowired
-    public BasketballBoxScoreServiceImpl(BasketballBoxScoreRepository basketballBoxScoreRepository, GameService gameService) {
+    public BasketballBoxScoreServiceImpl(BasketballBoxScoreRepository basketballBoxScoreRepository, GameService gameService, ConversionService conversionService) {
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
         this.gameService = gameService;
+        this.conversionService = conversionService;
     }
 
     @Override
@@ -58,7 +61,7 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
     public BasketballBoxScore saveBoxScore(BasketballBoxScoreSaveRequest saveRequest) {
         Game game = getGameAndValidateType(saveRequest.getGameId());
         Player player = new Player(saveRequest.getPlayerId());
-        BasketballBoxScore detachedBoxScoreStatistics = new BasketballBoxScore(saveRequest);
+        BasketballBoxScore detachedBoxScoreStatistics = conversionService.convert(saveRequest, BasketballBoxScore.class);
         detachedBoxScoreStatistics.setPlayer(player);
         detachedBoxScoreStatistics.setGame(game);
         detachedBoxScoreStatistics.setId(new StatisticEntityId(player.getId(), game.getId()));

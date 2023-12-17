@@ -15,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.Instant;
@@ -40,6 +41,8 @@ public class GameServiceImplTest {
     private PlayerRepository playerRepository;
     @Mock
     private TeamRepository teamRepository;
+    @Mock
+    private ConversionService conversionService;
     @Captor
     private ArgumentCaptor<Game> gameArgumentCaptor;
     private Jwt principal;
@@ -47,7 +50,7 @@ public class GameServiceImplTest {
     @BeforeEach
     public void setUp() {
         closeable = MockitoAnnotations.openMocks(this);
-        gameService = new GameServiceImpl(gameRepository, playerRepository, teamRepository);
+        gameService = new GameServiceImpl(gameRepository, playerRepository, teamRepository, conversionService);
     }
 
     @AfterEach
@@ -90,6 +93,8 @@ public class GameServiceImplTest {
 
         Game expected = new Game();
         expected.setId(10L);
+
+        when(conversionService.convert(gameSaveRequest, Game.class)).thenReturn(expected);
 
         when(playerRepository.getReferenceById(anyLong())).thenAnswer(invocationOnMock -> {
             Player player = new Player();

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.Instant;
@@ -38,12 +39,14 @@ public class PlayerServiceImplTest {
     private PlayerRepository playerRepository;
     @Mock
     private PermissionService permissionService;
+    @Mock
+    private ConversionService conversionService;
     private Jwt principal;
 
     @BeforeEach
     public void setUp() {
         closeable = MockitoAnnotations.openMocks(this);
-        playerService = new PlayerServiceImpl(playerRepository, permissionService);
+        playerService = new PlayerServiceImpl(playerRepository, permissionService, conversionService);
 
         Map<PlaygroundResourceAction, Boolean> permissionMap = new HashMap<>();
         permissionMap.put(PlaygroundResourceAction.READ, true);
@@ -90,6 +93,7 @@ public class PlayerServiceImplTest {
         expected.setAge(request.getAge());
         expected.setHeight(request.getHeight());
         expected.setWeight(request.getWeight());
+        when(conversionService.convert(request, Player.class)).thenReturn(expected);
         when(playerRepository.save(any(Player.class))).thenReturn(expected);
 
         Player savedPlayer = playerService.savePlayer(principal, request);

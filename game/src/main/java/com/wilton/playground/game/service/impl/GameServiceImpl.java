@@ -15,6 +15,7 @@ import com.wilton.playground.game.service.dto.GameSaveRequest;
 import com.wilton.playground.game.service.dto.TeamInstanceSaveRequest;
 import jakarta.persistence.criteria.Join;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -38,12 +39,14 @@ public class GameServiceImpl implements GameService {
     private final GameRepository gameRepository;
     private final PlayerRepository playerRepository;
     private final TeamRepository teamRepository;
+    private final ConversionService conversionService;
 
     @Autowired
-    public GameServiceImpl(GameRepository gameRepository, PlayerRepository playerRepository, TeamRepository teamRepository) {
+    public GameServiceImpl(GameRepository gameRepository, PlayerRepository playerRepository, TeamRepository teamRepository, ConversionService conversionService) {
         this.gameRepository = gameRepository;
         this.playerRepository = playerRepository;
         this.teamRepository = teamRepository;
+        this.conversionService = conversionService;
     }
 
     @Override
@@ -82,16 +85,22 @@ public class GameServiceImpl implements GameService {
     public Game saveGame(Jwt principal, GameSaveRequest gameSaveRequest) {
         Game gameToSave;
         if (gameSaveRequest.getId() == null) {
-            gameToSave = new Game(gameSaveRequest);
+            gameToSave = conversionService.convert(gameSaveRequest, Game.class);
         } else {
             gameToSave = getGame(gameSaveRequest.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameSaveRequest.getId()));
-            gameToSave.addGameSaveRequestData(gameSaveRequest);
+            addGameSaveRequestData(gameToSave, gameSaveRequest);
         }
 
         Set<Long> teamInstanceIdsThatHaveBeenUpdated = upsertTeamInstanceEntities(gameToSave, gameSaveRequest);
         removeTeamInstances(gameToSave, teamInstanceIdsThatHaveBeenUpdated);
         return gameRepository.save(gameToSave);
+    }
+
+    private void addGameSaveRequestData(Game game, GameSaveRequest gameSaveRequest) {
+        game.setStartDate(gameSaveRequest.getStartDate());
+        game.setEndDate(gameSaveRequest.getEndDate());
+        game.setSportType(gameSaveRequest.getSportType());
     }
 
     private Set<Long> upsertTeamInstanceEntities(Game gameToSave, GameSaveRequest gameSaveRequest) {

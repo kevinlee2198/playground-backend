@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Collections;
@@ -30,12 +31,14 @@ public class TeamServiceImplTest {
     private TeamRepository teamRepository;
     @Mock
     private PlayerRepository playerRepository;
+    @Mock
+    private ConversionService conversionService;
     private Jwt principal;
 
     @BeforeEach
     public void setUp() {
         closeable = MockitoAnnotations.openMocks(this);
-        teamService = new TeamServiceImpl(teamRepository, playerRepository);
+        teamService = new TeamServiceImpl(teamRepository, playerRepository, conversionService);
     }
 
     @AfterEach
@@ -66,6 +69,7 @@ public class TeamServiceImplTest {
         expected.setId(5L);
         expected.setName(teamSaveRequest.getName());
         expected.setDescription(teamSaveRequest.getDescription());
+        when(conversionService.convert(teamSaveRequest, Team.class)).thenReturn(expected);
         when(teamRepository.save(any(Team.class))).thenReturn(expected);
 
         Team savedTeam = teamService.saveTeam(principal, teamSaveRequest);

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -28,11 +29,13 @@ public class BasketballBoxScoreServiceImplTest {
     private BasketballBoxScoreRepository basketballBoxScoreRepository;
     @Mock
     private GameService gameService;
+    @Mock
+    private ConversionService conversionService;
 
     @BeforeEach
     public void setUp() {
         closeable = MockitoAnnotations.openMocks(this);
-        basketballBoxScoreService = new BasketballBoxScoreServiceImpl(basketballBoxScoreRepository, gameService);
+        basketballBoxScoreService = new BasketballBoxScoreServiceImpl(basketballBoxScoreRepository, gameService, conversionService);
     }
 
     @AfterEach
