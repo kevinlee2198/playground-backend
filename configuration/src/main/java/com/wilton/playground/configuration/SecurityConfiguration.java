@@ -60,7 +60,7 @@ public class SecurityConfiguration {
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/actuator/**")).permitAll()
                         // h2 console for dev db access
                         .requestMatchers(mvc.pattern("/h2-console/**")).permitAll()
-                        .anyRequest().permitAll())
+                        .anyRequest().authenticated())
                 .exceptionHandling(httpSecurityExceptionHandlingConfigurer -> httpSecurityExceptionHandlingConfigurer
                         .authenticationEntryPoint(playgroundDelegatingHandlerExceptionResolver)
                         .accessDeniedHandler(playgroundDelegatingHandlerExceptionResolver));
