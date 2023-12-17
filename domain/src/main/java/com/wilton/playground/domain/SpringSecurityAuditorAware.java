@@ -1,4 +1,4 @@
-package com.wilton.playground.configuration.security;
+package com.wilton.playground.domain;
 
 import com.wilton.playground.common.security.SecurityUtil;
 import org.springframework.data.domain.AuditorAware;
@@ -11,7 +11,6 @@ import java.util.Optional;
  */
 @Component
 public class SpringSecurityAuditorAware implements AuditorAware<String> {
-
     @Override
     public Optional<String> getCurrentAuditor() {
         return SecurityUtil.getPrincipalEmail();
