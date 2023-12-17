@@ -1,4 +1,4 @@
-package com.wilton.playground.common.domain.search;
+package com.wilton.playground.domain.search;
 
 import java.time.Instant;
 import java.util.function.Function;

@@ -1,8 +1,8 @@
 package com.wilton.playground.api.search.service.impl;
 
 import com.wilton.playground.api.search.controller.dto.ApiFilter;
-import com.wilton.playground.common.domain.search.AbstractFilter;
-import com.wilton.playground.common.domain.search.SearchableField;
+import com.wilton.playground.domain.search.AbstractFilter;
+import com.wilton.playground.domain.search.SearchableField;
 
 import java.util.Arrays;
 

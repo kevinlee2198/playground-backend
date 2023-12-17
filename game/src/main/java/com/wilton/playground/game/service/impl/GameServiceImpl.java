@@ -1,7 +1,7 @@
 package com.wilton.playground.game.service.impl;
 
-import com.wilton.playground.common.domain.search.AbstractFilter;
-import com.wilton.playground.common.domain.search.MultipleItemFilter;
+import com.wilton.playground.domain.search.AbstractFilter;
+import com.wilton.playground.domain.search.MultipleItemFilter;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Player;
@@ -31,7 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.wilton.playground.common.domain.search.FilterToSpecificationConverter.createSpecification;
+import static com.wilton.playground.domain.search.FilterToSpecificationConverter.createSpecification;
 import static org.springframework.data.jpa.domain.Specification.allOf;
 
 @Service

@@ -1,8 +1,8 @@
 package com.wilton.playground.game.domain.search;
 
-import com.wilton.playground.common.domain.search.QueryOperator;
-import com.wilton.playground.common.domain.search.SearchableField;
-import com.wilton.playground.common.domain.search.TypeConverter;
+import com.wilton.playground.domain.search.QueryOperator;
+import com.wilton.playground.domain.search.SearchableField;
+import com.wilton.playground.domain.search.TypeConverter;
 import com.wilton.playground.common.game.SportType;
 
 import java.util.Set;

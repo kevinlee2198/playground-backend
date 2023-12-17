@@ -1,10 +1,10 @@
 package com.wilton.playground.api.search.service.impl;
 
 import com.wilton.playground.api.search.controller.dto.ApiFilter;
-import com.wilton.playground.common.domain.search.AbstractFilter;
-import com.wilton.playground.common.domain.search.MultipleItemFilter;
-import com.wilton.playground.common.domain.search.QueryOperator;
-import com.wilton.playground.common.domain.search.SingleItemFilter;
+import com.wilton.playground.domain.search.AbstractFilter;
+import com.wilton.playground.domain.search.MultipleItemFilter;
+import com.wilton.playground.domain.search.QueryOperator;
+import com.wilton.playground.domain.search.SingleItemFilter;
 import com.wilton.playground.game.domain.search.SearchableGameField;
 import org.junit.jupiter.api.Test;
 

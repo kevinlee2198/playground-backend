@@ -1,4 +1,4 @@
-package com.wilton.playground.common.domain.search;
+package com.wilton.playground.domain.search;
 
 import com.wilton.playground.common.game.SportType;
 import org.junit.jupiter.api.Test;

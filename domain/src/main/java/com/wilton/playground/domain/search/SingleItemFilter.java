@@ -1,4 +1,4 @@
-package com.wilton.playground.common.domain.search;
+package com.wilton.playground.domain.search;
 
 public class SingleItemFilter<E extends SearchableField> extends AbstractFilter<E> {
     private final Object value;
