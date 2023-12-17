@@ -6,7 +6,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.domain.game.TeamInstance;
-import com.wilton.playground.game.domain.search.SearchableGameField;
+import com.wilton.playground.game.search.SearchableGameField;
 import com.wilton.playground.game.repository.GameRepository;
 import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.repository.TeamRepository;

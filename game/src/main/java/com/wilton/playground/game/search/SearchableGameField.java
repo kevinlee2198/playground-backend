@@ -1,4 +1,4 @@
-package com.wilton.playground.game.domain.search;
+package com.wilton.playground.game.search;
 
 import com.wilton.playground.domain.search.QueryOperator;
 import com.wilton.playground.domain.search.SearchableField;

@@ -4,7 +4,7 @@ import com.wilton.playground.api.game.controller.dto.GameDto;
 import com.wilton.playground.api.search.controller.dto.ApiFilter;
 import com.wilton.playground.api.search.service.SearchApiService;
 import com.wilton.playground.domain.search.AbstractFilter;
-import com.wilton.playground.game.domain.search.SearchableGameField;
+import com.wilton.playground.game.search.SearchableGameField;
 import com.wilton.playground.game.service.GameService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;

@@ -5,7 +5,7 @@ import com.wilton.playground.domain.search.AbstractFilter;
 import com.wilton.playground.domain.search.MultipleItemFilter;
 import com.wilton.playground.domain.search.QueryOperator;
 import com.wilton.playground.domain.search.SingleItemFilter;
-import com.wilton.playground.game.domain.search.SearchableGameField;
+import com.wilton.playground.game.search.SearchableGameField;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;

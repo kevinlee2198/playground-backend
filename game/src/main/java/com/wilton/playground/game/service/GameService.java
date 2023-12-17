@@ -2,7 +2,7 @@ package com.wilton.playground.game.service;
 
 import com.wilton.playground.domain.search.AbstractFilter;
 import com.wilton.playground.domain.game.Game;
-import com.wilton.playground.game.domain.search.SearchableGameField;
+import com.wilton.playground.game.search.SearchableGameField;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
