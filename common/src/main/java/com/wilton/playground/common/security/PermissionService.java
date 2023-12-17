@@ -2,9 +2,10 @@ package com.wilton.playground.common.security;
 
 import com.wilton.playground.common.security.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.dto.PermissionResource;
 
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 public interface PermissionService {
 
@@ -22,6 +23,8 @@ public interface PermissionService {
      *
      * @param permissionPrincipal the user performing the actions
      * @param actionsOnResources  the actions being performed on the resources
+     * @return the key is the resource that is being acted upon (kind and id)
+     *         the value is the map of the permissions - true if accessible, false if not accessible
      */
-    void hasPermission(PermissionPrincipal permissionPrincipal, Set<PermissionActionsOnResource> actionsOnResources);
+    Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> hasPermission(PermissionPrincipal permissionPrincipal, List<PermissionActionsOnResource> actionsOnResources);
 }

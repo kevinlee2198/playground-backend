@@ -9,6 +9,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webflux")
 
     implementation(libs.apache.commons.collections)
+    implementation(libs.apache.commons.lang3)
 
     // Google
     implementation(platform(libs.google.cloud.bom))

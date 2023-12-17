@@ -6,6 +6,7 @@ cerbos = '0.8.0'
 
 [libraries]
 apache-commons-collections = { module = "org.apache.commons:commons-collections4", version.ref = "apache-commons-collections" }
+apache-commons-lang3 = { module = "org.apache.commons:commons-lang3" }
 spring-state-machine = { module = "org.springframework.statemachine:spring-statemachine-core", version.ref = "spring-state-machine" }
 
 # Google

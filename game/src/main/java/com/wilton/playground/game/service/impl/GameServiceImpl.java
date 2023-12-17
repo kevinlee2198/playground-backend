@@ -1,15 +1,22 @@
 package com.wilton.playground.game.service.impl;
 
-import com.wilton.playground.domain.search.AbstractFilter;
-import com.wilton.playground.domain.search.MultipleItemFilter;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.PermissionService;
+import com.wilton.playground.common.security.PlaygroundResourceAction;
+import com.wilton.playground.common.security.PlaygroundRole;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.dto.PermissionResource;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.domain.game.TeamInstance;
-import com.wilton.playground.game.search.SearchableGameField;
+import com.wilton.playground.domain.search.AbstractFilter;
+import com.wilton.playground.domain.search.MultipleItemFilter;
 import com.wilton.playground.game.repository.GameRepository;
 import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.repository.TeamRepository;
+import com.wilton.playground.game.search.SearchableGameField;
 import com.wilton.playground.game.service.GameService;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
 import com.wilton.playground.game.service.dto.TeamInstanceSaveRequest;
@@ -21,9 +28,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -39,13 +46,17 @@ public class GameServiceImpl implements GameService {
     private final GameRepository gameRepository;
     private final PlayerRepository playerRepository;
     private final TeamRepository teamRepository;
+    private final PermissionService permissionService;
     private final ConversionService conversionService;
 
     @Autowired
-    public GameServiceImpl(GameRepository gameRepository, PlayerRepository playerRepository, TeamRepository teamRepository, ConversionService conversionService) {
+    public GameServiceImpl(GameRepository gameRepository, PlayerRepository playerRepository,
+                           TeamRepository teamRepository, PermissionService permissionService,
+                           ConversionService conversionService) {
         this.gameRepository = gameRepository;
         this.playerRepository = playerRepository;
         this.teamRepository = teamRepository;
+        this.permissionService = permissionService;
         this.conversionService = conversionService;
     }
 
@@ -81,11 +92,11 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    @Transactional
     public Game saveGame(Jwt principal, GameSaveRequest gameSaveRequest) {
         Game gameToSave;
         if (gameSaveRequest.getId() == null) {
-            gameToSave = conversionService.convert(gameSaveRequest, Game.class);
+            return createGame(principal, gameSaveRequest);
+//            gameToSave = conversionService.convert(gameSaveRequest, Game.class);
         } else {
             gameToSave = getGame(gameSaveRequest.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameSaveRequest.getId()));
@@ -94,6 +105,30 @@ public class GameServiceImpl implements GameService {
 
         Set<Long> teamInstanceIdsThatHaveBeenUpdated = upsertTeamInstanceEntities(gameToSave, gameSaveRequest);
         removeTeamInstances(gameToSave, teamInstanceIdsThatHaveBeenUpdated);
+        return gameRepository.save(gameToSave);
+    }
+
+    private Game createGame(Jwt principal, GameSaveRequest gameSaveRequest) {
+        PermissionPrincipal permissionPrincipal = PermissionPrincipal.builder()
+                .id(SecurityUtil.getPrincipalEmail(principal))
+                .roles(Collections.singleton(PlaygroundRole.USER))
+                .build();
+
+        PermissionResource builder = PermissionResource.builder()
+                .kind("game")
+                .build();
+
+        PermissionActionsOnResource createActionOnGame = new PermissionActionsOnResource(PermissionResource.builder().kind("game").build(), PlaygroundResourceAction.CREATE);
+        PermissionActionsOnResource createActionOnTeamInstance = new PermissionActionsOnResource(PermissionResource.builder().kind("team_instance").build(), PlaygroundResourceAction.CREATE);
+        PermissionActionsOnResource thing = new PermissionActionsOnResource(PermissionResource.builder().kind("kevin").build(), PlaygroundResourceAction.CREATE);
+        PermissionActionsOnResource thing2 = new PermissionActionsOnResource(PermissionResource.builder().kind("joyce").build(), PlaygroundResourceAction.CREATE);
+        PermissionActionsOnResource thing3 = new PermissionActionsOnResource(PermissionResource.builder().kind("chungus").build(), PlaygroundResourceAction.CREATE);
+
+
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowedMap = permissionService.hasPermission(permissionPrincipal, List.of(createActionOnGame, createActionOnTeamInstance, thing, thing2, thing3));
+
+        Game gameToSave = conversionService.convert(gameSaveRequest, Game.class);
+        upsertTeamInstanceEntities(gameToSave, gameSaveRequest);
         return gameRepository.save(gameToSave);
     }
 
