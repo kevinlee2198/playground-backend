@@ -2,12 +2,9 @@ package com.wilton.playground.game.service.impl;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PermissionService;
-import com.wilton.playground.common.security.PlaygroundResourceAction;
 import com.wilton.playground.common.security.PlaygroundRole;
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.security.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.dto.PermissionPrincipal;
-import com.wilton.playground.common.security.dto.PermissionResource;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.domain.game.TeamInstance;
@@ -96,7 +93,6 @@ public class GameServiceImpl implements GameService {
         Game gameToSave;
         if (gameSaveRequest.getId() == null) {
             return createGame(principal, gameSaveRequest);
-//            gameToSave = conversionService.convert(gameSaveRequest, Game.class);
         } else {
             gameToSave = getGame(gameSaveRequest.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameSaveRequest.getId()));
@@ -113,19 +109,6 @@ public class GameServiceImpl implements GameService {
                 .id(SecurityUtil.getPrincipalEmail(principal))
                 .roles(Collections.singleton(PlaygroundRole.USER))
                 .build();
-
-        PermissionResource builder = PermissionResource.builder()
-                .kind("game")
-                .build();
-
-        PermissionActionsOnResource createActionOnGame = new PermissionActionsOnResource(PermissionResource.builder().kind("game").build(), PlaygroundResourceAction.CREATE);
-        PermissionActionsOnResource createActionOnTeamInstance = new PermissionActionsOnResource(PermissionResource.builder().kind("team_instance").build(), PlaygroundResourceAction.CREATE);
-        PermissionActionsOnResource thing = new PermissionActionsOnResource(PermissionResource.builder().kind("kevin").build(), PlaygroundResourceAction.CREATE);
-        PermissionActionsOnResource thing2 = new PermissionActionsOnResource(PermissionResource.builder().kind("joyce").build(), PlaygroundResourceAction.CREATE);
-        PermissionActionsOnResource thing3 = new PermissionActionsOnResource(PermissionResource.builder().kind("chungus").build(), PlaygroundResourceAction.CREATE);
-
-
-        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowedMap = permissionService.hasPermission(permissionPrincipal, List.of(createActionOnGame, createActionOnTeamInstance, thing, thing2, thing3));
 
         Game gameToSave = conversionService.convert(gameSaveRequest, Game.class);
         upsertTeamInstanceEntities(gameToSave, gameSaveRequest);

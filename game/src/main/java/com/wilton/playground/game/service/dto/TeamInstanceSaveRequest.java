@@ -15,8 +15,6 @@ public class TeamInstanceSaveRequest {
     public TeamInstanceSaveRequest() {
     }
 
-
-
     public Long getId() {
         return id;
     }
