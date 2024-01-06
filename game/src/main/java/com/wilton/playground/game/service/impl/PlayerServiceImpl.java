@@ -3,7 +3,12 @@ package com.wilton.playground.game.service.impl;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PermissionService;
 import com.wilton.playground.common.security.PlaygroundResourceAction;
+import com.wilton.playground.common.security.PlaygroundRole;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.dto.PermissionAttribute;
+import com.wilton.playground.common.security.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.dto.PermissionResource;
 import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.service.PlayerService;
@@ -13,7 +18,9 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
+import java.util.Collections;
 import java.util.Optional;
 
 @Service
@@ -74,21 +81,20 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     private boolean canUserPerformAction(Jwt principal, Player player, PlaygroundResourceAction resourceAction) {
-        return true;
-//        PermissionPrincipal permissionPrincipal = PermissionPrincipal.builder()
-//                .id(SecurityUtil.getPrincipalEmail(principal))
-//                .roles(Collections.singleton(PlaygroundRole.USER))
-//                .build();
-//
-//        PermissionResource.Builder builder = PermissionResource.builder()
-//                .kind("player");
-//        if (player.getId() != null) {
-//            builder.id(player.getId().toString());
-//        }
-//        if (StringUtils.hasText(player.getCreatedBy())) {
-//            builder.attributes(Collections.singletonMap("owner", PermissionAttribute.stringValue(player.getCreatedBy())));
-//        }
-//
-//        return permissionService.hasPermission(permissionPrincipal, new PermissionActionsOnResource(builder.build(), resourceAction)).get(resourceAction);
+        PermissionPrincipal permissionPrincipal = PermissionPrincipal.builder()
+                .id(SecurityUtil.getPrincipalEmail(principal))
+                .roles(Collections.singleton(PlaygroundRole.USER))
+                .build();
+
+        PermissionResource.Builder builder = PermissionResource.builder()
+                .kind("player");
+        if (player.getId() != null) {
+            builder.id(player.getId().toString());
+        }
+        if (StringUtils.hasText(player.getCreatedBy())) {
+            builder.attributes(Collections.singletonMap("owner", PermissionAttribute.stringValue(player.getCreatedBy())));
+        }
+
+        return permissionService.hasPermission(permissionPrincipal, new PermissionActionsOnResource(builder.build(), resourceAction)).get(resourceAction);
     }
 }
