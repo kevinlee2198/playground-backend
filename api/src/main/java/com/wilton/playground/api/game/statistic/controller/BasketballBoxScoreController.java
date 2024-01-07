@@ -1,7 +1,7 @@
-package com.wilton.playground.api.statistic.controller;
+package com.wilton.playground.api.game.statistic.controller;
 
-import com.wilton.playground.api.statistic.controller.dto.BasketballBoxScoreDto;
-import com.wilton.playground.api.statistic.service.BasketballBoxScoreApiService;
+import com.wilton.playground.api.game.statistic.service.BasketballBoxScoreApiService;
+import com.wilton.playground.api.game.statistic.controller.dto.BasketballBoxScoreDto;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

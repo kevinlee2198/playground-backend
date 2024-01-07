@@ -1,7 +1,7 @@
-package com.wilton.playground.api.statistic.converter;
+package com.wilton.playground.api.game.statistic.converter;
 
 import com.wilton.playground.api.game.converter.PlayerToPlayerDtoResponseFull;
-import com.wilton.playground.api.statistic.controller.dto.BasketballBoxScoreDto;
+import com.wilton.playground.api.game.statistic.controller.dto.BasketballBoxScoreDto;
 import com.wilton.playground.domain.statistic.basketball.BasketballBoxScore;
 import org.springframework.core.convert.converter.Converter;
 

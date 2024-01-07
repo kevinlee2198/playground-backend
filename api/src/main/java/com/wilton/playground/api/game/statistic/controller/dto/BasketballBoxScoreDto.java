@@ -1,4 +1,4 @@
-package com.wilton.playground.api.statistic.controller.dto;
+package com.wilton.playground.api.game.statistic.controller.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.wilton.playground.api.game.controller.dto.PlayerDto;

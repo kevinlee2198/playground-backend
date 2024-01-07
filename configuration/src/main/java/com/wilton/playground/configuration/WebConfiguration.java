@@ -10,8 +10,8 @@ import com.wilton.playground.api.game.converter.TeamDtoRequestSaveToTeamSaveRequ
 import com.wilton.playground.api.game.converter.TeamInstanceDtoRequestSaveToTeamInstanceSaveRequest;
 import com.wilton.playground.api.game.converter.TeamInstanceToTeamInstanceDtoResponseFull;
 import com.wilton.playground.api.game.converter.TeamToTeamDtoResponseFull;
-import com.wilton.playground.api.statistic.converter.BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest;
-import com.wilton.playground.api.statistic.converter.BasketballBoxScoreToBasketBoxScoreDtoResponseFull;
+import com.wilton.playground.api.game.statistic.converter.BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest;
+import com.wilton.playground.api.game.statistic.converter.BasketballBoxScoreToBasketBoxScoreDtoResponseFull;
 import com.wilton.playground.game.converter.GameSaveRequestToGame;
 import com.wilton.playground.game.converter.PlayerSaveRequestToPlayer;
 import com.wilton.playground.game.converter.TeamSaveRequestToTeam;

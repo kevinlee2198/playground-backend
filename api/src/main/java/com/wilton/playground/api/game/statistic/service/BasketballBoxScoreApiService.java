@@ -1,6 +1,6 @@
-package com.wilton.playground.api.statistic.service;
+package com.wilton.playground.api.game.statistic.service;
 
-import com.wilton.playground.api.statistic.controller.dto.BasketballBoxScoreDto;
+import com.wilton.playground.api.game.statistic.controller.dto.BasketballBoxScoreDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
