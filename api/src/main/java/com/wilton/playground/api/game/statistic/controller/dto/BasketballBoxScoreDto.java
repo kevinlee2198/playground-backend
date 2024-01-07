@@ -4,8 +4,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.wilton.playground.api.game.controller.dto.PlayerDto;
 import jakarta.validation.constraints.NotNull;
 
-import java.util.Set;
-
 public enum BasketballBoxScoreDto {
     ;
 
@@ -90,20 +88,6 @@ public enum BasketballBoxScoreDto {
                 Integer freeThrowsAttempted,
                 @JsonProperty("free_throw_percentage")
                 Float freeThrowPercentage
-        ) {
-        }
-
-        public record TeamScore(
-                @JsonProperty("team_instance_id")
-                Long teamInstanceId,
-                Integer points
-        ) {
-        }
-        public record GameScore(
-                @JsonProperty("game_id")
-                Long gameId,
-                @JsonProperty("team_scores")
-                Set<TeamScore> teamScores
         ) {
         }
     }

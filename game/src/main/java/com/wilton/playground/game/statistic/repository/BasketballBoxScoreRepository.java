@@ -2,7 +2,7 @@ package com.wilton.playground.game.statistic.repository;
 
 import com.wilton.playground.domain.statistic.StatisticEntityId;
 import com.wilton.playground.domain.statistic.basketball.BasketballBoxScore;
-import com.wilton.playground.domain.statistic.basketball.InternalBasketballGameTeamScore;
+import com.wilton.playground.domain.statistic.basketball.InternalPointBasedGameTeamScore;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,5 +28,5 @@ public interface BasketballBoxScoreRepository extends JpaRepository<BasketballBo
             "JOIN BasketballBoxScore bs ON bs.game.id = g.id AND bs.player.id = p.id " +
             "WHERE g.id IN :gameIds " +
             "GROUP BY g.id, t.id")
-    Set<InternalBasketballGameTeamScore> findAllGameScores(Set<Long> gameIds);
+    Set<InternalPointBasedGameTeamScore> findAllGameScores(Set<Long> gameIds);
 }

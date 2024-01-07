@@ -35,12 +35,4 @@ public interface BasketballBoxScoreApiService {
      * @param playerIds ids of the players to delete, not null or empty
      */
     void deleteBasketballBoxScore(Set<Long> gameIds, Set<Long> playerIds);
-
-    /**
-     * Gets the scores for the specified games
-     *
-     * @param gameIds games IDs to get the scores for
-     * @return the scores for the games
-     */
-    Set<BasketballBoxScoreDto.Response.GameScore> getBasketballGameScores(Set<Long> gameIds);
 }
