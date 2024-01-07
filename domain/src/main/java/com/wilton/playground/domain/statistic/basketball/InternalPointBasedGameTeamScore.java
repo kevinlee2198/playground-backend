@@ -6,7 +6,7 @@ package com.wilton.playground.domain.statistic.basketball;
  * @param teamInstanceId the team scoring the points
  * @param points how many points were scored by the team
  */
-public record InternalBasketballGameTeamScore(
+public record InternalPointBasedGameTeamScore(
         Long gameId,
         Long teamInstanceId,
         Long points

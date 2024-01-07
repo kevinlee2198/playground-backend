@@ -16,12 +16,12 @@ import static com.wilton.playground.common.game.GameStateConstants.GameState;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-public class GameModelToGameDtoResponseFullTest {
+public class GameToGameDtoResponseFullTest {
     GameToGameDtoResponseFull converter = new GameToGameDtoResponseFull();
 
     @Test
     public void testEmptyObject() {
-        assertNotNull(converter.convert(new Game()));
+        assertNotNull(converter.convert(new Game(), null));
     }
 
     @Test
@@ -47,7 +47,7 @@ public class GameModelToGameDtoResponseFullTest {
         game.setStartDate(Instant.now());
         game.addTeamInstances(Set.of(teamInstance));
 
-        GameDto.Response.Full response = converter.convert(game);
+        GameDto.Response.Full response = converter.convert(game, null);
         assertNotNull(response);
         assertEquals(game.getId(), response.id());
         assertEquals(game.getSportType(), response.sportType());

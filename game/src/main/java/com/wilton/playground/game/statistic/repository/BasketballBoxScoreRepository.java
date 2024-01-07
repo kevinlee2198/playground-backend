@@ -21,7 +21,7 @@ public interface BasketballBoxScoreRepository extends JpaRepository<BasketballBo
 
     void deleteAllByGame_IdInAndPlayer_IdIn(Set<Long> gameIds, Set<Long> playerIds);
 
-    @Query("SELECT new com.wilton.playground.domain.statistic.basketball.InternalBasketballGameTeamScore(g.id, t.id, SUM(bs.points)) " +
+    @Query("SELECT new com.wilton.playground.domain.statistic.basketball.InternalPointBasedGameTeamScore(g.id, t.id, SUM(bs.points)) " +
             "FROM Game g " +
             "JOIN g.teamInstances t " +
             "JOIN t.players p " +

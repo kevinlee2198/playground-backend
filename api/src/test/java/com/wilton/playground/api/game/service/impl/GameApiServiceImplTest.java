@@ -11,6 +11,7 @@ import com.wilton.playground.domain.game.Team;
 import com.wilton.playground.domain.game.TeamInstance;
 import com.wilton.playground.game.service.GameService;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
+import com.wilton.playground.game.statistic.service.GameScoreService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,13 +39,15 @@ public class GameApiServiceImplTest {
     @Mock
     private GameService gameService;
     @Mock
+    private GameScoreService gameScoreService;
+    @Mock
     private ConversionService conversionService;
     private Jwt principal;
 
     @BeforeEach
     public void setUp() {
         closeable = MockitoAnnotations.openMocks(this);
-        gameApiService = new GameApiServiceImpl(gameService, conversionService);
+        gameApiService = new GameApiServiceImpl(gameService, gameScoreService, conversionService);
     }
 
     @AfterEach
@@ -59,7 +62,7 @@ public class GameApiServiceImplTest {
         basketballGame.setSportType(SportType.BASKETBALL);
         when(gameService.getGame(1L)).thenReturn(Optional.of(basketballGame));
 
-        GameDto.Response.Full expected = new GameDto.Response.Full(1L, Instant.now(), null, SportType.BASKETBALL, GameState.PENDING, null);
+        GameDto.Response.Full expected = new GameDto.Response.Full(1L, Instant.now(), null, SportType.BASKETBALL, GameState.PENDING, null, null);
         when(conversionService.convert(basketballGame, GameDto.Response.Full.class)).thenReturn(expected);
 
         GameDto.Response.Full returnedGame = gameApiService.getGame(1L);
@@ -118,7 +121,8 @@ public class GameApiServiceImplTest {
                 game.getSportType(),
                 game.getGameState(),
                 Set.of(new TeamInstanceDto.Response.Public(10L, "home team", "home team description", Set.of(new PlayerDto.Response.Full(1L, "", "", 23, 180F, 50F)), null, Collections.emptyMap()),
-                        new TeamInstanceDto.Response.Public(11L, "away team", "away team description", Set.of(new PlayerDto.Response.Full(4L, "", "", 52, 180F, 5180F)), 5L, Collections.emptyMap())));
+                        new TeamInstanceDto.Response.Public(11L, "away team", "away team description", Set.of(new PlayerDto.Response.Full(4L, "", "", 52, 180F, 5180F)), 5L, Collections.emptyMap())),
+                null);
         when(conversionService.convert(game, GameDto.Response.Full.class)).thenReturn(expected);
 
         GameDto.Response.Full response = gameApiService.createNewGame(principal, saveRequest);
@@ -182,7 +186,8 @@ public class GameApiServiceImplTest {
                 game.getSportType(),
                 game.getGameState(),
                 Set.of(new TeamInstanceDto.Response.Public(10L, "home team", "home team description", Set.of(new PlayerDto.Response.Full(1L, "", "", 23, 180F, 50F)), null, Collections.emptyMap()),
-                        new TeamInstanceDto.Response.Public(11L, "away team", "away team description", Set.of(new PlayerDto.Response.Full(4L, "", "", 52, 180F, 5180F)), 5L, Collections.emptyMap())));
+                        new TeamInstanceDto.Response.Public(11L, "away team", "away team description", Set.of(new PlayerDto.Response.Full(4L, "", "", 52, 180F, 5180F)), 5L, Collections.emptyMap())),
+                null);
         when(conversionService.convert(game, GameDto.Response.Full.class)).thenReturn(expected);
 
         GameDto.Response.Full response = gameApiService.saveGame(principal, 6L, saveRequest);

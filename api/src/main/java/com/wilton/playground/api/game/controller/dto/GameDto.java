@@ -33,7 +33,12 @@ public enum GameDto {
 
     public enum Response {
         ;
-
+        public record TeamScore(
+                @JsonProperty("team_instance_id")
+                Long teamInstanceId,
+                Object score
+        ) {
+        }
         public record Full(
                 @NotNull
                 Long id,
@@ -51,7 +56,9 @@ public enum GameDto {
                 @JsonProperty("game_state")
                 GameState gameState,
                 @JsonProperty("team_instances")
-                Set<TeamInstanceDto.Response.Public> teamInstances) {
+                Set<TeamInstanceDto.Response.Public> teamInstances,
+                @JsonProperty("score")
+                Set<TeamScore> teamScores) {
         }
     }
 }
