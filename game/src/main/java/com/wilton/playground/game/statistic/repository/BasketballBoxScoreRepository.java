@@ -1,4 +1,4 @@
-package com.wilton.playground.statistic.repository.basketball;
+package com.wilton.playground.game.statistic.repository;
 
 import com.wilton.playground.domain.statistic.StatisticEntityId;
 import com.wilton.playground.domain.statistic.basketball.BasketballBoxScore;

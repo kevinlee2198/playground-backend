@@ -1,8 +1,8 @@
-package com.wilton.playground.statistic.converter;
+package com.wilton.playground.game.statistic.converter;
 
 import com.wilton.playground.domain.statistic.basketball.BasketballBoxScore;
 import com.wilton.playground.domain.statistic.basketball.GenericShotGroup;
-import com.wilton.playground.statistic.service.basketball.dto.BasketballBoxScoreSaveRequest;
+import com.wilton.playground.game.statistic.service.dto.BasketballBoxScoreSaveRequest;
 import org.springframework.core.convert.converter.Converter;
 
 public class BasketballBoxScoreSaveRequestToBasketballBoxScore implements Converter<BasketballBoxScoreSaveRequest, BasketballBoxScore> {

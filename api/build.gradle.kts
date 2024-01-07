@@ -7,7 +7,6 @@ dependencies {
     implementation(project(mapOf("path" to ":common")))
     implementation(project(mapOf("path" to ":domain")))
     implementation(project(mapOf("path" to ":game")))
-    implementation(project(mapOf("path" to ":statistic")))
 
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")

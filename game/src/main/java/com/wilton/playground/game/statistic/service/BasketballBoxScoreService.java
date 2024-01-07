@@ -1,8 +1,8 @@
-package com.wilton.playground.statistic.service.basketball;
+package com.wilton.playground.game.statistic.service;
 
 import com.wilton.playground.domain.statistic.basketball.BasketballBoxScore;
-import com.wilton.playground.statistic.service.basketball.dto.BasketballBoxScoreSaveRequest;
-import com.wilton.playground.statistic.service.basketball.dto.BasketballGameScore;
+import com.wilton.playground.game.statistic.service.dto.BasketballBoxScoreSaveRequest;
+import com.wilton.playground.game.statistic.service.dto.BasketballGameScore;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 

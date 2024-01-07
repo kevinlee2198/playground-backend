@@ -11,7 +11,6 @@ dependencies {
     implementation(project(mapOf("path" to ":common")))
     implementation(project(mapOf("path" to ":domain")))
     implementation(project(mapOf("path" to ":game")))
-    implementation(project(mapOf("path" to ":statistic")))
 
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-cache")

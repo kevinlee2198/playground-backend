@@ -1,7 +1,7 @@
 package com.wilton.playground.api.statistic.converter;
 
 import com.wilton.playground.api.statistic.controller.dto.BasketballBoxScoreDto;
-import com.wilton.playground.statistic.service.basketball.dto.BasketballBoxScoreSaveRequest;
+import com.wilton.playground.game.statistic.service.dto.BasketballBoxScoreSaveRequest;
 import org.springframework.core.convert.converter.Converter;
 
 public class BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest implements Converter<BasketballBoxScoreDto.Request.Save, BasketballBoxScoreSaveRequest> {

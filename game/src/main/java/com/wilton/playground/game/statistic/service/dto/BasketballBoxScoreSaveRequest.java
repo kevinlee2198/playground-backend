@@ -1,4 +1,4 @@
-package com.wilton.playground.statistic.service.basketball.dto;
+package com.wilton.playground.game.statistic.service.dto;
 
 import org.springframework.util.Assert;
 
