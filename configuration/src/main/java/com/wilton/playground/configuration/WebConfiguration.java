@@ -14,6 +14,7 @@ import com.wilton.playground.api.game.statistic.converter.BasketballBoxScoreToBa
 import com.wilton.playground.game.converter.GameSaveRequestToGame;
 import com.wilton.playground.game.converter.PlayerSaveRequestToPlayer;
 import com.wilton.playground.game.converter.TeamSaveRequestToTeam;
+import com.wilton.playground.game.statistic.converter.BasketballBoxScoreSaveRequestToBasketballBoxScore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -42,6 +43,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         // alphabetical order
         registry.addConverter(new BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest());
         registry.addConverter(new BasketballBoxScoreToBasketBoxScoreDtoResponseFull());
+        registry.addConverter(new BasketballBoxScoreSaveRequestToBasketballBoxScore());
         registry.addConverter(new GameDtoRequestSaveToGameSaveRequest());
         registry.addConverter(new GameSaveRequestToGame());
         registry.addConverter(new LivestreamDtoRequestSaveToLivestreamSaveRequest());
