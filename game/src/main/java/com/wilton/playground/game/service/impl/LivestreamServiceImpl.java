@@ -51,7 +51,7 @@ public class LivestreamServiceImpl implements LivestreamService {
         }
 
         Livestream livestream = new Livestream();
-        livestream.setId(new LivestreamId(game.getId(), livestreamSaveRequest.getStreamer()));
+        livestream.setId(new LivestreamId(game.getId(), SecurityUtil.getPrincipalEmail(principal)));
         livestream.setUrl(livestreamSaveRequest.getUrl().toString());
         livestream.setStartDate(livestreamSaveRequest.getStartDate());
         livestream.setGame(game);

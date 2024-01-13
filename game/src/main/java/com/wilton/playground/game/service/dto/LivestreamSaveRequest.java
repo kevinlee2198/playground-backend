@@ -4,18 +4,9 @@ import java.net.URI;
 import java.time.Instant;
 
 public class LivestreamSaveRequest {
-    private String streamer;
     private URI url;
     private Instant startDate;
     private Long gameId;
-
-    public String getStreamer() {
-        return streamer;
-    }
-
-    public void setStreamer(String streamer) {
-        this.streamer = streamer;
-    }
 
     public URI getUrl() {
         return url;
