@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface LivestreamService {
     /**
@@ -17,6 +18,13 @@ public interface LivestreamService {
      * @return the livestream
      */
     Optional<Livestream> getLivestream(Long gameId, String streamer);
+
+    /**
+     * Get all livestreams associated with certain games
+     * @param gameIds the games to get livestreams for
+     * @return livestreams for the games
+     */
+    Set<Livestream> getLivestreamsByGameIds(Set<Long> gameIds);
 
     /**
      * Get all livestreams associated with certain games

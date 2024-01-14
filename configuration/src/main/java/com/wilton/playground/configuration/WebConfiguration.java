@@ -8,6 +8,7 @@ import com.wilton.playground.api.game.converter.PlayerToPlayerDtoResponseFull;
 import com.wilton.playground.api.game.converter.TeamDtoRequestSaveToTeamSaveRequest;
 import com.wilton.playground.api.game.converter.TeamInstanceDtoRequestSaveToTeamInstanceSaveRequest;
 import com.wilton.playground.api.game.converter.TeamInstanceToTeamInstanceDtoResponseFull;
+import com.wilton.playground.api.game.converter.TeamScoreToGameDtoResponseTeamScore;
 import com.wilton.playground.api.game.converter.TeamToTeamDtoResponseFull;
 import com.wilton.playground.api.game.statistic.converter.BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.api.game.statistic.converter.BasketballBoxScoreToBasketBoxScoreDtoResponseFull;
@@ -52,10 +53,11 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new PlayerSaveRequestToPlayer());
         registry.addConverter(new PlayerToPlayerDtoResponseFull());
         registry.addConverter(new TeamDtoRequestSaveToTeamSaveRequest());
-        registry.addConverter(new TeamSaveRequestToTeam());
-        registry.addConverter(new TeamToTeamDtoResponseFull());
         registry.addConverter(new TeamInstanceDtoRequestSaveToTeamInstanceSaveRequest());
         registry.addConverter(new TeamInstanceToTeamInstanceDtoResponseFull());
+        registry.addConverter(new TeamSaveRequestToTeam());
+        registry.addConverter(new TeamScoreToGameDtoResponseTeamScore());
+        registry.addConverter(new TeamToTeamDtoResponseFull());
     }
 
     @Bean

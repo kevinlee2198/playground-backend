@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class LivestreamServiceImpl implements LivestreamService {
@@ -35,6 +36,11 @@ public class LivestreamServiceImpl implements LivestreamService {
     @Override
     public Optional<Livestream> getLivestream(Long gameId, String streamer) {
         return livestreamRepository.findById(new LivestreamId(gameId, streamer));
+    }
+
+    @Override
+    public Set<Livestream> getLivestreamsByGameIds(Set<Long> gameIds) {
+        return livestreamRepository.findAllByGame_IdIn(gameIds);
     }
 
     @Override

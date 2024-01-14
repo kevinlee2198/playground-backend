@@ -33,7 +33,7 @@ public class TeamInstanceToTeamInstanceDtoResponseFullTest {
         model.addPlayer(player);
         model.setTeam(team);
 
-        TeamInstanceDto.Response.Public response = converter.convert(model);
+        TeamInstanceDto.Response.Full response = converter.convert(model);
         assertNotNull(response);
         assertEquals(model.getId(), response.id());
         assertEquals(model.getName(), response.name());

@@ -6,12 +6,12 @@ import org.springframework.core.convert.converter.Converter;
 
 import java.util.stream.Collectors;
 
-public class TeamInstanceToTeamInstanceDtoResponseFull implements Converter<TeamInstance, TeamInstanceDto.Response.Public> {
+public class TeamInstanceToTeamInstanceDtoResponseFull implements Converter<TeamInstance, TeamInstanceDto.Response.Full> {
     @Override
-    public TeamInstanceDto.Response.Public convert(TeamInstance source) {
+    public TeamInstanceDto.Response.Full convert(TeamInstance source) {
         PlayerToPlayerDtoResponseFull playerConverter = new PlayerToPlayerDtoResponseFull();
 
-        return new TeamInstanceDto.Response.Public(
+        return new TeamInstanceDto.Response.Full(
                 source.getId(),
                 source.getName(),
                 source.getDescription(),

@@ -56,9 +56,11 @@ public enum GameDto {
                 @JsonProperty("game_state")
                 GameState gameState,
                 @JsonProperty("team_instances")
-                Set<TeamInstanceDto.Response.Public> teamInstances,
+                Set<TeamInstanceDto.Response.Full> teamInstances,
                 @JsonProperty("score")
-                Set<TeamScore> teamScores) {
+                Set<TeamScore> teamScores,
+                @JsonProperty("livestreams")
+                Set<LivestreamDto.Response.Full> livestreams) {
         }
     }
 }

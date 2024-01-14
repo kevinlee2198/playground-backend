@@ -29,7 +29,7 @@ public enum TeamInstanceDto {
     public enum Response {
         ;
 
-        public record Public(
+        public record Full(
                 @NotNull Long id,
                 @NotBlank String name,
                 String description,
