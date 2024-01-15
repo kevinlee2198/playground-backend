@@ -6,18 +6,17 @@ import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.reactive.function.BodyInserters;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.client.RestClient;
 
 import java.util.Map;
 
 @Service
 public class HttpServiceImpl implements HttpService {
-    private final WebClient webClient;
+    private final RestClient restClient;
 
     @Autowired
-    public HttpServiceImpl(WebClient.Builder builder) {
-        this.webClient = builder.build();
+    public HttpServiceImpl(RestClient.Builder builder) {
+        this.restClient = builder.build();
     }
 
     @Override
@@ -32,7 +31,7 @@ public class HttpServiceImpl implements HttpService {
 
     @Override
     public <T> T sendRequest(HttpMethod httpMethod, String url, Map<String, String[]> headers, MultiValueMap<String, ?> body, Class<T> clazz) {
-        WebClient.RequestBodySpec requestBodySpec = webClient.method(httpMethod)
+        RestClient.RequestBodySpec requestBodySpec = restClient.method(httpMethod)
                 .uri(url);
 
         if (!CollectionUtils.isEmpty(headers)) {
@@ -40,11 +39,9 @@ public class HttpServiceImpl implements HttpService {
         }
 
         if (!CollectionUtils.isEmpty(body)) {
-            requestBodySpec.body(BodyInserters.fromMultipartData(body));
+            requestBodySpec.body(body);
         }
 
-        return requestBodySpec.retrieve()
-                .bodyToMono(clazz)
-                .block();
+        return requestBodySpec.retrieve().body(clazz);
     }
 }
