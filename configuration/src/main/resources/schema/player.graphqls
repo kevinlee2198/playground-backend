@@ -1,0 +1,13 @@
+type Player {
+    id: ID!
+    firstName: String!
+    lastName: String!
+    age: Int
+    height: Float
+    weight: Float
+}
+
+type Query {
+    player(id: ID!): Player
+    currentPlayer: Player
+}
