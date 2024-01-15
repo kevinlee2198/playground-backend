@@ -1,4 +1,4 @@
-package com.wilton.playground.configuration.security;
+package com.wilton.playground.configuration.graphql;
 
 import com.netflix.graphql.dgs.context.DgsContext;
 import com.netflix.graphql.dgs.internal.DgsWebMvcRequestData;

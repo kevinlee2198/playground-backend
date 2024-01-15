@@ -1,3 +1,5 @@
+scalar DateTime
+
 enum SportType {
     BASKETBALL,
     FOOTBALL,
