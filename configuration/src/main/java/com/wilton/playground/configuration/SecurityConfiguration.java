@@ -47,15 +47,8 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorizationManagerRequestMatcherRegistry -> authorizationManagerRequestMatcherRegistry
                         .requestMatchers(mvc.pattern(HttpMethod.OPTIONS, "/**")).permitAll()
                         .requestMatchers(mvc.pattern("/i18n/**")).permitAll()
-                        .requestMatchers(mvc.pattern(HttpMethod.GET,"/api/player")).authenticated()
-                        .requestMatchers(mvc.pattern(HttpMethod.GET,"/api/player/**")).permitAll()
-                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/team/**")).permitAll()
-                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/game/**")).permitAll()
-                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/statistics/**")).permitAll()
-                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/livestream/**")).permitAll()
-                        // search
-                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/search/**")).permitAll()
-                        .requestMatchers(mvc.pattern(HttpMethod.POST, "/api/search/**")).permitAll()
+                        .requestMatchers(mvc.pattern(HttpMethod.POST,"/graphql")).permitAll()
+                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/graphiql/**")).permitAll()
                         // actuator
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/actuator/**")).permitAll()
                         // h2 console for dev db access
@@ -79,6 +72,7 @@ public class SecurityConfiguration {
                 .ignoring()
                 .requestMatchers(mvc.pattern(HttpMethod.OPTIONS, "/**"))
                 .requestMatchers(new AntPathRequestMatcher("/h2-console/**"))
-                .requestMatchers(new AntPathRequestMatcher("/actuator/**"));
+                .requestMatchers(new AntPathRequestMatcher("/actuator/**"))
+                .requestMatchers(new AntPathRequestMatcher("/graphiql/**"));
     }
 }
