@@ -11,3 +11,25 @@ type Query {
     player(id: ID!): Player
     currentPlayer: Player
 }
+
+input SavePlayerInput {
+    id: ID
+    firstName: String!
+    lastName: String!
+    age: Int
+    height: Float
+    weight: Float
+}
+
+type SavePlayerResponse {
+    id: ID!
+    firstName: String!
+    lastName: String!
+    age: Int
+    height: Float
+    weight: Float
+}
+
+type Mutation {
+    savePlayer(input: SavePlayerInput!): SavePlayerResponse
+}

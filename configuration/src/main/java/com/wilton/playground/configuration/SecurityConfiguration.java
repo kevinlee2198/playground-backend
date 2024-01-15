@@ -47,6 +47,7 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorizationManagerRequestMatcherRegistry -> authorizationManagerRequestMatcherRegistry
                         .requestMatchers(mvc.pattern(HttpMethod.OPTIONS, "/**")).permitAll()
                         .requestMatchers(mvc.pattern("/i18n/**")).permitAll()
+                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/favicon.ico")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.POST,"/graphql")).permitAll()
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/graphiql/**")).permitAll()
                         // actuator
