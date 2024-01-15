@@ -1,19 +1,18 @@
 [versions]
 apache-commons-collections = '4.4'
-spring-state-machine = '3.2.1'
-google-cloud-bom = '26.28.0'
 cerbos = '0.8.0'
+spring-state-machine = '3.2.1'
 
 [libraries]
 apache-commons-collections = { module = "org.apache.commons:commons-collections4", version.ref = "apache-commons-collections" }
 apache-commons-lang3 = { module = "org.apache.commons:commons-lang3" }
-spring-state-machine = { module = "org.springframework.statemachine:spring-statemachine-core", version.ref = "spring-state-machine" }
+cerbos = { module = "dev.cerbos:cerbos-sdk-java", version.ref = "cerbos" }
 
-# Google
-google-cloud-bom = { module = "com.google.cloud:libraries-bom", version.ref = "google-cloud-bom" }
 grpc = { module = "io.grpc:grpc-core" }
 
-cerbos = { module = "dev.cerbos:cerbos-sdk-java", version.ref = "cerbos" }
+netflix-dgs = { module = "com.netflix.graphql.dgs:graphql-dgs-spring-boot-starter" }
+spring-state-machine = { module = "org.springframework.statemachine:spring-statemachine-core", version.ref = "spring-state-machine" }
 
 [plugins]
 gradle-modernizer = { id = "com.github.andygoossens.modernizer", version = "1.6.2" }
+netflix-dgs-codegen = { id = "com.netflix.dgs.codegen", version = "6.0.3" }

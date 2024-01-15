@@ -1,15 +1,30 @@
 # playground-backend
 
+# Managing Gradle Dependencies
+
+## Handling Dependencies
+First declare the dependency in the version catalog (`libs.versions.toml` file).
+This will centralize the version so it will not differ across multiple modules.
+You can then use the dependency with `implementation(libs.name)` in the `build.gradle.kts` file
+
+## Handling BOMs
+BOMs (Bill of Materials) are created by organizations that release a lot of SDKs.
+For example AWS has different SDKs for S3, Route53, SES, etc. To ensure that the versions of these SDKs is consistent,
+they have a BOM that will centralize and manage the SDK versions so there are no conflicts
+
+Declare BOMs in the `playground-config.gradle.kts` file in the `buildSrc` dir.
+Unfortunately you cannot use version catalogs in the buildSrc dir.
+
 # How to Create Spring Boot Jar for Production
 In development, we run the Spring Boot server by executing the following command:
 `./gradlew bootRun`
 This is not ideal for production b/c it will download all the dependencies, compile, and then package it into a jar file. This is not ideal, since we want an immediately runnable executable for production. Further, `bootRun` will apply certain development defaults that slow down performance and are not ideal for production.
 
-# Clean the previously built artifacts
+## Clean the previously built artifacts
 First you want to clean any artifacts left over by the old build. To do this run:
 `./gradlew clean`
 
-# Generate a Fat Jar
+## Generate a Fat Jar
 This option is useful if you want to launch an embedded web server. This option will build a fat jar, which includes a tomcat server inside the jar file.  
 Run the following commands to generate the fat jar
 ```bash
@@ -21,7 +36,7 @@ To run it, use
 ```bash
 java -jar ./playground-0.0.1-SNAPSHOT.jar
 ```
-# Generate a War
+## Generate a War
 This option is useful if you already have a tomcat server. This option will build a war.
 
 # How to run Cerbos
