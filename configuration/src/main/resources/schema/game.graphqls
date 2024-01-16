@@ -60,3 +60,19 @@ type SaveGameResponse {
     gameState: GameState
     teamInstances: [TeamInstance]
 }
+
+input StartGameInput {
+    id: ID!
+}
+
+type StartGameResponse {
+    status: Boolean
+}
+
+input EndGameInput {
+    id: ID!
+}
+
+type EndGameResponse {
+    status: Boolean
+}
