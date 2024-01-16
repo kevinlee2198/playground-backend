@@ -17,7 +17,8 @@ public class TeamInstanceToTeamInstanceGraphQLDto implements Converter<TeamInsta
                 source.getDescription(),
                 source.getPlayers().stream()
                         .map(playerConverter::convert)
-                        .collect(Collectors.toList())
+                        .collect(Collectors.toList()),
+                source.getAttributes()
         );
     }
 }

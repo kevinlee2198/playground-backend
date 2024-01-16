@@ -1,5 +1,6 @@
 package com.wilton.playground.api.graphql.game.dto;
 
+import java.util.Map;
 import java.util.Set;
 
 // todo convert to record
@@ -8,6 +9,7 @@ public class SaveTeamInstanceInput {
     private String name;
     private String description;
     private Set<Long> playerIds;
+    private Map<String, Object> attributes;
 
     public Long id() {
         return id;
@@ -39,5 +41,13 @@ public class SaveTeamInstanceInput {
 
     public void setPlayerIds(Set<Long> playerIds) {
         this.playerIds = playerIds;
+    }
+
+    public Map<String, Object> attributes() {
+        return attributes;
+    }
+
+    public void setAttributes(Map<String, Object> attributes) {
+        this.attributes = attributes;
     }
 }

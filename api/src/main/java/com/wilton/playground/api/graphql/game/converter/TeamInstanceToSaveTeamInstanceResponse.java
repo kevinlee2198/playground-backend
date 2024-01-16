@@ -17,6 +17,7 @@ public class TeamInstanceToSaveTeamInstanceResponse implements Converter<TeamIns
                 source.getPlayers()
                         .stream()
                         .map(playerConverter::convert)
-                        .collect(Collectors.toList()));
+                        .collect(Collectors.toList()),
+                source.getAttributes());
     }
 }

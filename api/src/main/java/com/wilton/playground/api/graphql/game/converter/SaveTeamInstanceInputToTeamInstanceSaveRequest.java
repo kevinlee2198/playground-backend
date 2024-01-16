@@ -12,6 +12,7 @@ public class SaveTeamInstanceInputToTeamInstanceSaveRequest implements Converter
         saveRequest.setName(source.name());
         saveRequest.setDescription(source.description());
         saveRequest.setPlayerIds(source.playerIds());
+        saveRequest.setAttributes(source.attributes());
         return saveRequest;
     }
 }
