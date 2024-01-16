@@ -1,8 +1,7 @@
 package com.wilton.playground.game.state;
 
+import com.wilton.playground.common.game.GameStateConstants.GameEvent;
 import org.springframework.security.oauth2.jwt.Jwt;
-
-import static com.wilton.playground.common.game.GameStateConstants.GameEvent;
 
 public interface GameEventService {
     /**

@@ -5,6 +5,7 @@ import com.wilton.playground.api.game.controller.dto.PlayerDto;
 import com.wilton.playground.api.game.controller.dto.TeamInstanceDto;
 import com.wilton.playground.api.game.converter.TeamInstanceDtoRequestSaveToTeamInstanceSaveRequest;
 import com.wilton.playground.api.game.service.GameApiConversionService;
+import com.wilton.playground.common.game.GameStateConstants.GameState;
 import com.wilton.playground.common.game.SportType;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Player;
@@ -27,7 +28,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.wilton.playground.common.game.GameStateConstants.GameState;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;

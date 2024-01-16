@@ -1,6 +1,8 @@
 package com.wilton.playground.game.state.action;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.game.GameStateConstants.GameEvent;
+import com.wilton.playground.common.game.GameStateConstants.GameState;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.game.repository.GameRepository;
 import com.wilton.playground.game.state.impl.GameEventServiceImpl;
@@ -10,9 +12,6 @@ import org.springframework.statemachine.action.Action;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-
-import static com.wilton.playground.common.game.GameStateConstants.GameEvent;
-import static com.wilton.playground.common.game.GameStateConstants.GameState;
 
 @Component
 public class FinishGameAction implements Action<GameState, GameEvent> {

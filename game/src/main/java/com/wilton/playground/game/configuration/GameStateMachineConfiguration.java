@@ -1,5 +1,7 @@
 package com.wilton.playground.game.configuration;
 
+import com.wilton.playground.common.game.GameStateConstants.GameEvent;
+import com.wilton.playground.common.game.GameStateConstants.GameState;
 import com.wilton.playground.game.state.action.FinishGameAction;
 import com.wilton.playground.game.state.action.StartGameAction;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,9 +12,6 @@ import org.springframework.statemachine.config.builders.StateMachineStateConfigu
 import org.springframework.statemachine.config.builders.StateMachineTransitionConfigurer;
 
 import java.util.EnumSet;
-
-import static com.wilton.playground.common.game.GameStateConstants.GameEvent;
-import static com.wilton.playground.common.game.GameStateConstants.GameState;
 
 @EnableStateMachineFactory
 @Configuration

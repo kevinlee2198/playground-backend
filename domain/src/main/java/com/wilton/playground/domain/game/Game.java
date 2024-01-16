@@ -1,5 +1,6 @@
 package com.wilton.playground.domain.game;
 
+import com.wilton.playground.common.game.GameStateConstants.GameState;
 import com.wilton.playground.common.game.SportType;
 import com.wilton.playground.domain.AbstractAuditingEntity;
 import jakarta.persistence.CascadeType;
@@ -17,8 +18,6 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
-
-import static com.wilton.playground.common.game.GameStateConstants.GameState;
 
 /**
  * Table Containing Information about a game

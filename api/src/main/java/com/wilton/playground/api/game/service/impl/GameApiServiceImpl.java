@@ -4,6 +4,7 @@ import com.wilton.playground.api.game.controller.dto.GameDto;
 import com.wilton.playground.api.game.service.GameApiConversionService;
 import com.wilton.playground.api.game.service.GameApiService;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.game.GameStateConstants.GameState;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Livestream;
 import com.wilton.playground.game.service.GameService;
@@ -23,8 +24,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-
-import static com.wilton.playground.common.game.GameStateConstants.GameState;
 
 @Service
 public class GameApiServiceImpl implements GameApiService {

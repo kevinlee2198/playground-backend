@@ -1,7 +1,8 @@
 package com.wilton.playground.game.service;
 
-import com.wilton.playground.domain.search.AbstractFilter;
+import com.wilton.playground.common.game.GameStateConstants.GameState;
 import com.wilton.playground.domain.game.Game;
+import com.wilton.playground.domain.search.AbstractFilter;
 import com.wilton.playground.game.search.SearchableGameField;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
 import org.springframework.data.domain.Page;
@@ -10,8 +11,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
 import java.util.Optional;
-
-import static com.wilton.playground.common.game.GameStateConstants.GameState;
 
 public interface GameService {
     /**

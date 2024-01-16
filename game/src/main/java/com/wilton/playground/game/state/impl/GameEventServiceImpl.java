@@ -1,6 +1,8 @@
 package com.wilton.playground.game.state.impl;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.game.GameStateConstants.GameEvent;
+import com.wilton.playground.common.game.GameStateConstants.GameState;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.game.repository.GameRepository;
 import com.wilton.playground.game.state.GameEventService;
@@ -13,9 +15,6 @@ import org.springframework.statemachine.config.StateMachineFactory;
 import org.springframework.statemachine.support.DefaultStateMachineContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import static com.wilton.playground.common.game.GameStateConstants.GameEvent;
-import static com.wilton.playground.common.game.GameStateConstants.GameState;
 
 @Service
 public class GameEventServiceImpl implements GameEventService {
