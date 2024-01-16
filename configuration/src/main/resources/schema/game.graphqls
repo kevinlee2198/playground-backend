@@ -8,7 +8,6 @@ type TeamInstance {
     id: ID!
     name: String!
     description: String
-    game: Game
     players: [Player]
 }
 
@@ -28,4 +27,33 @@ type Game {
     gameState: GameState
     teamInstances: [TeamInstance]
     livestreams: [Livestream]
+}
+
+input SaveTeamInstanceInput {
+    id: ID
+    name: String!
+    description: String
+    playerIds: [ID]
+}
+
+input SaveGameInput {
+    id: ID
+    startDate: DateTime!
+    sportType: SportType!
+    teamInstances: [SaveTeamInstanceInput]
+}
+
+type SaveTeamInstanceResponse {
+    id: ID!
+    name: String!
+    description: String
+    players: [Player]
+}
+
+type SaveGameResponse {
+    id: ID!
+    startDate: DateTime
+    sportType: SportType
+    gameState: GameState
+    teamInstances: [TeamInstance]
 }
