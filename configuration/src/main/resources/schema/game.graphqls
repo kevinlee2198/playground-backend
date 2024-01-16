@@ -9,7 +9,7 @@ type TeamInstance {
     name: String!
     description: String
     players: [Player]
-    attributes: Json # map of attributes expected
+    attributes: Object # map of attributes expected
 }
 
 type Livestream {
@@ -35,7 +35,7 @@ input SaveTeamInstanceInput {
     name: String!
     description: String
     playerIds: [ID]
-    attributes: Json # map of attributes expected
+    attributes: Object # map of attributes expected
 }
 
 input SaveGameInput {
@@ -50,7 +50,7 @@ type SaveTeamInstanceResponse {
     name: String!
     description: String
     players: [Player]
-    attributes: Json
+    attributes: Object
 }
 
 type SaveGameResponse {

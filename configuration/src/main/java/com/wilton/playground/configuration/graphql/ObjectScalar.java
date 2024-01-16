@@ -37,8 +37,8 @@ import static graphql.language.ObjectField.newObjectField;
  * Heavily inspired by
  * <a href="https://github.com/graphql-java/graphql-java-extended-scalars/blob/master/src/main/java/graphql/scalars/object/ObjectScalar.java">The extended scalars library</a>
  */
-@DgsScalar(name="Json")
-public class JsonScalar implements Coercing<Object, Object> {
+@DgsScalar(name="Object")
+public class ObjectScalar implements Coercing<Object, Object> {
     @Override
     public @Nullable Object serialize(@NotNull Object dataFetcherResult, @NotNull GraphQLContext graphQLContext, @NotNull Locale locale) throws CoercingSerializeException {
         return dataFetcherResult;

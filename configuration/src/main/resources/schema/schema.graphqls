@@ -1,5 +1,5 @@
 scalar DateTime
-scalar Json
+scalar Object
 
 enum SportType {
     BASKETBALL,
