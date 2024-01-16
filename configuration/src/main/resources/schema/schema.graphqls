@@ -5,3 +5,13 @@ enum SportType {
     FOOTBALL,
     TENNIS
 }
+
+type Query {
+    player(id: ID!): Player
+    currentPlayer: Player
+    game(id: ID!): Game
+}
+
+type Mutation {
+    savePlayer(input: SavePlayerInput!): SavePlayerResponse
+}

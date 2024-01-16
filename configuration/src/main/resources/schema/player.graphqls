@@ -7,11 +7,6 @@ type Player {
     weight: Float
 }
 
-type Query {
-    player(id: ID!): Player
-    currentPlayer: Player
-}
-
 input SavePlayerInput {
     id: ID
     firstName: String!
@@ -28,8 +23,4 @@ type SavePlayerResponse {
     age: Int
     height: Float
     weight: Float
-}
-
-type Mutation {
-    savePlayer(input: SavePlayerInput!): SavePlayerResponse
 }

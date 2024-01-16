@@ -1,0 +1,31 @@
+type TeamInstance {
+    id: ID!
+    name: String!
+    description: String
+    game: Game
+    players: [Player]
+}
+
+type Livestream {
+    gameId: ID!
+    streamer: String!
+    url: String!
+    startDate: DateTime
+    endDate: DateTime
+}
+
+type Game {
+    id: ID!
+    startDate: DateTime
+    endDate: DateTime
+    sportType: SportType
+    gameState: GameState
+    teamInstances: [TeamInstance]
+    livestreams: [Livestream]
+}
+
+enum GameState {
+    PENDING,
+    LIVE,
+    COMPLETE
+}
