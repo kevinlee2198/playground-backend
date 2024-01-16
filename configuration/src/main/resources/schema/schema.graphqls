@@ -16,4 +16,5 @@ type Query {
 type Mutation {
     savePlayer(input: SavePlayerInput!): SavePlayerResponse
     saveGame(input: SaveGameInput!): SaveGameResponse
+    saveBasketballBoxScore(input: SaveBasketballBoxScoreInput): SaveBasketballBoxScoreResponse
 }
