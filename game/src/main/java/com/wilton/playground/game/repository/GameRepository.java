@@ -11,9 +11,9 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import java.util.Optional;
 
 public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificationExecutor<Game> {
-    @EntityGraph(attributePaths = {"teamInstances", "teamInstances.players"})
+    @EntityGraph(attributePaths = {"teamInstances", "teamInstances.players", "livestreams"})
     Optional<Game> findEagerById(Long id);
 
-    @EntityGraph(attributePaths = {"teamInstances", "teamInstances.players"})
+    @EntityGraph(attributePaths = {"teamInstances", "teamInstances.players", "livestreams"})
     Page<Game> findAll(Specification<Game> spec, Pageable pageable);
 }

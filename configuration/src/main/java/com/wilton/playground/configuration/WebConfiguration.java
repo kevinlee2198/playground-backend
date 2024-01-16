@@ -12,9 +12,11 @@ import com.wilton.playground.api.game.converter.TeamScoreToGameDtoResponseTeamSc
 import com.wilton.playground.api.game.converter.TeamToTeamDtoResponseFull;
 import com.wilton.playground.api.game.statistic.converter.BasketballBoxScoreDtoRequestSaveToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.api.game.statistic.converter.BasketballBoxScoreToBasketBoxScoreDtoResponseFull;
+import com.wilton.playground.api.graphql.game.converter.LivestreamToLivestreamGraphQLDto;
 import com.wilton.playground.api.graphql.game.converter.PlayerToPlayerGraphQLDto;
 import com.wilton.playground.api.graphql.game.converter.PlayerToSavePlayerResponse;
 import com.wilton.playground.api.graphql.game.converter.SavePlayerInputToPlayerSaveRequest;
+import com.wilton.playground.api.graphql.game.converter.TeamInstanceToTeamInstanceGraphQLDto;
 import com.wilton.playground.game.converter.GameSaveRequestToGame;
 import com.wilton.playground.game.converter.PlayerSaveRequestToPlayer;
 import com.wilton.playground.game.converter.TeamSaveRequestToTeam;
@@ -63,9 +65,11 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new TeamToTeamDtoResponseFull());
         
         // graphql converters
+        registry.addConverter(new LivestreamToLivestreamGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
         registry.addConverter(new PlayerToSavePlayerResponse());
         registry.addConverter(new SavePlayerInputToPlayerSaveRequest());
+        registry.addConverter(new TeamInstanceToTeamInstanceGraphQLDto());
     }
 
     @Bean

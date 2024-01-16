@@ -1,3 +1,9 @@
+enum GameState {
+    PENDING,
+    LIVE,
+    COMPLETE
+}
+
 type TeamInstance {
     id: ID!
     name: String!
@@ -22,10 +28,4 @@ type Game {
     gameState: GameState
     teamInstances: [TeamInstance]
     livestreams: [Livestream]
-}
-
-enum GameState {
-    PENDING,
-    LIVE,
-    COMPLETE
 }

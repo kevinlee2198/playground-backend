@@ -21,7 +21,7 @@ public class DateTimeScalar implements Coercing<Instant, String> {
     @Override
     public @Nullable String serialize(@NotNull Object dataFetcherResult, @NotNull GraphQLContext graphQLContext, @NotNull Locale locale) throws CoercingSerializeException {
         if (dataFetcherResult instanceof Instant) {
-            return DateTimeFormatter.ISO_DATE.format((Instant) dataFetcherResult);
+            return DateTimeFormatter.ISO_INSTANT.format((Instant) dataFetcherResult);
         } else {
             return Coercing.super.serialize(dataFetcherResult, graphQLContext, locale);
         }
