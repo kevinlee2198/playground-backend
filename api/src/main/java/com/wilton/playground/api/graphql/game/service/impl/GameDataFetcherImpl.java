@@ -24,7 +24,7 @@ public class GameDataFetcherImpl implements GameDataFetcher {
     @Override
     @DgsQuery
     public GameGraphQLDto game(@InputArgument Long id) {
-        return gameService.getGame(id)
+        return gameService.getGameEager(id)
                 .map(conversionService::convert)
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", id));
     }

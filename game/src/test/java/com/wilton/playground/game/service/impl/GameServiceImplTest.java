@@ -64,7 +64,7 @@ public class GameServiceImplTest {
         game.setId(1L);
         when(gameRepository.findEagerById(1L)).thenReturn(Optional.of(game));
 
-        Optional<Game> result = gameService.getGame(1L);
+        Optional<Game> result = gameService.getGameEager(1L);
         assertTrue(result.isPresent());
         assertEquals(game.getId(), result.get().getId());
     }
@@ -148,7 +148,7 @@ public class GameServiceImplTest {
         existingTeamInstances.add(existingTeamInstance);
         existingGame.setTeamInstances(existingTeamInstances);
 
-        when(gameService.getGame(1L)).thenReturn(Optional.of(existingGame));
+        when(gameService.getGameEager(1L)).thenReturn(Optional.of(existingGame));
 
         when(playerRepository.getReferenceById(anyLong())).thenAnswer(invocationOnMock -> {
             Player player = new Player();

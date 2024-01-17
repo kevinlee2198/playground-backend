@@ -59,6 +59,11 @@ public class GameServiceImpl implements GameService {
 
     @Override
     public Optional<Game> getGame(Long id) {
+        return gameRepository.findById(id);
+    }
+
+    @Override
+    public Optional<Game> getGameEager(Long id) {
         return gameRepository.findEagerById(id);
     }
 
@@ -94,7 +99,7 @@ public class GameServiceImpl implements GameService {
         if (gameSaveRequest.getId() == null) {
             return createGame(principal, gameSaveRequest);
         } else {
-            gameToSave = getGame(gameSaveRequest.getId())
+            gameToSave = getGameEager(gameSaveRequest.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameSaveRequest.getId()));
             addGameSaveRequestData(gameToSave, gameSaveRequest);
         }

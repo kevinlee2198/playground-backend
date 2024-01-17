@@ -42,7 +42,7 @@ public class GameApiServiceImpl implements GameApiService {
 
     @Override
     public GameDto.Response.Full getGame(Long id) {
-        return addAdditionalGameInformation(gameService.getGame(id).orElseThrow(() -> new ResourceNotFoundException("game", "id", id)));
+        return addAdditionalGameInformation(gameService.getGameEager(id).orElseThrow(() -> new ResourceNotFoundException("game", "id", id)));
     }
 
     @Override

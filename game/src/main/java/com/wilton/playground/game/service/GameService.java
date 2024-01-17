@@ -15,11 +15,21 @@ import java.util.Optional;
 public interface GameService {
     /**
      * Get a game from ID
+     * Relationships will be loaded by the behavior specified on the {@link Game} object
      *
      * @param id game ID
      * @return game of interest
      */
     Optional<Game> getGame(Long id);
+
+    /**
+     * Get a game from ID
+     * Eagerly loads all relationships (and sub-relationships)
+     *
+     * @param id game ID
+     * @return game of interest with all relationships loaded
+     */
+    Optional<Game> getGameEager(Long id);
 
     /**
      * Search for games that meet the filter criteria

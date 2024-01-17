@@ -63,7 +63,7 @@ public class GameApiServiceImplTest {
         Game basketballGame = new Game();
         basketballGame.setId(1L);
         basketballGame.setSportType(SportType.BASKETBALL);
-        when(gameService.getGame(1L)).thenReturn(Optional.of(basketballGame));
+        when(gameService.getGameEager(1L)).thenReturn(Optional.of(basketballGame));
 
         GameDto.Response.Full expected = new GameDto.Response.Full(1L, Instant.now(), null, SportType.BASKETBALL, GameState.PENDING, null, null, Collections.emptySet());
         when(gameApiConversionService.convert(basketballGame, null, Collections.emptySet())).thenReturn(expected);
