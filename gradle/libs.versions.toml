@@ -11,6 +11,7 @@ cerbos = { module = "dev.cerbos:cerbos-sdk-java", version.ref = "cerbos" }
 grpc = { module = "io.grpc:grpc-core" }
 
 netflix-dgs = { module = "com.netflix.graphql.dgs:graphql-dgs-spring-boot-starter" }
+netflix-dgs-pagination = { module = "com.netflix.graphql.dgs:graphql-dgs-pagination" }
 spring-state-machine = { module = "org.springframework.statemachine:spring-statemachine-core", version.ref = "spring-state-machine" }
 
 [plugins]

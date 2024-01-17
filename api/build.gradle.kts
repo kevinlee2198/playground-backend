@@ -17,6 +17,7 @@ dependencies {
 
     implementation(libs.apache.commons.collections)
     implementation(libs.netflix.dgs)
+    implementation(libs.netflix.dgs.pagination)
 
     testImplementation("org.springframework.graphql:spring-graphql-test")
 }
