@@ -9,12 +9,13 @@ import com.wilton.playground.api.graphql.game.dto.SaveGameInput;
 import com.wilton.playground.api.graphql.game.dto.SaveGameResponse;
 import com.wilton.playground.api.graphql.game.dto.StartGameInput;
 import com.wilton.playground.api.graphql.game.dto.StartGameResponse;
-import com.wilton.playground.api.graphql.game.service.GameGraphQLConversionService;
 import com.wilton.playground.api.graphql.game.service.GameMutation;
 import com.wilton.playground.common.game.GameStateConstants.GameEvent;
 import com.wilton.playground.game.service.GameService;
+import com.wilton.playground.game.service.dto.GameSaveRequest;
 import com.wilton.playground.game.state.GameEventService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -23,10 +24,10 @@ import org.springframework.security.oauth2.jwt.Jwt;
 public class GameMutationImpl implements GameMutation {
     private final GameService gameService;
     private final GameEventService gameEventService;
-    private final GameGraphQLConversionService conversionService;
+    private final ConversionService conversionService;
 
     @Autowired
-    public GameMutationImpl(GameService gameService, GameEventService gameEventService, GameGraphQLConversionService conversionService) {
+    public GameMutationImpl(GameService gameService, GameEventService gameEventService, ConversionService conversionService) {
         this.gameService = gameService;
         this.gameEventService = gameEventService;
         this.conversionService = conversionService;
@@ -36,7 +37,8 @@ public class GameMutationImpl implements GameMutation {
     @DgsMutation
     @PreAuthorize("isAuthenticated()")
     public SaveGameResponse saveGame(@AuthenticationPrincipal Jwt principal, @InputArgument SaveGameInput input) {
-        return conversionService.convertToSaveGameResponse(gameService.saveGame(principal, conversionService.convert(input)));
+        GameSaveRequest gameSaveRequest = conversionService.convert(input, GameSaveRequest.class);
+        return conversionService.convert(gameService.saveGame(principal, gameSaveRequest), SaveGameResponse.class);
     }
 
     @Override
