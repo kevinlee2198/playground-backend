@@ -9,12 +9,11 @@ import java.net.URI;
 public class LivestreamToLivestreamGraphQLDto implements Converter<Livestream, LivestreamGraphQLDto> {
     @Override
     public LivestreamGraphQLDto convert(Livestream source) {
-        return new LivestreamGraphQLDto(
-                source.getId().getStreamer(),
-                source.getId().getGameId(),
-                URI.create(source.getUrl()),
-                source.getStartDate(),
-                source.getEndDate()
-        );
+        LivestreamGraphQLDto destination = new LivestreamGraphQLDto();
+        destination.setStreamer(source.getId().getStreamer());
+        destination.setUrl(URI.create(source.getUrl()));
+        destination.setStartDate(source.getStartDate());
+        destination.setEndDate(source.getEndDate());
+        return destination;
     }
 }

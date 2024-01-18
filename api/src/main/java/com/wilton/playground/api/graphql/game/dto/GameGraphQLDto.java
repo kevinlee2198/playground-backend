@@ -18,16 +18,6 @@ public class GameGraphQLDto {
     public GameGraphQLDto() {
     }
 
-    public GameGraphQLDto(Long id, Instant startDate, Instant endDate, SportType sportType, GameState gameState, List<TeamInstanceGraphQLDto> teamInstances, List<LivestreamGraphQLDto> livestreams) {
-        this.id = id;
-        this.startDate = startDate;
-        this.endDate = endDate;
-        this.sportType = sportType;
-        this.gameState = gameState;
-        this.teamInstances = teamInstances;
-        this.livestreams = livestreams;
-    }
-
     public Long getId() {
         return id;
     }

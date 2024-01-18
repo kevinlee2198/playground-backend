@@ -13,14 +13,6 @@ public class TeamInstanceGraphQLDto {
     public TeamInstanceGraphQLDto() {
     }
 
-    public TeamInstanceGraphQLDto(Long id, String name, String description, List<PlayerGraphQLDto> players, Map<String, Object> attributes) {
-        this.id = id;
-        this.name = name;
-        this.description = description;
-        this.players = players;
-        this.attributes = attributes;
-    }
-
     public Long getId() {
         return id;
     }
