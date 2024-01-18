@@ -15,9 +15,11 @@ import com.wilton.playground.api.game.statistic.converter.BasketballBoxScoreToBa
 import com.wilton.playground.api.graphql.game.converter.GameToGameGraphQLDto;
 import com.wilton.playground.api.graphql.game.converter.GameToSaveGameResponse;
 import com.wilton.playground.api.graphql.game.converter.LivestreamToLivestreamGraphQLDto;
+import com.wilton.playground.api.graphql.game.converter.LivestreamToSaveLivestreamResponse;
 import com.wilton.playground.api.graphql.game.converter.PlayerToPlayerGraphQLDto;
 import com.wilton.playground.api.graphql.game.converter.PlayerToSavePlayerResponse;
 import com.wilton.playground.api.graphql.game.converter.SaveGameInputToGameSaveRequest;
+import com.wilton.playground.api.graphql.game.converter.SaveLivestreamInputToLivestreamSaveRequest;
 import com.wilton.playground.api.graphql.game.converter.SavePlayerInputToPlayerSaveRequest;
 import com.wilton.playground.api.graphql.game.converter.SaveTeamInstanceInputToTeamInstanceSaveRequest;
 import com.wilton.playground.api.graphql.game.converter.TeamInstanceToSaveTeamInstanceResponse;
@@ -76,10 +78,12 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new GameToSaveGameResponse());
         registry.addConverter(new LivestreamToLivestreamGraphQLDto());
+        registry.addConverter(new LivestreamToSaveLivestreamResponse());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
         registry.addConverter(new PlayerToSavePlayerResponse());
         registry.addConverter(new SaveBasketballBoxScoreInputToBasketballBoxScoreSaveRequest());
         registry.addConverter(new SaveGameInputToGameSaveRequest());
+        registry.addConverter(new SaveLivestreamInputToLivestreamSaveRequest());
         registry.addConverter(new SavePlayerInputToPlayerSaveRequest());
         registry.addConverter(new SaveTeamInstanceInputToTeamInstanceSaveRequest());
         registry.addConverter(new TeamInstanceToSaveTeamInstanceResponse());

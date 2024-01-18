@@ -61,6 +61,18 @@ type SaveGameResponse {
     teamInstances: [TeamInstance]
 }
 
+input SaveLivestreamInput {
+    gameId: ID!
+    url: String!
+    startDate: DateTime
+}
+
+type SaveLivestreamResponse {
+    gameId: ID!
+    url: String!
+    startDate: DateTime
+}
+
 input StartGameInput {
     id: ID!
 }
