@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.PermissionService;
 import com.wilton.playground.common.security.PlaygroundRole;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.dto.PermissionPrincipal;
+import com.wilton.playground.domain.EntityUtil;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.domain.game.TeamInstance;
@@ -127,12 +128,7 @@ public class GameServiceImpl implements GameService {
     }
 
     private Set<Long> upsertTeamInstanceEntities(Game gameToSave, GameSaveRequest gameSaveRequest) {
-        Map<Long, TeamInstance> idToTeamInstance = gameToSave.getTeamInstances()
-                .stream()
-                .collect(Collectors.toMap(
-                        TeamInstance::getId,
-                        teamInstance -> teamInstance
-                ));
+        Map<Long, TeamInstance> idToTeamInstance = EntityUtil.convertEntitiesToMapById(gameToSave.getTeamInstances());
         Set<Long> teamInstanceIdsThatHaveBeenUpdated = new HashSet<>();
         for (TeamInstanceSaveRequest saveRequest : gameSaveRequest.getTeamInstanceSaveRequests()) {
             if (saveRequest.getId() == null) {

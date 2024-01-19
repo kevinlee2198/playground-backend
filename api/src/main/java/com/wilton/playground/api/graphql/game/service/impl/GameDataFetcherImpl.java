@@ -14,6 +14,7 @@ import com.wilton.playground.api.graphql.game.service.GameDataFetcher;
 import com.wilton.playground.api.graphql.game.service.impl.ScoresDataLoader.GameTeamScoreId;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.game.SportType;
+import com.wilton.playground.domain.EntityUtil;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Livestream;
 import com.wilton.playground.domain.game.TeamInstance;
@@ -28,8 +29,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @DgsComponent
 public class GameDataFetcherImpl implements GameDataFetcher {
@@ -53,11 +52,7 @@ public class GameDataFetcherImpl implements GameDataFetcher {
             resultBuilder.localContext(new GameLocalContextDto(
                     game.getId(),
                     game.getSportType(),
-                    game.getTeamInstances()
-                            .stream()
-                            .collect(Collectors.toMap(
-                                    TeamInstance::getId,
-                                    Function.identity())),
+                    EntityUtil.convertEntitiesToMapById(game.getTeamInstances()),
                     game.getLivestreams()));
             gameDto = conversionService.convert(game, GameGraphQLDto.class);
         } else {
