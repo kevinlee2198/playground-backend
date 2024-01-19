@@ -1,16 +1,12 @@
 package com.wilton.playground.api.graphql.game.dto;
 
-import jakarta.validation.constraints.NotBlank;
-
 /**
  * DTO used when creating / updating a player
  */
 // todo - make this into a record
 public class SavePlayerInput {
         private Long id;
-        @NotBlank
         private String firstName;
-        @NotBlank
         private String lastName;
         private int age;
         private Float height;

@@ -8,7 +8,14 @@ public class SaveLivestreamInput {
     private String url;
     private Instant startDate;
 
-    public SaveLivestreamInput() {}
+    public SaveLivestreamInput() {
+    }
+
+    public SaveLivestreamInput(Long gameId, String url, Instant startDate) {
+        this.gameId = gameId;
+        this.url = url;
+        this.startDate = startDate;
+    }
 
     public Long gameId() {
         return gameId;

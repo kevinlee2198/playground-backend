@@ -11,6 +11,17 @@ public class SaveTeamInstanceInput {
     private Set<Long> playerIds;
     private Map<String, Object> attributes;
 
+    public SaveTeamInstanceInput() {
+    }
+
+    public SaveTeamInstanceInput(Long id, String name, String description, Set<Long> playerIds, Map<String, Object> attributes) {
+        this.id = id;
+        this.name = name;
+        this.description = description;
+        this.playerIds = playerIds;
+        this.attributes = attributes;
+    }
+
     public Long id() {
         return id;
     }

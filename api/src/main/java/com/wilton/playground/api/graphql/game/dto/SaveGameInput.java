@@ -12,6 +12,16 @@ public class SaveGameInput {
     private SportType sportType;
     private Set<SaveTeamInstanceInput> teamInstances;
 
+    public SaveGameInput() {
+    }
+
+    public SaveGameInput(Long id, Instant startDate, SportType sportType, Set<SaveTeamInstanceInput> teamInstances) {
+        this.id = id;
+        this.startDate = startDate;
+        this.sportType = sportType;
+        this.teamInstances = teamInstances;
+    }
+
     public Long id() {
         return id;
     }
