@@ -10,6 +10,7 @@ type TeamInstance {
     description: String
     players: [Player!]
     attributes: Object # map of attributes expected
+    score: Object
 }
 
 type Livestream {

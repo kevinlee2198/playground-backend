@@ -1,5 +1,6 @@
 package com.wilton.playground.configuration;
 
+import com.wilton.playground.api.graphql.game.converter.AbstractScoreToScoreGraphQLDto;
 import com.wilton.playground.api.graphql.game.converter.GameToGameGraphQLDto;
 import com.wilton.playground.api.graphql.game.converter.GameToSaveGameResponse;
 import com.wilton.playground.api.graphql.game.converter.LivestreamToEndLivestreamResponse;
@@ -51,6 +52,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new TeamSaveRequestToTeam());
         
         // graphql converters
+        registry.addConverter(new AbstractScoreToScoreGraphQLDto());
         registry.addConverter(new BasketballBoxScoreToSaveBasketballBoxScoreResponse());
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new GameToSaveGameResponse());

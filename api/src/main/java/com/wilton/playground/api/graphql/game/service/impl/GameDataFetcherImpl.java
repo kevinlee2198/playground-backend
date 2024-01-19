@@ -2,26 +2,32 @@ package com.wilton.playground.api.graphql.game.service.impl;
 
 import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsData;
+import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import com.wilton.playground.api.graphql.game.dto.GameGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.LivestreamGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.PlayerGraphQLDto;
+import com.wilton.playground.api.graphql.game.dto.ScoreGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.api.graphql.game.service.GameDataFetcher;
+import com.wilton.playground.api.graphql.game.service.impl.ScoresDataLoader.GameTeamScoreId;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.game.SportType;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Livestream;
 import com.wilton.playground.domain.game.TeamInstance;
 import com.wilton.playground.game.service.GameService;
 import graphql.execution.DataFetcherResult;
 import graphql.schema.DataFetchingEnvironment;
+import org.dataloader.DataLoader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -45,6 +51,8 @@ public class GameDataFetcherImpl implements GameDataFetcher {
             Game game = gameService.getGameEager(id)
                     .orElseThrow(() -> new ResourceNotFoundException("game", "id", id));
             resultBuilder.localContext(new GameLocalContextDto(
+                    game.getId(),
+                    game.getSportType(),
                     game.getTeamInstances()
                             .stream()
                             .collect(Collectors.toMap(
@@ -90,7 +98,17 @@ public class GameDataFetcherImpl implements GameDataFetcher {
                 .toList();
     }
 
+    @DgsData(parentType = "TeamInstance")
+    public CompletableFuture<ScoreGraphQLDto> score(DgsDataFetchingEnvironment dfe) {
+        TeamInstanceGraphQLDto source = dfe.getSource();
+        GameLocalContextDto localContextDto = dfe.getLocalContext();
+        DataLoader<GameTeamScoreId, ScoreGraphQLDto> dataLoader = dfe.getDataLoader(ScoresDataLoader.class);
+        return dataLoader.load(new GameTeamScoreId(localContextDto.id(), localContextDto.sportType(), source.getId()));
+    }
+
     private record GameLocalContextDto(
+            Long id,
+            SportType sportType,
             Map<Long, TeamInstance> teamInstanceMap,
             Collection<Livestream> livestreams
     ) {
