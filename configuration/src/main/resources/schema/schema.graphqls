@@ -19,5 +19,6 @@ type Mutation {
     saveLivestream(input: SaveLivestreamInput!): SaveLivestreamResponse!
     startGame(input: StartGameInput!): StartGameResponse!
     endGame(input: EndGameInput!): EndGameResponse!
+    endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
     saveBasketballBoxScore(input: SaveBasketballBoxScoreInput!): SaveBasketballBoxScoreResponse!
 }

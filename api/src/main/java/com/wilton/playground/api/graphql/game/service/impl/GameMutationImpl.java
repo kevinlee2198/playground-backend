@@ -47,7 +47,7 @@ public class GameMutationImpl implements GameMutation {
     public StartGameResponse startGame(@AuthenticationPrincipal Jwt principal, @InputArgument StartGameInput input) {
         Boolean success = gameEventService.triggerEvent(principal, input.id(), GameEvent.START);
         StartGameResponse startGameResponse = new StartGameResponse();
-        startGameResponse.setStatus(success);
+        startGameResponse.setSuccess(success);
         return startGameResponse;
     }
 
@@ -57,7 +57,7 @@ public class GameMutationImpl implements GameMutation {
     public EndGameResponse endGame(@AuthenticationPrincipal Jwt principal, @InputArgument EndGameInput input) {
         Boolean success = gameEventService.triggerEvent(principal, input.id(), GameEvent.FINISH);
         EndGameResponse endGameResponse = new EndGameResponse();
-        endGameResponse.setStatus(success);
+        endGameResponse.setSuccess(success);
         return endGameResponse;
     }
 }

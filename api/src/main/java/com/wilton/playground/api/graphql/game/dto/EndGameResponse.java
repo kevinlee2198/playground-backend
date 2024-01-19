@@ -1,13 +1,13 @@
 package com.wilton.playground.api.graphql.game.dto;
 
 public class EndGameResponse {
-    private Boolean status;
+    private Boolean success;
 
-    public Boolean getStatus() {
-        return status;
+    public Boolean getSuccess() {
+        return success;
     }
 
-    public void setStatus(Boolean status) {
-        this.status = status;
+    public void setSuccess(Boolean success) {
+        this.success = success;
     }
 }

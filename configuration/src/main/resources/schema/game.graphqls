@@ -16,7 +16,7 @@ type Livestream {
     gameId: ID!
     streamer: String!
     url: String!
-    startDate: DateTime
+    startDate: DateTime!
     endDate: DateTime
 }
 
@@ -26,8 +26,8 @@ type Game {
     endDate: DateTime
     sportType: SportType
     gameState: GameState
-    teamInstances: [TeamInstance]
-    livestreams: [Livestream]
+    teamInstances: [TeamInstance!]
+    livestreams: [Livestream!]
 }
 
 input SaveTeamInstanceInput {
@@ -42,7 +42,7 @@ input SaveGameInput {
     id: ID
     startDate: DateTime!
     sportType: SportType!
-    teamInstances: [SaveTeamInstanceInput]
+    teamInstances: [SaveTeamInstanceInput!]
 }
 
 type SaveTeamInstanceResponse {
@@ -56,21 +56,21 @@ type SaveTeamInstanceResponse {
 type SaveGameResponse {
     id: ID!
     startDate: DateTime
-    sportType: SportType
-    gameState: GameState
-    teamInstances: [TeamInstance]
+    sportType: SportType!
+    gameState: GameState!
+    teamInstances: [TeamInstance!]
 }
 
 input SaveLivestreamInput {
     gameId: ID!
     url: String!
-    startDate: DateTime
+    startDate: DateTime!
 }
 
 type SaveLivestreamResponse {
     gameId: ID!
     url: String!
-    startDate: DateTime
+    startDate: DateTime!
 }
 
 input StartGameInput {
@@ -78,7 +78,7 @@ input StartGameInput {
 }
 
 type StartGameResponse {
-    status: Boolean!
+    success: Boolean!
 }
 
 input EndGameInput {
@@ -86,13 +86,17 @@ input EndGameInput {
 }
 
 type EndGameResponse {
-    status: Boolean!
+    success: Boolean!
 }
 
-input EndLivestream {
+input EndLivestreamInput {
     gameId: ID!
 }
 
 type EndLivestreamResponse {
-    status: Boolean!
+    gameId: ID!
+    streamer: String!
+    url: String!
+    startDate: DateTime!
+    endDate: DateTime!
 }
