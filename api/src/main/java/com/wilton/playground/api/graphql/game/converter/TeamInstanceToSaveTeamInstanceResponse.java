@@ -10,14 +10,15 @@ public class TeamInstanceToSaveTeamInstanceResponse implements Converter<TeamIns
     @Override
     public SaveTeamInstanceResponse convert(TeamInstance source) {
         PlayerToPlayerGraphQLDto playerConverter = new PlayerToPlayerGraphQLDto();
-        return new SaveTeamInstanceResponse(
-                source.getId(),
-                source.getName(),
-                source.getDescription(),
-                source.getPlayers()
-                        .stream()
-                        .map(playerConverter::convert)
-                        .collect(Collectors.toList()),
-                source.getAttributes());
+        SaveTeamInstanceResponse destination = new SaveTeamInstanceResponse();
+        destination.setId(source.getId());
+        destination.setName(source.getName());
+        destination.setDescription(source.getDescription());
+        destination.setPlayers(source.getPlayers()
+                .stream()
+                .map(playerConverter::convert)
+                .collect(Collectors.toList()));
+        destination.setAttributes(source.getAttributes());
+        return destination;
     }
 }

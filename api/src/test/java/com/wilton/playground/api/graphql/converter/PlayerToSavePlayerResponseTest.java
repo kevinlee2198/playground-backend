@@ -35,11 +35,11 @@ public class PlayerToSavePlayerResponseTest {
         SavePlayerResponse response = converter.convert(player);
 
         assertNotNull(response);
-        assertEquals(player.getId(), response.id());
-        assertEquals(player.getFirstName(), response.firstName());
-        assertEquals(player.getLastName(), response.lastName());
-        assertEquals(player.getAge(), response.age());
-        assertEquals(player.getHeight(), response.height());
-        assertEquals(player.getWeight(), response.weight());
+        assertEquals(player.getId(), response.getId());
+        assertEquals(player.getFirstName(), response.getFirstName());
+        assertEquals(player.getLastName(), response.getLastName());
+        assertEquals(player.getAge(), response.getAge());
+        assertEquals(player.getHeight(), response.getHeight());
+        assertEquals(player.getWeight(), response.getWeight());
     }
 }

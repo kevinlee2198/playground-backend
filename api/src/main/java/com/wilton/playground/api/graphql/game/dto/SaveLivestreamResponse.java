@@ -7,8 +7,6 @@ public class SaveLivestreamResponse {
     private String url;
     private Instant startDate;
 
-    public SaveLivestreamResponse() {}
-
     public Long gameId() {
         return gameId;
     }

@@ -7,13 +7,13 @@ import org.springframework.core.convert.converter.Converter;
 public class PlayerToSavePlayerResponse implements Converter<Player, SavePlayerResponse> {
     @Override
     public SavePlayerResponse convert(Player source) {
-        return new SavePlayerResponse(
-                source.getId(),
-                source.getFirstName(),
-                source.getLastName(),
-                source.getAge(),
-                source.getHeight(),
-                source.getWeight()
-        );
+        SavePlayerResponse destination = new SavePlayerResponse();
+        destination.setId(source.getId());
+        destination.setFirstName(source.getFirstName());
+        destination.setLastName(source.getLastName());
+        destination.setAge(source.getAge());
+        destination.setHeight(source.getHeight());
+        destination.setWeight(source.getWeight());
+        return destination;
     }
 }

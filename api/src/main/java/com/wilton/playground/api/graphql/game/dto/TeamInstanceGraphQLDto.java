@@ -10,9 +10,6 @@ public class TeamInstanceGraphQLDto {
     private List<PlayerGraphQLDto> players;
     private Map<String, Object> attributes;
 
-    public TeamInstanceGraphQLDto() {
-    }
-
     public Long getId() {
         return id;
     }

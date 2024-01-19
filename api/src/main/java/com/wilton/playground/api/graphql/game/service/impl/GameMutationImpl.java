@@ -45,13 +45,19 @@ public class GameMutationImpl implements GameMutation {
     @DgsMutation
     @PreAuthorize("isAuthenticated()")
     public StartGameResponse startGame(@AuthenticationPrincipal Jwt principal, @InputArgument StartGameInput input) {
-        return new StartGameResponse(gameEventService.triggerEvent(principal, input.id(), GameEvent.START));
+        Boolean success = gameEventService.triggerEvent(principal, input.id(), GameEvent.START);
+        StartGameResponse startGameResponse = new StartGameResponse();
+        startGameResponse.setStatus(success);
+        return startGameResponse;
     }
 
     @Override
     @DgsMutation
     @PreAuthorize("isAuthenticated()")
     public EndGameResponse endGame(@AuthenticationPrincipal Jwt principal, @InputArgument EndGameInput input) {
-        return new EndGameResponse(gameEventService.triggerEvent(principal, input.id(), GameEvent.FINISH));
+        Boolean success = gameEventService.triggerEvent(principal, input.id(), GameEvent.FINISH);
+        EndGameResponse endGameResponse = new EndGameResponse();
+        endGameResponse.setStatus(success);
+        return endGameResponse;
     }
 }

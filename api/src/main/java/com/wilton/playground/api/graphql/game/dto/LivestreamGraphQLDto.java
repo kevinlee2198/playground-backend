@@ -9,8 +9,6 @@ public class LivestreamGraphQLDto {
     private Instant startDate;
     private Instant endDate;
 
-    public LivestreamGraphQLDto() {}
-
     public String getStreamer() {
         return streamer;
     }

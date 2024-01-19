@@ -1,17 +1,58 @@
 package com.wilton.playground.api.graphql.game.dto;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+public class PlayerGraphQLDto {
+    private Long id;
+    private String firstName;
+    private String lastName;
+    private int age;
+    private Float height;
+    private Float weight;
 
-public record PlayerGraphQLDto(
-        @NotNull
-        Long id,
-        @NotBlank
-        String firstName,
-        @NotBlank
-        String lastName,
-        int age,
-        Float height,
-        Float weight
-) {
+    public Long id() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String firstName() {
+        return firstName;
+    }
+
+    public void setFirstName(String firstName) {
+        this.firstName = firstName;
+    }
+
+    public String lastName() {
+        return lastName;
+    }
+
+    public void setLastName(String lastName) {
+        this.lastName = lastName;
+    }
+
+    public int age() {
+        return age;
+    }
+
+    public void setAge(int age) {
+        this.age = age;
+    }
+
+    public Float height() {
+        return height;
+    }
+
+    public void setHeight(Float height) {
+        this.height = height;
+    }
+
+    public Float weight() {
+        return weight;
+    }
+
+    public void setWeight(Float weight) {
+        this.weight = weight;
+    }
 }

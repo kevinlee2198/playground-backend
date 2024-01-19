@@ -15,9 +15,6 @@ public class GameGraphQLDto {
     private List<TeamInstanceGraphQLDto> teamInstances;
     private List<LivestreamGraphQLDto> livestreams;
 
-    public GameGraphQLDto() {
-    }
-
     public Long getId() {
         return id;
     }
