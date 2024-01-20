@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,7 +31,7 @@ public class GameScoreServiceImpl implements GameScoreService {
     }
 
     @Override
-    public Map<Long, List<TeamScore>> getGameScores(Set<GameScoreId> gameScoreIds) {
+    public Map<GameScoreId, List<TeamScore>> getGameScores(Set<GameScoreId> gameScoreIds) {
         Map<SportType, Set<Long>> gameGrouping = gameScoreIds.stream()
                 .collect(Collectors.groupingBy(
                         GameScoreId::sportType,
@@ -39,17 +40,17 @@ public class GameScoreServiceImpl implements GameScoreService {
                                 toSet()))
                 );
 
-        return gameGrouping.entrySet()
-                .stream()
-                .map(entry -> getGameScoresBySportType(entry.getKey(), entry.getValue()))
-                .flatMap(Collection::stream)
-                .collect(Collectors.groupingBy(
-                        GameScore::gameId,
-                        Collectors.flatMapping(
-                                gameScore -> gameScore.teamScores().stream(),
-                                Collectors.toList()
-                        ))
-                );
+        Map<GameScoreId, List<TeamScore>> returnMap = new HashMap<>();
+        for (Map.Entry<SportType, Set<Long>> entry : gameGrouping.entrySet()) {
+            SportType sportType = entry.getKey();
+            Set<GameScore> gameScoresForSportType = getGameScoresBySportType(sportType, entry.getValue());
+            for (GameScore gameScore : gameScoresForSportType) {
+                GameScoreId gameScoreId = new GameScoreId(gameScore.gameId(), sportType);
+                returnMap.put(gameScoreId, gameScore.teamScores());
+            }
+        }
+
+        return returnMap;
     }
 
     private Set<GameScore> getGameScoresBySportType(SportType sportType, Set<Long> gameIds) {
@@ -71,9 +72,9 @@ public class GameScoreServiceImpl implements GameScoreService {
                 .collect(Collectors.toSet());
     }
 
-    private Set<TeamScore> convertInternalPointBasedGameTeamScore(Collection<InternalPointBasedGameTeamScore> gameTeamScores) {
+    private List<TeamScore> convertInternalPointBasedGameTeamScore(Collection<InternalPointBasedGameTeamScore> gameTeamScores) {
         return gameTeamScores.stream()
                 .map(gameTeamScore -> new TeamScore(gameTeamScore.teamInstanceId(), new PointBasedScore(Math.toIntExact(gameTeamScore.points()))))
-                .collect(Collectors.toSet());
+                .toList();
     }
 }

@@ -11,7 +11,7 @@ public interface GameScoreService {
     /**
      * Get scores for games
      * @param gameScoreIds identifiers for the games
-     * @return key is gameId, value is the scores for that game for each team
+     * @return mapping of scores to each game
      */
-    Map<Long, List<TeamScore>> getGameScores(Set<GameScoreId> gameScoreIds);
+    Map<GameScoreId, List<TeamScore>> getGameScores(Set<GameScoreId> gameScoreIds);
 }

@@ -1,9 +1,9 @@
 package com.wilton.playground.game.statistic.service.dto;
 
-import java.util.Set;
+import java.util.List;
 
 public record GameScore(
         Long gameId,
-        Set<TeamScore> teamScores
+        List<TeamScore> teamScores
 ) {
 }
