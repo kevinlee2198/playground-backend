@@ -23,6 +23,7 @@ dependencies {
     implementation(libs.cerbos)
     implementation(libs.netflix.dgs)
     implementation(libs.netflix.dgs.pagination)
+    implementation(libs.spring.data.jpa.entity.graph)
 
     runtimeOnly("org.springframework.boot:spring-boot-devtools") // using developmentOnly breaks bootJar task for some reason
 

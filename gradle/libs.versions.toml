@@ -1,6 +1,7 @@
 [versions]
 apache-commons-collections = '4.4'
 cerbos = '0.8.0'
+spring-data-jpa-entity-graph = '3.2.2'
 spring-state-machine = '3.2.1'
 
 [libraries]
@@ -12,6 +13,7 @@ grpc = { module = "io.grpc:grpc-core" }
 
 netflix-dgs = { module = "com.netflix.graphql.dgs:graphql-dgs-spring-boot-starter" }
 netflix-dgs-pagination = { module = "com.netflix.graphql.dgs:graphql-dgs-pagination" }
+spring-data-jpa-entity-graph = { module = "com.cosium.spring.data:spring-data-jpa-entity-graph", version.ref = "spring-data-jpa-entity-graph" }
 spring-state-machine = { module = "org.springframework.statemachine:spring-statemachine-core", version.ref = "spring-state-machine" }
 
 [plugins]
