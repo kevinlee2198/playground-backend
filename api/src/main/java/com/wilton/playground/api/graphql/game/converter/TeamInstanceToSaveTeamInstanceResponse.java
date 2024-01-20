@@ -4,8 +4,6 @@ import com.wilton.playground.api.graphql.game.dto.SaveTeamInstanceResponse;
 import com.wilton.playground.domain.game.TeamInstance;
 import org.springframework.core.convert.converter.Converter;
 
-import java.util.stream.Collectors;
-
 public class TeamInstanceToSaveTeamInstanceResponse implements Converter<TeamInstance, SaveTeamInstanceResponse> {
     @Override
     public SaveTeamInstanceResponse convert(TeamInstance source) {
@@ -17,7 +15,7 @@ public class TeamInstanceToSaveTeamInstanceResponse implements Converter<TeamIns
         destination.setPlayers(source.getPlayers()
                 .stream()
                 .map(playerConverter::convert)
-                .collect(Collectors.toList()));
+                .toList());
         destination.setAttributes(source.getAttributes());
         return destination;
     }

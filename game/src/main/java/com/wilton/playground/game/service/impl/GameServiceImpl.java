@@ -36,9 +36,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import static com.wilton.playground.domain.search.FilterToSpecificationConverter.createSpecification;
+import static java.util.stream.Collectors.toSet;
 import static org.springframework.data.jpa.domain.Specification.allOf;
 
 @Service
@@ -160,7 +160,7 @@ public class GameServiceImpl implements GameService {
         teamInstance.setPlayers(saveRequest.getPlayerIds()
                 .stream()
                 .map(playerRepository::getReferenceById)
-                .collect(Collectors.toSet()));
+                .collect(toSet()));
 
         if (saveRequest.getTeamId() != null) {
             teamInstance.setTeam(teamRepository.getReferenceById(saveRequest.getTeamId()));
@@ -173,7 +173,7 @@ public class GameServiceImpl implements GameService {
                 .stream()
                 .filter(teamInstance -> teamInstance.getId() != null)
                 .filter(teamInstance ->  !teamInstanceIdsThatHaveBeenUpdated.contains(teamInstance.getId()))
-                .collect(Collectors.toSet());
+                .collect(toSet());
 
         gameToSave.getTeamInstances().removeAll(teamInstancesToRemove);
     }

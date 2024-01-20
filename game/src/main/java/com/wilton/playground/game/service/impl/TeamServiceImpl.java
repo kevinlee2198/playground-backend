@@ -17,7 +17,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
+
+import static java.util.stream.Collectors.toSet;
 
 @Service
 public class TeamServiceImpl implements TeamService {
@@ -57,7 +58,7 @@ public class TeamServiceImpl implements TeamService {
 
         return playerIds.stream()
                 .map(playerRepository::getReferenceById)
-                .collect(Collectors.toSet());
+                .collect(toSet());
     }
 
     @Override

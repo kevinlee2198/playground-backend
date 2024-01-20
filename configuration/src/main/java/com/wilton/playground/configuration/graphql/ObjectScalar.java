@@ -29,7 +29,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import static graphql.language.ObjectField.newObjectField;
 
@@ -66,7 +65,7 @@ public class ObjectScalar implements Coercing<Object, Object> {
             List<Value> values = ((ArrayValue) input).getValues();
             return values.stream()
                     .map(v -> parseLiteral(v, variables, graphQLContext, locale))
-                    .collect(Collectors.toList());
+                    .toList();
         } else if (input instanceof ObjectValue) {
             List<ObjectField> values = ((ObjectValue) input).getObjectFields();
             Map<String, Object> parsedValues = new LinkedHashMap<>();
