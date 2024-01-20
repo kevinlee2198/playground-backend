@@ -13,7 +13,6 @@ import com.wilton.playground.api.graphql.game.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.api.graphql.game.service.GameDataFetcher;
 import com.wilton.playground.api.graphql.game.service.impl.ScoresDataLoader.GameTeamScoreId;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.game.SportType;
 import com.wilton.playground.domain.EntityUtil;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Livestream;
@@ -92,7 +91,7 @@ public class GameDataFetcherImpl implements GameDataFetcher {
         TeamInstanceGraphQLDto source = dfe.getSource();
         GameLocalContextDto localContextDto = dfe.getLocalContext();
         DataLoader<GameTeamScoreId, ScoreGraphQLDto> dataLoader = dfe.getDataLoader(ScoresDataLoader.class);
-        return dataLoader.load(new GameTeamScoreId(localContextDto.id(), localContextDto.sportType(), source.getId()));
+        return dataLoader.load(new GameTeamScoreId(localContextDto.id(), source.getId()));
     }
 
     private Set<GameEntityGraphAttribute> getGameEntityGraphAttributes(EntityArgumentsHolder argumentsHolder) {
@@ -116,12 +115,11 @@ public class GameDataFetcherImpl implements GameDataFetcher {
         Collection<Livestream> livestreams = argumentsHolder.livestreamsArg() ?
                 game.getLivestreams() :
                 Collections.emptyList();
-        return new GameLocalContextDto(game.getId(), game.getSportType(), teamInstanceMap, livestreams);
+        return new GameLocalContextDto(game.getId(), teamInstanceMap, livestreams);
     }
 
     private record GameLocalContextDto(
             Long id,
-            SportType sportType,
             Map<Long, TeamInstance> teamInstanceMap,
             Collection<Livestream> livestreams
     ) {

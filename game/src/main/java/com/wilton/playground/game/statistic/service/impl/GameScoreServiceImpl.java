@@ -1,60 +1,56 @@
 package com.wilton.playground.game.statistic.service.impl;
 
 import com.wilton.playground.common.game.SportType;
+import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.statistic.basketball.InternalPointBasedGameTeamScore;
+import com.wilton.playground.game.service.GameService;
 import com.wilton.playground.game.statistic.repository.BasketballBoxScoreRepository;
 import com.wilton.playground.game.statistic.service.GameScoreService;
-import com.wilton.playground.game.statistic.service.dto.GameScore;
-import com.wilton.playground.game.statistic.service.dto.GameScoreId;
-import com.wilton.playground.game.statistic.service.dto.PointBasedScore;
-import com.wilton.playground.game.statistic.service.dto.TeamScore;
+import com.wilton.playground.game.statistic.service.dto.GameTeamScore;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toSet;
 
 @Service
 public class GameScoreServiceImpl implements GameScoreService {
+    private final GameService gameService;
     private final BasketballBoxScoreRepository basketballBoxScoreRepository;
+    private final ConversionService conversionService;
 
     @Autowired
-    public GameScoreServiceImpl(BasketballBoxScoreRepository basketballBoxScoreRepository) {
+    public GameScoreServiceImpl(GameService gameService, BasketballBoxScoreRepository basketballBoxScoreRepository, ConversionService conversionService) {
+        this.gameService = gameService;
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
+        this.conversionService = conversionService;
     }
 
     @Override
-    public Map<GameScoreId, List<TeamScore>> getGameScores(Set<GameScoreId> gameScoreIds) {
-        Map<SportType, Set<Long>> gameGrouping = gameScoreIds.stream()
+    public List<GameTeamScore> getGameScores(Set<Long> gameIds) {
+        List<Game> games = gameService.getGames(gameIds);
+        Map<SportType, Set<Long>> gameGrouping = games.stream()
                 .collect(Collectors.groupingBy(
-                        GameScoreId::sportType,
+                        Game::getSportType,
                         Collectors.mapping(
-                                GameScoreId::id,
+                                Game::getId,
                                 toSet()))
                 );
-
-        Map<GameScoreId, List<TeamScore>> returnMap = new HashMap<>();
-        for (Map.Entry<SportType, Set<Long>> entry : gameGrouping.entrySet()) {
-            SportType sportType = entry.getKey();
-            Set<GameScore> gameScoresForSportType = getGameScoresBySportType(sportType, entry.getValue());
-            for (GameScore gameScore : gameScoresForSportType) {
-                GameScoreId gameScoreId = new GameScoreId(gameScore.gameId(), sportType);
-                returnMap.put(gameScoreId, gameScore.teamScores());
-            }
-        }
-
-        return returnMap;
+        return gameGrouping.entrySet()
+                .stream()
+                .map(entry -> getGameScoresBySportType(entry.getKey(), entry.getValue()))
+                .flatMap(Collection::stream)
+                .toList();
     }
 
-    private Set<GameScore> getGameScoresBySportType(SportType sportType, Set<Long> gameIds) {
-        Set<GameScore> gameScores;
+    private Set<GameTeamScore> getGameScoresBySportType(SportType sportType, Set<Long> gameIds) {
+        Set<GameTeamScore> gameScores;
         switch (sportType) {
             case BASKETBALL -> gameScores = getGameScoresForPointBasedGame(basketballBoxScoreRepository.findAllGameScores(gameIds));
             default -> throw new IllegalArgumentException("Sportype " + sportType + " is not supported");
@@ -63,18 +59,9 @@ public class GameScoreServiceImpl implements GameScoreService {
         return gameScores;
     }
 
-    private Set<GameScore> getGameScoresForPointBasedGame(Set<InternalPointBasedGameTeamScore> gameTeamScores) {
+    private Set<GameTeamScore> getGameScoresForPointBasedGame(Set<InternalPointBasedGameTeamScore> gameTeamScores) {
         return gameTeamScores.stream()
-                .collect(groupingBy(InternalPointBasedGameTeamScore::gameId))
-                .entrySet()
-                .stream()
-                .map(entry -> new GameScore(entry.getKey(), convertInternalPointBasedGameTeamScore(entry.getValue())))
-                .collect(Collectors.toSet());
-    }
-
-    private List<TeamScore> convertInternalPointBasedGameTeamScore(Collection<InternalPointBasedGameTeamScore> gameTeamScores) {
-        return gameTeamScores.stream()
-                .map(gameTeamScore -> new TeamScore(gameTeamScore.teamInstanceId(), new PointBasedScore(Math.toIntExact(gameTeamScore.points()))))
-                .toList();
+                .map(internalScore -> conversionService.convert(internalScore, GameTeamScore.class))
+                .collect(toSet());
     }
 }

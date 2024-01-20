@@ -73,6 +73,11 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
+    public List<Game> getGames(Set<Long> ids) {
+        return gameRepository.findAllById(ids);
+    }
+
+    @Override
     public Page<Game> searchGames(List<AbstractFilter<SearchableGameField>> filters, Pageable pageable) {
         List<Specification<Game>> specifications = new ArrayList<>();
 
