@@ -1,5 +1,6 @@
 package com.wilton.playground.game.service.impl;
 
+import com.wilton.playground.common.security.PermissionService;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.domain.game.TeamInstance;
@@ -42,6 +43,8 @@ public class GameServiceImplTest {
     @Mock
     private TeamRepository teamRepository;
     @Mock
+    private PermissionService permissionService;
+    @Mock
     private ConversionService conversionService;
     @Captor
     private ArgumentCaptor<Game> gameArgumentCaptor;
@@ -50,7 +53,7 @@ public class GameServiceImplTest {
     @BeforeEach
     public void setUp() {
         closeable = MockitoAnnotations.openMocks(this);
-        gameService = new GameServiceImpl(gameRepository, playerRepository, teamRepository, conversionService);
+        gameService = new GameServiceImpl(gameRepository, playerRepository, teamRepository, permissionService, conversionService);
     }
 
     @AfterEach
@@ -62,9 +65,9 @@ public class GameServiceImplTest {
     public void testGetGameById() {
         Game game = new Game();
         game.setId(1L);
-        when(gameRepository.findEagerById(1L)).thenReturn(Optional.of(game));
+        when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
 
-        Optional<Game> result = gameService.getGameEager(1L);
+        Optional<Game> result = gameService.getGame(1L);
         assertTrue(result.isPresent());
         assertEquals(game.getId(), result.get().getId());
     }
@@ -148,7 +151,7 @@ public class GameServiceImplTest {
         existingTeamInstances.add(existingTeamInstance);
         existingGame.setTeamInstances(existingTeamInstances);
 
-        when(gameService.getGameEager(1L)).thenReturn(Optional.of(existingGame));
+        when(gameService.getGame(1L)).thenReturn(Optional.of(existingGame));
 
         when(playerRepository.getReferenceById(anyLong())).thenAnswer(invocationOnMock -> {
             Player player = new Player();

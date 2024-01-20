@@ -4,6 +4,7 @@ import com.wilton.playground.common.game.GameStateConstants.GameState;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.search.AbstractFilter;
 import com.wilton.playground.game.search.SearchableGameField;
+import com.wilton.playground.game.service.dto.GameEntityGraphAttribute;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -11,6 +12,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface GameService {
     /**
@@ -24,12 +26,13 @@ public interface GameService {
 
     /**
      * Get a game from ID
-     * Eagerly loads all relationships (and sub-relationships)
+     * Specify what entity fields to load for higher efficiency
      *
      * @param id game ID
-     * @return game of interest with all relationships loaded
+     * @param gameEntityGraphAttributes relationships to eagerly load
+     * @return game of interest with specified relationships loaded
      */
-    Optional<Game> getGameEager(Long id);
+    Optional<Game> getGame(Long id, Set<GameEntityGraphAttribute> gameEntityGraphAttributes);
 
     /**
      * Search for games that meet the filter criteria

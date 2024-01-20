@@ -69,7 +69,7 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
 
     // Validates that the gameId is a basketball game
     private Game getGameAndValidateType(Long gameId) {
-        Game game = gameService.getGameEager(gameId)
+        Game game = gameService.getGame(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
         if (SportType.BASKETBALL != game.getSportType()) {
             throw new RuntimeException("Must be a basketball game to save a basketball box score");

@@ -19,6 +19,7 @@ import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Livestream;
 import com.wilton.playground.domain.game.TeamInstance;
 import com.wilton.playground.game.service.GameService;
+import com.wilton.playground.game.service.dto.GameEntityGraphAttribute;
 import graphql.execution.DataFetcherResult;
 import graphql.schema.DataFetchingEnvironment;
 import org.dataloader.DataLoader;
@@ -26,8 +27,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 @DgsComponent
@@ -44,24 +48,14 @@ public class GameDataFetcherImpl implements GameDataFetcher {
     @Override
     @DgsQuery
     public DataFetcherResult<GameGraphQLDto> game(@InputArgument Long id, DataFetchingEnvironment dfe) {
-        DataFetcherResult.Builder<GameGraphQLDto> resultBuilder = DataFetcherResult.newResult();
-        GameGraphQLDto gameDto;
-        if (dfe.getSelectionSet().containsAnyOf("teamInstances", "livestreams")) {
-            Game game = gameService.getGameEager(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("game", "id", id));
-            resultBuilder.localContext(new GameLocalContextDto(
-                    game.getId(),
-                    game.getSportType(),
-                    EntityUtil.convertEntitiesToMapById(game.getTeamInstances()),
-                    game.getLivestreams()));
-            gameDto = conversionService.convert(game, GameGraphQLDto.class);
-        } else {
-            gameDto = gameService.getGame(id)
-                    .map(game -> conversionService.convert(game, GameGraphQLDto.class))
-                    .orElseThrow(() -> new ResourceNotFoundException("game", "id", id));
-        }
-
-        return resultBuilder.data(gameDto).build();
+        EntityArgumentsHolder argumentsHolder = new EntityArgumentsHolder(dfe);
+        Set<GameEntityGraphAttribute> gameEntityGraphAttributes = getGameEntityGraphAttributes(argumentsHolder);
+        Game game = gameService.getGame(id, gameEntityGraphAttributes)
+                .orElseThrow(() -> new ResourceNotFoundException("game", "id", id));
+        return DataFetcherResult.<GameGraphQLDto>newResult()
+                .localContext(createLocalContext(game, argumentsHolder))
+                .data(conversionService.convert(game, GameGraphQLDto.class))
+                .build();
     }
 
     @DgsData(parentType = "Game")
@@ -101,11 +95,59 @@ public class GameDataFetcherImpl implements GameDataFetcher {
         return dataLoader.load(new GameTeamScoreId(localContextDto.id(), localContextDto.sportType(), source.getId()));
     }
 
+    private Set<GameEntityGraphAttribute> getGameEntityGraphAttributes(EntityArgumentsHolder argumentsHolder) {
+        Set<GameEntityGraphAttribute> gameEntityGraphAttributes = new HashSet<>();
+        if (argumentsHolder.teamInstancesArg()) {
+            gameEntityGraphAttributes.add(GameEntityGraphAttribute.TEAM_INSTANCES);
+        }
+        if (argumentsHolder.playersArg()) {
+            gameEntityGraphAttributes.add(GameEntityGraphAttribute.PLAYERS);
+        }
+        if (argumentsHolder.livestreamsArg()) {
+            gameEntityGraphAttributes.add(GameEntityGraphAttribute.LIVESTREAMS);
+        }
+        return gameEntityGraphAttributes;
+    }
+
+    private GameLocalContextDto createLocalContext(Game game, EntityArgumentsHolder argumentsHolder) {
+        Map<Long, TeamInstance> teamInstanceMap = argumentsHolder.teamInstancesArg() || argumentsHolder.playersArg() ?
+                EntityUtil.convertEntitiesToMapById(game.getTeamInstances()) :
+                Collections.emptyMap();
+        Collection<Livestream> livestreams = argumentsHolder.livestreamsArg() ?
+                game.getLivestreams() :
+                Collections.emptyList();
+        return new GameLocalContextDto(game.getId(), game.getSportType(), teamInstanceMap, livestreams);
+    }
+
     private record GameLocalContextDto(
             Long id,
             SportType sportType,
             Map<Long, TeamInstance> teamInstanceMap,
             Collection<Livestream> livestreams
     ) {
+    }
+
+    private static class EntityArgumentsHolder {
+        private final boolean teamInstancesArg;
+        private final boolean playersArg;
+        private final boolean livestreamsArg;
+
+        public EntityArgumentsHolder(DataFetchingEnvironment dfe) {
+            this.teamInstancesArg = dfe.getSelectionSet().getFieldsGroupedByResultKey().containsKey("teamInstances");
+            this.playersArg = dfe.getSelectionSet().getFieldsGroupedByResultKey().containsKey("players");
+            this.livestreamsArg = dfe.getSelectionSet().getFieldsGroupedByResultKey().containsKey("livestreams");
+        }
+
+        public boolean teamInstancesArg() {
+            return teamInstancesArg;
+        }
+
+        public boolean playersArg() {
+            return playersArg;
+        }
+
+        public boolean livestreamsArg() {
+            return livestreamsArg;
+        }
     }
 }

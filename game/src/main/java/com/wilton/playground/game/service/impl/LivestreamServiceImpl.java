@@ -51,7 +51,8 @@ public class LivestreamServiceImpl implements LivestreamService {
     @Override
     @Transactional
     public Livestream saveLivestream(Jwt principal, LivestreamSaveRequest livestreamSaveRequest) {
-        Game game = gameService.getGameEager(livestreamSaveRequest.getGameId()).orElseThrow(() -> new ResourceNotFoundException("game", "id", livestreamSaveRequest.getGameId()));
+        Game game = gameService.getGame(livestreamSaveRequest.getGameId())
+                .orElseThrow(() -> new ResourceNotFoundException("game", "id", livestreamSaveRequest.getGameId()));
         if (!GameStateConstants.GameState.LIVE.equals(game.getGameState())) {
             throw new IllegalStateException("Game with id " + livestreamSaveRequest.getGameId() + " is not in correct state to start livestream");
         }
