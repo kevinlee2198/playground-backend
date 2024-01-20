@@ -1,5 +1,6 @@
 package com.wilton.playground.game.service.impl;
 
+import com.cosium.spring.data.jpa.entity.graph.domain2.DynamicEntityGraph;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PermissionService;
 import com.wilton.playground.common.security.PlaygroundRole;
@@ -16,6 +17,7 @@ import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.repository.TeamRepository;
 import com.wilton.playground.game.search.SearchableGameField;
 import com.wilton.playground.game.service.GameService;
+import com.wilton.playground.game.service.dto.GameEntityGraphAttribute;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
 import com.wilton.playground.game.service.dto.TeamInstanceSaveRequest;
 import jakarta.persistence.criteria.Join;
@@ -64,8 +66,10 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public Optional<Game> getGameEager(Long id) {
-        return gameRepository.findEagerById(id);
+    public Optional<Game> getGame(Long id, Set<GameEntityGraphAttribute> gameEntityGraphAttributes) {
+        DynamicEntityGraph.Builder builder = DynamicEntityGraph.loading();
+        gameEntityGraphAttributes.forEach(attribute -> builder.addPath(attribute.path()));
+        return gameRepository.findById(id, builder.build());
     }
 
     @Override
@@ -100,7 +104,7 @@ public class GameServiceImpl implements GameService {
         if (gameSaveRequest.getId() == null) {
             return createGame(principal, gameSaveRequest);
         } else {
-            gameToSave = getGameEager(gameSaveRequest.getId())
+            gameToSave = getGame(gameSaveRequest.getId(), Set.of(GameEntityGraphAttribute.TEAM_INSTANCES, GameEntityGraphAttribute.PLAYERS))
                     .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameSaveRequest.getId()));
             addGameSaveRequestData(gameToSave, gameSaveRequest);
         }
