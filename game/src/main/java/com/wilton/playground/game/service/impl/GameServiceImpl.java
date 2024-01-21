@@ -71,11 +71,6 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public List<Game> getGames(Set<Long> ids) {
-        return gameRepository.findAllById(ids);
-    }
-
-    @Override
     public List<Game> queryGames(Set<AbstractFilter<SearchableGameField>> filters, Set<GameEntityGraphAttribute> gameEntityGraphAttributes) {
         List<Specification<Game>> specifications = new ArrayList<>();
         for (AbstractFilter<SearchableGameField> filter : filters) {

@@ -19,8 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class LivestreamServiceImpl implements LivestreamService {
@@ -39,8 +41,10 @@ public class LivestreamServiceImpl implements LivestreamService {
     }
 
     @Override
-    public Set<Livestream> getLivestreamsByGameIds(Set<Long> gameIds) {
-        return livestreamRepository.findAllByGame_IdIn(gameIds);
+    public Map<Long, List<Livestream>> getLivestreamsByGameIds(Set<Long> gameIds) {
+        return livestreamRepository.findAllByGame_IdIn(gameIds)
+                .stream()
+                .collect(Collectors.groupingBy(livestream -> livestream.getGame().getId()));
     }
 
     @Override

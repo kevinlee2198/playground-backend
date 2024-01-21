@@ -6,11 +6,10 @@ import java.util.List;
 import java.util.Set;
 
 public interface GameScoreService {
-
     /**
      * Get scores for games
-     * @param gameIds ids for the games
+     * @param teamInstanceIds team instance ids
      * @return list of the scores of a team in a game
      */
-    List<GameTeamScore> getGameScores(Set<Long> gameIds);
+    List<GameTeamScore> getGameScores(Set<Long> teamInstanceIds);
 }

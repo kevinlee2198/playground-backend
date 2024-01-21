@@ -32,15 +32,6 @@ public interface GameService {
     Optional<Game> getGame(Long id, Set<GameEntityGraphAttribute> gameEntityGraphAttributes);
 
     /**
-     * Get games based on ids
-     * Relationships will be loaded by the behavior specified on the {@link Game} object
-     *
-     * @param ids game ids
-     * @return games of interest
-     */
-    List<Game> getGames(Set<Long> ids);
-
-    /**
      * Search for games that meet the filter criteria
      *
      * @param filters filters for the games

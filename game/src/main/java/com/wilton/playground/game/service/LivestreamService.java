@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -24,7 +25,7 @@ public interface LivestreamService {
      * @param gameIds the games to get livestreams for
      * @return livestreams for the games
      */
-    Set<Livestream> getLivestreamsByGameIds(Set<Long> gameIds);
+    Map<Long, List<Livestream>> getLivestreamsByGameIds(Set<Long> gameIds);
 
     /**
      * Get all livestreams associated with certain games

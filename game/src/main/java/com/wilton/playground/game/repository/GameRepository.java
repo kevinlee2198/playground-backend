@@ -7,7 +7,10 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import java.util.List;
+import java.util.Set;
 
 public interface GameRepository extends EntityGraphJpaRepository<Game, Long>, JpaSpecificationExecutor<Game> {
+    List<Game> findAllByTeamInstances_IdIn(Set<Long> teamInstanceIds);
+
     List<Game> findAll(Specification<Game> spec, EntityGraph entityGraph);
 }
