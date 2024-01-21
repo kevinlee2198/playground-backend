@@ -1,7 +1,7 @@
 package com.wilton.playground.game.service;
 
 import com.wilton.playground.domain.game.Game;
-import com.wilton.playground.domain.search.AbstractFilter;
+import com.wilton.playground.domain.search.QueryEntityInformation;
 import com.wilton.playground.game.search.SearchableGameField;
 import com.wilton.playground.game.service.dto.GameEntityGraphAttribute;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
@@ -33,11 +33,10 @@ public interface GameService {
 
     /**
      * Search for games that meet the filter criteria
-     *
-     * @param filters filters for the games
+     * @param queryInformation informatino needed for the query
      * @return games that fit the criteria
      */
-    List<Game> queryGames(Set<AbstractFilter<SearchableGameField>> filters);
+    List<Game> queryGames(QueryEntityInformation<SearchableGameField> queryInformation);
 
     /**
      * Saves a game

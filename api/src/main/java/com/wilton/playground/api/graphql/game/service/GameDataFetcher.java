@@ -1,7 +1,7 @@
 package com.wilton.playground.api.graphql.game.service;
 
 import com.wilton.playground.api.graphql.game.dto.GameGraphQLDto;
-import com.wilton.playground.api.graphql.game.dto.QueryEntityInput;
+import com.wilton.playground.api.graphql.query.dto.QueryEntityInput;
 import graphql.relay.Connection;
 import graphql.schema.DataFetchingEnvironment;
 

@@ -12,6 +12,7 @@ import com.wilton.playground.domain.game.Player;
 import com.wilton.playground.domain.game.TeamInstance;
 import com.wilton.playground.domain.search.AbstractFilter;
 import com.wilton.playground.domain.search.MultipleItemFilter;
+import com.wilton.playground.domain.search.QueryEntityInformation;
 import com.wilton.playground.game.repository.GameRepository;
 import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.repository.TeamRepository;
@@ -26,6 +27,7 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -71,9 +73,9 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public List<Game> queryGames(Set<AbstractFilter<SearchableGameField>> filters) {
+    public List<Game> queryGames(QueryEntityInformation<SearchableGameField> queryInformation) {
         List<Specification<Game>> specifications = new ArrayList<>();
-        for (AbstractFilter<SearchableGameField> filter : filters) {
+        for (AbstractFilter<SearchableGameField> filter : queryInformation.filters()) {
             if (SearchableGameField.PLAYER_ID.equals(filter.getField())) {
                 specifications.add(joinPlayerId(filter));
             } else {
@@ -81,6 +83,11 @@ public class GameServiceImpl implements GameService {
             }
         }
         Specification<Game> finalSpecification = allOf(specifications);
+
+        if (!CollectionUtils.isEmpty(queryInformation.order())) {
+            finalSpecification = createSpecification(finalSpecification, queryInformation.order());
+        }
+
         return gameRepository.findAll(finalSpecification);
     }
 

@@ -32,9 +32,10 @@ type Game @connection {
 }
 
 input QueryGamesInput {
-    filters: [QueryFilterInput!]
-    first: Int
-    after: Int
+    filters: [QueryFilterInput!]!
+    sort: [QuerySortInput!]
+    size: Int
+    relayCursor: String
 }
 
 input SaveTeamInstanceInput {

@@ -14,6 +14,7 @@ import com.wilton.playground.api.graphql.game.converter.SavePlayerInputToPlayerS
 import com.wilton.playground.api.graphql.game.converter.SaveTeamInstanceInputToTeamInstanceSaveRequest;
 import com.wilton.playground.api.graphql.game.converter.TeamInstanceToSaveTeamInstanceResponse;
 import com.wilton.playground.api.graphql.game.converter.TeamInstanceToTeamInstanceGraphQLDto;
+import com.wilton.playground.api.graphql.query.converter.QueryOrderInputToQueryOrder;
 import com.wilton.playground.api.graphql.statistic.converter.BasketballBoxScoreToSaveBasketballBoxScoreResponse;
 import com.wilton.playground.api.graphql.statistic.converter.SaveBasketballBoxScoreInputToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.game.converter.GameSaveRequestToGame;
@@ -70,6 +71,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new SaveTeamInstanceInputToTeamInstanceSaveRequest());
         registry.addConverter(new TeamInstanceToSaveTeamInstanceResponse());
         registry.addConverter(new TeamInstanceToTeamInstanceGraphQLDto());
+        registry.addConverter(new QueryOrderInputToQueryOrder());
     }
 
     @Bean

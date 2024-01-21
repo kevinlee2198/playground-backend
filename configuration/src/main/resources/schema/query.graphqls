@@ -9,8 +9,18 @@ enum QueryOperator {
     LIKE
 }
 
+enum QueryOrder {
+    ASC,
+    DESC
+}
+
 input QueryFilterInput {
     field: String!
     operator: QueryOperator!
     value: Object!
+}
+
+input QuerySortInput {
+    field: String!
+    order: QueryOrder!
 }

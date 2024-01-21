@@ -8,24 +8,28 @@ import com.netflix.graphql.dgs.InputArgument;
 import com.wilton.playground.api.graphql.game.dto.GameGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.LivestreamGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.PlayerGraphQLDto;
-import com.wilton.playground.api.graphql.game.dto.QueryEntityInput;
 import com.wilton.playground.api.graphql.game.dto.ScoreGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.api.graphql.game.service.GameDataFetcher;
 import com.wilton.playground.api.graphql.query.converter.ApiFilterToFilterConverter;
+import com.wilton.playground.api.graphql.query.dto.QueryEntityInput;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.domain.search.AbstractFilter;
+import com.wilton.playground.domain.search.QueryEntityInformation;
+import com.wilton.playground.domain.search.QueryOrder;
 import com.wilton.playground.game.search.SearchableGameField;
 import com.wilton.playground.game.service.GameService;
 import graphql.relay.Connection;
 import graphql.relay.SimpleListConnection;
 import graphql.schema.DataFetchingEnvironment;
+import org.apache.commons.collections4.ListUtils;
 import org.dataloader.DataLoader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.util.CollectionUtils;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -60,7 +64,14 @@ public class GameDataFetcherImpl implements GameDataFetcher {
                 .stream()
                 .map(apiFilter -> ApiFilterToFilterConverter.convert(apiFilter, SearchableGameField.class))
                 .collect(toSet());
-        return new SimpleListConnection<GameGraphQLDto>(gameService.queryGames(filters).stream()
+        List<QueryOrder> order = ListUtils.emptyIfNull(input.order())
+            .stream()
+            .map(orderInput -> conversionService.convert(orderInput, QueryOrder.class))
+            .toList();
+        int size = Objects.requireNonNullElse(input.size(), 10);
+
+        QueryEntityInformation<SearchableGameField> queryEntityInformation = new QueryEntityInformation<>(filters, order, size);
+        return new SimpleListConnection<>(gameService.queryGames(queryEntityInformation).stream()
                 .map(game -> conversionService.convert(game, GameGraphQLDto.class))
                 .toList())
                 .get(dfe);
