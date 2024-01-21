@@ -35,10 +35,9 @@ public interface GameService {
      * Search for games that meet the filter criteria
      *
      * @param filters filters for the games
-     * @param gameEntityGraphAttributes entities to eagerly fetch
      * @return games that fit the criteria
      */
-    List<Game> queryGames(Set<AbstractFilter<SearchableGameField>> filters, Set<GameEntityGraphAttribute> gameEntityGraphAttributes);
+    List<Game> queryGames(Set<AbstractFilter<SearchableGameField>> filters);
 
     /**
      * Saves a game

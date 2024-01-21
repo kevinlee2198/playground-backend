@@ -71,7 +71,7 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public List<Game> queryGames(Set<AbstractFilter<SearchableGameField>> filters, Set<GameEntityGraphAttribute> gameEntityGraphAttributes) {
+    public List<Game> queryGames(Set<AbstractFilter<SearchableGameField>> filters) {
         List<Specification<Game>> specifications = new ArrayList<>();
         for (AbstractFilter<SearchableGameField> filter : filters) {
             if (SearchableGameField.PLAYER_ID.equals(filter.getField())) {
@@ -81,9 +81,7 @@ public class GameServiceImpl implements GameService {
             }
         }
         Specification<Game> finalSpecification = allOf(specifications);
-        DynamicEntityGraph.Builder builder = DynamicEntityGraph.loading();
-        gameEntityGraphAttributes.forEach(attribute -> builder.addPath(attribute.path()));
-        return gameRepository.findAll(finalSpecification, builder.build());
+        return gameRepository.findAll(finalSpecification);
     }
 
     // todo - im pretty sure this doesn't work yet

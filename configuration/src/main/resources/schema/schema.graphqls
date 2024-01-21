@@ -1,6 +1,8 @@
 scalar DateTime
 scalar Object
 
+directive @connection on OBJECT
+
 enum SportType {
     BASKETBALL,
     FOOTBALL,
@@ -11,6 +13,7 @@ type Query {
     player(id: ID!): Player
     currentPlayer: Player
     game(id: ID!): Game
+    games(input: QueryGamesInput!): GameConnection
 }
 
 type Mutation {

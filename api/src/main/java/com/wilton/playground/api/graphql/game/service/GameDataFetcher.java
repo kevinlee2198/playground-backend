@@ -1,6 +1,8 @@
 package com.wilton.playground.api.graphql.game.service;
 
 import com.wilton.playground.api.graphql.game.dto.GameGraphQLDto;
+import com.wilton.playground.api.graphql.game.dto.QueryEntityInput;
+import graphql.relay.Connection;
 import graphql.schema.DataFetchingEnvironment;
 
 /**
@@ -14,4 +16,12 @@ public interface GameDataFetcher {
      * @return the requested game
      */
     GameGraphQLDto game(Long id, DataFetchingEnvironment dfe);
+
+    /**
+     * Query games form db
+     * @param input query input
+     * @param dfe the data fetching env
+     * @return game connection
+     */
+    Connection<GameGraphQLDto> games(QueryEntityInput input, DataFetchingEnvironment dfe);
 }

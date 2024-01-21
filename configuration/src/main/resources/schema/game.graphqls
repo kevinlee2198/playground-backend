@@ -21,7 +21,7 @@ type Livestream {
     endDate: DateTime
 }
 
-type Game {
+type Game @connection {
     id: ID!
     startDate: DateTime
     endDate: DateTime
@@ -29,6 +29,12 @@ type Game {
     gameState: GameState
     teamInstances: [TeamInstance!]
     livestreams: [Livestream!]
+}
+
+input QueryGamesInput {
+    filters: [QueryFilterInput!]
+    first: Int
+    after: Int
 }
 
 input SaveTeamInstanceInput {
