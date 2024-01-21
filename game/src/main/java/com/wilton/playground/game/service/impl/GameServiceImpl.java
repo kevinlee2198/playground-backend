@@ -23,8 +23,6 @@ import com.wilton.playground.game.service.dto.TeamInstanceSaveRequest;
 import jakarta.persistence.criteria.Join;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -78,9 +76,8 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public Page<Game> searchGames(List<AbstractFilter<SearchableGameField>> filters, Pageable pageable) {
+    public List<Game> queryGames(Set<AbstractFilter<SearchableGameField>> filters, Set<GameEntityGraphAttribute> gameEntityGraphAttributes) {
         List<Specification<Game>> specifications = new ArrayList<>();
-
         for (AbstractFilter<SearchableGameField> filter : filters) {
             if (SearchableGameField.PLAYER_ID.equals(filter.getField())) {
                 specifications.add(joinPlayerId(filter));
@@ -89,7 +86,9 @@ public class GameServiceImpl implements GameService {
             }
         }
         Specification<Game> finalSpecification = allOf(specifications);
-        return gameRepository.findAll(finalSpecification, pageable);
+        DynamicEntityGraph.Builder builder = DynamicEntityGraph.loading();
+        gameEntityGraphAttributes.forEach(attribute -> builder.addPath(attribute.path()));
+        return gameRepository.findAll(finalSpecification, builder.build());
     }
 
     // todo - im pretty sure this doesn't work yet

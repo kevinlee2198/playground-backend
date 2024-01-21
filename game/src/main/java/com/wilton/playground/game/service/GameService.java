@@ -1,13 +1,10 @@
 package com.wilton.playground.game.service;
 
-import com.wilton.playground.common.game.GameStateConstants.GameState;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.search.AbstractFilter;
 import com.wilton.playground.game.search.SearchableGameField;
 import com.wilton.playground.game.service.dto.GameEntityGraphAttribute;
 import com.wilton.playground.game.service.dto.GameSaveRequest;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
@@ -46,11 +43,11 @@ public interface GameService {
     /**
      * Search for games that meet the filter criteria
      *
-     * @param filters  the filters to run on the games
-     * @param pageable how to page the data
-     * @return games of interest
+     * @param filters filters for the games
+     * @param gameEntityGraphAttributes entities to eagerly fetch
+     * @return games that fit the criteria
      */
-    Page<Game> searchGames(List<AbstractFilter<SearchableGameField>> filters, Pageable pageable);
+    List<Game> queryGames(Set<AbstractFilter<SearchableGameField>> filters, Set<GameEntityGraphAttribute> gameEntityGraphAttributes);
 
     /**
      * Saves a game
