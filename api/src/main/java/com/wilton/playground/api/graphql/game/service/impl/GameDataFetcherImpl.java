@@ -29,7 +29,6 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.util.CollectionUtils;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -68,9 +67,8 @@ public class GameDataFetcherImpl implements GameDataFetcher {
             .stream()
             .map(orderInput -> conversionService.convert(orderInput, QueryOrder.class))
             .toList();
-        int size = Objects.requireNonNullElse(input.size(), 10);
 
-        QueryEntityInformation<SearchableGameField> queryEntityInformation = new QueryEntityInformation<>(filters, order, size);
+        QueryEntityInformation<SearchableGameField> queryEntityInformation = new QueryEntityInformation<>(filters, order, input.size());
         return new SimpleListConnection<>(gameService.queryGames(queryEntityInformation).stream()
                 .map(game -> conversionService.convert(game, GameGraphQLDto.class))
                 .toList())

@@ -6,6 +6,7 @@ import com.wilton.playground.common.security.PermissionService;
 import com.wilton.playground.common.security.PlaygroundRole;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.dto.PermissionPrincipal;
+import com.wilton.playground.common.util.DefaultUtil;
 import com.wilton.playground.domain.EntityUtil;
 import com.wilton.playground.domain.game.Game;
 import com.wilton.playground.domain.game.Player;
@@ -13,6 +14,7 @@ import com.wilton.playground.domain.game.TeamInstance;
 import com.wilton.playground.domain.search.AbstractFilter;
 import com.wilton.playground.domain.search.MultipleItemFilter;
 import com.wilton.playground.domain.search.QueryEntityInformation;
+import com.wilton.playground.domain.search.QueryOrder;
 import com.wilton.playground.game.repository.GameRepository;
 import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.repository.TeamRepository;
@@ -24,10 +26,12 @@ import com.wilton.playground.game.service.dto.TeamInstanceSaveRequest;
 import jakarta.persistence.criteria.Join;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
-import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -48,6 +52,8 @@ public class GameServiceImpl implements GameService {
     private final TeamRepository teamRepository;
     private final PermissionService permissionService;
     private final ConversionService conversionService;
+
+    private static final int DEFAULT_PAGE_SIZE = 10;
 
     @Autowired
     public GameServiceImpl(GameRepository gameRepository, PlayerRepository playerRepository,
@@ -84,14 +90,22 @@ public class GameServiceImpl implements GameService {
         }
         Specification<Game> finalSpecification = allOf(specifications);
 
-        if (!CollectionUtils.isEmpty(queryInformation.order())) {
-            finalSpecification = createSpecification(finalSpecification, queryInformation.order());
-        }
+        Pageable pageable = createPageable(queryInformation.order(), queryInformation.size());
 
-        return gameRepository.findAll(finalSpecification);
+        return gameRepository.findAll(finalSpecification, pageable).toList();
     }
 
-    // todo - im pretty sure this doesn't work yet
+    private Pageable createPageable(List<QueryOrder> orders, Integer limit) {
+        List<Sort.Order> sortOrders = new ArrayList<>(orders.stream()
+                .map(order -> conversionService.convert(order, Sort.Order.class))
+                .toList());
+        sortOrders.add(new Sort.Order(Sort.Direction.ASC, SearchableGameField.ID.getField()));
+
+        int pageSize = DefaultUtil.defaultIntLessThan(limit, DEFAULT_PAGE_SIZE);
+
+        return PageRequest.of(0, pageSize, Sort.by(sortOrders));
+    }
+
     // https://stackoverflow.com/questions/66451136/how-to-write-a-spring-boot-jpa-specification-joining-multiple-tables
     private Specification<Game> joinPlayerId(AbstractFilter<SearchableGameField> filter) {
         return (root, query, criteriaBuilder) -> {

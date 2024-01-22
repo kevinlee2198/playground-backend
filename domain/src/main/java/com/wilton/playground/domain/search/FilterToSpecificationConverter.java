@@ -2,8 +2,6 @@ package com.wilton.playground.domain.search;
 
 import org.springframework.data.jpa.domain.Specification;
 
-import java.util.List;
-
 public class FilterToSpecificationConverter {
     public static <E, T extends SearchableField> Specification<E> createSpecification(AbstractFilter<T> filter) {
         return switch (filter.getOperator()) {
@@ -74,19 +72,6 @@ public class FilterToSpecificationConverter {
             case IN -> (root, query, criteriaBuilder) ->
                     criteriaBuilder.in(root.get(filter.getField().getField()))
                             .value(value);
-        };
-    }
-
-    public static <E> Specification<E> createSpecification(Specification<E> specification, List<QueryOrder> queryOrders) {
-        return (root, query, criteriaBuilder) -> {
-            for (QueryOrder queryOrder : queryOrders) {
-                if (QueryOrderOption.ASC == queryOrder.orderOption()) {
-                    query.orderBy(criteriaBuilder.asc(root.get(queryOrder.field().getField())));
-                } else {
-                    query.orderBy(criteriaBuilder.desc(root.get(queryOrder.field().getField())));
-                }
-            }
-            return specification.toPredicate(root, query, criteriaBuilder);
         };
     }
 }
