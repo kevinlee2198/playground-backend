@@ -8,11 +8,11 @@ import com.netflix.graphql.dgs.InputArgument;
 import com.wilton.playground.api.graphql.game.dto.GameGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.LivestreamGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.PlayerGraphQLDto;
+import com.wilton.playground.api.graphql.game.dto.QueryGameInput;
 import com.wilton.playground.api.graphql.game.dto.ScoreGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.api.graphql.game.service.GameDataFetcher;
 import com.wilton.playground.api.graphql.query.converter.ApiFilterToFilterConverter;
-import com.wilton.playground.api.graphql.query.dto.QueryEntityInput;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.domain.search.AbstractFilter;
 import com.wilton.playground.domain.search.QueryEntityInformation;
@@ -56,7 +56,7 @@ public class GameDataFetcherImpl implements GameDataFetcher {
 
     @Override
     @DgsQuery
-    public Connection<GameGraphQLDto> games(@InputArgument QueryEntityInput input, DataFetchingEnvironment dfe) {
+    public Connection<GameGraphQLDto> games(@InputArgument QueryGameInput input, DataFetchingEnvironment dfe) {
         if (CollectionUtils.isEmpty(input.filters())) {
             throw new IllegalArgumentException("filters cannot be null or empty");
         }

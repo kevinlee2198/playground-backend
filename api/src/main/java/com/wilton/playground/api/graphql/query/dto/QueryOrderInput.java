@@ -1,34 +1,19 @@
 package com.wilton.playground.api.graphql.query.dto;
 
 import com.wilton.playground.domain.search.QueryOrderOption;
-import com.wilton.playground.domain.search.SearchableField;
+import com.wilton.playground.game.search.SearchableGameField;
 
-// todo - convert to record
-public class QueryOrderInput {
-    private SearchableField field;
-    private QueryOrderOption order;
+/**
+ * Specifies results in the query should be ordered
+ */
+public interface QueryOrderInput {
+    /**
+     * @return field to be ordered
+     */
+    SearchableGameField field();
 
-    public QueryOrderInput() {
-    }
-
-    public QueryOrderInput(SearchableField field, QueryOrderOption order) {
-        this.field = field;
-        this.order = order;
-    }
-
-    public SearchableField field() {
-        return field;
-    }
-
-    public void setField(SearchableField field) {
-        this.field = field;
-    }
-
-    public QueryOrderOption order() {
-        return order;
-    }
-
-    public void setOrder(QueryOrderOption order) {
-        this.order = order;
-    }
+    /**
+     * @return way to order the field
+     */
+    QueryOrderOption order();
 }

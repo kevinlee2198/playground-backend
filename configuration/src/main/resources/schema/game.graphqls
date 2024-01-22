@@ -31,13 +31,6 @@ type Game @connection {
     livestreams: [Livestream!]
 }
 
-input QueryGamesInput {
-    filters: [QueryFilterInput!]!
-    sort: [QuerySortInput!]
-    size: Int
-    relayCursor: String
-}
-
 input SaveTeamInstanceInput {
     id: ID
     name: String!

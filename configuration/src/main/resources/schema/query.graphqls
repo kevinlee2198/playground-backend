@@ -14,13 +14,29 @@ enum QueryOrder {
     DESC
 }
 
-input QueryFilterInput {
-    field: String!
+# Query Games
+enum SearchableGameField {
+    ID,
+    START_DATE,
+    END_DATE,
+    SPORT_TYPE,
+    PLAYER_ID
+}
+
+input GameQueryFilterInput {
+    field: SearchableGameField!
     operator: QueryOperator!
     value: Object!
 }
 
-input QuerySortInput {
-    field: String!
+input GameQueryOrderInput {
+    field: SearchableGameField!
     order: QueryOrder!
+}
+
+input QueryGamesInput {
+    filters: [GameQueryFilterInput!]!
+    order: [GameQueryOrderInput!]
+    size: Int
+    relayCursor: String
 }
