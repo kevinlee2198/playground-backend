@@ -1,5 +1,16 @@
 # playground-backend
 
+# GraphQL
+## How to use GraphQL
+GraphQL is a way of querying data that allows you to specify the fields in the return object.  
+GraphQL tutorial: https://www.apollographql.com/tutorials/
+
+The GraphQL endpoint is `localhost:8080/graphql`.
+
+You can access the interactive graphql sandbox by going to `localhost:8080/graphiql`.
+
+However I would recommend using Postman: https://learning.postman.com/docs/sending-requests/graphql/graphql-overview/
+
 # Managing Gradle Dependencies
 
 ## Handling Dependencies
