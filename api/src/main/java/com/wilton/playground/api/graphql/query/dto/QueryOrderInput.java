@@ -1,25 +1,26 @@
 package com.wilton.playground.api.graphql.query.dto;
 
 import com.wilton.playground.domain.search.QueryOrderOption;
+import com.wilton.playground.domain.search.SearchableField;
 
 // todo - convert to record
 public class QueryOrderInput {
-    private String field;
+    private SearchableField field;
     private QueryOrderOption order;
 
     public QueryOrderInput() {
     }
 
-    public QueryOrderInput(String field, QueryOrderOption order) {
+    public QueryOrderInput(SearchableField field, QueryOrderOption order) {
         this.field = field;
         this.order = order;
     }
 
-    public String field() {
+    public SearchableField field() {
         return field;
     }
 
-    public void setField(String field) {
+    public void setField(SearchableField field) {
         this.field = field;
     }
 

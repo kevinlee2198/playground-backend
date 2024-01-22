@@ -81,9 +81,9 @@ public class FilterToSpecificationConverter {
         return (root, query, criteriaBuilder) -> {
             for (QueryOrder queryOrder : queryOrders) {
                 if (QueryOrderOption.ASC == queryOrder.orderOption()) {
-                    query.orderBy(criteriaBuilder.asc(root.get(queryOrder.field())));
+                    query.orderBy(criteriaBuilder.asc(root.get(queryOrder.field().getField())));
                 } else {
-                    query.orderBy(criteriaBuilder.desc(root.get(queryOrder.field())));
+                    query.orderBy(criteriaBuilder.desc(root.get(queryOrder.field().getField())));
                 }
             }
             return specification.toPredicate(root, query, criteriaBuilder);

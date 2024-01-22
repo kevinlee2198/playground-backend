@@ -1,7 +1,7 @@
 package com.wilton.playground.domain.search;
 
 public record QueryOrder(
-        String field,
+        SearchableField field,
         QueryOrderOption orderOption
 ) {
 }

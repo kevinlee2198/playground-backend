@@ -1,5 +1,6 @@
 package com.wilton.playground.api.query.converter;
 
+import com.wilton.playground.api.graphql.game.dto.GameApiFilter;
 import com.wilton.playground.api.graphql.query.converter.ApiFilterToFilterConverter;
 import com.wilton.playground.api.graphql.query.dto.ApiFilter;
 import com.wilton.playground.domain.search.AbstractFilter;
@@ -15,12 +16,12 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class ApiFilterToFilterConverterTest {
+public class AbstractApiFilterToFilterConverterTest {
     @Test
     public void testConvertSingleItemFilter() {
-        ApiFilter apiFilter = new ApiFilter("id", QueryOperator.EQUALS, 1);
+        ApiFilter apiFilter = new GameApiFilter(SearchableGameField.ID, QueryOperator.EQUALS, 1);
 
-        AbstractFilter<SearchableGameField> result = ApiFilterToFilterConverter.convert(apiFilter, SearchableGameField.class);
+        AbstractFilter<SearchableGameField> result = ApiFilterToFilterConverter.convert(apiFilter);
         assertEquals("id", result.getField().getField());
         assertEquals(QueryOperator.EQUALS, result.getOperator());
         assertEquals(1L, ((SingleItemFilter<SearchableGameField>) result).getValue());
@@ -28,9 +29,9 @@ public class ApiFilterToFilterConverterTest {
 
     @Test
     public void testConvertSingleItemFilter2() {
-        ApiFilter apiFilter = new ApiFilter("start_date", QueryOperator.GREATER_THAN, "2020-02-19T03:07:24.401Z");
+        ApiFilter apiFilter = new GameApiFilter(SearchableGameField.START_DATE, QueryOperator.GREATER_THAN, "2020-02-19T03:07:24.401Z");
 
-        AbstractFilter<SearchableGameField> result = ApiFilterToFilterConverter.convert(apiFilter, SearchableGameField.class);
+        AbstractFilter<SearchableGameField> result = ApiFilterToFilterConverter.convert(apiFilter);
         assertEquals("startDate", result.getField().getField());
         assertEquals(QueryOperator.GREATER_THAN, result.getOperator());
         assertEquals(Instant.parse("2020-02-19T03:07:24.401Z"), ((SingleItemFilter<SearchableGameField>) result).getValue());
@@ -38,9 +39,9 @@ public class ApiFilterToFilterConverterTest {
 
     @Test
     public void testConvertMultipleItemFilter() {
-        ApiFilter apiFilter = new ApiFilter("id", QueryOperator.IN, Set.of(1, 2, 3));
+        ApiFilter apiFilter = new GameApiFilter(SearchableGameField.ID, QueryOperator.IN, Set.of(1, 2, 3));
 
-        AbstractFilter<SearchableGameField> result = ApiFilterToFilterConverter.convert(apiFilter, SearchableGameField.class);
+        AbstractFilter<SearchableGameField> result = ApiFilterToFilterConverter.convert(apiFilter);
         assertEquals("id", result.getField().getField());
         assertEquals(QueryOperator.IN, result.getOperator());
 

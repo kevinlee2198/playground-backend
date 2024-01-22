@@ -20,6 +20,7 @@ import com.wilton.playground.api.graphql.statistic.converter.SaveBasketballBoxSc
 import com.wilton.playground.game.converter.GameSaveRequestToGame;
 import com.wilton.playground.game.converter.InternalPointBasedGameTeamScoreToTeamScore;
 import com.wilton.playground.game.converter.PlayerSaveRequestToPlayer;
+import com.wilton.playground.game.converter.QueryOrderToSortOrder;
 import com.wilton.playground.game.converter.TeamSaveRequestToTeam;
 import com.wilton.playground.game.statistic.converter.BasketballBoxScoreSaveRequestToBasketballBoxScore;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,6 +73,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new TeamInstanceToSaveTeamInstanceResponse());
         registry.addConverter(new TeamInstanceToTeamInstanceGraphQLDto());
         registry.addConverter(new QueryOrderInputToQueryOrder());
+        registry.addConverter(new QueryOrderToSortOrder());
     }
 
     @Bean

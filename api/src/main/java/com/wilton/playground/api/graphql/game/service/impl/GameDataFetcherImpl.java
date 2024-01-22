@@ -62,7 +62,7 @@ public class GameDataFetcherImpl implements GameDataFetcher {
         }
         Set<AbstractFilter<SearchableGameField>> filters = input.filters()
                 .stream()
-                .map(apiFilter -> ApiFilterToFilterConverter.convert(apiFilter, SearchableGameField.class))
+                .map(ApiFilterToFilterConverter::<SearchableGameField>convert)
                 .collect(toSet());
         List<QueryOrder> order = ListUtils.emptyIfNull(input.order())
             .stream()
