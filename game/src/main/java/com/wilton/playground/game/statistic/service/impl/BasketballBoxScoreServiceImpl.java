@@ -12,12 +12,14 @@ import com.wilton.playground.game.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.game.statistic.service.dto.BasketballBoxScoreSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -35,17 +37,21 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
     }
 
     @Override
-    public Page<BasketballBoxScore> getBoxScores(List<Long> gameIds, List<Long> playerIds, Pageable pageable) {
+    public List<BasketballBoxScore> getBoxScores(List<Long> gameIds, List<Long> playerIds) {
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) {
-            return Page.empty(pageable);
+            return Collections.emptyList();
         }
 
+        Sort.Order gameOrder = Sort.Order.asc("gameId");
+        Sort.Order playerOrder = Sort.Order.asc("playerId");
+        Sort sort = Sort.by(gameOrder, playerOrder);
+        Pageable pageable = PageRequest.of(0, 50, sort);
         if (!CollectionUtils.isEmpty(gameIds) && !CollectionUtils.isEmpty(playerIds)) {
-            return basketballBoxScoreRepository.findAllByGame_IdInAndPlayer_IdIn(gameIds, playerIds, pageable);
+            return basketballBoxScoreRepository.findAllByGame_IdInAndPlayer_IdIn(gameIds, playerIds, pageable).stream().toList();
         } else if (CollectionUtils.isEmpty(gameIds)) {
-            return basketballBoxScoreRepository.findAllByPlayer_IdIn(playerIds, pageable);
+            return basketballBoxScoreRepository.findAllByPlayer_IdIn(playerIds, pageable).stream().toList();
         } else {
-            return basketballBoxScoreRepository.findAllByGame_IdIn(gameIds, pageable);
+            return basketballBoxScoreRepository.findAllByGame_IdIn(gameIds, pageable).stream().toList();
         }
     }
 

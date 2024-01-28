@@ -10,9 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 
 import java.util.Collections;
 import java.util.List;
@@ -45,7 +43,7 @@ public class BasketballBoxScoreServiceImplTest {
 
     @Test
     public void testGetAllBoxScores_empty() {
-        basketballBoxScoreService.getBoxScores(Collections.emptyList(), Collections.emptyList(), Pageable.unpaged());
+        basketballBoxScoreService.getBoxScores(Collections.emptyList(), Collections.emptyList());
     }
 
     @Test
@@ -56,7 +54,7 @@ public class BasketballBoxScoreServiceImplTest {
         boxScore2.setId(new StatisticEntityId(7L, 6L));
         when(basketballBoxScoreRepository.findAllByGame_IdInAndPlayer_IdIn(anyList(), anyList(), any()))
                 .thenReturn(new PageImpl<>(List.of(boxScore1, boxScore2)));
-        Page<BasketballBoxScore> boxScorePage = basketballBoxScoreService.getBoxScores(List.of(5L, 6L), Collections.singletonList(6L), Pageable.unpaged());
-        assertEquals(2, boxScorePage.getTotalElements());
+        List<BasketballBoxScore> boxScorePage = basketballBoxScoreService.getBoxScores(List.of(5L, 6L), Collections.singletonList(6L));
+        assertEquals(2, boxScorePage.size());
     }
 }

@@ -2,8 +2,6 @@ package com.wilton.playground.game.statistic.service;
 
 import com.wilton.playground.domain.statistic.basketball.BasketballBoxScore;
 import com.wilton.playground.game.statistic.service.dto.BasketballBoxScoreSaveRequest;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Set;
@@ -15,10 +13,9 @@ public interface BasketballBoxScoreService {
      *
      * @param gameIds   if null, method will only consider playerIds, otherwise will query for stats in the games
      * @param playerIds if null, method will only consider gameIds, otherwise will query for the stats for the players
-     * @param pageable  the page of data to query for
      * @return a page of box scores matching the gameIds and playerIds
      */
-    Page<BasketballBoxScore> getBoxScores(List<Long> gameIds, List<Long> playerIds, Pageable pageable);
+    List<BasketballBoxScore> getBoxScores(List<Long> gameIds, List<Long> playerIds);
 
 
     /**

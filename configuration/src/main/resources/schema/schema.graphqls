@@ -14,6 +14,7 @@ type Query {
     currentPlayer: Player
     game(id: ID!): Game
     games(input: QueryGamesInput!): GameConnection
+    basketballBoxScores(input: GameIdsAndPlayerIdsInput!): BasketballBoxScoreConnection
 }
 
 type Mutation {

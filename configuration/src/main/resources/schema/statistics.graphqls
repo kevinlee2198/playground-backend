@@ -1,4 +1,9 @@
-type BasketballBoxScore {
+input GameIdsAndPlayerIdsInput {
+    gameIds: [ID!]
+    playerIds: [ID!]
+}
+
+type BasketballBoxScore @connection {
     player: Player!
     gameId: ID!
     defensiveRebounds: Int
