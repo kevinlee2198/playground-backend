@@ -92,7 +92,7 @@ public class GameDataFetcherImpl implements GameDataFetcher {
     @DgsData(parentType = "Game")
     public CompletableFuture<List<LivestreamGraphQLDto>> livestreams(DgsDataFetchingEnvironment dfe) {
         GameGraphQLDto source = dfe.getSource();
-        DataLoader<Long, List<LivestreamGraphQLDto>> dataLoader = dfe.getDataLoader(LivestreamGraphQLDto.class);
+        DataLoader<Long, List<LivestreamGraphQLDto>> dataLoader = dfe.getDataLoader(LivestreamsDataLoader.class);
         return dataLoader.load(source.getId());
     }
 
