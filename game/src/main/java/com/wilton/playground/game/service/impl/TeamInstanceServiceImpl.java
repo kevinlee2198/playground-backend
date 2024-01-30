@@ -36,7 +36,6 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
 
     @Override
     public Map<Long, List<Player>> getPlayersInTeamInstances(Set<Long> teamInstanceIds) {
-        logger.info("getPlayersInTeamInstances {}", teamInstanceIds);
         return teamInstanceRepository.findAllByIdIn(teamInstanceIds, DynamicEntityGraph.loading().addPath("players").build())
                 .stream()
                 .collect(Collectors.toMap(
