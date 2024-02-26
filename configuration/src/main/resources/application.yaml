@@ -1,9 +1,5 @@
 spring:
 
-  # Database
-  datasource:
-    url: jdbc:h2:mem:testdb # todo - delete when prod has db set up
-
   jackson:
     property-naming-strategy: SNAKE_CASE
 

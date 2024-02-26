@@ -71,3 +71,29 @@ This will run the latest cerbos image and expose two ports:
 To see some documentation, go to `http://localhost:3592/`
 
 Make sure that the `$(pwd)/policies:/policies` portion points to the policies folder with all the yaml files
+
+# MySQL
+
+## Pull the docker image
+```bash
+docker pull mysql
+```
+
+## Start the docker image
+```bash
+docker run -p 3306:3306 --name playground-mysql -e MYSQL_ROOT_PASSWORD=password -d mysql
+```
+
+## Create the schema in MySQL
+First get into the docker image that is running MySQL
+```bash
+docker exec -it playground-mysql bash
+mysql --password
+password
+```
+
+Then create the DB tables - follow the sql commands in `configuration/src/main/resources/database/mysql-schema.sql`
+```mysql-sql
+CREATE DATABASE playground;
+USE playground;
+```
