@@ -10,6 +10,17 @@ spring:
           issuer-uri: https://accounts.google.com
           jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
 
+  # comment these lines if want to use h2 db
+  # uncomment the h2 impl in configuration build.gradle.kts
+  datasource:
+    url: jdbc:mysql://localhost:3306/playground
+    username: root
+    password: password
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
 graphql:
   graphiql:
     enabled: true

@@ -47,6 +47,11 @@ To run it, use
 ```bash
 java -jar ./playground-0.0.1-SNAPSHOT.jar
 ```
+If you want to run it in the background append the '&' symbol
+```bash
+java -jar ./playground-0.0.1-SNAPSHOT.jar &
+```
+
 ## Generate a War
 This option is useful if you already have a tomcat server. This option will build a war.
 
@@ -97,3 +102,13 @@ Then create the DB tables - follow the sql commands in `configuration/src/main/r
 CREATE DATABASE playground;
 USE playground;
 ```
+
+Docker shortcuts
+```bash
+docker stop playground-mysql
+docker start playground-mysql
+```
+That weird issue with the thingy
+https://github.com/docker-library/mysql/issues/230
+https://github.com/docker-library/mysql/issues/51
+https://github.com/docker-library/mysql/issues/230
