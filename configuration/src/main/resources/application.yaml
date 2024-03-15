@@ -13,9 +13,9 @@ spring:
   # comment these lines if want to use h2 db
   # uncomment the h2 impl in configuration build.gradle.kts
   datasource:
-    url: jdbc:mysql://localhost:3306/playground
-    username: root
-    password: password
+    url: jdbc:mysql://playgroundcdkstack-playgrounddatabase003f7bba-rdpthophvdvy.cnkok88uqra4.us-east-2.rds.amazonaws.com:3306/playground
+    username: Admin
+    password: TDjo5CtcU,EPYvSSAkjjnnl8V1AqZ^
 
   jpa:
     hibernate:

@@ -47,9 +47,9 @@ To run it, use
 ```bash
 java -jar ./playground-0.0.1-SNAPSHOT.jar
 ```
-If you want to run it in the background append the '&' symbol
+If you want to run it in the background
 ```bash
-java -jar ./playground-0.0.1-SNAPSHOT.jar &
+nohup java -jar ./playground-0.0.1-SNAPSHOT.jar &
 ```
 
 ## Generate a War
@@ -78,6 +78,7 @@ To see some documentation, go to `http://localhost:3592/`
 Make sure that the `$(pwd)/policies:/policies` portion points to the policies folder with all the yaml files
 
 # MySQL
+T
 
 ## Pull the docker image
 ```bash
@@ -98,7 +99,7 @@ password
 ```
 
 Then create the DB tables - follow the sql commands in `configuration/src/main/resources/database/mysql-schema.sql`
-```mysql-sql
+```mysql-psql
 CREATE DATABASE playground;
 USE playground;
 ```
