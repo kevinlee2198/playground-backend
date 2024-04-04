@@ -26,7 +26,7 @@ type BasketballBoxScore @connection {
     freeThrowPercentage: Float
     fieldGoalsMade: Int
     fieldGoalsAttempted: Int
-    fieldGoalPercentage: Int
+    fieldGoalPercentage: Float
 }
 
 input SaveBasketballBoxScoreInput {

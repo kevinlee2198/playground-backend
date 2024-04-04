@@ -21,18 +21,26 @@ public class BasketballBoxScoreToBasketballBoxScoreGraphQLDto implements Convert
         destination.setTurnovers(source.getTurnovers());
         destination.setPersonalFouls(source.getPersonalFouls());
         destination.setPoints(source.getPoints());
-        destination.setFieldGoalsMade(source.getFieldGoals().getMade());
-        destination.setFieldGoalsAttempted(source.getFieldGoals().getAttempted());
-        destination.setFieldGoalPercentage(source.getFieldGoals().getPercentage());
-        destination.setThreePointersMade(source.getThreePointers().getMade());
-        destination.setThreePointersAttempted(source.getThreePointers().getAttempted());
-        destination.setThreePointerPercentage(source.getThreePointers().getPercentage());
-        destination.setTwoPointersMade(source.getTwoPointers().getMade());
-        destination.setTwoPointersAttempted(source.getTwoPointers().getAttempted());
-        destination.setTwoPointerPercentage(source.getTwoPointers().getPercentage());
-        destination.setFreeThrowsMade(source.getFreeThrows().getMade());
-        destination.setFreeThrowsAttempted(source.getFreeThrows().getAttempted());
-        destination.setFreeThrowPercentage(source.getFreeThrows().getPercentage());
+        if (source.getFieldGoals() != null) {
+            destination.setFieldGoalsMade(source.getFieldGoals().getMade());
+            destination.setFieldGoalsAttempted(source.getFieldGoals().getAttempted());
+            destination.setFieldGoalPercentage(source.getFieldGoals().getPercentage());
+        }
+        if (source.getThreePointers() != null) {
+            destination.setThreePointersMade(source.getThreePointers().getMade());
+            destination.setThreePointersAttempted(source.getThreePointers().getAttempted());
+            destination.setThreePointerPercentage(source.getThreePointers().getPercentage());
+        }
+        if (source.getTwoPointers() != null) {
+            destination.setTwoPointersMade(source.getTwoPointers().getMade());
+            destination.setTwoPointersAttempted(source.getTwoPointers().getAttempted());
+            destination.setTwoPointerPercentage(source.getTwoPointers().getPercentage());
+        }
+        if (source.getFreeThrows() != null) {
+            destination.setFreeThrowsMade(source.getFreeThrows().getMade());
+            destination.setFreeThrowsAttempted(source.getFreeThrows().getAttempted());
+            destination.setFreeThrowPercentage(source.getFreeThrows().getPercentage());
+        }
         return destination;
     }
 }
