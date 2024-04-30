@@ -58,6 +58,7 @@ type SaveBasketballBoxScoreResponse {
     blocks: Int
     turnovers: Int
     personalFouls: Int
+    points: Int
     threePointersMade: Int
     threePointersAttempted: Int
     threePointerPercentage: Float
@@ -67,4 +68,7 @@ type SaveBasketballBoxScoreResponse {
     freeThrowsMade: Int
     freeThrowsAttempted: Int
     freeThrowPercentage: Float
+    fieldGoalsMade: Int
+    fieldGoalsAttempted: Int
+    fieldGoalPercentage: Float
 }
