@@ -21,7 +21,10 @@ import org.springframework.util.CollectionUtils;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService {
@@ -59,12 +62,19 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
     @Transactional
     public BasketballBoxScore saveBoxScore(BasketballBoxScoreSaveRequest saveRequest) {
         Game game = getGameAndValidateType(saveRequest.getGameId());
-        Player player = new Player(saveRequest.getPlayerId());
-        BasketballBoxScore detachedBoxScoreStatistics = conversionService.convert(saveRequest, BasketballBoxScore.class);
-        detachedBoxScoreStatistics.setPlayer(player);
-        detachedBoxScoreStatistics.setGame(game);
-        detachedBoxScoreStatistics.setId(new StatisticEntityId(player.getId(), game.getId()));
+        BasketballBoxScore detachedBoxScoreStatistics = createDetachedBasketballBoxScore(saveRequest, game);
         return basketballBoxScoreRepository.save(detachedBoxScoreStatistics);
+    }
+
+    @Override
+    public List<BasketballBoxScore> saveBoxScores(Set<BasketballBoxScoreSaveRequest> saveRequest) {
+        Map<Long, Game> gameIdToGame = getGamesAndValidateType(saveRequest.stream()
+                .map(BasketballBoxScoreSaveRequest::getGameId)
+                .collect(Collectors.toSet()));
+        Set<BasketballBoxScore> detachedBoxScoreStatistics = saveRequest.stream()
+                .map(boxScoreSaveRequest -> createDetachedBasketballBoxScore(boxScoreSaveRequest, gameIdToGame.get(boxScoreSaveRequest.getGameId())))
+                .collect(Collectors.toSet());
+        return basketballBoxScoreRepository.saveAll(detachedBoxScoreStatistics);
     }
 
     @Override
@@ -81,5 +91,28 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
             throw new RuntimeException("Must be a basketball game to save a basketball box score");
         }
         return game;
+    }
+
+    private Map<Long, Game> getGamesAndValidateType(Set<Long> gameIds) {
+        List<Game> games = gameService.getGames(gameIds);
+        games.forEach(game -> {
+            if (SportType.BASKETBALL != game.getSportType()) {
+                throw new RuntimeException("Must be a basketball game to save a basketball box score");
+            }
+        });
+
+        return games.stream()
+                .collect(Collectors.toMap(
+                        Game::getId,
+                        Function.identity()));
+    }
+
+    private BasketballBoxScore createDetachedBasketballBoxScore(BasketballBoxScoreSaveRequest saveRequest, Game game) {
+        Player player = new Player(saveRequest.getPlayerId());
+        BasketballBoxScore detachedBoxScoreStatistics = conversionService.convert(saveRequest, BasketballBoxScore.class);
+        detachedBoxScoreStatistics.setPlayer(player);
+        detachedBoxScoreStatistics.setGame(game);
+        detachedBoxScoreStatistics.setId(new StatisticEntityId(player.getId(), game.getId()));
+        return detachedBoxScoreStatistics;
     }
 }

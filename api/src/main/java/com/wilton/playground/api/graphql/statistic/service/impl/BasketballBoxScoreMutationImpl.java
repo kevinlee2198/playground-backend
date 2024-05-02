@@ -15,6 +15,12 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static java.util.stream.Collectors.toList;
+
 @DgsComponent
 public class BasketballBoxScoreMutationImpl implements BasketballBoxScoreMutation {
     private final BasketballBoxScoreService basketballBoxScoreService;
@@ -32,5 +38,18 @@ public class BasketballBoxScoreMutationImpl implements BasketballBoxScoreMutatio
     public SaveBasketballBoxScoreResponse saveBasketballBoxScore(@AuthenticationPrincipal Jwt principal, @InputArgument SaveBasketballBoxScoreInput input) {
         BasketballBoxScore basketballBoxScore = basketballBoxScoreService.saveBoxScore(conversionService.convert(input, BasketballBoxScoreSaveRequest.class));
         return conversionService.convert(basketballBoxScore, SaveBasketballBoxScoreResponse.class);
+    }
+
+    @Override
+    @DgsMutation
+    @PreAuthorize("isAuthenticated()")
+    public List<SaveBasketballBoxScoreResponse> saveBasketballBoxScores(Set<SaveBasketballBoxScoreInput> input) {
+        Set<BasketballBoxScoreSaveRequest> saveBasketballBoxScoreInputs = input.stream()
+                .map(saveBasketballBoxScoreInput -> conversionService.convert(saveBasketballBoxScoreInput, BasketballBoxScoreSaveRequest.class))
+                .collect(Collectors.toSet());
+        List<BasketballBoxScore> basketballBoxScores = basketballBoxScoreService.saveBoxScores(saveBasketballBoxScoreInputs);
+        return basketballBoxScores.stream()
+                .map(basketballBoxScore -> conversionService.convert(basketballBoxScore, SaveBasketballBoxScoreResponse.class))
+                .collect(toList());
     }
 }

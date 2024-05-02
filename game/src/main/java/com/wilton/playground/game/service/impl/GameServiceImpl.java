@@ -72,6 +72,11 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
+    public List<Game> getGames(Set<Long> ids) {
+        return gameRepository.findAllById(ids);
+    }
+
+    @Override
     public Optional<Game> getGame(Long id, Set<GameEntityGraphAttribute> gameEntityGraphAttributes) {
         DynamicEntityGraph.Builder builder = DynamicEntityGraph.loading();
         gameEntityGraphAttributes.forEach(attribute -> builder.addPath(attribute.path()));

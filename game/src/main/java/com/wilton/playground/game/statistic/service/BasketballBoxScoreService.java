@@ -8,7 +8,7 @@ import java.util.Set;
 
 public interface BasketballBoxScoreService {
     /**
-     * Get basketball box score models by both games and players
+     * Get basketball box scores by both games and players
      * Only one of gameIds and playerIds can be null
      *
      * @param gameIds   if null, method will only consider playerIds, otherwise will query for stats in the games
@@ -17,14 +17,21 @@ public interface BasketballBoxScoreService {
      */
     List<BasketballBoxScore> getBoxScores(List<Long> gameIds, List<Long> playerIds);
 
-
     /**
-     * Updates a basketball box score model and creates a new one if does not exist
+     * Updates a basketball box score and creates a new one if does not exist
      *
-     * @param saveRequest basketball box to save
+     * @param saveRequest basketball box score to save
      * @return saved basketball box score
      */
     BasketballBoxScore saveBoxScore(BasketballBoxScoreSaveRequest saveRequest);
+
+    /**
+     * Updates basketball box scores and creates a new ones if does not exist
+     *
+     * @param saveRequest basketball box scores to save
+     * @return saved basketball box scores
+     */
+    List<BasketballBoxScore> saveBoxScores(Set<BasketballBoxScoreSaveRequest> saveRequest);
 
     /**
      * Deletes box scores from all player + game combinations

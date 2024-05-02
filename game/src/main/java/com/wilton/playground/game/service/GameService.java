@@ -22,6 +22,15 @@ public interface GameService {
     Optional<Game> getGame(Long id);
 
     /**
+     * Get games from IDs
+     * Relationships will be loaded by the behavior specified on the {@link Game} object
+     *
+     * @param ids game IDs
+     * @return games of interest
+     */
+    List<Game> getGames(Set<Long> ids);
+
+    /**
      * Get a game from ID
      * Specify what entity fields to load for higher efficiency
      *
