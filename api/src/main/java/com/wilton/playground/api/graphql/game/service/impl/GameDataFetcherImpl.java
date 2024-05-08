@@ -5,6 +5,7 @@ import com.netflix.graphql.dgs.DgsData;
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
+import com.netflix.graphql.dgs.exceptions.DgsEntityNotFoundException;
 import com.wilton.playground.api.graphql.game.dto.GameGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.LivestreamGraphQLDto;
 import com.wilton.playground.api.graphql.game.dto.PlayerGraphQLDto;
@@ -50,7 +51,7 @@ public class GameDataFetcherImpl implements GameDataFetcher {
     public GameGraphQLDto game(@InputArgument Long id, DataFetchingEnvironment dfe) {
         return gameService.getGame(id)
                 .map(game -> conversionService.convert(game, GameGraphQLDto.class))
-                .orElseThrow(() -> new ResourceNotFoundException("game", "id", id));
+                .orElseThrow(() -> new DgsEntityNotFoundException(ResourceNotFoundException.getErrorMessage("game", "id", id)));
     }
 
     @Override

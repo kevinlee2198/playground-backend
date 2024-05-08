@@ -9,7 +9,7 @@ public class ResourceNotFoundException extends RuntimeException {
     private final Object fieldValue;
 
     public ResourceNotFoundException(String resourceName, String fieldName, Object fieldValue) {
-        super(String.format("%s not found with %s : '%s'", resourceName, fieldName, fieldValue));
+        super(getErrorMessage(resourceName, fieldName, fieldValue));
         this.resourceName = resourceName;
         this.fieldName = fieldName;
         this.fieldValue = fieldValue;
@@ -25,5 +25,9 @@ public class ResourceNotFoundException extends RuntimeException {
 
     public Object getFieldValue() {
         return fieldValue;
+    }
+
+    public static String getErrorMessage(String resourceName, String fieldName, Object fieldValue) {
+        return String.format("%s not found with %s : '%s'", resourceName, fieldName, fieldValue);
     }
 }

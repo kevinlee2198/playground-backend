@@ -3,6 +3,7 @@ package com.wilton.playground.api.graphql.game.service.impl;
 import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
+import com.netflix.graphql.dgs.exceptions.DgsEntityNotFoundException;
 import com.wilton.playground.api.graphql.game.dto.PlayerGraphQLDto;
 import com.wilton.playground.api.graphql.game.service.PlayerDataFetcher;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -30,7 +31,7 @@ public class PlayerDataFetcherImpl implements PlayerDataFetcher {
     public PlayerGraphQLDto player(@InputArgument Long id) {
         return playerService.getPlayer(id)
                 .map(player -> conversionService.convert(player, PlayerGraphQLDto.class))
-                .orElseThrow(() -> new ResourceNotFoundException("player", "id", id));
+                .orElseThrow(() -> new DgsEntityNotFoundException(ResourceNotFoundException.getErrorMessage("player", "id", id)));
     }
 
     @Override
@@ -39,6 +40,6 @@ public class PlayerDataFetcherImpl implements PlayerDataFetcher {
     public PlayerGraphQLDto currentPlayer(@AuthenticationPrincipal Jwt principal) {
         return playerService.getPlayer(principal)
                 .map(player -> conversionService.convert(player, PlayerGraphQLDto.class))
-                .orElseThrow(() -> new ResourceNotFoundException("player", "created_by", SecurityUtil.getPrincipalEmail(principal)));
+                .orElseThrow(() -> new DgsEntityNotFoundException(ResourceNotFoundException.getErrorMessage("player", "created_by", SecurityUtil.getPrincipalEmail(principal))));
     }
 }
