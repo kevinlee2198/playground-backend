@@ -1,9 +1,10 @@
 package com.wilton.playground.game.search;
 
+import com.wilton.playground.common.game.GameStateConstants;
+import com.wilton.playground.common.game.SportType;
 import com.wilton.playground.domain.search.QueryOperator;
 import com.wilton.playground.domain.search.SearchableField;
 import com.wilton.playground.domain.search.TypeConverter;
-import com.wilton.playground.common.game.SportType;
 
 import java.util.Set;
 import java.util.function.Function;
@@ -16,7 +17,8 @@ public enum SearchableGameField implements SearchableField {
     START_DATE("startDate", QueryOperator.getNumericQueryOperators(), TypeConverter::convertToInstant),
     END_DATE("endDate", QueryOperator.getNumericQueryOperators(), TypeConverter::convertToInstant),
     SPORT_TYPE("sportType", Set.of(QueryOperator.EQUALS, QueryOperator.NOT_EQUALS, QueryOperator.IN), (Object o) -> TypeConverter.convertToEnum(o, SportType.class)),
-    PLAYER_ID("playerId", Set.of(QueryOperator.IN), TypeConverter::convertToLong);
+    PLAYER_ID("playerId", Set.of(QueryOperator.IN), TypeConverter::convertToLong),
+    GAME_STATE("gameState", Set.of(QueryOperator.EQUALS, QueryOperator.NOT_EQUALS, QueryOperator.IN), (Object o) -> TypeConverter.convertToEnum(o, GameStateConstants.GameState.class));
 
     private final String field;
     private final Set<QueryOperator> operators;

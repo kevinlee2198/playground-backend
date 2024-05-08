@@ -20,7 +20,8 @@ enum SearchableGameField {
     START_DATE,
     END_DATE,
     SPORT_TYPE,
-    PLAYER_ID
+    PLAYER_ID,
+    GAME_STATE
 }
 
 input GameQueryFilterInput {
