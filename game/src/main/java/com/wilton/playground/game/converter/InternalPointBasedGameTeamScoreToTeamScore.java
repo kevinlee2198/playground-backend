@@ -11,6 +11,6 @@ public class InternalPointBasedGameTeamScoreToTeamScore implements Converter<Int
         return new GameTeamScore(
                 source.gameId(),
                 source.teamInstanceId(),
-                new PointBasedScore(Math.toIntExact(source.points())));
+                new PointBasedScore(source.points() == null ? null : Math.toIntExact(source.points())));
     }
 }
