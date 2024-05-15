@@ -9,6 +9,7 @@ import com.wilton.playground.game.repository.PlayerRepository;
 import com.wilton.playground.game.service.PlayerService;
 import com.wilton.playground.game.service.dto.PlayerSaveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -19,11 +20,13 @@ import java.util.Optional;
 public class PlayerServiceImpl implements PlayerService {
     private final PlayerRepository playerRepository;
     private final PermissionService permissionService;
+    private final ConversionService conversionService;
 
     @Autowired
-    public PlayerServiceImpl(PlayerRepository playerRepository, PermissionService permissionService) {
+    public PlayerServiceImpl(PlayerRepository playerRepository, PermissionService permissionService, ConversionService conversionService) {
         this.playerRepository = playerRepository;
         this.permissionService = permissionService;
+        this.conversionService = conversionService;
     }
 
     @Override
@@ -38,27 +41,15 @@ public class PlayerServiceImpl implements PlayerService {
 
     @Override
     public Player savePlayer(Jwt principal, PlayerSaveRequest playerSaveRequest) {
+        Player playerToSave = conversionService.convert(playerSaveRequest, Player.class);
+
         // if id is null - check permission and do an insert
         // otherwise get the value from db, check the permission, and do an update
-        return playerSaveRequest.getId() == null ?
-                savePlayerInternal(principal, addSaveInformationToPlayer(null, playerSaveRequest), PlaygroundResourceAction.CREATE) :
-                getPlayer(playerSaveRequest.getId())
-                        .map(player -> savePlayerInternal(principal, addSaveInformationToPlayer(player, playerSaveRequest), PlaygroundResourceAction.UPDATE))
-                        .orElseThrow(() -> new ResourceNotFoundException(Player.class.getName(), "id", playerSaveRequest.getId()));
-    }
-
-    private Player addSaveInformationToPlayer(Player playerFromDb, PlayerSaveRequest playerSaveRequest) {
-        if (playerFromDb == null) {
-            playerFromDb = new Player();
-        }
-
-        playerFromDb.setId(playerSaveRequest.getId());
-        playerFromDb.setFirstName(playerSaveRequest.getFirstName());
-        playerFromDb.setLastName(playerSaveRequest.getLastName());
-        playerFromDb.setAge(playerSaveRequest.getAge());
-        playerFromDb.setHeight(playerSaveRequest.getHeight());
-        playerFromDb.setWeight(playerSaveRequest.getWeight());
-        return playerFromDb;
+        return playerToSave.getId() == null ?
+                savePlayerInternal(principal, playerToSave, PlaygroundResourceAction.CREATE) :
+                getPlayer(playerToSave.getId())
+                        .map(player -> savePlayerInternal(principal, playerToSave, PlaygroundResourceAction.UPDATE))
+                        .orElseThrow(() -> new ResourceNotFoundException(Player.class.getName(), "id", playerToSave.getId()));
     }
 
     private Player savePlayerInternal(Jwt principal, Player playerToSave, PlaygroundResourceAction resourceAction) {

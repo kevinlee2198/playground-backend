@@ -20,6 +20,7 @@ import com.wilton.playground.api.graphql.statistic.converter.BasketballBoxScoreT
 import com.wilton.playground.api.graphql.statistic.converter.SaveBasketballBoxScoreInputToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.game.converter.GameSaveRequestToGame;
 import com.wilton.playground.game.converter.InternalPointBasedGameTeamScoreToTeamScore;
+import com.wilton.playground.game.converter.PlayerSaveRequestToPlayer;
 import com.wilton.playground.game.converter.QueryOrderToSortOrder;
 import com.wilton.playground.game.converter.TeamSaveRequestToTeam;
 import com.wilton.playground.game.statistic.converter.BasketballBoxScoreSaveRequestToBasketballBoxScore;
@@ -51,6 +52,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         // alphabetical order
         registry.addConverter(new BasketballBoxScoreSaveRequestToBasketballBoxScore());
         registry.addConverter(new GameSaveRequestToGame());
+        registry.addConverter(new PlayerSaveRequestToPlayer());
         registry.addConverter(new TeamSaveRequestToTeam());
         
         // graphql converters
