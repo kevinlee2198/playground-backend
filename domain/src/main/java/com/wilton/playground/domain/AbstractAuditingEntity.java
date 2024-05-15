@@ -1,5 +1,6 @@
 package com.wilton.playground.domain;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.MappedSuperclass;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.LastModifiedBy;
@@ -10,9 +11,11 @@ import org.springframework.data.annotation.LastModifiedBy;
 @MappedSuperclass
 public abstract class AbstractAuditingEntity<T> extends AbstractTimestampAuditingEntity<T> {
     @CreatedBy
+    @Column(name = "created_by", nullable = false, updatable = false)
     private String createdBy;
 
     @LastModifiedBy
+    @Column(name = "modified_by", nullable = false)
     private String modifiedBy;
 
     public String getCreatedBy() {
