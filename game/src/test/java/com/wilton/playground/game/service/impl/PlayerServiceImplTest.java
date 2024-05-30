@@ -84,7 +84,7 @@ public class PlayerServiceImplTest {
     @Test
     public void testSavePlayer_create() {
         PlayerSaveRequest request = new PlayerSaveRequest(
-                null, "Kevin", "Lee", 24, 80F, 180F
+                null, "Kevin", "Lee", 24, 80F, 180F, null
         );
 
         Player expected = new Player();

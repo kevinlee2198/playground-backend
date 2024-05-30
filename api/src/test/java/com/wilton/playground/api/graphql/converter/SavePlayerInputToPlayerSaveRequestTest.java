@@ -25,6 +25,7 @@ public class SavePlayerInputToPlayerSaveRequestTest {
                 "",
                 0,
                 null,
+                null,
                 null
         )));
     }
@@ -37,7 +38,8 @@ public class SavePlayerInputToPlayerSaveRequestTest {
                 "Lee",
                 23,
                 180F,
-                80F
+                80F,
+                null
         );
 
         PlayerSaveRequest playerSaveRequest = converter.convert(request);

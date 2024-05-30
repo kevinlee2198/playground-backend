@@ -10,7 +10,7 @@ public class PlayerSaveRequestToPlayerTest {
 
     @Test
     public void testConvert() {
-        PlayerSaveRequest saveRequest = new PlayerSaveRequest(5L, "Kevin", "Lee", 25, 65F, 70F);
+        PlayerSaveRequest saveRequest = new PlayerSaveRequest(5L, "Kevin", "Lee", 25, 65F, 70F, null);
 
         Player expected = new Player();
         expected.setId(5L);

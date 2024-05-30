@@ -7,17 +7,19 @@ public class PlayerSaveRequest {
     private int age;
     private Float height;
     private Float weight;
+    private String biography;
 
     public PlayerSaveRequest() {
     }
 
-    public PlayerSaveRequest(Long id, String firstName, String lastName, int age, Float height, Float weight) {
+    public PlayerSaveRequest(Long id, String firstName, String lastName, int age, Float height, Float weight, String biography) {
         this.id = id;
         this.firstName = firstName;
         this.lastName = lastName;
         this.age = age;
         this.height = height;
         this.weight = weight;
+        this.biography = biography;
     }
 
     public Long getId() {
@@ -66,6 +68,14 @@ public class PlayerSaveRequest {
 
     public void setWeight(Float weight) {
         this.weight = weight;
+    }
+
+    public String getBiography() {
+        return biography;
+    }
+
+    public void setBiography(String biography) {
+        this.biography = biography;
     }
 }
 

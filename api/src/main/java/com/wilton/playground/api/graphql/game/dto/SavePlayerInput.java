@@ -11,16 +11,18 @@ public class SavePlayerInput {
         private int age;
         private Float height;
         private Float weight;
+        private String biography;
 
         public SavePlayerInput() {}
 
-        public SavePlayerInput(Long id, String firstName, String lastName, int age, Float height, Float weight) {
+        public SavePlayerInput(Long id, String firstName, String lastName, int age, Float height, Float weight, String biography) {
                 this.id = id;
                 this.firstName = firstName;
                 this.lastName = lastName;
                 this.age = age;
                 this.height = height;
                 this.weight = weight;
+                this.biography = biography;
         }
 
         public Long id() {
@@ -69,5 +71,13 @@ public class SavePlayerInput {
 
         public void setWeight(Float weight) {
                 this.weight = weight;
+        }
+
+        public String biography() {
+                return biography;
+        }
+
+        public void setBiography(String biography) {
+                this.biography = biography;
         }
 }

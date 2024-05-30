@@ -14,6 +14,7 @@ public class SavePlayerInputToPlayerSaveRequest implements Converter<SavePlayerI
         destination.setAge(source.age());
         destination.setHeight(source.height());
         destination.setWeight(source.weight());
+        destination.setBiography(source.biography());
         return destination;
     }
 }

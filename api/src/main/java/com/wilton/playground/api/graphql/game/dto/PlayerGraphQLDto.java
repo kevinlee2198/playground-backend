@@ -7,6 +7,7 @@ public class PlayerGraphQLDto {
     private int age;
     private Float height;
     private Float weight;
+    private String biography;
 
     public Long id() {
         return id;
@@ -54,5 +55,13 @@ public class PlayerGraphQLDto {
 
     public void setWeight(Float weight) {
         this.weight = weight;
+    }
+
+    public String biography() {
+        return biography;
+    }
+
+    public void setBiography(String biography) {
+        this.biography = biography;
     }
 }

@@ -38,6 +38,9 @@ public class Player extends AbstractAuditingEntity<Long> {
     @Column(name = "weight")
     private Float weight; // in kg
 
+    @Column(name = "biography")
+    private String biography;
+
     @ManyToMany(mappedBy = "players")
     private Set<Team> teams = new HashSet<>();
 
@@ -94,6 +97,14 @@ public class Player extends AbstractAuditingEntity<Long> {
 
     public void setWeight(Float weight) {
         this.weight = weight;
+    }
+
+    public String getBiography() {
+        return biography;
+    }
+
+    public void setBiography(String biography) {
+        this.biography = biography;
     }
 
     public Set<Team> getTeams() {
