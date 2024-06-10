@@ -22,7 +22,7 @@ public interface GameMutation {
      * Start a game
      * @param principal user making the request
      * @param input the game to start
-     * @return true if game was started successfully
+     * @return the start game response
      */
     StartGameResponse startGame(Jwt principal, StartGameInput input);
 
@@ -30,7 +30,14 @@ public interface GameMutation {
      * End a game
      * @param principal user making the request
      * @param input the game to end
-     * @return true if game was ended successfully
+     * @return the end game response
      */
     EndGameResponse endGame(Jwt principal, EndGameInput input);
+
+    /**
+     * Delete a game
+     * @param id ID of the game to delete
+     * @return ID of the deleted game
+     */
+    Long deleteGame(Long id);
 }

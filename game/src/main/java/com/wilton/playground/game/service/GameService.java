@@ -60,8 +60,7 @@ public interface GameService {
     /**
      * Delete a game
      *
-     * @param principal user who is deleting the game
      * @param id        game id
      */
-    void deleteGame(Jwt principal, Long id);
+    void deleteGame(Long id);
 }

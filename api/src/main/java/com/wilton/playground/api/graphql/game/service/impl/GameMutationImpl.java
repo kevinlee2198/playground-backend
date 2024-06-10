@@ -60,4 +60,12 @@ public class GameMutationImpl implements GameMutation {
         endGameResponse.setSuccess(success);
         return endGameResponse;
     }
+
+    @Override
+    @DgsMutation
+    @PreAuthorize("isAuthenticated()")
+    public Long deleteGame(@InputArgument Long id) {
+        gameService.deleteGame(id);
+        return id;
+    }
 }

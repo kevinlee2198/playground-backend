@@ -202,7 +202,7 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public void deleteGame(Jwt principal, Long id) {
+    public void deleteGame(Long id) {
         gameRepository.deleteById(id);
     }
 }

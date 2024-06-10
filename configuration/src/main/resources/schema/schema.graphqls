@@ -20,6 +20,7 @@ type Query {
 type Mutation {
     savePlayer(input: SavePlayerInput!): SavePlayerResponse!
     saveGame(input: SaveGameInput!): SaveGameResponse!
+    deleteGame(id: ID!): ID!
     saveLivestream(input: SaveLivestreamInput!): SaveLivestreamResponse!
     startGame(input: StartGameInput!): StartGameResponse!
     endGame(input: EndGameInput!): EndGameResponse!
