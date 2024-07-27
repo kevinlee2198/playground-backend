@@ -14,4 +14,11 @@ public interface PlayerMutation {
      * @return the updated player
      */
     SavePlayerResponse savePlayer(Jwt principal, SavePlayerInput input);
+
+    /**
+     * Soft delete a player of the current authenticated user
+     *
+     * @return id of the deleted player
+     */
+    Long deletePlayer();
 }

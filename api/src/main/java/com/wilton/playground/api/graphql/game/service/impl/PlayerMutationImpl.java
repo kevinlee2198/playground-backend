@@ -32,4 +32,11 @@ public class PlayerMutationImpl implements PlayerMutation {
         PlayerSaveRequest requestInternal = conversionService.convert(input, PlayerSaveRequest.class);
         return conversionService.convert(playerService.savePlayer(principal, requestInternal), SavePlayerResponse.class);
     }
+
+    @Override
+    @DgsMutation
+    @PreAuthorize("isAuthenticated()")
+    public Long deletePlayer() {
+        return playerService.deletePlayer();
+    }
 }

@@ -1,6 +1,7 @@
 package com.wilton.playground.game.service.impl;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.UnauthenticatedException;
 import com.wilton.playground.common.security.PermissionService;
 import com.wilton.playground.common.security.PlaygroundResourceAction;
 import com.wilton.playground.common.security.SecurityUtil;
@@ -15,6 +16,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class PlayerServiceImpl implements PlayerService {
@@ -61,8 +63,27 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     @Override
-    public void deletePlayer(Jwt principal, Long id) {
-        getPlayer(id).ifPresent(player -> deletePlayerInternal(principal, player));
+    public Long deletePlayer() {
+        String email = SecurityUtil.getPrincipalEmail()
+                .orElseThrow(UnauthenticatedException::new);
+        Optional<Player> optionalPlayer = playerRepository.findByCreatedBy(email);
+        if (optionalPlayer.isPresent()) {
+            Player player = optionalPlayer.get();
+            player.setFirstName("Deleted");
+            player.setLastName("User");
+            player.setBiography(null);
+            player.setAge(0);
+            player.setHeight(null);
+            player.setWeight(null);
+
+            String deletedEmail = "deleted.user-" + UUID.randomUUID() + "@playground-deleted.com";
+            player.setCreatedBy(deletedEmail);
+            player.setModifiedBy(deletedEmail);
+            playerRepository.save(player);
+            return player.getId();
+        }
+
+        return null;
     }
 
     private void deletePlayerInternal(Jwt principal, Player player) {

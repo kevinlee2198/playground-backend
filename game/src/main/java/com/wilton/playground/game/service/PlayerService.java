@@ -34,10 +34,9 @@ public interface PlayerService {
     Player savePlayer(Jwt principal, PlayerSaveRequest playerSaveRequest);
 
     /**
-     * Deletes a player
+     * Soft deletes the player of the current authenticated user
      *
-     * @param principal user making the request
-     * @param id        player ID to be deleted
+     * @return id of the deleted player
      */
-    void deletePlayer(Jwt principal, Long id);
+    Long deletePlayer();
 }

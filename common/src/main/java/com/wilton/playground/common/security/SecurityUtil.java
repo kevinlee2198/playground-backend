@@ -26,6 +26,6 @@ public class SecurityUtil {
     }
 
     public static Optional<String> getPrincipalEmail() {
-        return getPrincipal().map(jwt -> jwt.getClaim(EMAIL));
+        return getPrincipal().map(SecurityUtil::getPrincipalEmail);
     }
 }
