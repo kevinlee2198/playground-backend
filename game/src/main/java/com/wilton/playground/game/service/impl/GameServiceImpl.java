@@ -53,7 +53,7 @@ public class GameServiceImpl implements GameService {
     private final PermissionService permissionService;
     private final ConversionService conversionService;
 
-    private static final int DEFAULT_PAGE_SIZE = 10;
+    private static final int DEFAULT_PAGE_SIZE = 1000000;
 
     @Autowired
     public GameServiceImpl(GameRepository gameRepository, PlayerRepository playerRepository,
