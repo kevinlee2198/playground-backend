@@ -95,6 +95,7 @@ CREATE TABLE `game` (
 ) ENGINE=InnoDB AUTO_INCREMENT=371 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
+
 --
 -- Dumping data for table `game`
 --
@@ -124,6 +125,35 @@ CREATE TABLE `livestream` (
   CONSTRAINT `livestream_ibfk_1` FOREIGN KEY (`game_id`) REFERENCES `game` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+ALTER TABLE `game`
+MODIFY COLUMN `sport_type` ENUM('BASKETBALL', 'FOOTBALL', 'BASEBALL', 'SWIM', 'PICKLEBALL') NOT NULL;
+
+CREATE TABLE `pickleball_box_score` (
+  `game_id` bigint NOT NULL,
+  `player_id` bigint NOT NULL,
+
+  `points_scored` int DEFAULT NULL,
+  `serves_attempted` int DEFAULT NULL,
+  `serves_made` int DEFAULT NULL,
+  `service_errors` int DEFAULT NULL,
+  `aces` int DEFAULT NULL,
+  `return_errors` int DEFAULT NULL,
+  `winners` int DEFAULT NULL,
+  `unforced_errors` int DEFAULT NULL,
+  `rallies_won` int DEFAULT NULL,
+  `rallies_lost` int DEFAULT NULL,
+  `net_errors` int DEFAULT NULL,
+  `volley_winners` int DEFAULT NULL,
+
+  `created_date` datetime(6) NOT NULL,
+  `modified_date` datetime(6) NOT NULL,
+  `created_by` varchar(255) NOT NULL,
+  `modified_by` varchar(255) DEFAULT NULL,
+
+  PRIMARY KEY (`game_id`, `player_id`),
+  FOREIGN KEY (`player_id`) REFERENCES `player`(`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --
 -- Dumping data for table `livestream`
