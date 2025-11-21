@@ -1,0 +1,49 @@
+package com.wilton.playground.user.service.impl;
+
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.stereotype.Service;
+
+@Service
+public class PlaygroundUserServiceImpl implements PlaygroundUserService {
+    private final PlaygroundUserRepository playgroundUserRepository;
+
+    @Autowired
+    public PlaygroundUserServiceImpl(PlaygroundUserRepository playgroundUserRepository) {
+        this.playgroundUserRepository = playgroundUserRepository;
+    }
+
+    @Override
+    public Optional<PlaygroundUser> getUser(String id) {
+        return playgroundUserRepository.findById(id);
+    }
+
+    @Override
+    public PlaygroundUser getUserStrict(String id) {
+        return getUser(id).orElseThrow(() -> new ResourceNotFoundException("user", "id", id));
+    }
+
+    @Override
+    public List<PlaygroundUser> getUsers(Collection<String> ids) {
+        return playgroundUserRepository.findAllById(ids);
+    }
+
+    @Override
+    public PlaygroundUser createUser(Jwt jwt) {
+        PlaygroundUser playgroundUser = new PlaygroundUser();
+        playgroundUser.setEmail(SecurityUtil.getPrincipalEmail(jwt));
+        playgroundUser.setFirstName(SecurityUtil.getPrincipalFirstName(jwt));
+        playgroundUser.setLastName(SecurityUtil.getPrincipalLastName(jwt));
+        playgroundUser.setDisplayName(playgroundUser.getEmail());
+
+        return playgroundUserRepository.save(playgroundUser);
+    }
+}

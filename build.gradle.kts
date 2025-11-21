@@ -44,6 +44,10 @@ dependencies {
 	implementation("org.springframework.security:spring-security-messaging")
 //	implementation("org.springframework.security:spring-security-rsocket")
 //	implementation("org.thymeleaf.extras:thymeleaf-extras-springsecurity6")
+
+    implementation("dev.cerbos:cerbos-sdk-java:0.16.0")
+    implementation("org.apache.commons:commons-collections4:4.5.0")
+
 //	developmentOnly("org.springframework.boot:spring-boot-devtools")
 	developmentOnly("org.springframework.boot:spring-boot-docker-compose")
 	runtimeOnly("com.h2database:h2")
