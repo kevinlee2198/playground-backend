@@ -1,0 +1,125 @@
+package com.wilton.playground.core.domain;
+
+import com.wilton.playground.common.core.GameStateConstants.GameState;
+import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Table Containing Information about a game
+ */
+@Entity
+@Table(name = "game")
+public class Game extends AbstractAuditingEntity<Long> {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id")
+    private Long id;
+
+    @NotNull
+    @Column(name = "start_date")
+    private Instant startDate;
+
+    @Column(name = "end_date")
+    private Instant endDate;
+
+    @NotNull
+    @Column(name = "sport_type", updatable = false)
+    @Enumerated(value = EnumType.STRING)
+    private SportType sportType;
+
+    @NotNull
+    @Column(name = "game_status")
+    @Enumerated(value = EnumType.STRING)
+    private GameState gameState = GameState.PENDING;
+
+    @OneToMany(mappedBy = "game", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Set<Team> teams = new HashSet<>();
+
+    @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    private Set<Livestream> livestreams = new HashSet<>();
+
+    public Game() {}
+
+    public Game(Long id) {
+        this.id = id;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public Instant getStartDate() {
+        return startDate;
+    }
+
+    public void setStartDate(Instant startDate) {
+        this.startDate = startDate;
+    }
+
+    public Instant getEndDate() {
+        return endDate;
+    }
+
+    public void setEndDate(Instant endDate) {
+        this.endDate = endDate;
+    }
+
+    public Set<Team> getTeams() {
+        return teams;
+    }
+
+    public void setTeams(Set<Team> teams) {
+        this.teams = teams;
+    }
+
+    public void addTeam(Team team) {
+        this.teams.add(team);
+        team.setGame(this);
+    }
+
+    public void addTeamInstances(Set<Team> teams) {
+        teams.forEach(this::addTeam);
+    }
+
+    public SportType getSportType() {
+        return sportType;
+    }
+
+    public void setSportType(SportType sportType) {
+        this.sportType = sportType;
+    }
+
+    public GameState getGameState() {
+        return gameState;
+    }
+
+    public void setGameState(GameState gameState) {
+        this.gameState = gameState;
+    }
+
+    public Set<Livestream> getLivestreams() {
+        return livestreams;
+    }
+
+    public void setLivestreams(Set<Livestream> livestreams) {
+        this.livestreams = livestreams;
+    }
+}

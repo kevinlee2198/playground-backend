@@ -1,12 +1,18 @@
 package com.wilton.playground.common.security;
 
+import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.*;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.util.StringUtils;
 
 /**
  * Utility class for Spring Security.
@@ -82,5 +88,67 @@ public final class SecurityUtil {
         playgroundUser.setLastName("SYSTEM");
         playgroundUser.setAuthorities(Collections.singleton(new SimpleGrantedAuthority(ROLE_SYSTEM)));
         return playgroundUser;
+    }
+
+    public static PermissionActionsOnResource buildPermissionActionsOnResource(
+            String resourceName, AbstractAuditingEntity<?> entity, PlaygroundResourceAction resourceAction) {
+        PermissionResource.Builder builder = PermissionResource.builder().kind(resourceName);
+        if (entity != null && entity.getId() != null) {
+            builder.id(entity.getId().toString());
+        }
+        if (entity != null && StringUtils.hasLength(entity.getCreatedBy())) {
+            builder.attributes(
+                    Collections.singletonMap("owner", PermissionAttribute.stringValue(entity.getCreatedBy())));
+        }
+        return new PermissionActionsOnResource(builder.build(), resourceAction);
+    }
+
+    public static <T extends AbstractAuditingEntity<?>> boolean canUserPerformAction(
+            PermissionService permissionService,
+            PlaygroundUser playgroundUser,
+            String resourceName,
+            T entity,
+            PlaygroundResourceAction resourceAction) {
+        return permissionService
+                .hasPermission(
+                        convertPlaygroundUserToPermissionPrincipal(playgroundUser),
+                        buildPermissionActionsOnResource(resourceName, entity, resourceAction))
+                .get(resourceAction);
+    }
+
+    public static <T, E extends AbstractAuditingEntity<T>> List<E> filterEntities(
+            PermissionService permissionService,
+            PlaygroundUser playgroundUser,
+            String resourceName,
+            List<E> entities,
+            PlaygroundResourceAction resourceAction) {
+
+        List<PermissionActionsOnResource> actionsOnResources = entities.stream()
+                .map(entity -> buildPermissionActionsOnResource(resourceName, entity, resourceAction))
+                .toList();
+
+        Map<String, E> entityIdMap = entities.stream()
+                .collect(Collectors.toMap(entity -> entity.getId().toString(), Function.identity()));
+
+        return permissionService
+                .hasPermission(convertPlaygroundUserToPermissionPrincipal(playgroundUser), actionsOnResources)
+                .entrySet()
+                .stream()
+                .filter(entry -> entry.getValue().values().stream().noneMatch(Boolean.FALSE::equals))
+                .map(entry -> entityIdMap.get(entry.getKey().getId()))
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    private static PermissionPrincipal convertPlaygroundUserToPermissionPrincipal(PlaygroundUser playgroundUser) {
+        return PermissionPrincipal.builder()
+                .id(playgroundUser == null ? "" : playgroundUser.getId())
+                .roles(
+                        playgroundUser == null
+                                ? Collections.emptySet()
+                                : playgroundUser.getAuthorities().stream()
+                                        .map(GrantedAuthority::getAuthority)
+                                        .collect(Collectors.toSet()))
+                .build();
     }
 }

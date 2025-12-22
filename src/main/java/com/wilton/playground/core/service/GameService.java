@@ -1,0 +1,61 @@
+package com.wilton.playground.core.service;
+
+import static com.wilton.playground.common.core.GameStateConstants.GameState;
+
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.service.dto.GameSaveRequest;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+public interface GameService {
+    /**
+     * Get a game from ID
+     * Relationships will be loaded by the behavior specified on the {@link Game} object
+     *
+     * @param id game ID
+     * @param principal the user making the request
+     * @return game of interest
+     */
+    Optional<Game> getGame(Long id, PlaygroundUser principal);
+
+    /**
+     * Get a game from ID
+     *
+     * @param id game ID
+     * @param principal the user making the request
+     * @return game of interest
+     * @throws ResourceNotFoundException if game cannot be found
+     */
+    Game getGameStrict(Long id, PlaygroundUser principal) throws ResourceNotFoundException;
+
+    /**
+     * Get games from IDs
+     * Relationships will be loaded by the behavior specified on the {@link Game} object
+     *
+     * @param ids game IDs
+     * @param principal the user making the request
+     * @return games of interest
+     */
+    List<Game> getGames(Set<Long> ids, PlaygroundUser principal);
+
+    /**
+     * Saves a game
+     * Games can only be saved when they are in the {@link GameState#PENDING} state
+     *
+     * @param gameSaveRequest game to be saved
+     * @param principal       user who is saving the game
+     * @return saved game
+     */
+    Game saveGame(GameSaveRequest gameSaveRequest, PlaygroundUser principal);
+
+    /**
+     * Delete a game
+     *
+     * @param id game id
+     * @param principal user making the request
+     */
+    void deleteGame(Long id, PlaygroundUser principal);
+}
