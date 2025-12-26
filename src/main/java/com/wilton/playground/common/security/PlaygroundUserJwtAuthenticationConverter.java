@@ -17,6 +17,9 @@ import org.springframework.stereotype.Component;
 public class PlaygroundUserJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
     private final PlaygroundUserService playgroundUserService;
 
+    public static final String ROLE_PREFIX = "ROLE-";
+    public static final String USER_AUTHORITY = "USER";
+
     @Autowired
     public PlaygroundUserJwtAuthenticationConverter(PlaygroundUserService playgroundUserService) {
         this.playgroundUserService = playgroundUserService;
@@ -33,8 +36,10 @@ public class PlaygroundUserJwtAuthenticationConverter implements Converter<Jwt, 
                         playgroundUserService.createUser(source));
 
         Set<GrantedAuthority> authorities = SecurityUtil.getPrincipalRoles(source).stream()
-                .map(role -> new SimpleGrantedAuthority("ROLE-" + role.toUpperCase()))
+                .map(role -> new SimpleGrantedAuthority(ROLE_PREFIX + role.toUpperCase()))
                 .collect(Collectors.toSet());
+
+        authorities.add(new SimpleGrantedAuthority(ROLE_PREFIX + USER_AUTHORITY));
 
         playgroundUser.setAuthorities(authorities);
 

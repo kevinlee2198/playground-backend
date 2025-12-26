@@ -9,6 +9,7 @@ public class TeamSaveRequest {
     private Long id;
     private String name;
     private String description;
+    private Long gameId;
     private Set<Long> playerIds = new HashSet<>();
     private Map<String, Object> attributes = new HashMap<>();
 
@@ -30,6 +31,14 @@ public class TeamSaveRequest {
 
     public String getDescription() {
         return description;
+    }
+
+    public Long getGameId() {
+        return gameId;
+    }
+
+    public void setGameId(Long gameId) {
+        this.gameId = gameId;
     }
 
     public void setDescription(String description) {

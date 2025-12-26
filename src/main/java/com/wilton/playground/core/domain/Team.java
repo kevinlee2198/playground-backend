@@ -5,9 +5,11 @@ import com.wilton.playground.common.domain.EntityAttributeConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
@@ -24,7 +26,15 @@ import java.util.Set;
  * Essentially a snapshot of a team for a game
  */
 @Entity
-@Table(name = "team")
+@Table(
+        name = "team",
+        // This defines the multi-column index for validation
+        indexes = {
+            @Index(
+                    name = "teams_in_game_idx",
+                    columnList = "game_id, name, id" // MUST match your Sort order + WHERE clause
+                    )
+        })
 public class Team extends AbstractAuditingEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -32,7 +42,7 @@ public class Team extends AbstractAuditingEntity<Long> {
     private Long id;
 
     @NotNull
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "game_id")
     private Game game;
 
@@ -45,8 +55,8 @@ public class Team extends AbstractAuditingEntity<Long> {
 
     @ManyToMany
     @JoinTable(
-            name = "team_instance_player",
-            joinColumns = @JoinColumn(name = "team_instance_id"),
+            name = "team_player",
+            joinColumns = @JoinColumn(name = "team_id"),
             inverseJoinColumns = @JoinColumn(name = "player_id"))
     private Set<Player> players = new HashSet<>();
 

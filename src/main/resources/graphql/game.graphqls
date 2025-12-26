@@ -1,0 +1,112 @@
+enum GameState {
+    PENDING,
+    LIVE,
+    COMPLETE
+}
+
+type Team {
+    id: ID!
+    name: String!
+    description: String
+    players: [Player!]
+    attributes: JSON # map of attributes expected
+}
+
+type Livestream {
+    streamer: String!
+    url: String!
+    startDate: DateTime!
+    endDate: DateTime
+}
+
+type TeamEdge {
+    cursor: String!
+    node: Team!
+}
+
+type TeamConnection {
+    edges: [TeamEdge!]!
+    pageInfo: PageInfo!
+    totalCount: Int
+}
+
+type Game {
+    id: ID!
+    startDate: DateTime
+    endDate: DateTime
+    sportType: SportType
+    gameState: GameState
+    teams(first: Int, after: String, last: Int, before: String): TeamConnection
+    livestreams: [Livestream!]
+}
+
+input SaveTeamsInput {
+    gameId: ID!
+    teams: [SaveTeamRequest!]
+}
+
+input SaveTeamRequest {
+    id: ID
+    name: String!
+    description: String
+    playerIds: [ID!]
+    attributes: JSON # map of attributes expected
+}
+
+input SaveGameInput {
+    id: ID
+    startDate: DateTime!
+    sportType: SportType!
+}
+
+type SaveTeamsResponse {
+    gameId: ID!
+    teams: [Team!]
+}
+
+type SaveGameResponse {
+    id: ID!
+    startDate: DateTime
+    sportType: SportType!
+    gameState: GameState!
+}
+
+input SaveLivestreamInput {
+    gameId: ID!
+    url: String!
+    startDate: DateTime!
+}
+
+type SaveLivestreamResponse {
+    gameId: ID!
+    url: String!
+    startDate: DateTime!
+}
+
+input StartGameInput {
+    id: ID!
+}
+
+type StartGameResponse {
+    success: Boolean!
+}
+
+input EndGameInput {
+    id: ID!
+}
+
+type EndGameResponse {
+    success: Boolean!
+}
+
+input EndLivestreamInput {
+    gameId: ID!
+}
+
+type EndLivestreamResponse {
+    gameId: ID!
+    streamer: String!
+    url: String!
+    startDate: DateTime!
+    endDate: DateTime!
+}

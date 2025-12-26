@@ -22,6 +22,15 @@ public interface GameService {
     Optional<Game> getGame(Long id, PlaygroundUser principal);
 
     /**
+     * Get a game from ID. No permission checks are performed
+     * Relationships will be loaded by the behavior specified on the {@link Game} object
+     *
+     * @param id game ID
+     * @return game of interest
+     */
+    Optional<Game> getGame(Long id);
+
+    /**
      * Get a game from ID
      *
      * @param id game ID
@@ -30,6 +39,15 @@ public interface GameService {
      * @throws ResourceNotFoundException if game cannot be found
      */
     Game getGameStrict(Long id, PlaygroundUser principal) throws ResourceNotFoundException;
+
+    /**
+     * Get a game from ID. No permission checks are performed
+     *
+     * @param id game ID
+     * @return game of interest
+     * @throws ResourceNotFoundException if game cannot be found
+     */
+    Game getGameStrict(Long id) throws ResourceNotFoundException;
 
     /**
      * Get games from IDs

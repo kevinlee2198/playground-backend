@@ -1,0 +1,21 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - common_roles
+  resource: "team"
+  rules:
+    - actions:
+        - create
+        - read
+        - update
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - owner

@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformAction;
+import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -31,18 +32,25 @@ public class PlayerServiceImpl implements PlayerService {
     @Override
     public Optional<Player> getPlayer(Long id, PlaygroundUser principal) {
         Optional<Player> player = playerRepository.findById(id);
-        player.ifPresent(value -> {
-            if (!canUserPerformAction(
-                    permissionService, principal, PLAYER_RESOURCE_NAME, value, PlaygroundResourceAction.READ)) {
-                throw new AccessDeniedException("User cannot read " + PLAYER_RESOURCE_NAME);
-            }
-        });
+        player.ifPresent(value -> canUserPerformActionStrict(
+                permissionService, principal, PLAYER_RESOURCE_NAME, value, PlaygroundResourceAction.READ));
         return player;
     }
 
     @Override
+    public Optional<Player> getPlayer(Long id) {
+        return playerRepository.findById(id);
+    }
+
+    @Override
     public Player getPlayerStrict(Long id, PlaygroundUser principal) throws ResourceNotFoundException {
-        return getPlayer(id, principal).orElseThrow(() -> new ResourceNotFoundException("player", "id", id));
+        return getPlayer(id, principal)
+                .orElseThrow(() -> new ResourceNotFoundException(PLAYER_RESOURCE_NAME, "id", id));
+    }
+
+    @Override
+    public Player getPlayerStrict(Long id) throws ResourceNotFoundException {
+        return getPlayer(id).orElseThrow(() -> new ResourceNotFoundException(PLAYER_RESOURCE_NAME, "id", id));
     }
 
     @Override
@@ -67,41 +75,42 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     private Player createPlayer(PlayerSaveRequest playerSaveRequest, PlaygroundUser principal) {
-        canUserPerformAction(permissionService, principal, PLAYER_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
+        canUserPerformActionStrict(
+                permissionService, principal, PLAYER_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
         Player player = new Player();
-        player.setFirstName(playerSaveRequest.getFirstName());
-        player.setLastName(playerSaveRequest.getLastName());
-        player.setAge(playerSaveRequest.getAge());
-        player.setHeight(playerSaveRequest.getHeight());
-        player.setWeight(playerSaveRequest.getWeight());
-        player.setBiography(playerSaveRequest.getBiography());
+        addSavePlayerRequestInfo(player, playerSaveRequest);
 
         return playerRepository.save(player);
     }
 
     private Player updatePlayer(PlayerSaveRequest playerSaveRequest, PlaygroundUser principal) {
         Player existingPlayer = getPlayerStrict(playerSaveRequest.getId(), principal);
-        canUserPerformAction(
+        canUserPerformActionStrict(
                 permissionService, principal, PLAYER_RESOURCE_NAME, existingPlayer, PlaygroundResourceAction.UPDATE);
 
-        existingPlayer.setFirstName(playerSaveRequest.getFirstName());
-        existingPlayer.setLastName(playerSaveRequest.getLastName());
-        existingPlayer.setAge(playerSaveRequest.getAge());
-        existingPlayer.setHeight(playerSaveRequest.getHeight());
-        existingPlayer.setWeight(playerSaveRequest.getWeight());
-        existingPlayer.setBiography(playerSaveRequest.getBiography());
+        addSavePlayerRequestInfo(existingPlayer, playerSaveRequest);
 
         return playerRepository.save(existingPlayer);
     }
 
+    private void addSavePlayerRequestInfo(Player player, PlayerSaveRequest playerSaveRequest) {
+        player.setFirstName(playerSaveRequest.getFirstName());
+        player.setLastName(playerSaveRequest.getLastName());
+        player.setAge(playerSaveRequest.getAge());
+        player.setHeight(playerSaveRequest.getHeight());
+        player.setWeight(playerSaveRequest.getWeight());
+        player.setBiography(playerSaveRequest.getBiography());
+    }
+
     @Override
     public void deletePlayer(Long id, PlaygroundUser principal) {
-        Optional<Player> player = getPlayer(id, principal);
+        Optional<Player> player = getPlayer(id);
         if (player.isEmpty()) {
             return;
         }
-        canUserPerformAction(
+
+        canUserPerformActionStrict(
                 permissionService, principal, PLAYER_RESOURCE_NAME, player.get(), PlaygroundResourceAction.DELETE);
         playerRepository.deleteById(id);
     }

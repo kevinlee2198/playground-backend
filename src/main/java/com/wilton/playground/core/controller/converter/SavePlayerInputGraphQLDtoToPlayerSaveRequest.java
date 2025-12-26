@@ -4,9 +4,7 @@ import com.wilton.playground.core.controller.dto.SavePlayerInputGraphQLDto;
 import com.wilton.playground.core.service.dto.PlayerSaveRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
-import org.springframework.modulith.NamedInterface;
 
-@NamedInterface
 public class SavePlayerInputGraphQLDtoToPlayerSaveRequest
         implements Converter<SavePlayerInputGraphQLDto, PlayerSaveRequest> {
     @Override

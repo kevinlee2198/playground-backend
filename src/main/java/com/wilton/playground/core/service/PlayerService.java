@@ -17,12 +17,31 @@ public interface PlayerService {
     Optional<Player> getPlayer(Long id, PlaygroundUser principal);
 
     /**
-     * Get player from ID
+     * Get player from ID. No Authorization checks are performed
      *
      * @param id player ID
      * @return player of interest
      */
+    Optional<Player> getPlayer(Long id);
+
+    /**
+     * Get player from ID
+     *
+     * @param id player ID
+     * @param principal the user making the request
+     * @return player of interest
+     * @throws ResourceNotFoundException if player does not exist
+     */
     Player getPlayerStrict(Long id, PlaygroundUser principal) throws ResourceNotFoundException;
+
+    /**
+     * Get player from ID. Does not perform any permission checks
+     *
+     * @param id player ID
+     * @return player of interest
+     * @throws ResourceNotFoundException if player does not exist
+     */
+    Player getPlayerStrict(Long id) throws ResourceNotFoundException;
 
     /**
      * Get player from the user who created it

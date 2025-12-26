@@ -1,5 +1,7 @@
 package com.wilton.playground.common.security;
 
+import static com.wilton.playground.common.security.PlaygroundUserJwtAuthenticationConverter.ROLE_PREFIX;
+
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.*;
@@ -7,6 +9,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -103,6 +106,18 @@ public final class SecurityUtil {
         return new PermissionActionsOnResource(builder.build(), resourceAction);
     }
 
+    public static <T extends AbstractAuditingEntity<?>> void canUserPerformActionStrict(
+            PermissionService permissionService,
+            PlaygroundUser playgroundUser,
+            String resourceName,
+            T entity,
+            PlaygroundResourceAction resourceAction)
+            throws AccessDeniedException {
+        if (!canUserPerformAction(permissionService, playgroundUser, resourceName, entity, resourceAction)) {
+            throw new AccessDeniedException("User cannot " + resourceAction + " on " + resourceName);
+        }
+    }
+
     public static <T extends AbstractAuditingEntity<?>> boolean canUserPerformAction(
             PermissionService permissionService,
             PlaygroundUser playgroundUser,
@@ -148,6 +163,8 @@ public final class SecurityUtil {
                                 ? Collections.emptySet()
                                 : playgroundUser.getAuthorities().stream()
                                         .map(GrantedAuthority::getAuthority)
+                                        .map(authority -> authority.replaceFirst(ROLE_PREFIX, ""))
+                                        .map(String::toLowerCase)
                                         .collect(Collectors.toSet()))
                 .build();
     }

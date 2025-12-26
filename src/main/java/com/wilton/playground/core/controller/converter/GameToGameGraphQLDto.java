@@ -1,0 +1,19 @@
+package com.wilton.playground.core.controller.converter;
+
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.domain.Game;
+import org.jspecify.annotations.Nullable;
+import org.springframework.core.convert.converter.Converter;
+
+public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
+    @Override
+    public @Nullable GameGraphQLDto convert(Game source) {
+        GameGraphQLDto destination = new GameGraphQLDto();
+        destination.setId(source.getId());
+        destination.setGameState(source.getGameState());
+        destination.setSportType(source.getSportType());
+        destination.setStartDate(source.getStartDate());
+        destination.setEndDate(source.getEndDate());
+        return destination;
+    }
+}

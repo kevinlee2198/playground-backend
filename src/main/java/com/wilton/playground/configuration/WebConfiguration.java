@@ -1,7 +1,11 @@
 package com.wilton.playground.configuration;
 
+import com.wilton.playground.core.controller.converter.GameToGameGraphQLDto;
 import com.wilton.playground.core.controller.converter.PlayerToPlayerGraphQLDto;
+import com.wilton.playground.core.controller.converter.SaveGameInputGraphQLDtoToGameSaveRequest;
 import com.wilton.playground.core.controller.converter.SavePlayerInputGraphQLDtoToPlayerSaveRequest;
+import com.wilton.playground.core.controller.converter.SaveTeamInputGraphQLDtoToTeamSaveRequest;
+import com.wilton.playground.core.controller.converter.TeamToTeamGraphQLDto;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,8 +32,12 @@ public class WebConfiguration implements WebMvcConfigurer {
 
         // converters are used to convert between contract obj/dtos of different modules
         // alphabetical order
+        registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
+        registry.addConverter(new SaveGameInputGraphQLDtoToGameSaveRequest());
         registry.addConverter(new SavePlayerInputGraphQLDtoToPlayerSaveRequest());
+        registry.addConverter(new SaveTeamInputGraphQLDtoToTeamSaveRequest());
+        registry.addConverter(new TeamToTeamGraphQLDto());
     }
 
     @Bean
