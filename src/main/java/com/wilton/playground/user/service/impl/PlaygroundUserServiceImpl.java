@@ -39,6 +39,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     @Override
     public PlaygroundUser createUser(Jwt jwt) {
         PlaygroundUser playgroundUser = new PlaygroundUser();
+        playgroundUser.setId(jwt.getSubject());
         playgroundUser.setEmail(SecurityUtil.getPrincipalEmail(jwt));
         playgroundUser.setFirstName(SecurityUtil.getPrincipalFirstName(jwt));
         playgroundUser.setLastName(SecurityUtil.getPrincipalLastName(jwt));

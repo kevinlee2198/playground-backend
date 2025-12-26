@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class CerbosConfiguration {
-    @Value("${abac.cerbos.server.url}")
+    @Value("${playground.cerbos.server.url}")
     private String cerbosTargetUrl;
 
     @Bean

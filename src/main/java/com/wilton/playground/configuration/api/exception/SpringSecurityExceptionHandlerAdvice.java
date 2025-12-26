@@ -21,7 +21,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * See <a href="https://www.baeldung.com/spring-security-exceptionhandler">Link</a>
  */
 @RestControllerAdvice
-@Order(1) // See https://stackoverflow.com/questions/19498378/setting-precedence-of-multiple-controlleradvice-exceptio
+@Order(2) // See https://stackoverflow.com/questions/19498378/setting-precedence-of-multiple-controlleradvice-exceptio
 public class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthenticationException(AuthenticationException e) {

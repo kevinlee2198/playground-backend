@@ -52,16 +52,7 @@ public class SecurityConfiguration {
                                 .permitAll()
                                 .requestMatchers(HttpMethod.GET, "/favicon.ico")
                                 .permitAll()
-                                .requestMatchers(
-                                        HttpMethod.GET,
-                                        "/api/comment*",
-                                        "/api/comment/*",
-                                        "/api/company*",
-                                        "/api/company/*",
-                                        "/api/job-posting/*",
-                                        "/api/post*",
-                                        "/api/post/*",
-                                        "/api/vote*")
+                                .requestMatchers(HttpMethod.POST, "/graphql")
                                 .permitAll()
                                 // actuator
                                 .requestMatchers(HttpMethod.GET, "/actuator/**")

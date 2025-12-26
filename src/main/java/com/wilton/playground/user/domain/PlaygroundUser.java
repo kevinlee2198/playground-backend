@@ -1,12 +1,18 @@
 package com.wilton.playground.user.domain;
 
 import com.wilton.playground.common.domain.AbstractTimestampEntity;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.util.HashSet;
 import java.util.Set;
-import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Transient;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.security.core.GrantedAuthority;
 
+@NamedInterface
+@Entity
+@Table(name = "playground_user")
 public class PlaygroundUser extends AbstractTimestampEntity<String> {
     @Id
     private String id; // sub of the JWT token

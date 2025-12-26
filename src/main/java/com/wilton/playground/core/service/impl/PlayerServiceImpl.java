@@ -42,7 +42,7 @@ public class PlayerServiceImpl implements PlayerService {
 
     @Override
     public Player getPlayerStrict(Long id, PlaygroundUser principal) throws ResourceNotFoundException {
-        return getPlayer(id, principal).orElseThrow(() -> new ResourceNotFoundException("post", "id", id));
+        return getPlayer(id, principal).orElseThrow(() -> new ResourceNotFoundException("player", "id", id));
     }
 
     @Override

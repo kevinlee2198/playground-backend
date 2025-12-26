@@ -5,6 +5,12 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://auth.sports-playground.fyi/realms/playground-dev
+
 playground:
   # CORS should only be enabled by default with the "dev" profile
   cors:
@@ -16,4 +22,6 @@ playground:
     allow-credentials: true
     max-age: 1800
 
-  cerbos-server-url: 'localhost:3593'
+  cerbos:
+    server:
+      url: 'localhost:3593'

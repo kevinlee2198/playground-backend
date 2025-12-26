@@ -1,0 +1,19 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://auth.sports-playground.fyi/realms/playground-dev
+
+logging:
+  level:
+    root: INFO
+
+playground:
+  # CORS should only be enabled by default with the "dev" profile
+  cors:
+    allowed-origins: 'https://sports-playground.fyi'
+    allowed-methods: '*'
+    allowed-headers: '*'
+    allow-credentials: true
+    max-age: 1800

@@ -5,8 +5,10 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+@NamedInterface
 public interface PlaygroundUserService {
     /**
      *
