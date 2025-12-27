@@ -59,9 +59,8 @@ public class TeamInstanceController {
     @BatchMapping(typeName = "TeamInstance")
     public Map<TeamInstancesGraphQLDto, List<PlayerGraphQLDto>> players(List<TeamInstancesGraphQLDto> teamInstances) {
         // Extract IDs from the DTOs
-        Set<Long> teamInstanceIds = teamInstances.stream()
-                .map(TeamInstancesGraphQLDto::getId) // Assuming DTO has getId() or id()
-                .collect(Collectors.toSet());
+        Set<Long> teamInstanceIds =
+                teamInstances.stream().map(TeamInstancesGraphQLDto::getId).collect(Collectors.toSet());
 
         // Service call still returns Domain Objects (Player)
         Map<Long, List<Player>> playersByTeamInstanceId =

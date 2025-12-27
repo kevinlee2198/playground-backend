@@ -7,7 +7,9 @@ public enum PlaygroundResourceAction {
     READ,
     CREATE,
     UPDATE,
-    DELETE;
+    DELETE,
+    START,
+    END;
 
     @Override
     public String toString() {

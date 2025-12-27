@@ -1,15 +1,22 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.core.controller.dto.EndGameGraphQLDto;
+import com.wilton.playground.core.controller.dto.EndGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.SaveGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.StartGameGraphQLDto;
+import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstancesGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.core.service.dto.GameSaveRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import java.time.Instant;
+import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -29,13 +36,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class GameController {
     private final GameService gameService;
     private final TeamInstanceService teamInstanceService;
+    private final GameLifecycleService gameLifecycleService;
     private final ConversionService conversionService;
 
     @Autowired
     public GameController(
-            GameService gameService, TeamInstanceService teamInstanceService, ConversionService conversionService) {
+            GameService gameService,
+            TeamInstanceService teamInstanceService,
+            GameLifecycleService gameLifecycleService,
+            ConversionService conversionService) {
         this.gameService = gameService;
         this.teamInstanceService = teamInstanceService;
+        this.gameLifecycleService = gameLifecycleService;
         this.conversionService = conversionService;
     }
 
@@ -84,5 +96,27 @@ public class GameController {
                 teamInstanceService.getTeamInstancesByGameId(game.getId(), new Scrollable(position, limit, sort));
         return teamInstances.map(
                 teamInstance -> conversionService.convert(teamInstance, TeamInstancesGraphQLDto.class));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public StartGameGraphQLDto startGame(
+            @Argument StartGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+        Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
+        Game game = gameLifecycleService.startGame(input.id(), startDate, playgroundUser);
+        StartGameGraphQLDto returnObj = new StartGameGraphQLDto();
+        returnObj.setGame(conversionService.convert(game, GameGraphQLDto.class));
+        return returnObj;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public EndGameGraphQLDto endGame(
+            @Argument EndGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+        Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
+        Game game = gameLifecycleService.endGame(input.id(), endDate, playgroundUser);
+        EndGameGraphQLDto returnObj = new EndGameGraphQLDto();
+        returnObj.setGame(conversionService.convert(game, GameGraphQLDto.class));
+        return returnObj;
     }
 }

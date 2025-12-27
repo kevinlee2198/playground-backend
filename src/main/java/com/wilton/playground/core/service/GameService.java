@@ -69,7 +69,7 @@ public interface GameService {
 
     /**
      * Saves a game
-     * Games can only be saved when they are in the {@link GameState#PENDING} state
+     * Games can only be saved when they are in the {@link GameState#SCHEDULED} state
      *
      * @param gameSaveRequest game to be saved
      * @param principal       user who is saving the game

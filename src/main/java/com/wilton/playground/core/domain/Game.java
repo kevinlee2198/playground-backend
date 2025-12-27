@@ -44,7 +44,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     @NotNull
     @Column(name = "game_status")
     @Enumerated(value = EnumType.STRING)
-    private GameState gameState = GameState.PENDING;
+    private GameState gameState = GameState.SCHEDULED;
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<TeamInstance> teamInstances = new HashSet<>();

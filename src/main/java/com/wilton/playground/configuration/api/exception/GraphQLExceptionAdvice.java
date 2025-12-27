@@ -4,6 +4,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import graphql.GraphQLError;
 import graphql.schema.DataFetchingEnvironment;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.data.method.annotation.GraphQlExceptionHandler;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.security.access.AccessDeniedException;
@@ -56,6 +57,17 @@ public class GraphQLExceptionAdvice {
         return GraphQLError.newError()
                 .errorType(ErrorType.UNAUTHORIZED)
                 .message("Authentication failed: " + ex.getMessage())
+                .path(env.getExecutionStepInfo().getPath())
+                .location(env.getField().getSourceLocation())
+                .build();
+    }
+
+    @GraphQlExceptionHandler
+    public GraphQLError handleDataIntegrityViolationException(
+            DataIntegrityViolationException ex, DataFetchingEnvironment env) {
+        return GraphQLError.newError()
+                .errorType(ErrorType.BAD_REQUEST)
+                .message("Bad request")
                 .path(env.getExecutionStepInfo().getPath())
                 .location(env.getField().getSourceLocation())
                 .build();

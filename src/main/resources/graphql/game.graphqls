@@ -1,6 +1,6 @@
 enum GameState {
-  PENDING
-  LIVE
+  SCHEDULED
+  IN_PROGRESS
   COMPLETE
 }
 
@@ -90,18 +90,20 @@ type SaveLivestreamResponse {
 
 input StartGameInput {
   id: ID!
+  startDate: DateTime!
 }
 
 type StartGameResponse {
-  success: Boolean!
+  game: Game!
 }
 
 input EndGameInput {
   id: ID!
+  endDate: DateTime!
 }
 
 type EndGameResponse {
-  success: Boolean!
+  game: Game!
 }
 
 input EndLivestreamInput {

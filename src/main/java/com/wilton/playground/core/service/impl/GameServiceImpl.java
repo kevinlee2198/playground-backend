@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class GameServiceImpl implements GameService {
-    private static final String GAME_RESOURCE_NAME = "game";
+    public static final String GAME_RESOURCE_NAME = "game";
 
     private final GameRepository gameRepository;
     private final PermissionService permissionService;

@@ -40,8 +40,8 @@ type Mutation {
   deleteGame(id: ID!): ID
   saveTeamInstances(input: SaveTeamInstancesInput!): SaveTeamInstancesResponse!
   #    saveLivestream(input: SaveLivestreamInput!): SaveLivestreamResponse!
-  #    startGame(input: StartGameInput!): StartGameResponse!
-  #    endGame(input: EndGameInput!): EndGameResponse!
+  startGame(input: StartGameInput!): StartGameResponse!
+  endGame(input: EndGameInput!): EndGameResponse!
   #    endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
   saveBasketballBoxScores(
     input: SaveBasketballBoxScoresInput!
