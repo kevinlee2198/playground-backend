@@ -75,7 +75,8 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         game.setGameState(nextState);
 
         if (eventTime.isBefore(game.getStartDate())) {
-            throw new IllegalArgumentException(String.format("End date %s cannot be before start date %s", eventTime, game.getStartDate()));
+            throw new IllegalArgumentException(
+                    String.format("End date %s cannot be before start date %s", eventTime, game.getStartDate()));
         }
 
         game.setEndDate(eventTime);

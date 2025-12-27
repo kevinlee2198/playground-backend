@@ -8,6 +8,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
@@ -21,7 +22,6 @@ import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.transaction.Transactional;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -39,6 +39,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService {
@@ -70,9 +71,9 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
     }
 
     @Override
+    @Transactional(readOnly = true) // 1. ADDED: Transactional for reads
     public Window<BasketballBoxScore> getBoxScores(
             Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundUser principal) {
-
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) {
             return Window.from(Collections.emptyList(), item -> ScrollPosition.offset());
         }
@@ -86,6 +87,7 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
         int loops = 0;
 
         while (accumulator.size() < itemsNeeded && dbHasMore && loops < MAX_LOOPS) {
+
             // 1. Fetch Batch
             Window<BasketballBoxScore> rawWindow =
                     fetchFromDb(gameIds, playerIds, currentPosition, Limit.of(itemsNeeded), scrollable.sort());
@@ -105,7 +107,6 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
                 BasketballBoxScore item = rawContent.get(i);
                 if (permissions.getOrDefault(item.getId().toString(), false)) {
                     accumulator.add(item);
-                    // Map to ORIGINAL cursor from the DB result
                     cursorMap.put(item, rawWindow.positionAt(i));
                 }
                 if (accumulator.size() >= itemsNeeded) break;
@@ -119,9 +120,8 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
             loops++;
         }
 
-        boolean finalHasNext = dbHasMore || (loops >= MAX_LOOPS && accumulator.size() < itemsNeeded);
-
-        return Window.from(accumulator, index -> cursorMap.get(accumulator.get(index)), finalHasNext);
+        // 2. CLEANUP: Simplified boolean logic
+        return Window.from(accumulator, index -> cursorMap.get(accumulator.get(index)), dbHasMore);
     }
 
     @Override
@@ -216,15 +216,19 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
         Limit batchLimit = Limit.of(100);
         Sort stableSort = Sort.by("game.id", "player.id");
 
+        PermissionPrincipal permissionPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
+
         while (true) {
+            // We use .keyset() (start) repeatedly because we are deleting the items we just found.
             Window<BasketballBoxScore> window =
                     fetchFromDb(gameIds, playerIds, ScrollPosition.keyset(), batchLimit, stableSort);
 
-            if (window.isEmpty()) break;
+            if (window.isEmpty()) {
+                break;
+            }
 
-            // Batch Permission Check
             Map<String, Boolean> canDeleteMap =
-                    checkBatchPermissions(window.getContent(), principal, PlaygroundResourceAction.DELETE);
+                    checkBatchPermissions(window.getContent(), permissionPrincipal, PlaygroundResourceAction.DELETE);
 
             List<StatisticEntityId> idsToDelete = new ArrayList<>();
             for (BasketballBoxScore item : window) {
@@ -238,7 +242,6 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
 
             basketballBoxScoreRepository.deleteAllByIdInBatch(idsToDelete);
 
-            // Critical: Flush changes and Clear memory to prevent OOM on large deletes
             basketballBoxScoreRepository.flush();
             entityManager.clear();
         }
@@ -246,19 +249,25 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
 
     // --- Helpers ---
 
+    // 5. REFACTOR: Overloaded helper to accept the PermissionPrincipal directly
     private Map<String, Boolean> checkBatchPermissions(
-            List<BasketballBoxScore> entities, PlaygroundUser user, PlaygroundResourceAction action) {
+            List<BasketballBoxScore> entities,
+            PermissionPrincipal permissionPrincipal,
+            PlaygroundResourceAction action) {
 
         List<PermissionActionsOnResource> checks = entities.stream()
                 .map(e -> buildPermissionActionsOnResource(BASKETBALL_BOX_SCORE_RESOURCE_NAME, e, action))
                 .toList();
 
-        return permissionService
-                .hasPermission(convertPlaygroundUserToPermissionPrincipal(user), checks)
-                .entrySet()
-                .stream()
+        return permissionService.hasPermission(permissionPrincipal, checks).entrySet().stream()
                 .collect(Collectors.toMap(
                         e -> e.getKey().getId(), e -> e.getValue().get(action)));
+    }
+
+    // Bridge method for the other callers still passing the raw User entity
+    private Map<String, Boolean> checkBatchPermissions(
+            List<BasketballBoxScore> entities, PlaygroundUser user, PlaygroundResourceAction action) {
+        return checkBatchPermissions(entities, convertPlaygroundUserToPermissionPrincipal(user), action);
     }
 
     private Window<BasketballBoxScore> fetchFromDb(

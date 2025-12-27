@@ -45,6 +45,36 @@ type Game {
   livestreams: [Livestream!]
 }
 
+type GameEdge {
+  cursor: String!
+  node: Game!
+}
+
+type GameConnection {
+  edges: [GameEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+}
+
+input GameFilterInput {
+  startAfter: DateTime
+  endBefore: DateTime
+  sportType: SportType
+  playerId: ID
+  gameState: GameState
+}
+
+enum GameSortField {
+  START_DATE
+  END_DATE
+  GAME_STATE
+}
+
+input GameSortInput {
+  field: GameSortField!
+  direction: SortDirection = ASC
+}
+
 input SaveTeamInstancesInput {
   gameId: ID!
   teamInstances: [SaveTeamInstanceRequest!]!

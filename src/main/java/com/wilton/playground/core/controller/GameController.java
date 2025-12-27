@@ -3,7 +3,9 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.EndGameGraphQLDto;
 import com.wilton.playground.core.controller.dto.EndGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.SaveGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
@@ -14,9 +16,12 @@ import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.core.service.dto.GameSaveRequest;
+import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -55,6 +60,55 @@ public class GameController {
     public GameGraphQLDto game(@Argument Long id, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
         Game game = gameService.getGameStrict(id, playgroundUser);
         return conversionService.convert(game, GameGraphQLDto.class);
+    }
+
+    @QueryMapping
+    public Window<GameGraphQLDto> games(
+            @Argument GameFilterInputGraphQLDto input,
+            @Argument List<GameSortInputGraphQLDto> sort,
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+
+        // 1. Build the Sort
+        // Default to ID if no sort provided, otherwise use user selection
+        Sort springSort = buildSort(sort);
+
+        // 2. Setup Scroll Position & Limit
+        ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
+        Limit limit = Limit.of(subrange.count().orElse(20));
+
+        QueryGameRequest queryGameRequest = new QueryGameRequest();
+        queryGameRequest.setGameState(input.gameState());
+        queryGameRequest.setPlayerId(input.playerId());
+        queryGameRequest.setSportType(input.sportType());
+        queryGameRequest.setStartAfter(input.startAfter());
+        queryGameRequest.setEndBefore(input.endBefore());
+
+        // 3. Fetch Data
+        Window<Game> gamesWindow =
+                gameService.getGames(queryGameRequest, new Scrollable(position, limit, springSort), playgroundUser);
+
+        // 4. Convert to DTO
+        return gamesWindow.map(game -> conversionService.convert(game, GameGraphQLDto.class));
+    }
+
+    /**
+     * Helper to convert GraphQL input to Spring Data Sort
+     */
+    private Sort buildSort(List<GameSortInputGraphQLDto> sortInputs) {
+        Sort primarySort = Sort.unsorted();
+
+        if (CollectionUtils.isNotEmpty(sortInputs)) {
+            for (GameSortInputGraphQLDto input : sortInputs) {
+                Sort.Order order =
+                        new Sort.Order(input.direction(), input.field().getEntityProperty());
+                primarySort = primarySort.and(Sort.by(order));
+            }
+        }
+
+        // ALWAYS add a tie-breaker (Player ID + Game ID)
+        // If you don't do this, pagination will skip rows if multiple players have the same points.
+        return primarySort.and(Sort.by("id"));
     }
 
     @PreAuthorize("isAuthenticated()")

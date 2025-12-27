@@ -2,13 +2,17 @@ package com.wilton.playground.core.service;
 
 import static com.wilton.playground.common.core.GameStateConstants.GameState;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.dto.GameSaveRequest;
+import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import java.awt.*;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.data.domain.Window;
 
 public interface GameService {
     /**
@@ -66,6 +70,8 @@ public interface GameService {
      * @return games of interest
      */
     List<Game> getGames(Set<Long> ids, PlaygroundUser principal);
+
+    Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundUser principal);
 
     /**
      * Saves a game

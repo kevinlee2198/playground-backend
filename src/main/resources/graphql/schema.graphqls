@@ -23,6 +23,13 @@ type Query {
   player(id: ID!): Player
   currentPlayer: Player
   game(id: ID!): Game
+  games(
+    input: GameFilterInput!
+    sort: [GameSortInput!]
+    first: Int
+    after: String
+    last: Int
+    before: String): GameConnection!
   basketballBoxScores(
     input: GameIdsAndPlayerIdsInput!
     sort: [BoxScoreSortInput!]
