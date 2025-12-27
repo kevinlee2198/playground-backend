@@ -6,6 +6,8 @@ import com.wilton.playground.core.controller.converter.SaveGameInputGraphQLDtoTo
 import com.wilton.playground.core.controller.converter.SavePlayerInputGraphQLDtoToPlayerSaveRequest;
 import com.wilton.playground.core.controller.converter.SaveTeamInputGraphQLDtoToTeamSaveRequest;
 import com.wilton.playground.core.controller.converter.TeamToTeamGraphQLDto;
+import com.wilton.playground.statistic.controller.converter.BasketballBoxScoreToBasketballBoxScoreGraphQLDto;
+import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.statistic.service.converter.BasketballBoxScoreSaveRequestToBasketballBoxScore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -33,9 +35,11 @@ public class WebConfiguration implements WebMvcConfigurer {
 
         // converters are used to convert between contract obj/dtos of different modules
         // alphabetical order
+        registry.addConverter(new BasketballBoxScoreToBasketballBoxScoreGraphQLDto());
         registry.addConverter(new BasketballBoxScoreSaveRequestToBasketballBoxScore());
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
+        registry.addConverter(new SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest());
         registry.addConverter(new SaveGameInputGraphQLDtoToGameSaveRequest());
         registry.addConverter(new SavePlayerInputGraphQLDtoToPlayerSaveRequest());
         registry.addConverter(new SaveTeamInputGraphQLDtoToTeamSaveRequest());

@@ -23,14 +23,6 @@ public interface BasketballBoxScoreService {
             Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundUser principal);
 
     /**
-     * Updates a basketball box score and creates a new one if does not exist
-     *
-     * @param saveRequest basketball box score to save
-     * @return saved basketball box score
-     */
-    BasketballBoxScore saveBoxScore(BasketballBoxScoreSaveRequest saveRequest, PlaygroundUser principal);
-
-    /**
      * Updates basketball box scores and creates a new ones if does not exist
      *
      * @param saveRequest basketball box scores to save

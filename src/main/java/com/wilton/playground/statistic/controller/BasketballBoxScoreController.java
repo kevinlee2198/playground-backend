@@ -8,8 +8,11 @@ import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreSortInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.GameIdsAndPlayerIdsInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveBasketballBoxScoreInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveBasketballBoxScoresGraphQLDto;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
+import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.awt.*;
 import java.util.List;
@@ -26,8 +29,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -89,18 +94,14 @@ public class BasketballBoxScoreController {
 
     @BatchMapping(typeName = "BasketballBoxScore")
     public Map<BasketballBoxScoreGraphQLDto, PlayerGraphQLDto> player(List<BasketballBoxScoreGraphQLDto> scoreDtos) {
-
-        // 1. Extract IDs from the DTOs
         Set<Long> playerIds = scoreDtos.stream()
                 .map(BasketballBoxScoreGraphQLDto::getPlayerId)
                 .collect(Collectors.toSet());
 
-        // 2. Fetch Data (1 Query)
         Map<Long, PlayerGraphQLDto> playerMap = playerService.getPlayers(playerIds).stream()
                 .map(p -> conversionService.convert(p, PlayerGraphQLDto.class))
                 .collect(Collectors.toMap(PlayerGraphQLDto::getId, Function.identity()));
 
-        // 3. Map DTO -> PlayerDTO
         return scoreDtos.stream()
                 .collect(Collectors.toMap(
                         Function.identity(), // Key must be the exact DTO instance from the list
@@ -109,7 +110,6 @@ public class BasketballBoxScoreController {
 
     @BatchMapping(typeName = "BasketballBoxScore")
     public Map<BasketballBoxScoreGraphQLDto, GameGraphQLDto> game(List<BasketballBoxScoreGraphQLDto> scoreDtos) {
-
         Set<Long> gameIds =
                 scoreDtos.stream().map(BasketballBoxScoreGraphQLDto::getGameId).collect(Collectors.toSet());
 
@@ -118,5 +118,21 @@ public class BasketballBoxScoreController {
                 .collect(Collectors.toMap(GameGraphQLDto::getId, Function.identity()));
 
         return scoreDtos.stream().collect(Collectors.toMap(Function.identity(), dto -> gameMap.get(dto.getGameId())));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public SaveBasketballBoxScoresGraphQLDto saveBasketballBoxScores(
+            @Argument SaveBasketballBoxScoreInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+        Set<BasketballBoxScoreSaveRequest> saveRequests = input.basketballBoxScores().stream()
+                .map(dto -> conversionService.convert(dto, BasketballBoxScoreSaveRequest.class))
+                .collect(Collectors.toSet());
+        List<BasketballBoxScore> boxScores = basketballBoxScoreService.saveBoxScores(saveRequests, playgroundUser);
+        SaveBasketballBoxScoresGraphQLDto returnObject = new SaveBasketballBoxScoresGraphQLDto();
+        returnObject.setBasketballBoxScores(boxScores.stream()
+                .map(boxScore -> conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class))
+                .toList());
+        return returnObject;
     }
 }

@@ -50,14 +50,14 @@ enum BoxScoreSortField {
 
 input BoxScoreSortInput {
     field: BoxScoreSortField!
-    direction: SortDirection = DESC
+    direction: SortDirection = ASC
 }
 
 input SaveBasketballBoxScoresInput {
-    basketballBoxScores: [SaveBasketballBoxScoreInput!]!
+    basketballBoxScores: [SaveBasketballBoxScoreRequest!]!
 }
 
-input SaveBasketballBoxScoreInput {
+input SaveBasketballBoxScoreRequest {
     playerId: ID!
     gameId: ID!
     defensiveRebounds: Int
@@ -75,28 +75,6 @@ input SaveBasketballBoxScoreInput {
     freeThrowsAttempted: Int
 }
 
-type SaveBasketballBoxScoreResponse {
-    player: Player!
-    game: Game!
-    defensiveRebounds: Int
-    offensiveRebounds: Int
-    totalRebounds: Int
-    assists: Int
-    steals: Int
-    blocks: Int
-    turnovers: Int
-    personalFouls: Int
-    points: Int
-    threePointersMade: Int
-    threePointersAttempted: Int
-    threePointerPercentage: Float
-    twoPointersMade: Int
-    twoPointersAttempted: Int
-    twoPointerPercentage: Float
-    freeThrowsMade: Int
-    freeThrowsAttempted: Int
-    freeThrowPercentage: Float
-    fieldGoalsMade: Int
-    fieldGoalsAttempted: Int
-    fieldGoalPercentage: Float
+type SaveBasketballBoxScoresResponse {
+    basketballBoxScores: [BasketballBoxScore!]!
 }

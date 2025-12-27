@@ -3,7 +3,6 @@ package com.wilton.playground.core.controller.dto;
 import com.wilton.playground.common.core.GameStateConstants;
 import com.wilton.playground.common.core.SportType;
 import java.time.Instant;
-import java.util.List;
 
 public class GameGraphQLDto {
     private Long id;

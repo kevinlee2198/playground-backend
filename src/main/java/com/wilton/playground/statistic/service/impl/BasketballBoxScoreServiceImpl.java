@@ -5,11 +5,13 @@ import static com.wilton.playground.common.security.SecurityUtil.convertPlaygrou
 
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.domain.StatisticEntityId;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
@@ -17,6 +19,8 @@ import com.wilton.playground.statistic.repository.BasketballBoxScoreRepository;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -38,22 +42,29 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService {
-    private final BasketballBoxScoreRepository basketballBoxScoreRepository;
-    private final GameService gameService;
-    private final ConversionService conversionService;
-    private final PermissionService permissionService;
 
     private static final String BASKETBALL_BOX_SCORE_RESOURCE_NAME = "basketball-box-score";
     private static final int MAX_LOOPS = 5;
+
+    private final BasketballBoxScoreRepository basketballBoxScoreRepository;
+    private final GameService gameService;
+    private final PlayerRepository playerRepository;
+    private final ConversionService conversionService;
+    private final PermissionService permissionService;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Autowired
     public BasketballBoxScoreServiceImpl(
             BasketballBoxScoreRepository basketballBoxScoreRepository,
             GameService gameService,
+            PlayerRepository playerRepository,
             ConversionService conversionService,
             PermissionService permissionService) {
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
         this.gameService = gameService;
+        this.playerRepository = playerRepository;
         this.conversionService = conversionService;
         this.permissionService = permissionService;
     }
@@ -61,12 +72,12 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
     @Override
     public Window<BasketballBoxScore> getBoxScores(
             Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundUser principal) {
+
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) {
             return Window.from(Collections.emptyList(), item -> ScrollPosition.offset());
         }
 
         List<BasketballBoxScore> accumulator = new ArrayList<>();
-        // IdentityHashMap ensures we key by the exact object instance in memory
         Map<BasketballBoxScore, ScrollPosition> cursorMap = new IdentityHashMap<>();
 
         ScrollPosition currentPosition = scrollable.position();
@@ -75,7 +86,7 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
         int loops = 0;
 
         while (accumulator.size() < itemsNeeded && dbHasMore && loops < MAX_LOOPS) {
-            // 1. Fetch a batch from DB (Fetch slightly more than needed to reduce loops)
+            // 1. Fetch Batch
             Window<BasketballBoxScore> rawWindow =
                     fetchFromDb(gameIds, playerIds, currentPosition, Limit.of(itemsNeeded), scrollable.sort());
 
@@ -84,58 +95,174 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
                 break;
             }
 
+            // 2. Batch Permission Check
+            Map<String, Boolean> permissions =
+                    checkBatchPermissions(rawWindow.getContent(), principal, PlaygroundResourceAction.READ);
+
+            // 3. Filter & Accumulate
             List<BasketballBoxScore> rawContent = rawWindow.getContent();
-
-            List<PermissionActionsOnResource> actionsOnResources = rawContent.stream()
-                    .map(entity -> buildPermissionActionsOnResource(
-                            BASKETBALL_BOX_SCORE_RESOURCE_NAME, entity, PlaygroundResourceAction.READ))
-                    .toList();
-
-            Map<String, Boolean> canUserReadEntity = permissionService
-                    .hasPermission(convertPlaygroundUserToPermissionPrincipal(principal), actionsOnResources)
-                    .entrySet()
-                    .stream()
-                    .collect(Collectors.toMap(entry -> entry.getKey().getId(), entry -> entry.getValue()
-                            .get(PlaygroundResourceAction.READ)));
-
-            // 2. Iterate through the raw batch
             for (int i = 0; i < rawContent.size(); i++) {
                 BasketballBoxScore item = rawContent.get(i);
-
-                if (canUserReadEntity.getOrDefault(item.getId().toString(), false)) {
+                if (permissions.getOrDefault(item.getId().toString(), false)) {
                     accumulator.add(item);
-                    // CRITICAL: Map the item to its ORIGINAL cursor from the raw window
-                    // We use 'i' (the index in the raw batch) to get the correct DB position
+                    // Map to ORIGINAL cursor from the DB result
                     cursorMap.put(item, rawWindow.positionAt(i));
                 }
-
-                // Stop if we filled the requested page size
-                if (accumulator.size() >= itemsNeeded) {
-                    break;
-                }
+                if (accumulator.size() >= itemsNeeded) break;
             }
 
-            // 3. Prepare for the next loop iteration (if needed)
-            // We move the cursor to the END of the current raw window, so the next fetch
-            // starts after the items we just evaluated (whether we kept them or not).
+            // 4. Advance Cursor
             if (!rawWindow.isEmpty()) {
                 currentPosition = rawWindow.positionAt(rawWindow.size() - 1);
             }
-
             dbHasMore = rawWindow.hasNext();
             loops++;
         }
 
-        // 4. Determine final hasNext
-        // True if the DB has more rows OR if we hit our loop limit before filling the page
         boolean finalHasNext = dbHasMore || (loops >= MAX_LOOPS && accumulator.size() < itemsNeeded);
 
         return Window.from(accumulator, index -> cursorMap.get(accumulator.get(index)), finalHasNext);
     }
 
+    @Override
+    @Transactional
+    public List<BasketballBoxScore> saveBoxScores(
+            Set<BasketballBoxScoreSaveRequest> saveRequests, PlaygroundUser principal) {
+
+        // 1. Pre-fetch Data
+        Set<Long> gameIds = saveRequests.stream()
+                .map(BasketballBoxScoreSaveRequest::getGameId)
+                .collect(Collectors.toSet());
+        Map<Long, Game> gameMap = getGamesAndValidateType(gameIds);
+
+        Map<Long, Player> playerProxyMap = saveRequests.stream()
+                .map(BasketballBoxScoreSaveRequest::getPlayerId)
+                .distinct()
+                .collect(Collectors.toMap(Function.identity(), playerRepository::getReferenceById));
+
+        Set<StatisticEntityId> idsToFind = saveRequests.stream()
+                .map(r -> new StatisticEntityId(r.getPlayerId(), r.getGameId()))
+                .collect(Collectors.toSet());
+
+        Map<StatisticEntityId, BasketballBoxScore> existingEntities =
+                basketballBoxScoreRepository.findAllById(idsToFind).stream()
+                        .collect(Collectors.toMap(BasketballBoxScore::getId, Function.identity()));
+
+        // 2. Build Permission Requests
+        List<PermissionActionsOnResource> permissionChecks = new ArrayList<>();
+
+        // We use this map to link the Permission Result back to the Save Request
+        // Key: Resource ID (String), Value: The SaveRequest object
+        Map<String, BasketballBoxScoreSaveRequest> resourceIdToRequestMap = new java.util.HashMap<>();
+
+        for (BasketballBoxScoreSaveRequest req : saveRequests) {
+            StatisticEntityId id = new StatisticEntityId(req.getPlayerId(), req.getGameId());
+            BasketballBoxScore existing = existingEntities.get(id);
+
+            PermissionActionsOnResource action;
+            if (existing != null) {
+                // UPDATE case: Check against the specific existing entity
+                action = buildPermissionActionsOnResource(
+                        BASKETBALL_BOX_SCORE_RESOURCE_NAME, existing, PlaygroundResourceAction.UPDATE);
+            } else {
+                // CREATE case: Check against the Game (Parent) or Null (Global) depending on your policy
+                // Using 'null' entity typically implies checking "Create" on the Resource Type generally
+                action = buildPermissionActionsOnResource(
+                        BASKETBALL_BOX_SCORE_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
+            }
+            permissionChecks.add(action);
+            resourceIdToRequestMap.put(action.getResource().getId(), req);
+        }
+
+        // 3. Execute Batch Check
+        Map<String, Map<PlaygroundResourceAction, Boolean>> permissions = permissionService
+                .hasPermission(convertPlaygroundUserToPermissionPrincipal(principal), permissionChecks)
+                .entrySet()
+                .stream()
+                .collect(Collectors.toMap(e -> e.getKey().getId(), Map.Entry::getValue));
+
+        // 4. Validate & Prepare Saves
+        List<BasketballBoxScore> toSave = new ArrayList<>();
+
+        for (Map.Entry<String, BasketballBoxScoreSaveRequest> entry : resourceIdToRequestMap.entrySet()) {
+            String resourceKey = entry.getKey();
+            BasketballBoxScoreSaveRequest req = entry.getValue();
+            StatisticEntityId id = new StatisticEntityId(req.getPlayerId(), req.getGameId());
+            boolean isUpdate = existingEntities.containsKey(id);
+
+            Map<PlaygroundResourceAction, Boolean> perms = permissions.get(resourceKey);
+            PlaygroundResourceAction requiredAction =
+                    isUpdate ? PlaygroundResourceAction.UPDATE : PlaygroundResourceAction.CREATE;
+
+            if (perms == null || !perms.getOrDefault(requiredAction, false)) {
+                throw new AccessDeniedException(String.format(
+                        "User cannot %s box score [Player: %d, Game: %d]",
+                        requiredAction, req.getPlayerId(), req.getGameId()));
+            }
+
+            BasketballBoxScore entity = createDetachedBasketballBoxScore(
+                    req, gameMap.get(req.getGameId()), playerProxyMap.get(req.getPlayerId()));
+            toSave.add(entity);
+        }
+
+        return basketballBoxScoreRepository.saveAll(toSave);
+    }
+
+    @Override
+    @Transactional
+    public void deleteBoxScores(Set<Long> gameIds, Set<Long> playerIds, PlaygroundUser principal) {
+        if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) return;
+
+        Limit batchLimit = Limit.of(100);
+        Sort stableSort = Sort.by("game.id", "player.id");
+
+        while (true) {
+            Window<BasketballBoxScore> window =
+                    fetchFromDb(gameIds, playerIds, ScrollPosition.keyset(), batchLimit, stableSort);
+
+            if (window.isEmpty()) break;
+
+            // Batch Permission Check
+            Map<String, Boolean> canDeleteMap =
+                    checkBatchPermissions(window.getContent(), principal, PlaygroundResourceAction.DELETE);
+
+            List<StatisticEntityId> idsToDelete = new ArrayList<>();
+            for (BasketballBoxScore item : window) {
+                if (!canDeleteMap.getOrDefault(item.getId().toString(), false)) {
+                    throw new AccessDeniedException(String.format(
+                            "User cannot delete box score [Player: %d, Game: %d]",
+                            item.getId().getPlayerId(), item.getId().getGameId()));
+                }
+                idsToDelete.add(item.getId());
+            }
+
+            basketballBoxScoreRepository.deleteAllByIdInBatch(idsToDelete);
+
+            // Critical: Flush changes and Clear memory to prevent OOM on large deletes
+            basketballBoxScoreRepository.flush();
+            entityManager.clear();
+        }
+    }
+
+    // --- Helpers ---
+
+    private Map<String, Boolean> checkBatchPermissions(
+            List<BasketballBoxScore> entities, PlaygroundUser user, PlaygroundResourceAction action) {
+
+        List<PermissionActionsOnResource> checks = entities.stream()
+                .map(e -> buildPermissionActionsOnResource(BASKETBALL_BOX_SCORE_RESOURCE_NAME, e, action))
+                .toList();
+
+        return permissionService
+                .hasPermission(convertPlaygroundUserToPermissionPrincipal(user), checks)
+                .entrySet()
+                .stream()
+                .collect(Collectors.toMap(
+                        e -> e.getKey().getId(), e -> e.getValue().get(action)));
+    }
+
     private Window<BasketballBoxScore> fetchFromDb(
             Set<Long> gameIds, Set<Long> playerIds, ScrollPosition position, Limit limit, Sort sort) {
-
         if (!CollectionUtils.isEmpty(gameIds) && !CollectionUtils.isEmpty(playerIds)) {
             return basketballBoxScoreRepository.findAllByGame_IdInAndPlayer_IdIn(
                     gameIds, playerIds, position, limit, sort);
@@ -146,118 +273,30 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
         }
     }
 
-    @Override
-    @Transactional
-    public BasketballBoxScore saveBoxScore(BasketballBoxScoreSaveRequest saveRequest, PlaygroundUser principal) {
-        Game game = getGameAndValidateType(saveRequest.getGameId());
-        BasketballBoxScore detachedBoxScoreStatistics = createDetachedBasketballBoxScore(saveRequest, game);
-        return basketballBoxScoreRepository.save(detachedBoxScoreStatistics);
-    }
-
-    @Override
-    public List<BasketballBoxScore> saveBoxScores(
-            Set<BasketballBoxScoreSaveRequest> saveRequest, PlaygroundUser principal) {
-        Map<Long, Game> gameIdToGame = getGamesAndValidateType(saveRequest.stream()
-                .map(BasketballBoxScoreSaveRequest::getGameId)
-                .collect(Collectors.toSet()));
-        Set<BasketballBoxScore> detachedBoxScoreStatistics = saveRequest.stream()
-                .map(boxScoreSaveRequest -> createDetachedBasketballBoxScore(
-                        boxScoreSaveRequest, gameIdToGame.get(boxScoreSaveRequest.getGameId())))
-                .collect(Collectors.toSet());
-        return basketballBoxScoreRepository.saveAll(detachedBoxScoreStatistics);
-    }
-
-    @Override
-    @Transactional
-    public void deleteBoxScores(Set<Long> gameIds, Set<Long> playerIds, PlaygroundUser principal) {
-        if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) {
-            return;
-        }
-
-        // 1. Define a reasonable batch size (e.g., 100 to 500)
-        Limit batchLimit = Limit.of(100);
-
-        // 2. Define a stable sort (Critical for consistent batching)
-        Sort stableSort = Sort.by("game.id", "player.id");
-
-        while (true) {
-            // 3. ALWAYS fetch from the "Start" (Keyset usually defaults to start if fresh)
-            // Since we are deleting the previous batch, the "next" items move to the front.
-            Window<BasketballBoxScore> window = fetchFromDb(
-                    gameIds,
-                    playerIds,
-                    ScrollPosition.keyset(), // Start fresh every time
-                    batchLimit,
-                    stableSort);
-
-            // 4. Break condition: No more items to delete
-            if (window.isEmpty()) {
-                break;
-            }
-
-            // 5. Prepare Permission Checks
-            List<PermissionActionsOnResource> actionsOnResources = window.stream()
-                    .map(entity -> buildPermissionActionsOnResource(
-                            BASKETBALL_BOX_SCORE_RESOURCE_NAME, entity, PlaygroundResourceAction.DELETE))
-                    .toList();
-
-            Map<String, Boolean> canUserDeleteEntity = permissionService
-                    .hasPermission(convertPlaygroundUserToPermissionPrincipal(principal), actionsOnResources)
-                    .entrySet()
-                    .stream()
-                    .collect(Collectors.toMap(
-                            // Assuming key is the resource ID string passed in step 5
-                            entry -> entry.getKey().getId(),
-                            entry -> entry.getValue().get(PlaygroundResourceAction.DELETE)));
-
-            List<StatisticEntityId> idsToDelete = new ArrayList<>();
-
-            // 6. Verify Permissions
-            for (BasketballBoxScore boxScore : window) {
-                String resourceKey = boxScore.getId().toString();
-
-                if (!canUserDeleteEntity.getOrDefault(resourceKey, false)) {
-                    // Fail fast: If one is denied, the whole transaction rolls back
-                    throw new AccessDeniedException(String.format(
-                            "User cannot delete box score [Player: %d, Game: %d]",
-                            boxScore.getId().getPlayerId(), boxScore.getId().getGameId()));
-                }
-                idsToDelete.add(boxScore.getId());
-            }
-
-            // 7. Perform Batch Delete
-            basketballBoxScoreRepository.deleteAllByIdInBatch(idsToDelete);
-            basketballBoxScoreRepository.flush();
-        }
-    }
-
-    // Validates that the gameId is a basketball game
-    private Game getGameAndValidateType(Long gameId) {
-        Game game = gameService.getGameStrict(gameId);
-        if (SportType.BASKETBALL != game.getSportType()) {
-            throw new RuntimeException("Must be a basketball game to save a basketball box score");
-        }
-        return game;
-    }
-
     private Map<Long, Game> getGamesAndValidateType(Set<Long> gameIds) {
         List<Game> games = gameService.getGames(gameIds);
-        games.forEach(game -> {
-            if (SportType.BASKETBALL != game.getSportType()) {
-                throw new RuntimeException("Must be a basketball game to save a basketball box score");
-            }
-        });
+        Map<Long, Game> gameMap = games.stream().collect(Collectors.toMap(Game::getId, Function.identity()));
 
-        return games.stream().collect(Collectors.toMap(Game::getId, Function.identity()));
+        // Validate all requested IDs exist and are valid types
+        for (Long id : gameIds) {
+            Game game = gameMap.get(id);
+            if (game == null) {
+                throw new ResourceNotFoundException("game", "id", id);
+            }
+            if (SportType.BASKETBALL != game.getSportType()) {
+                throw new IllegalArgumentException("Game " + id + " is not a basketball game");
+            }
+        }
+        return gameMap;
     }
 
-    private BasketballBoxScore createDetachedBasketballBoxScore(BasketballBoxScoreSaveRequest saveRequest, Game game) {
-        Player player = new Player(saveRequest.getPlayerId());
-        BasketballBoxScore detachedBoxScoreStatistics =
-                conversionService.convert(saveRequest, BasketballBoxScore.class);
-        detachedBoxScoreStatistics.setPlayer(player);
-        detachedBoxScoreStatistics.setGame(game);
-        detachedBoxScoreStatistics.setId(new StatisticEntityId(player.getId(), game.getId()));
-        return detachedBoxScoreStatistics;
+    private BasketballBoxScore createDetachedBasketballBoxScore(
+            BasketballBoxScoreSaveRequest saveRequest, Game game, Player player) {
+        // DTO Conversion assumes fields match. Ensure DTO has basic stats.
+        BasketballBoxScore entity = conversionService.convert(saveRequest, BasketballBoxScore.class);
+        entity.setPlayer(player);
+        entity.setGame(game);
+        entity.setId(new StatisticEntityId(player.getId(), game.getId()));
+        return entity;
     }
 }

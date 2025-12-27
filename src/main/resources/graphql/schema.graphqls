@@ -42,6 +42,5 @@ type Mutation {
 #    startGame(input: StartGameInput!): StartGameResponse!
 #    endGame(input: EndGameInput!): EndGameResponse!
 #    endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
-#    saveBasketballBoxScore(input: SaveBasketballBoxScoreInput!): SaveBasketballBoxScoreResponse!
-#    saveBasketballBoxScores(input: SaveBasketballBoxScoresInput!): [SaveBasketballBoxScoresResponse!]
+    saveBasketballBoxScores(input: SaveBasketballBoxScoresInput!): SaveBasketballBoxScoresResponse!
 }
