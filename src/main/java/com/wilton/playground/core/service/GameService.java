@@ -50,6 +50,14 @@ public interface GameService {
     Game getGameStrict(Long id) throws ResourceNotFoundException;
 
     /**
+     * Get games from IDs. No permission checks are performed
+     *
+     * @param ids game IDs
+     * @return games of interest
+     */
+    List<Game> getGames(Set<Long> ids);
+
+    /**
      * Get games from IDs
      * Relationships will be loaded by the behavior specified on the {@link Game} object
      *

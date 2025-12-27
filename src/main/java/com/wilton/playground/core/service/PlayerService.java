@@ -4,7 +4,9 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.dto.PlayerSaveRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface PlayerService {
     /**
@@ -50,6 +52,8 @@ public interface PlayerService {
      * @return player of interest
      */
     Optional<Player> getPlayer(PlaygroundUser principal);
+
+    List<Player> getPlayers(Set<Long> ids);
 
     /**
      * Saves changes to a player

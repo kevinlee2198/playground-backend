@@ -155,7 +155,7 @@ public final class SecurityUtil {
                 .toList();
     }
 
-    private static PermissionPrincipal convertPlaygroundUserToPermissionPrincipal(PlaygroundUser playgroundUser) {
+    public static PermissionPrincipal convertPlaygroundUserToPermissionPrincipal(PlaygroundUser playgroundUser) {
         return PermissionPrincipal.builder()
                 .id(playgroundUser == null ? "" : playgroundUser.getId())
                 .roles(

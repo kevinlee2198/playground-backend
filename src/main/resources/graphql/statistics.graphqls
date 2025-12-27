@@ -5,7 +5,7 @@ input GameIdsAndPlayerIdsInput {
 
 type BasketballBoxScore {
     player: Player!
-    gameId: ID!
+    game: Game!
     defensiveRebounds: Int
     offensiveRebounds: Int
     totalRebounds: Int
@@ -40,6 +40,23 @@ type BasketballBoxScoreConnection {
     totalCount: Int
 }
 
+enum BoxScoreSortField {
+    POINTS
+    ASSISTS
+    TOTAL_REBOUNDS
+    STEALS
+    BLOCKS
+}
+
+input BoxScoreSortInput {
+    field: BoxScoreSortField!
+    direction: SortDirection = DESC
+}
+
+input SaveBasketballBoxScoresInput {
+    basketballBoxScores: [SaveBasketballBoxScoreInput!]!
+}
+
 input SaveBasketballBoxScoreInput {
     playerId: ID!
     gameId: ID!
@@ -60,7 +77,7 @@ input SaveBasketballBoxScoreInput {
 
 type SaveBasketballBoxScoreResponse {
     player: Player!
-    gameId: ID!
+    game: Game!
     defensiveRebounds: Int
     offensiveRebounds: Int
     totalRebounds: Int

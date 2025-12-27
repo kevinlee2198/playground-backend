@@ -7,6 +7,11 @@ enum SportType {
     TENNIS
 }
 
+enum SortDirection {
+    ASC
+    DESC
+}
+
 type PageInfo {
     hasNextPage: Boolean!
     hasPreviousPage: Boolean!
@@ -18,7 +23,13 @@ type Query {
     player(id: ID!): Player
     currentPlayer: Player
     game(id: ID!): Game
-    basketballBoxScores(input: GameIdsAndPlayerIdsInput!): [BasketballBoxScore!]
+    basketballBoxScores(
+        input: GameIdsAndPlayerIdsInput!
+        sort: [BoxScoreSortInput!]
+        first: Int
+        after: String
+        last: Int
+        before: String): BasketballBoxScoreConnection!
 }
 
 type Mutation {
@@ -32,5 +43,5 @@ type Mutation {
 #    endGame(input: EndGameInput!): EndGameResponse!
 #    endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
 #    saveBasketballBoxScore(input: SaveBasketballBoxScoreInput!): SaveBasketballBoxScoreResponse!
-#    saveBasketballBoxScores(input: [SaveBasketballBoxScoreInput!]): [SaveBasketballBoxScoreResponse!]
+#    saveBasketballBoxScores(input: SaveBasketballBoxScoresInput!): [SaveBasketballBoxScoresResponse!]
 }

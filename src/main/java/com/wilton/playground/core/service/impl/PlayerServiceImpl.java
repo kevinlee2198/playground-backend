@@ -11,7 +11,9 @@ import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.PlayerSaveRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -63,6 +65,11 @@ public class PlayerServiceImpl implements PlayerService {
             }
         });
         return player;
+    }
+
+    @Override
+    public List<Player> getPlayers(Set<Long> ids) {
+        return playerRepository.findAllById(ids);
     }
 
     @Override

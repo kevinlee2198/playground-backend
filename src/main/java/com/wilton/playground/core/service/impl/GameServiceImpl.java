@@ -54,8 +54,13 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
+    public List<Game> getGames(Set<Long> ids) {
+        return gameRepository.findAllById(ids);
+    }
+
+    @Override
     public List<Game> getGames(Set<Long> ids, PlaygroundUser principal) {
-        List<Game> games = gameRepository.findAllById(ids);
+        List<Game> games = getGames(ids);
 
         return filterEntities(permissionService, principal, GAME_RESOURCE_NAME, games, PlaygroundResourceAction.READ);
     }

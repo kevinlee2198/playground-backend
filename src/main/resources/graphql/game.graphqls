@@ -42,7 +42,7 @@ type Game {
 
 input SaveTeamsInput {
     gameId: ID!
-    teams: [SaveTeamRequest!]
+    teams: [SaveTeamRequest!]!
 }
 
 input SaveTeamRequest {
