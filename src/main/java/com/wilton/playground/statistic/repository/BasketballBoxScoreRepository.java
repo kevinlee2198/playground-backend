@@ -21,8 +21,6 @@ public interface BasketballBoxScoreRepository extends JpaRepository<BasketballBo
     Window<BasketballBoxScore> findAllByGame_IdInAndPlayer_IdIn(
             Set<Long> gameIds, Set<Long> playerIds, ScrollPosition position, Limit limit, Sort sort);
 
-    void deleteAllByGame_IdInAndPlayer_IdIn(Set<Long> gameIds, Set<Long> playerIds);
-
     @Query(
             """
         SELECT new com.wilton.playground.statistic.domain.InternalPointBasedGameTeamScore(
