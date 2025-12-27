@@ -5,7 +5,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-public class TeamSaveRequest {
+public class TeamInstanceSaveRequest {
     private Long id;
     private String name;
     private String description;

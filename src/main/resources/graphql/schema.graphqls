@@ -2,45 +2,48 @@ scalar DateTime
 scalar JSON
 
 enum SportType {
-    BASKETBALL,
-    FOOTBALL,
-    TENNIS
+  BASKETBALL
+  FOOTBALL
+  TENNIS
 }
 
 enum SortDirection {
-    ASC
-    DESC
+  ASC
+  DESC
 }
 
 type PageInfo {
-    hasNextPage: Boolean!
-    hasPreviousPage: Boolean!
-    startCursor: String
-    endCursor: String
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
 }
 
 type Query {
-    player(id: ID!): Player
-    currentPlayer: Player
-    game(id: ID!): Game
-    basketballBoxScores(
-        input: GameIdsAndPlayerIdsInput!
-        sort: [BoxScoreSortInput!]
-        first: Int
-        after: String
-        last: Int
-        before: String): BasketballBoxScoreConnection!
+  player(id: ID!): Player
+  currentPlayer: Player
+  game(id: ID!): Game
+  basketballBoxScores(
+    input: GameIdsAndPlayerIdsInput!
+    sort: [BoxScoreSortInput!]
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): BasketballBoxScoreConnection!
 }
 
 type Mutation {
-    savePlayer(input: SavePlayerInput!): SavePlayerResponse!
-    deletePlayer(id: ID!): ID
-    saveGame(input: SaveGameInput!): SaveGameResponse!
-    deleteGame(id: ID!): ID
-    saveTeams(input: SaveTeamsInput!): SaveTeamsResponse!
-#    saveLivestream(input: SaveLivestreamInput!): SaveLivestreamResponse!
-#    startGame(input: StartGameInput!): StartGameResponse!
-#    endGame(input: EndGameInput!): EndGameResponse!
-#    endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
-    saveBasketballBoxScores(input: SaveBasketballBoxScoresInput!): SaveBasketballBoxScoresResponse!
+  savePlayer(input: SavePlayerInput!): SavePlayerResponse!
+  deletePlayer(id: ID!): ID
+  saveGame(input: SaveGameInput!): SaveGameResponse!
+  deleteGame(id: ID!): ID
+  saveTeamInstances(input: SaveTeamInstancesInput!): SaveTeamInstancesResponse!
+  #    saveLivestream(input: SaveLivestreamInput!): SaveLivestreamResponse!
+  #    startGame(input: StartGameInput!): StartGameResponse!
+  #    endGame(input: EndGameInput!): EndGameResponse!
+  #    endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
+  saveBasketballBoxScores(
+    input: SaveBasketballBoxScoresInput!
+  ): SaveBasketballBoxScoresResponse!
 }

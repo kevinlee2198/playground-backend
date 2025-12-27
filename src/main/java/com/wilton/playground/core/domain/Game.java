@@ -47,7 +47,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     private GameState gameState = GameState.PENDING;
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
-    private Set<Team> teams = new HashSet<>();
+    private Set<TeamInstance> teamInstances = new HashSet<>();
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<Livestream> livestreams = new HashSet<>();
@@ -82,21 +82,21 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.endDate = endDate;
     }
 
-    public Set<Team> getTeams() {
-        return teams;
+    public Set<TeamInstance> getTeamInstances() {
+        return teamInstances;
     }
 
-    public void setTeams(Set<Team> teams) {
-        this.teams = teams;
+    public void setTeamInstances(Set<TeamInstance> teamInstances) {
+        this.teamInstances = teamInstances;
     }
 
-    public void addTeam(Team team) {
-        this.teams.add(team);
-        team.setGame(this);
+    public void addTeamInstance(TeamInstance teamInstance) {
+        this.teamInstances.add(teamInstance);
+        teamInstance.setGame(this);
     }
 
-    public void addTeamInstances(Set<Team> teams) {
-        teams.forEach(this::addTeam);
+    public void addTeamInstances(Set<TeamInstance> teamInstances) {
+        teamInstances.forEach(this::addTeamInstance);
     }
 
     public SportType getSportType() {

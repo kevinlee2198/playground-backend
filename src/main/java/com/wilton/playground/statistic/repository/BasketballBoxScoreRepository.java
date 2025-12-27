@@ -29,7 +29,7 @@ public interface BasketballBoxScoreRepository extends JpaRepository<BasketballBo
             SUM(bs.points)
         )
         FROM Game g
-        JOIN g.teams t
+        JOIN g.teamInstances t
         JOIN t.players p
         JOIN BasketballBoxScore bs ON bs.game.id = g.id AND bs.player.id = p.id
         WHERE g.id IN :gameIds

@@ -6,5 +6,5 @@ import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface GameRepository extends JpaRepository<Game, Long> {
-    List<Game> findAllByTeams_IdIn(Set<Long> teamIds);
+    List<Game> findAllByTeamInstances_IdIn(Set<Long> teamInstanceIds);
 }

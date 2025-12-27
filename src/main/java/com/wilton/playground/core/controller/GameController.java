@@ -3,11 +3,11 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.SaveGameInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamGraphQLDto;
+import com.wilton.playground.core.controller.dto.TeamInstancesGraphQLDto;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Team;
+import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.TeamService;
+import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.core.service.dto.GameSaveRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,13 +28,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class GameController {
     private final GameService gameService;
-    private final TeamService teamService;
+    private final TeamInstanceService teamInstanceService;
     private final ConversionService conversionService;
 
     @Autowired
-    public GameController(GameService gameService, TeamService teamService, ConversionService conversionService) {
+    public GameController(
+            GameService gameService, TeamInstanceService teamInstanceService, ConversionService conversionService) {
         this.gameService = gameService;
-        this.teamService = teamService;
+        this.teamInstanceService = teamInstanceService;
         this.conversionService = conversionService;
     }
 
@@ -59,8 +60,8 @@ public class GameController {
         return id;
     }
 
-    @SchemaMapping(typeName = "Game", field = "teams")
-    public Window<TeamGraphQLDto> teams(
+    @SchemaMapping(typeName = "Game", field = "teamInstances")
+    public Window<TeamInstancesGraphQLDto> teamInstances(
             GameGraphQLDto game,
             ScrollSubrange subrange) { // Spring automatically captures first/after/last/before here
 
@@ -79,7 +80,9 @@ public class GameController {
         // Note: You might want to move this call into a Service wrapper
         // if you need to convert Domain -> DTO, but Spring GraphQL can
         // often handle the Window mapping automatically if types align.
-        Window<Team> teams = teamService.getTeamsByGameId(game.getId(), new Scrollable(position, limit, sort));
-        return teams.map(team -> conversionService.convert(team, TeamGraphQLDto.class));
+        Window<TeamInstance> teamInstances =
+                teamInstanceService.getTeamInstancesByGameId(game.getId(), new Scrollable(position, limit, sort));
+        return teamInstances.map(
+                teamInstance -> conversionService.convert(teamInstance, TeamInstancesGraphQLDto.class));
     }
 }

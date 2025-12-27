@@ -5,7 +5,7 @@ import com.wilton.playground.core.controller.converter.PlayerToPlayerGraphQLDto;
 import com.wilton.playground.core.controller.converter.SaveGameInputGraphQLDtoToGameSaveRequest;
 import com.wilton.playground.core.controller.converter.SavePlayerInputGraphQLDtoToPlayerSaveRequest;
 import com.wilton.playground.core.controller.converter.SaveTeamInputGraphQLDtoToTeamSaveRequest;
-import com.wilton.playground.core.controller.converter.TeamToTeamGraphQLDto;
+import com.wilton.playground.core.controller.converter.TeamInstanceToTeamGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.BasketballBoxScoreToBasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.statistic.service.converter.BasketballBoxScoreSaveRequestToBasketballBoxScore;
@@ -43,7 +43,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new SaveGameInputGraphQLDtoToGameSaveRequest());
         registry.addConverter(new SavePlayerInputGraphQLDtoToPlayerSaveRequest());
         registry.addConverter(new SaveTeamInputGraphQLDtoToTeamSaveRequest());
-        registry.addConverter(new TeamToTeamGraphQLDto());
+        registry.addConverter(new TeamInstanceToTeamGraphQLDto());
     }
 
     @Bean

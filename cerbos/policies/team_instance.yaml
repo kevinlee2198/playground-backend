@@ -4,7 +4,7 @@ resourcePolicy:
   version: "default"
   importDerivedRoles:
     - common_roles
-  resource: "team"
+  resource: "team-instance"
   rules:
     - actions:
         - create

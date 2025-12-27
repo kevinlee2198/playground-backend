@@ -27,15 +27,15 @@ import java.util.Set;
  */
 @Entity
 @Table(
-        name = "team",
+        name = "team_instance",
         // This defines the multi-column index for validation
         indexes = {
             @Index(
-                    name = "teams_in_game_idx",
+                    name = "team_instances_in_game_idx",
                     columnList = "game_id, name, id" // MUST match your Sort order + WHERE clause
                     )
         })
-public class Team extends AbstractAuditingEntity<Long> {
+public class TeamInstance extends AbstractAuditingEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")

@@ -1,112 +1,117 @@
 enum GameState {
-    PENDING,
-    LIVE,
-    COMPLETE
+  PENDING
+  LIVE
+  COMPLETE
 }
 
-type Team {
-    id: ID!
-    name: String!
-    description: String
-    players: [Player!]
-    attributes: JSON # map of attributes expected
+type TeamInstance {
+  id: ID!
+  name: String!
+  description: String
+  players: [Player!]
+  attributes: JSON # map of attributes expected
 }
 
 type Livestream {
-    streamer: String!
-    url: String!
-    startDate: DateTime!
-    endDate: DateTime
+  streamer: String!
+  url: String!
+  startDate: DateTime!
+  endDate: DateTime
 }
 
-type TeamEdge {
-    cursor: String!
-    node: Team!
+type TeamInstanceEdge {
+  cursor: String!
+  node: TeamInstance!
 }
 
-type TeamConnection {
-    edges: [TeamEdge!]!
-    pageInfo: PageInfo!
-    totalCount: Int
+type TeamInstanceConnection {
+  edges: [TeamInstanceEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int
 }
 
 type Game {
-    id: ID!
-    startDate: DateTime
-    endDate: DateTime
-    sportType: SportType
-    gameState: GameState
-    teams(first: Int, after: String, last: Int, before: String): TeamConnection
-    livestreams: [Livestream!]
+  id: ID!
+  startDate: DateTime
+  endDate: DateTime
+  sportType: SportType
+  gameState: GameState
+  teamInstances(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): TeamInstanceConnection
+  livestreams: [Livestream!]
 }
 
-input SaveTeamsInput {
-    gameId: ID!
-    teams: [SaveTeamRequest!]!
+input SaveTeamInstancesInput {
+  gameId: ID!
+  teamInstances: [SaveTeamInstanceRequest!]!
 }
 
-input SaveTeamRequest {
-    id: ID
-    name: String!
-    description: String
-    playerIds: [ID!]
-    attributes: JSON # map of attributes expected
+input SaveTeamInstanceRequest {
+  id: ID
+  name: String!
+  description: String
+  playerIds: [ID!]
+  attributes: JSON # map of attributes expected
 }
 
 input SaveGameInput {
-    id: ID
-    startDate: DateTime!
-    sportType: SportType!
+  id: ID
+  startDate: DateTime!
+  sportType: SportType!
 }
 
-type SaveTeamsResponse {
-    gameId: ID!
-    teams: [Team!]
+type SaveTeamInstancesResponse {
+  gameId: ID!
+  teamInstances: [TeamInstance!]
 }
 
 type SaveGameResponse {
-    id: ID!
-    startDate: DateTime
-    sportType: SportType!
-    gameState: GameState!
+  id: ID!
+  startDate: DateTime
+  sportType: SportType!
+  gameState: GameState!
 }
 
 input SaveLivestreamInput {
-    gameId: ID!
-    url: String!
-    startDate: DateTime!
+  gameId: ID!
+  url: String!
+  startDate: DateTime!
 }
 
 type SaveLivestreamResponse {
-    gameId: ID!
-    url: String!
-    startDate: DateTime!
+  gameId: ID!
+  url: String!
+  startDate: DateTime!
 }
 
 input StartGameInput {
-    id: ID!
+  id: ID!
 }
 
 type StartGameResponse {
-    success: Boolean!
+  success: Boolean!
 }
 
 input EndGameInput {
-    id: ID!
+  id: ID!
 }
 
 type EndGameResponse {
-    success: Boolean!
+  success: Boolean!
 }
 
 input EndLivestreamInput {
-    gameId: ID!
+  gameId: ID!
 }
 
 type EndLivestreamResponse {
-    gameId: ID!
-    streamer: String!
-    url: String!
-    startDate: DateTime!
-    endDate: DateTime!
+  gameId: ID!
+  streamer: String!
+  url: String!
+  startDate: DateTime!
+  endDate: DateTime!
 }
