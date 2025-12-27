@@ -19,7 +19,7 @@ import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.repository.BasketballBoxScoreRepository;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.ArrayList;
@@ -73,7 +73,7 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
     @Override
     @Transactional(readOnly = true) // 1. ADDED: Transactional for reads
     public Window<BasketballBoxScore> getBoxScores(
-            Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundUser principal) {
+            Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal) {
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) {
             return Window.from(Collections.emptyList(), item -> ScrollPosition.offset());
         }
@@ -127,7 +127,7 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
     @Override
     @Transactional
     public List<BasketballBoxScore> saveBoxScores(
-            Set<BasketballBoxScoreSaveRequest> saveRequests, PlaygroundUser principal) {
+            Set<BasketballBoxScoreSaveRequest> saveRequests, PlaygroundPrincipal principal) {
 
         // 1. Pre-fetch Data
         Set<Long> gameIds = saveRequests.stream()
@@ -210,7 +210,7 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
 
     @Override
     @Transactional
-    public void deleteBoxScores(Set<Long> gameIds, Set<Long> playerIds, PlaygroundUser principal) {
+    public void deleteBoxScores(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal) {
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) return;
 
         Limit batchLimit = Limit.of(100);
@@ -266,7 +266,7 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
 
     // Bridge method for the other callers still passing the raw User entity
     private Map<String, Boolean> checkBatchPermissions(
-            List<BasketballBoxScore> entities, PlaygroundUser user, PlaygroundResourceAction action) {
+            List<BasketballBoxScore> entities, PlaygroundPrincipal user, PlaygroundResourceAction action) {
         return checkBatchPermissions(entities, convertPlaygroundUserToPermissionPrincipal(user), action);
     }
 

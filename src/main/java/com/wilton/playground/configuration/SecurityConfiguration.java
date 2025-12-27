@@ -1,6 +1,6 @@
 package com.wilton.playground.configuration;
 
-import com.wilton.playground.common.security.PlaygroundUserJwtAuthenticationConverter;
+import com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import com.wilton.playground.configuration.api.exception.PlaygroundDelegatingHandlerExceptionResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -21,16 +21,16 @@ import org.springframework.web.filter.CorsFilter;
 public class SecurityConfiguration {
     private final CorsFilter corsFilter;
     private final PlaygroundDelegatingHandlerExceptionResolver playgroundDelegatingHandlerExceptionResolver;
-    private final PlaygroundUserJwtAuthenticationConverter playgroundUserJwtAuthenticationConverter;
+    private final PlaygroundPrincipalJwtAuthenticationConverter playgroundPrincipalJwtAuthenticationConverter;
 
     @Autowired
     public SecurityConfiguration(
             CorsFilter corsFilter,
             PlaygroundDelegatingHandlerExceptionResolver playgroundDelegatingHandlerExceptionResolver,
-            PlaygroundUserJwtAuthenticationConverter playgroundUserJwtAuthenticationConverter) {
+            PlaygroundPrincipalJwtAuthenticationConverter playgroundPrincipalJwtAuthenticationConverter) {
         this.corsFilter = corsFilter;
         this.playgroundDelegatingHandlerExceptionResolver = playgroundDelegatingHandlerExceptionResolver;
-        this.playgroundUserJwtAuthenticationConverter = playgroundUserJwtAuthenticationConverter;
+        this.playgroundPrincipalJwtAuthenticationConverter = playgroundPrincipalJwtAuthenticationConverter;
     }
 
     // https://spring.io/blog/2022/02/21/spring-security-without-the-websecurityconfigureradapter
@@ -41,7 +41,7 @@ public class SecurityConfiguration {
                 .sessionManagement(
                         sessionManagement -> sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .oauth2ResourceServer(oAuth2ResourceServerConfigurer -> oAuth2ResourceServerConfigurer
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(playgroundUserJwtAuthenticationConverter))
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(playgroundPrincipalJwtAuthenticationConverter))
                         .authenticationEntryPoint(playgroundDelegatingHandlerExceptionResolver)
                         .accessDeniedHandler(playgroundDelegatingHandlerExceptionResolver))
                 .authorizeHttpRequests(

@@ -6,7 +6,7 @@ import com.wilton.playground.core.controller.dto.SavePlayerInputGraphQLDto;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.PlayerSaveRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -28,19 +28,20 @@ public class PlayerController {
     }
 
     @QueryMapping
-    public PlayerGraphQLDto player(@Argument Long id, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
-        Player player = playerService.getPlayerStrict(id, playgroundUser);
+    public PlayerGraphQLDto player(
+            @Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        Player player = playerService.getPlayerStrict(id, playgroundPrincipal);
         return conversionService.convert(player, PlayerGraphQLDto.class);
     }
 
     @QueryMapping
-    public PlayerGraphQLDto currentPlayer(@AuthenticationPrincipal PlaygroundUser playgroundUser) {
-        if (playgroundUser == null) {
+    public PlayerGraphQLDto currentPlayer(@AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        if (playgroundPrincipal == null) {
             throw new ResourceNotFoundException("player", "id", "current");
         }
 
         return playerService
-                .getPlayer(playgroundUser)
+                .getPlayer(playgroundPrincipal)
                 .map(player -> conversionService.convert(player, PlayerGraphQLDto.class))
                 .orElse(null);
     }
@@ -48,16 +49,17 @@ public class PlayerController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public PlayerGraphQLDto savePlayer(
-            @Argument SavePlayerInputGraphQLDto input, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+            @Argument SavePlayerInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         PlayerSaveRequest saveRequest = conversionService.convert(input, PlayerSaveRequest.class);
-        Player player = playerService.savePlayer(saveRequest, playgroundUser);
+        Player player = playerService.savePlayer(saveRequest, playgroundPrincipal);
         return conversionService.convert(player, PlayerGraphQLDto.class);
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public Long deletePlayer(@Argument Long id, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
-        playerService.deletePlayer(id, playgroundUser);
+    public Long deletePlayer(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        playerService.deletePlayer(id, playgroundPrincipal);
         return id;
     }
 }

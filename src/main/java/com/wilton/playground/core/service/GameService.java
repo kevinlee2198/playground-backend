@@ -7,7 +7,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.dto.GameSaveRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.awt.*;
 import java.util.List;
 import java.util.Optional;
@@ -23,7 +23,7 @@ public interface GameService {
      * @param principal the user making the request
      * @return game of interest
      */
-    Optional<Game> getGame(Long id, PlaygroundUser principal);
+    Optional<Game> getGame(Long id, PlaygroundPrincipal principal);
 
     /**
      * Get a game from ID. No permission checks are performed
@@ -42,7 +42,7 @@ public interface GameService {
      * @return game of interest
      * @throws ResourceNotFoundException if game cannot be found
      */
-    Game getGameStrict(Long id, PlaygroundUser principal) throws ResourceNotFoundException;
+    Game getGameStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
     /**
      * Get a game from ID. No permission checks are performed
@@ -69,9 +69,9 @@ public interface GameService {
      * @param principal the user making the request
      * @return games of interest
      */
-    List<Game> getGames(Set<Long> ids, PlaygroundUser principal);
+    List<Game> getGames(Set<Long> ids, PlaygroundPrincipal principal);
 
-    Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundUser principal);
+    Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
      * Saves a game
@@ -81,7 +81,7 @@ public interface GameService {
      * @param principal       user who is saving the game
      * @return saved game
      */
-    Game saveGame(GameSaveRequest gameSaveRequest, PlaygroundUser principal);
+    Game saveGame(GameSaveRequest gameSaveRequest, PlaygroundPrincipal principal);
 
     /**
      * Delete a game
@@ -89,5 +89,5 @@ public interface GameService {
      * @param id game id
      * @param principal user making the request
      */
-    void deleteGame(Long id, PlaygroundUser principal);
+    void deleteGame(Long id, PlaygroundPrincipal principal);
 }

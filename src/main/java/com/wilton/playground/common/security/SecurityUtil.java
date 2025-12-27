@@ -1,11 +1,11 @@
 package com.wilton.playground.common.security;
 
-import static com.wilton.playground.common.security.PlaygroundUserJwtAuthenticationConverter.ROLE_PREFIX;
+import static com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter.ROLE_PREFIX;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.*;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,12 +31,12 @@ public final class SecurityUtil {
 
     private SecurityUtil() {}
 
-    public static Optional<PlaygroundUser> getPrincipal() {
+    public static Optional<PlaygroundPrincipal> getPrincipal() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null) {
             Object principal = authentication.getPrincipal();
-            if (principal instanceof PlaygroundUser) {
-                return Optional.of((PlaygroundUser) principal);
+            if (principal instanceof PlaygroundPrincipal) {
+                return Optional.of((PlaygroundPrincipal) principal);
             }
         }
 
@@ -44,11 +44,11 @@ public final class SecurityUtil {
     }
 
     public static Optional<String> getPrincipalSubject() {
-        return getPrincipal().map(PlaygroundUser::getId);
+        return getPrincipal().map(PlaygroundPrincipal::id);
     }
 
     public static Optional<String> getPrincipalEmail() {
-        return getPrincipal().map(PlaygroundUser::getEmail);
+        return getPrincipal().map(PlaygroundPrincipal::email);
     }
 
     public static String getPrincipalEmail(Jwt principal) {
@@ -76,21 +76,19 @@ public final class SecurityUtil {
                 .collect(Collectors.toSet());
     }
 
-    public static PlaygroundUser getAnonymousUser() {
-        PlaygroundUser PlaygroundUser = new PlaygroundUser();
-        PlaygroundUser.setId("anonymous");
-        PlaygroundUser.setAuthorities(Collections.singleton(new SimpleGrantedAuthority(ROLE_ANONYMOUS)));
-        return PlaygroundUser;
+    public static PlaygroundPrincipal getAnonymousUser() {
+        return new PlaygroundPrincipal(
+                "anonymous", "", "", "", "", Collections.singleton(new SimpleGrantedAuthority(ROLE_ANONYMOUS)));
     }
 
-    public static PlaygroundUser getSystemUser() {
-        PlaygroundUser playgroundUser = new PlaygroundUser();
-        playgroundUser.setId("SYSTEM");
-        playgroundUser.setEmail("system@playground.com");
-        playgroundUser.setFirstName("SYSTEM");
-        playgroundUser.setLastName("SYSTEM");
-        playgroundUser.setAuthorities(Collections.singleton(new SimpleGrantedAuthority(ROLE_SYSTEM)));
-        return playgroundUser;
+    public static PlaygroundPrincipal getSystemUser() {
+        return new PlaygroundPrincipal(
+                "SYSTEM",
+                "system@playground.com",
+                "SYSTEM",
+                "SYSTEM",
+                "SYSTEM",
+                Collections.singleton(new SimpleGrantedAuthority(ROLE_SYSTEM)));
     }
 
     public static PermissionActionsOnResource buildPermissionActionsOnResource(
@@ -108,32 +106,32 @@ public final class SecurityUtil {
 
     public static <T extends AbstractAuditingEntity<?>> void canUserPerformActionStrict(
             PermissionService permissionService,
-            PlaygroundUser playgroundUser,
+            PlaygroundPrincipal playgroundPrincipal,
             String resourceName,
             T entity,
             PlaygroundResourceAction resourceAction)
             throws AccessDeniedException {
-        if (!canUserPerformAction(permissionService, playgroundUser, resourceName, entity, resourceAction)) {
+        if (!canUserPerformAction(permissionService, playgroundPrincipal, resourceName, entity, resourceAction)) {
             throw new AccessDeniedException("User cannot " + resourceAction + " on " + resourceName);
         }
     }
 
     public static <T extends AbstractAuditingEntity<?>> boolean canUserPerformAction(
             PermissionService permissionService,
-            PlaygroundUser playgroundUser,
+            PlaygroundPrincipal playgroundPrincipal,
             String resourceName,
             T entity,
             PlaygroundResourceAction resourceAction) {
         return permissionService
                 .hasPermission(
-                        convertPlaygroundUserToPermissionPrincipal(playgroundUser),
+                        convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal),
                         buildPermissionActionsOnResource(resourceName, entity, resourceAction))
                 .get(resourceAction);
     }
 
     public static <T, E extends AbstractAuditingEntity<T>> List<E> filterEntities(
             PermissionService permissionService,
-            PlaygroundUser playgroundUser,
+            PlaygroundPrincipal playgroundPrincipal,
             String resourceName,
             List<E> entities,
             PlaygroundResourceAction resourceAction) {
@@ -146,7 +144,7 @@ public final class SecurityUtil {
                 .collect(Collectors.toMap(entity -> entity.getId().toString(), Function.identity()));
 
         return permissionService
-                .hasPermission(convertPlaygroundUserToPermissionPrincipal(playgroundUser), actionsOnResources)
+                .hasPermission(convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal), actionsOnResources)
                 .entrySet()
                 .stream()
                 .filter(entry -> entry.getValue().values().stream().noneMatch(Boolean.FALSE::equals))
@@ -155,13 +153,14 @@ public final class SecurityUtil {
                 .toList();
     }
 
-    public static PermissionPrincipal convertPlaygroundUserToPermissionPrincipal(PlaygroundUser playgroundUser) {
+    public static PermissionPrincipal convertPlaygroundUserToPermissionPrincipal(
+            PlaygroundPrincipal playgroundPrincipal) {
         return PermissionPrincipal.builder()
-                .id(playgroundUser == null ? "" : playgroundUser.getId())
+                .id(Objects.requireNonNullElse(playgroundPrincipal.id(), ""))
                 .roles(
-                        playgroundUser == null
+                        playgroundPrincipal == null
                                 ? Collections.emptySet()
-                                : playgroundUser.getAuthorities().stream()
+                                : playgroundPrincipal.authorities().stream()
                                         .map(GrantedAuthority::getAuthority)
                                         .map(authority -> authority.replaceFirst(ROLE_PREFIX, ""))
                                         .map(String::toLowerCase)

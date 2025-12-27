@@ -13,7 +13,7 @@ import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.core.service.dto.TeamInstanceSaveRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +63,7 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
 
     @Override
     public List<TeamInstance> saveTeamInstances(
-            List<TeamInstanceSaveRequest> teamInstanceSaveRequests, PlaygroundUser principal) {
+            List<TeamInstanceSaveRequest> teamInstanceSaveRequests, PlaygroundPrincipal principal) {
         List<TeamInstance> teamInstancesToSave = teamInstanceSaveRequests.stream()
                 .map(teamInstanceSaveRequest -> teamInstanceSaveRequest.getId() == null
                         ? createTeamInstance(teamInstanceSaveRequest, principal)
@@ -73,7 +73,8 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
         return teamInstanceRepository.saveAll(teamInstancesToSave);
     }
 
-    private TeamInstance createTeamInstance(TeamInstanceSaveRequest teamInstanceSaveRequest, PlaygroundUser principal) {
+    private TeamInstance createTeamInstance(
+            TeamInstanceSaveRequest teamInstanceSaveRequest, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, TEAM_INSTANCE_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
@@ -82,7 +83,8 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
         return teamInstance;
     }
 
-    private TeamInstance updateTeamInstance(TeamInstanceSaveRequest teamInstanceSaveRequest, PlaygroundUser principal) {
+    private TeamInstance updateTeamInstance(
+            TeamInstanceSaveRequest teamInstanceSaveRequest, PlaygroundPrincipal principal) {
         TeamInstance teamInstance = getTeamInstanceStrict(teamInstanceSaveRequest.getId());
         canUserPerformActionStrict(
                 permissionService,

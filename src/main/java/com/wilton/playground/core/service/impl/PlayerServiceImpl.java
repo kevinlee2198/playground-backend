@@ -10,7 +10,7 @@ import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.PlayerSaveRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -32,7 +32,7 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     @Override
-    public Optional<Player> getPlayer(Long id, PlaygroundUser principal) {
+    public Optional<Player> getPlayer(Long id, PlaygroundPrincipal principal) {
         Optional<Player> player = playerRepository.findById(id);
         player.ifPresent(value -> canUserPerformActionStrict(
                 permissionService, principal, PLAYER_RESOURCE_NAME, value, PlaygroundResourceAction.READ));
@@ -45,7 +45,7 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     @Override
-    public Player getPlayerStrict(Long id, PlaygroundUser principal) throws ResourceNotFoundException {
+    public Player getPlayerStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException {
         return getPlayer(id, principal)
                 .orElseThrow(() -> new ResourceNotFoundException(PLAYER_RESOURCE_NAME, "id", id));
     }
@@ -56,8 +56,8 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     @Override
-    public Optional<Player> getPlayer(PlaygroundUser principal) {
-        Optional<Player> player = playerRepository.findByCreatedBy(principal.getId());
+    public Optional<Player> getPlayer(PlaygroundPrincipal principal) {
+        Optional<Player> player = playerRepository.findByCreatedBy(principal.id());
         player.ifPresent(value -> {
             if (!canUserPerformAction(
                     permissionService, principal, PLAYER_RESOURCE_NAME, value, PlaygroundResourceAction.READ)) {
@@ -73,7 +73,7 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     @Override
-    public Player savePlayer(PlayerSaveRequest playerSaveRequest, PlaygroundUser principal) {
+    public Player savePlayer(PlayerSaveRequest playerSaveRequest, PlaygroundPrincipal principal) {
         // if id is null - check permission and do an insert
         // otherwise get the value from db, check the permission, and do an update
         return playerSaveRequest.getId() == null
@@ -81,7 +81,7 @@ public class PlayerServiceImpl implements PlayerService {
                 : updatePlayer(playerSaveRequest, principal);
     }
 
-    private Player createPlayer(PlayerSaveRequest playerSaveRequest, PlaygroundUser principal) {
+    private Player createPlayer(PlayerSaveRequest playerSaveRequest, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, PLAYER_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
@@ -91,7 +91,7 @@ public class PlayerServiceImpl implements PlayerService {
         return playerRepository.save(player);
     }
 
-    private Player updatePlayer(PlayerSaveRequest playerSaveRequest, PlaygroundUser principal) {
+    private Player updatePlayer(PlayerSaveRequest playerSaveRequest, PlaygroundPrincipal principal) {
         Player existingPlayer = getPlayerStrict(playerSaveRequest.getId(), principal);
         canUserPerformActionStrict(
                 permissionService, principal, PLAYER_RESOURCE_NAME, existingPlayer, PlaygroundResourceAction.UPDATE);
@@ -111,7 +111,7 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     @Override
-    public void deletePlayer(Long id, PlaygroundUser principal) {
+    public void deletePlayer(Long id, PlaygroundPrincipal principal) {
         Optional<Player> player = getPlayer(id);
         if (player.isEmpty()) {
             return;

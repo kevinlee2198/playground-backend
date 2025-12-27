@@ -13,7 +13,7 @@ import com.wilton.playground.statistic.controller.dto.SaveBasketballBoxScoresGra
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.awt.*;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +60,7 @@ public class BasketballBoxScoreController {
             @Argument GameIdsAndPlayerIdsInputGraphQLDto input,
             @Argument List<BasketballBoxScoreSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         // 1. Build the Sort Object
         Sort sortObj = buildSort(sort);
 
@@ -69,7 +69,7 @@ public class BasketballBoxScoreController {
         Limit limit = Limit.of(subrange.count().orElse(10));
 
         Window<BasketballBoxScore> boxScores = basketballBoxScoreService.getBoxScores(
-                input.gameIds(), input.playerIds(), new Scrollable(position, limit, sortObj), playgroundUser);
+                input.gameIds(), input.playerIds(), new Scrollable(position, limit, sortObj), playgroundPrincipal);
         return boxScores.map(boxScore -> conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class));
     }
 
@@ -124,11 +124,11 @@ public class BasketballBoxScoreController {
     @MutationMapping
     public SaveBasketballBoxScoresGraphQLDto saveBasketballBoxScores(
             @Argument SaveBasketballBoxScoreInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         Set<BasketballBoxScoreSaveRequest> saveRequests = input.basketballBoxScores().stream()
                 .map(dto -> conversionService.convert(dto, BasketballBoxScoreSaveRequest.class))
                 .collect(Collectors.toSet());
-        List<BasketballBoxScore> boxScores = basketballBoxScoreService.saveBoxScores(saveRequests, playgroundUser);
+        List<BasketballBoxScore> boxScores = basketballBoxScoreService.saveBoxScores(saveRequests, playgroundPrincipal);
         SaveBasketballBoxScoresGraphQLDto returnObject = new SaveBasketballBoxScoresGraphQLDto();
         returnObject.setBasketballBoxScores(boxScores.stream()
                 .map(boxScore -> conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class))

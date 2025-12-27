@@ -1,5 +1,6 @@
 package com.wilton.playground.common.security;
 
+import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Set;
@@ -14,23 +15,21 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 
 @Component
-public class PlaygroundUserJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
+public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
     private final PlaygroundUserService playgroundUserService;
 
     public static final String ROLE_PREFIX = "ROLE-";
     public static final String USER_AUTHORITY = "USER";
 
     @Autowired
-    public PlaygroundUserJwtAuthenticationConverter(PlaygroundUserService playgroundUserService) {
+    public PlaygroundPrincipalJwtAuthenticationConverter(PlaygroundUserService playgroundUserService) {
         this.playgroundUserService = playgroundUserService;
     }
 
     @Override
     public AbstractAuthenticationToken convert(Jwt source) {
-        String subject = source.getSubject();
-
         PlaygroundUser playgroundUser = playgroundUserService
-                .getUser(subject)
+                .getUser(source.getSubject())
                 .orElseGet(() ->
                         // Not found → First login → Provision user
                         playgroundUserService.createUser(source));
@@ -41,13 +40,19 @@ public class PlaygroundUserJwtAuthenticationConverter implements Converter<Jwt, 
 
         authorities.add(new SimpleGrantedAuthority(ROLE_PREFIX + USER_AUTHORITY));
 
-        playgroundUser.setAuthorities(authorities);
+        PlaygroundPrincipal principal = new PlaygroundPrincipal(
+                source.getSubject(), // ID is just the sub!
+                playgroundUser.getEmail(),
+                playgroundUser.getFirstName(),
+                playgroundUser.getLastName(),
+                playgroundUser.getDisplayName(),
+                authorities);
 
         // Create Authentication with the User as the principal
         return new JwtAuthenticationToken(source, authorities, playgroundUser.getId()) {
             @Override
             public Object getPrincipal() {
-                return playgroundUser;
+                return principal;
             }
         };
     }

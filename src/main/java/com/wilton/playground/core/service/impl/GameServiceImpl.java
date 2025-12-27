@@ -15,7 +15,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.GameSaveRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -45,7 +45,7 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public Optional<Game> getGame(Long id, PlaygroundUser principal) {
+    public Optional<Game> getGame(Long id, PlaygroundPrincipal principal) {
         Optional<Game> game = gameRepository.findById(id);
         game.ifPresent(value -> canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, value, PlaygroundResourceAction.READ));
@@ -58,7 +58,7 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public Game getGameStrict(Long id, PlaygroundUser principal) throws ResourceNotFoundException {
+    public Game getGameStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException {
         return getGame(id, principal).orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
     }
 
@@ -73,7 +73,7 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
-    public List<Game> getGames(Set<Long> ids, PlaygroundUser principal) {
+    public List<Game> getGames(Set<Long> ids, PlaygroundPrincipal principal) {
         List<Game> games = getGames(ids);
 
         return filterEntities(permissionService, principal, GAME_RESOURCE_NAME, games, PlaygroundResourceAction.READ);
@@ -81,7 +81,7 @@ public class GameServiceImpl implements GameService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundUser principal) {
+    public Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundPrincipal principal) {
         Specification<Game> spec = GameSpecificationBuilder.withFilter(request);
 
         List<Game> accumulator = new ArrayList<>();
@@ -147,13 +147,13 @@ public class GameServiceImpl implements GameService {
 
     @Override
     @Transactional
-    public Game saveGame(GameSaveRequest gameSaveRequest, PlaygroundUser principal) {
+    public Game saveGame(GameSaveRequest gameSaveRequest, PlaygroundPrincipal principal) {
         return gameSaveRequest.getId() == null
                 ? createGame(gameSaveRequest, principal)
                 : updateGame(gameSaveRequest, principal);
     }
 
-    private Game createGame(GameSaveRequest gameSaveRequest, PlaygroundUser principal) {
+    private Game createGame(GameSaveRequest gameSaveRequest, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
@@ -164,7 +164,7 @@ public class GameServiceImpl implements GameService {
         return gameRepository.save(gameToSave);
     }
 
-    private Game updateGame(GameSaveRequest gameSaveRequest, PlaygroundUser principal) {
+    private Game updateGame(GameSaveRequest gameSaveRequest, PlaygroundPrincipal principal) {
         Game game = getGameStrict(gameSaveRequest.getId());
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, game, PlaygroundResourceAction.UPDATE);
@@ -177,7 +177,7 @@ public class GameServiceImpl implements GameService {
 
     @Override
     @Transactional
-    public void deleteGame(Long id, PlaygroundUser principal) {
+    public void deleteGame(Long id, PlaygroundPrincipal principal) {
         Optional<Game> game = getGame(id);
         if (game.isEmpty()) {
             return;
@@ -188,7 +188,7 @@ public class GameServiceImpl implements GameService {
     }
 
     private Map<String, Boolean> checkBatchPermissions(
-            List<Game> entities, PlaygroundUser user, PlaygroundResourceAction action) {
+            List<Game> entities, PlaygroundPrincipal user, PlaygroundResourceAction action) {
 
         List<PermissionActionsOnResource> checks = entities.stream()
                 .map(e -> buildPermissionActionsOnResource(GAME_RESOURCE_NAME, e, action))

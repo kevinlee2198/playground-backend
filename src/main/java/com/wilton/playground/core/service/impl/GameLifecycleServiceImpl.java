@@ -13,7 +13,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.dto.GameFinishedEvent;
 import com.wilton.playground.core.service.dto.GameStartedEvent;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -38,7 +38,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
 
     @Override
     @Transactional
-    public Game startGame(Long id, Instant eventTime, PlaygroundUser principal) {
+    public Game startGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
         Game game = gameRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
@@ -64,7 +64,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
 
     @Override
     @Transactional
-    public Game endGame(Long id, Instant eventTime, PlaygroundUser principal) {
+    public Game endGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
         Game game = gameRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));

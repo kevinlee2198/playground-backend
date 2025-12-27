@@ -7,7 +7,7 @@ import com.wilton.playground.core.controller.dto.TeamInstancesGraphQLDto; // Imp
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.core.service.dto.TeamInstanceSaveRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -40,13 +40,14 @@ public class TeamInstanceController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public SaveTeamInstanceGraphQLDto saveTeamInstances(
-            @Argument SaveTeamInstancesInputGraphQLDto input, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+            @Argument SaveTeamInstancesInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         List<TeamInstanceSaveRequest> teamInstanceSaveRequests = input.teamInstances().stream()
                 .map(dto -> conversionService.convert(dto, TeamInstanceSaveRequest.class))
                 .peek(request -> request.setGameId(input.gameId()))
                 .toList();
         List<TeamInstancesGraphQLDto> savedTeamInstances =
-                teamInstanceService.saveTeamInstances(teamInstanceSaveRequests, playgroundUser).stream()
+                teamInstanceService.saveTeamInstances(teamInstanceSaveRequests, playgroundPrincipal).stream()
                         .map(savedTeamInstance ->
                                 conversionService.convert(savedTeamInstance, TeamInstancesGraphQLDto.class))
                         .toList();
@@ -57,7 +58,9 @@ public class TeamInstanceController {
     }
 
     @BatchMapping(typeName = "TeamInstance")
-    public Map<TeamInstancesGraphQLDto, List<PlayerGraphQLDto>> players(List<TeamInstancesGraphQLDto> teamInstances) {
+    public Map<TeamInstancesGraphQLDto, List<PlayerGraphQLDto>> players(
+            List<TeamInstancesGraphQLDto> teamInstances,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         // Extract IDs from the DTOs
         Set<Long> teamInstanceIds =
                 teamInstances.stream().map(TeamInstancesGraphQLDto::getId).collect(Collectors.toSet());

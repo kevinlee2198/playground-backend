@@ -4,10 +4,6 @@ import com.wilton.playground.common.domain.AbstractTimestampEntity;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.util.HashSet;
-import java.util.Set;
-import org.springframework.data.annotation.Transient;
-import org.springframework.security.core.GrantedAuthority;
 
 @Entity
 @Table(name = "playground_user")
@@ -19,9 +15,6 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
     private String firstName;
     private String lastName;
     private String displayName;
-
-    @Transient
-    private Set<GrantedAuthority> authorities = new HashSet<>();
 
     public String getId() {
         return id;
@@ -61,13 +54,5 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
 
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
-    }
-
-    public Set<GrantedAuthority> getAuthorities() {
-        return authorities;
-    }
-
-    public void setAuthorities(Set<GrantedAuthority> authorities) {
-        this.authorities = authorities;
     }
 }

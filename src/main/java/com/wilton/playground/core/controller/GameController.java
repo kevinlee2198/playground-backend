@@ -17,7 +17,7 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.core.service.dto.GameSaveRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -57,8 +57,8 @@ public class GameController {
     }
 
     @QueryMapping
-    public GameGraphQLDto game(@Argument Long id, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
-        Game game = gameService.getGameStrict(id, playgroundUser);
+    public GameGraphQLDto game(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        Game game = gameService.getGameStrict(id, playgroundPrincipal);
         return conversionService.convert(game, GameGraphQLDto.class);
     }
 
@@ -67,7 +67,7 @@ public class GameController {
             @Argument GameFilterInputGraphQLDto input,
             @Argument List<GameSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
 
         // 1. Build the Sort
         // Default to ID if no sort provided, otherwise use user selection
@@ -85,8 +85,8 @@ public class GameController {
         queryGameRequest.setEndBefore(input.endBefore());
 
         // 3. Fetch Data
-        Window<Game> gamesWindow =
-                gameService.getGames(queryGameRequest, new Scrollable(position, limit, springSort), playgroundUser);
+        Window<Game> gamesWindow = gameService.getGames(
+                queryGameRequest, new Scrollable(position, limit, springSort), playgroundPrincipal);
 
         // 4. Convert to DTO
         return gamesWindow.map(game -> conversionService.convert(game, GameGraphQLDto.class));
@@ -114,22 +114,25 @@ public class GameController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public GameGraphQLDto saveGame(
-            @Argument SaveGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
-        Game game = gameService.saveGame(conversionService.convert(input, GameSaveRequest.class), playgroundUser);
+            @Argument SaveGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        Game game = gameService.saveGame(conversionService.convert(input, GameSaveRequest.class), playgroundPrincipal);
         return conversionService.convert(game, GameGraphQLDto.class);
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public Long deleteGame(@Argument Long id, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
-        gameService.deleteGame(id, playgroundUser);
+    public Long deleteGame(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        gameService.deleteGame(id, playgroundPrincipal);
         return id;
     }
 
     @SchemaMapping(typeName = "Game", field = "teamInstances")
     public Window<TeamInstancesGraphQLDto> teamInstances(
             GameGraphQLDto game,
-            ScrollSubrange subrange) { // Spring automatically captures first/after/last/before here
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal
+                    PlaygroundPrincipal
+                            playgroundPrincipal) { // Spring automatically captures first/after/last/before here
 
         // 1. Decode the cursor (or start at the beginning)
         ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
@@ -155,9 +158,10 @@ public class GameController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public StartGameGraphQLDto startGame(
-            @Argument StartGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+            @Argument StartGameInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
-        Game game = gameLifecycleService.startGame(input.id(), startDate, playgroundUser);
+        Game game = gameLifecycleService.startGame(input.id(), startDate, playgroundPrincipal);
         StartGameGraphQLDto returnObj = new StartGameGraphQLDto();
         returnObj.setGame(conversionService.convert(game, GameGraphQLDto.class));
         return returnObj;
@@ -166,9 +170,9 @@ public class GameController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public EndGameGraphQLDto endGame(
-            @Argument EndGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundUser playgroundUser) {
+            @Argument EndGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
-        Game game = gameLifecycleService.endGame(input.id(), endDate, playgroundUser);
+        Game game = gameLifecycleService.endGame(input.id(), endDate, playgroundPrincipal);
         EndGameGraphQLDto returnObj = new EndGameGraphQLDto();
         returnObj.setGame(conversionService.convert(game, GameGraphQLDto.class));
         return returnObj;

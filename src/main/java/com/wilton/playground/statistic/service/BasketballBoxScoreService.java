@@ -3,7 +3,7 @@ package com.wilton.playground.statistic.service;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.List;
 import java.util.Set;
 import org.springframework.data.domain.Window;
@@ -20,7 +20,7 @@ public interface BasketballBoxScoreService {
      * @return a page of box scores matching the gameIds and playerIds
      */
     Window<BasketballBoxScore> getBoxScores(
-            Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundUser principal);
+            Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
      * Updates basketball box scores and creates a new ones if does not exist
@@ -28,7 +28,8 @@ public interface BasketballBoxScoreService {
      * @param saveRequest basketball box scores to save
      * @return saved basketball box scores
      */
-    List<BasketballBoxScore> saveBoxScores(Set<BasketballBoxScoreSaveRequest> saveRequest, PlaygroundUser principal);
+    List<BasketballBoxScore> saveBoxScores(
+            Set<BasketballBoxScoreSaveRequest> saveRequest, PlaygroundPrincipal principal);
 
     /**
      * Deletes box scores from all player + game combinations
@@ -37,5 +38,5 @@ public interface BasketballBoxScoreService {
      * @param gameIds   if null, method will delete for designated players for all games
      * @param playerIds if null, method will delete all stats for specified games
      */
-    void deleteBoxScores(Set<Long> gameIds, Set<Long> playerIds, PlaygroundUser principal);
+    void deleteBoxScores(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
 }
