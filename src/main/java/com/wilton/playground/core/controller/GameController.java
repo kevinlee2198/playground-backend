@@ -77,16 +77,11 @@ public class GameController {
         ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
         Limit limit = Limit.of(subrange.count().orElse(20));
 
-        QueryGameRequest queryGameRequest = new QueryGameRequest();
-        queryGameRequest.setGameState(input.gameState());
-        queryGameRequest.setPlayerId(input.playerId());
-        queryGameRequest.setSportType(input.sportType());
-        queryGameRequest.setStartAfter(input.startAfter());
-        queryGameRequest.setEndBefore(input.endBefore());
-
         // 3. Fetch Data
         Window<Game> gamesWindow = gameService.getGames(
-                queryGameRequest, new Scrollable(position, limit, springSort), playgroundPrincipal);
+                conversionService.convert(input, QueryGameRequest.class),
+                new Scrollable(position, limit, springSort),
+                playgroundPrincipal);
 
         // 4. Convert to DTO
         return gamesWindow.map(game -> conversionService.convert(game, GameGraphQLDto.class));

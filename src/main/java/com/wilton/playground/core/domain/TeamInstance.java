@@ -28,7 +28,6 @@ import java.util.Set;
 @Entity
 @Table(
         name = "team_instance",
-        // This defines the multi-column index for validation
         indexes = {
             @Index(
                     name = "team_instances_in_game_idx",

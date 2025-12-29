@@ -32,10 +32,10 @@ type TeamInstanceConnection {
 
 type Game {
   id: ID!
-  startDate: DateTime
+  startDate: DateTime!
   endDate: DateTime
-  sportType: SportType
-  gameState: GameState
+  sportType: SportType!
+  gameState: GameState!
   teamInstances(
     first: Int
     after: String
@@ -58,6 +58,8 @@ type GameConnection {
 
 input GameFilterInput {
   startAfter: DateTime
+  startBefore: DateTime
+  endAfter: DateTime
   endBefore: DateTime
   sportType: SportType
   playerId: ID

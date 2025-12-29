@@ -1,0 +1,22 @@
+package com.wilton.playground.core.controller.converter;
+
+import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
+import com.wilton.playground.core.service.dto.QueryGameRequest;
+import org.jspecify.annotations.Nullable;
+import org.springframework.core.convert.converter.Converter;
+
+public class GameFilterInputGraphQLDtoToQueryGameRequest
+        implements Converter<GameFilterInputGraphQLDto, QueryGameRequest> {
+    @Override
+    public @Nullable QueryGameRequest convert(GameFilterInputGraphQLDto source) {
+        QueryGameRequest queryGameRequest = new QueryGameRequest();
+        queryGameRequest.setGameState(source.gameState());
+        queryGameRequest.setPlayerId(source.playerId());
+        queryGameRequest.setSportType(source.sportType());
+        queryGameRequest.setStartAfter(source.startAfter());
+        queryGameRequest.setStartBefore(source.startBefore());
+        queryGameRequest.setEndAfter(source.endAfter());
+        queryGameRequest.setEndBefore(source.endBefore());
+        return queryGameRequest;
+    }
+}

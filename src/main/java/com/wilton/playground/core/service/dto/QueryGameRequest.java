@@ -7,6 +7,8 @@ import java.time.Instant;
 public class QueryGameRequest {
     private Long playerId;
     private Instant startAfter;
+    private Instant startBefore;
+    private Instant endAfter;
     private Instant endBefore;
     private SportType sportType;
     private GameState gameState;
@@ -25,6 +27,22 @@ public class QueryGameRequest {
 
     public void setStartAfter(Instant startAfter) {
         this.startAfter = startAfter;
+    }
+
+    public Instant getStartBefore() {
+        return startBefore;
+    }
+
+    public void setStartBefore(Instant startBefore) {
+        this.startBefore = startBefore;
+    }
+
+    public Instant getEndAfter() {
+        return endAfter;
+    }
+
+    public void setEndAfter(Instant endAfter) {
+        this.endAfter = endAfter;
     }
 
     public Instant getEndBefore() {

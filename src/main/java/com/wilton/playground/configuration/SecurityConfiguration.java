@@ -54,6 +54,8 @@ public class SecurityConfiguration {
                                 .permitAll()
                                 .requestMatchers(HttpMethod.POST, "/graphql")
                                 .permitAll()
+                                .requestMatchers("/graphiql")
+                                .permitAll()
                                 // actuator
                                 .requestMatchers(HttpMethod.GET, "/actuator/**")
                                 .permitAll()

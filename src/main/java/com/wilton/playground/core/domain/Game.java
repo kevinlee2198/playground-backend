@@ -11,6 +11,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
@@ -22,7 +23,12 @@ import java.util.Set;
  * Table Containing Information about a game
  */
 @Entity
-@Table(name = "game")
+@Table(
+        name = "game",
+        indexes = {
+            @Index(name = "game_state_start_date_idx", columnList = "game_state, start_date"),
+            @Index(name = "game_sport_start_date_idx", columnList = "sport_type, start_date")
+        })
 public class Game extends AbstractAuditingEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
