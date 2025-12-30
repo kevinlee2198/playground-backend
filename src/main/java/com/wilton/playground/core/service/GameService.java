@@ -1,6 +1,6 @@
 package com.wilton.playground.core.service;
 
-import static com.wilton.playground.common.core.GameStateConstants.GameState;
+import com.wilton.playground.common.core.GameStatus;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -77,7 +77,7 @@ public interface GameService {
 
     /**
      * Saves a game
-     * Games can only be saved when they are in the {@link GameState#SCHEDULED} state
+     * Games can only be saved when they are in the {@link GameStatus#SCHEDULED} state
      *
      * @param request game to be saved
      * @param principal       user who is saving the game

@@ -3,8 +3,8 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
 
-import com.wilton.playground.common.core.GameStateConstants.GameEvent;
-import com.wilton.playground.common.core.GameStateConstants.GameState;
+import com.wilton.playground.common.core.GameEvent;
+import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -45,8 +45,8 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, game, PlaygroundResourceAction.START);
 
-        GameState nextState = game.getGameState().next(GameEvent.START);
-        game.setGameState(nextState);
+        GameStatus nextState = game.getGameStatus().next(GameEvent.START);
+        game.setGameStatus(nextState);
         game.setStartDate(eventTime);
 
         game = gameRepository.save(game);
@@ -71,8 +71,8 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, game, PlaygroundResourceAction.END);
 
-        GameState nextState = game.getGameState().next(GameEvent.FINISH);
-        game.setGameState(nextState);
+        GameStatus nextState = game.getGameStatus().next(GameEvent.FINISH);
+        game.setGameStatus(nextState);
 
         if (eventTime.isBefore(game.getStartDate())) {
             throw new IllegalArgumentException(

@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller.dto;
 
-import com.wilton.playground.common.core.GameStateConstants;
+import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.SportType;
 import java.time.Instant;
 
@@ -9,7 +9,7 @@ public class GameGraphQLDto {
     private Instant startDate;
     private Instant endDate;
     private SportType sportType;
-    private GameStateConstants.GameState gameState;
+    private GameStatus gameStatus;
 
     public Long getId() {
         return id;
@@ -43,11 +43,11 @@ public class GameGraphQLDto {
         this.sportType = sportType;
     }
 
-    public GameStateConstants.GameState getGameState() {
-        return gameState;
+    public GameStatus getGameStatus() {
+        return gameStatus;
     }
 
-    public void setGameState(GameStateConstants.GameState gameState) {
-        this.gameState = gameState;
+    public void setGameStatus(GameStatus gameStatus) {
+        this.gameStatus = gameStatus;
     }
 }

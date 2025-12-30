@@ -34,8 +34,8 @@ public class GameSpecificationBuilder {
             if (filter.getEndBefore() != null) {
                 predicates.add(cb.lessThanOrEqualTo(root.get("endDate"), filter.getEndBefore()));
             }
-            if (filter.getGameState() != null) {
-                predicates.add(cb.equal(root.get("gameState"), filter.getGameState()));
+            if (filter.getGameStatus() != null) {
+                predicates.add(cb.equal(root.get("gameStatus"), filter.getGameStatus()));
             }
 
             // 3. Player ID Filter (The Complex Join)

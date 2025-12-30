@@ -10,7 +10,7 @@ public class GameFilterInputGraphQLDtoToQueryGameRequest
     @Override
     public @Nullable QueryGameRequest convert(GameFilterInputGraphQLDto source) {
         QueryGameRequest queryGameRequest = new QueryGameRequest();
-        queryGameRequest.setGameState(source.gameState());
+        queryGameRequest.setGameStatus(source.gameStatus());
         queryGameRequest.setPlayerId(source.playerId());
         queryGameRequest.setSportType(source.sportType());
         queryGameRequest.setStartAfter(source.startAfter());

@@ -10,7 +10,7 @@ public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
     public @Nullable GameGraphQLDto convert(Game source) {
         GameGraphQLDto destination = new GameGraphQLDto();
         destination.setId(source.getId());
-        destination.setGameState(source.getGameState());
+        destination.setGameStatus(source.getGameStatus());
         destination.setSportType(source.getSportType());
         destination.setStartDate(source.getStartDate());
         destination.setEndDate(source.getEndDate());

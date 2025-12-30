@@ -1,6 +1,6 @@
 package com.wilton.playground.core.service.dto;
 
-import com.wilton.playground.common.core.GameStateConstants.GameState;
+import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.SportType;
 import java.time.Instant;
 
@@ -11,7 +11,7 @@ public class QueryGameRequest {
     private Instant endAfter;
     private Instant endBefore;
     private SportType sportType;
-    private GameState gameState;
+    private GameStatus gameStatus;
 
     public Long getPlayerId() {
         return playerId;
@@ -61,11 +61,11 @@ public class QueryGameRequest {
         this.sportType = sportType;
     }
 
-    public GameState getGameState() {
-        return gameState;
+    public GameStatus getGameStatus() {
+        return gameStatus;
     }
 
-    public void setGameState(GameState gameState) {
-        this.gameState = gameState;
+    public void setGameStatus(GameStatus gameStatus) {
+        this.gameStatus = gameStatus;
     }
 }

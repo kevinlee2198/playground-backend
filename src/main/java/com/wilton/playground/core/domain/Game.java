@@ -1,6 +1,6 @@
 package com.wilton.playground.core.domain;
 
-import com.wilton.playground.common.core.GameStateConstants.GameState;
+import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.CascadeType;
@@ -26,7 +26,7 @@ import java.util.Set;
 @Table(
         name = "game",
         indexes = {
-            @Index(name = "game_state_start_date_idx", columnList = "game_state, start_date"),
+            @Index(name = "game_status_start_date_idx", columnList = "game_status, start_date"),
             @Index(name = "game_sport_start_date_idx", columnList = "sport_type, start_date")
         })
 public class Game extends AbstractAuditingEntity<Long> {
@@ -50,7 +50,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     @NotNull
     @Column(name = "game_state")
     @Enumerated(value = EnumType.STRING)
-    private GameState gameState = GameState.SCHEDULED;
+    private GameStatus gameStatus = GameStatus.SCHEDULED;
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<TeamInstance> teamInstances = new HashSet<>();
@@ -113,12 +113,12 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.sportType = sportType;
     }
 
-    public GameState getGameState() {
-        return gameState;
+    public GameStatus getGameStatus() {
+        return gameStatus;
     }
 
-    public void setGameState(GameState gameState) {
-        this.gameState = gameState;
+    public void setGameStatus(GameStatus gameState) {
+        this.gameStatus = gameState;
     }
 
     public Set<Livestream> getLivestreams() {

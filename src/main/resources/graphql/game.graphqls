@@ -1,7 +1,7 @@
 """
 What state a game is in.
 """
-enum GameState {
+enum GameStatus {
   SCHEDULED
   IN_PROGRESS
   COMPLETE
@@ -47,7 +47,7 @@ type Game implements Node {
   startDate: DateTime!
   endDate: DateTime
   sportType: SportType!
-  gameState: GameState!
+  gameStatus: GameStatus!
   """
   Teams in a game. Relay / Connection pagination
   """
@@ -102,7 +102,7 @@ input GameFilterInput {
   """
   Equals
   """
-  gameState: GameState
+  gameStatus: GameStatus
 }
 
 """
