@@ -4,4 +4,4 @@ import com.wilton.playground.common.core.SportType;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 
-public record SaveGameInputGraphQLDto(Long id, @NotNull Instant startDate, @NotNull SportType sportType) {}
+public record CreateGameInputGraphQLDto(@NotNull Instant startDate, @NotNull SportType sportType) {}

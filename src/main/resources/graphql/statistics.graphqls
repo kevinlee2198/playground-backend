@@ -1,8 +1,14 @@
+"""
+Identifies a resource unique to a player in a game
+"""
 input GameIdsAndPlayerIdsInput {
     gameIds: [ID!]
     playerIds: [ID!]
 }
 
+"""
+Box scores for basketball
+"""
 type BasketballBoxScore {
     player: Player!
     game: Game!

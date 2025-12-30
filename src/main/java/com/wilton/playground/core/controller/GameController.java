@@ -1,26 +1,33 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.core.controller.dto.EndGameGraphQLDto;
+import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.CreateGameResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.DeleteGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.DeleteGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.EndGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.EndGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.SaveGameInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.StartGameGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstancesGraphQLDto;
+import com.wilton.playground.core.controller.dto.StartGameResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.UpdateGameResponseGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.TeamInstanceService;
-import com.wilton.playground.core.service.dto.GameSaveRequest;
+import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
+import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -108,21 +115,41 @@ public class GameController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public GameGraphQLDto saveGame(
-            @Argument SaveGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        Game game = gameService.saveGame(conversionService.convert(input, GameSaveRequest.class), playgroundPrincipal);
-        return conversionService.convert(game, GameGraphQLDto.class);
+    public CreateGameResponseGraphQLDto createGame(
+            @Argument CreateGameInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        Game game =
+                gameService.createGame(conversionService.convert(input, CreateGameRequest.class), playgroundPrincipal);
+        CreateGameResponseGraphQLDto response = new CreateGameResponseGraphQLDto();
+        response.setGame(conversionService.convert(game, GameGraphQLDto.class));
+        return response;
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public Long deleteGame(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        gameService.deleteGame(id, playgroundPrincipal);
-        return id;
+    public UpdateGameResponseGraphQLDto updateGame(
+            @Argument UpdateGameInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        Game game =
+                gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), playgroundPrincipal);
+        UpdateGameResponseGraphQLDto response = new UpdateGameResponseGraphQLDto();
+        response.setGame(conversionService.convert(game, GameGraphQLDto.class));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public DeleteGameResponseGraphQLDto deleteGame(
+            @Argument DeleteGameInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        Optional<Game> game = gameService.deleteGame(input.id(), playgroundPrincipal);
+        DeleteGameResponseGraphQLDto response = new DeleteGameResponseGraphQLDto();
+        game.ifPresent(value -> response.setGame(conversionService.convert(value, GameGraphQLDto.class)));
+        return response;
     }
 
     @SchemaMapping(typeName = "Game", field = "teamInstances")
-    public Window<TeamInstancesGraphQLDto> teamInstances(
+    public Window<TeamInstanceGraphQLDto> teamInstances(
             GameGraphQLDto game,
             ScrollSubrange subrange,
             @AuthenticationPrincipal
@@ -146,29 +173,28 @@ public class GameController {
         // often handle the Window mapping automatically if types align.
         Window<TeamInstance> teamInstances =
                 teamInstanceService.getTeamInstancesByGameId(game.getId(), new Scrollable(position, limit, sort));
-        return teamInstances.map(
-                teamInstance -> conversionService.convert(teamInstance, TeamInstancesGraphQLDto.class));
+        return teamInstances.map(teamInstance -> conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public StartGameGraphQLDto startGame(
+    public StartGameResponseGraphQLDto startGame(
             @Argument StartGameInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
         Game game = gameLifecycleService.startGame(input.id(), startDate, playgroundPrincipal);
-        StartGameGraphQLDto returnObj = new StartGameGraphQLDto();
+        StartGameResponseGraphQLDto returnObj = new StartGameResponseGraphQLDto();
         returnObj.setGame(conversionService.convert(game, GameGraphQLDto.class));
         return returnObj;
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public EndGameGraphQLDto endGame(
+    public EndGameResponseGraphQLDto endGame(
             @Argument EndGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
         Game game = gameLifecycleService.endGame(input.id(), endDate, playgroundPrincipal);
-        EndGameGraphQLDto returnObj = new EndGameGraphQLDto();
+        EndGameResponseGraphQLDto returnObj = new EndGameResponseGraphQLDto();
         returnObj.setGame(conversionService.convert(game, GameGraphQLDto.class));
         return returnObj;
     }

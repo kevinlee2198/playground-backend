@@ -1,12 +1,15 @@
 package com.wilton.playground.configuration;
 
+import com.wilton.playground.core.controller.converter.CreateGameInputGraphQLDtoToCreateGameRequest;
+import com.wilton.playground.core.controller.converter.CreatePlayerInputGraphQLDtoToCreatePlayerRequest;
+import com.wilton.playground.core.controller.converter.CreateTeamInstanceRequestGraphQLDtoToCreateTeamInstancesRequest;
 import com.wilton.playground.core.controller.converter.GameFilterInputGraphQLDtoToQueryGameRequest;
 import com.wilton.playground.core.controller.converter.GameToGameGraphQLDto;
 import com.wilton.playground.core.controller.converter.PlayerToPlayerGraphQLDto;
-import com.wilton.playground.core.controller.converter.SaveGameInputGraphQLDtoToGameSaveRequest;
-import com.wilton.playground.core.controller.converter.SavePlayerInputGraphQLDtoToPlayerSaveRequest;
-import com.wilton.playground.core.controller.converter.SaveTeamInputGraphQLDtoToTeamSaveRequest;
 import com.wilton.playground.core.controller.converter.TeamInstanceToTeamGraphQLDto;
+import com.wilton.playground.core.controller.converter.UpdateGameInputGraphQLDtoToUpdateGameRequest;
+import com.wilton.playground.core.controller.converter.UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest;
+import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGraphQLDtoToUpdateInstanceSaveRequest;
 import com.wilton.playground.statistic.controller.converter.BasketballBoxScoreToBasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.statistic.service.converter.BasketballBoxScoreSaveRequestToBasketballBoxScore;
@@ -38,13 +41,16 @@ public class WebConfiguration implements WebMvcConfigurer {
         // alphabetical order
         registry.addConverter(new BasketballBoxScoreToBasketballBoxScoreGraphQLDto());
         registry.addConverter(new BasketballBoxScoreSaveRequestToBasketballBoxScore());
+        registry.addConverter(new CreateGameInputGraphQLDtoToCreateGameRequest());
+        registry.addConverter(new CreatePlayerInputGraphQLDtoToCreatePlayerRequest());
+        registry.addConverter(new CreateTeamInstanceRequestGraphQLDtoToCreateTeamInstancesRequest());
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
         registry.addConverter(new SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest());
-        registry.addConverter(new SaveGameInputGraphQLDtoToGameSaveRequest());
-        registry.addConverter(new SavePlayerInputGraphQLDtoToPlayerSaveRequest());
-        registry.addConverter(new SaveTeamInputGraphQLDtoToTeamSaveRequest());
+        registry.addConverter(new UpdateGameInputGraphQLDtoToUpdateGameRequest());
+        registry.addConverter(new UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest());
+        registry.addConverter(new UpdateTeamInstanceInputGraphQLDtoToUpdateInstanceSaveRequest());
         registry.addConverter(new TeamInstanceToTeamGraphQLDto());
     }
 

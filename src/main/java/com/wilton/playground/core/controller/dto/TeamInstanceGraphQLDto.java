@@ -1,17 +1,12 @@
-package com.wilton.playground.core.service.dto;
+package com.wilton.playground.core.controller.dto;
 
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
-public class TeamInstanceSaveRequest {
+public class TeamInstanceGraphQLDto {
     private Long id;
     private String name;
     private String description;
-    private Long gameId;
-    private Set<Long> playerIds = new HashSet<>();
-    private Map<String, Object> attributes = new HashMap<>();
+    private Map<String, Object> attributes;
 
     public Long getId() {
         return id;
@@ -33,24 +28,8 @@ public class TeamInstanceSaveRequest {
         return description;
     }
 
-    public Long getGameId() {
-        return gameId;
-    }
-
-    public void setGameId(Long gameId) {
-        this.gameId = gameId;
-    }
-
     public void setDescription(String description) {
         this.description = description;
-    }
-
-    public Set<Long> getPlayerIds() {
-        return playerIds;
-    }
-
-    public void setPlayerIds(Set<Long> playerIds) {
-        this.playerIds = playerIds;
     }
 
     public Map<String, Object> getAttributes() {

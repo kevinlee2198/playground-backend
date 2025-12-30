@@ -4,7 +4,8 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.service.dto.TeamInstanceSaveRequest;
+import com.wilton.playground.core.service.dto.CreateTeamInstancesRequest;
+import com.wilton.playground.core.service.dto.UpdateInstanceSaveRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.List;
 import java.util.Map;
@@ -23,14 +24,18 @@ public interface TeamInstanceService {
 
     TeamInstance getTeamInstanceStrict(Long id) throws ResourceNotFoundException;
 
+    List<TeamInstance> createTeamInstances(List<CreateTeamInstancesRequest> requests, PlaygroundPrincipal principal);
+
     /**
      * Save team instances
-     * @param teamInstanceSaveRequests
+     * @param updateInstanceSaveRequests
      * @param principal
      * @return
      */
-    List<TeamInstance> saveTeamInstances(
-            List<TeamInstanceSaveRequest> teamInstanceSaveRequests, PlaygroundPrincipal principal);
+    List<TeamInstance> updateTeamInstances(
+            List<UpdateInstanceSaveRequest> updateInstanceSaveRequests, PlaygroundPrincipal principal);
+
+    List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal);
 
     /**
      * Get team instances by the game ID

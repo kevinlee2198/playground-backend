@@ -2,7 +2,8 @@ package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.core.service.dto.PlayerSaveRequest;
+import com.wilton.playground.core.service.dto.CreatePlayerRequest;
+import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.List;
 import java.util.Optional;
@@ -55,21 +56,24 @@ public interface PlayerService {
 
     List<Player> getPlayers(Set<Long> ids);
 
+    Player createPlayer(CreatePlayerRequest request, PlaygroundPrincipal principal);
+
     /**
      * Saves changes to a player
      * Creates new player in DB if does not exist, updates if it does
      *
-     * @param playerSaveRequest attributes on the player to be saved
+     * @param request attributes on the player to be saved
      * @param principal         user making the request
      * @return saved player
      */
-    Player savePlayer(PlayerSaveRequest playerSaveRequest, PlaygroundPrincipal principal);
+    Player updatePlayer(UpdatePlayerRequest request, PlaygroundPrincipal principal);
 
     /**
      * Deletes the player of the current authenticated user
      *
      * @param id player ID
      * @param principal the user making the request
+     * @return the deleted player
      */
-    void deletePlayer(Long id, PlaygroundPrincipal principal);
+    Optional<Player> deletePlayer(Long id, PlaygroundPrincipal principal);
 }

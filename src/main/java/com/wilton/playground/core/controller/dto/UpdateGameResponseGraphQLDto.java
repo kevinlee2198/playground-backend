@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller.dto;
 
-public class EndGameGraphQLDto {
+public class UpdateGameResponseGraphQLDto {
     private GameGraphQLDto game;
 
     public GameGraphQLDto getGame() {

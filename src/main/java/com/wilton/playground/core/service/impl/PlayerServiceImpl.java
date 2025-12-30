@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformAction;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
+import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -9,7 +10,8 @@ import com.wilton.playground.common.security.service.dto.*;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.PlayerService;
-import com.wilton.playground.core.service.dto.PlayerSaveRequest;
+import com.wilton.playground.core.service.dto.CreatePlayerRequest;
+import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +19,7 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PlayerServiceImpl implements PlayerService {
@@ -73,52 +76,48 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     @Override
-    public Player savePlayer(PlayerSaveRequest playerSaveRequest, PlaygroundPrincipal principal) {
-        // if id is null - check permission and do an insert
-        // otherwise get the value from db, check the permission, and do an update
-        return playerSaveRequest.getId() == null
-                ? createPlayer(playerSaveRequest, principal)
-                : updatePlayer(playerSaveRequest, principal);
-    }
-
-    private Player createPlayer(PlayerSaveRequest playerSaveRequest, PlaygroundPrincipal principal) {
+    @Transactional
+    public Player createPlayer(CreatePlayerRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, PLAYER_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
         Player player = new Player();
-        addSavePlayerRequestInfo(player, playerSaveRequest);
+        player.setFirstName(request.getFirstName());
+        player.setLastName(request.getLastName());
+        player.setAge(request.getAge());
+        player.setHeight(request.getHeight());
+        player.setWeight(request.getWeight());
+        player.setBiography(request.getBiography());
 
         return playerRepository.save(player);
     }
 
-    private Player updatePlayer(PlayerSaveRequest playerSaveRequest, PlaygroundPrincipal principal) {
-        Player existingPlayer = getPlayerStrict(playerSaveRequest.getId(), principal);
+    @Override
+    @Transactional
+    public Player updatePlayer(UpdatePlayerRequest request, PlaygroundPrincipal principal) {
+        Player existingPlayer = getPlayerStrict(request.getId(), principal);
         canUserPerformActionStrict(
                 permissionService, principal, PLAYER_RESOURCE_NAME, existingPlayer, PlaygroundResourceAction.UPDATE);
 
-        addSavePlayerRequestInfo(existingPlayer, playerSaveRequest);
+        request.getFirstName().ifPresent(existingPlayer::setFirstName);
+        request.getLastName().ifPresent(existingPlayer::setLastName);
+        callIfNotOmitted(request.getAge(), existingPlayer::setAge, 0);
+        callIfNotOmitted(request.getHeight(), existingPlayer::setHeight);
+        callIfNotOmitted(request.getWeight(), existingPlayer::setWeight);
+        callIfNotOmitted(request.getBiography(), existingPlayer::setBiography);
 
         return playerRepository.save(existingPlayer);
     }
 
-    private void addSavePlayerRequestInfo(Player player, PlayerSaveRequest playerSaveRequest) {
-        player.setFirstName(playerSaveRequest.getFirstName());
-        player.setLastName(playerSaveRequest.getLastName());
-        player.setAge(playerSaveRequest.getAge());
-        player.setHeight(playerSaveRequest.getHeight());
-        player.setWeight(playerSaveRequest.getWeight());
-        player.setBiography(playerSaveRequest.getBiography());
-    }
-
     @Override
-    public void deletePlayer(Long id, PlaygroundPrincipal principal) {
+    @Transactional
+    public Optional<Player> deletePlayer(Long id, PlaygroundPrincipal principal) {
         Optional<Player> player = getPlayer(id);
-        if (player.isEmpty()) {
-            return;
-        }
-
-        canUserPerformActionStrict(
-                permissionService, principal, PLAYER_RESOURCE_NAME, player.get(), PlaygroundResourceAction.DELETE);
-        playerRepository.deleteById(id);
+        player.ifPresent(foundPlayer -> {
+            canUserPerformActionStrict(
+                    permissionService, principal, PLAYER_RESOURCE_NAME, foundPlayer, PlaygroundResourceAction.DELETE);
+            playerRepository.deleteById(id);
+        });
+        return player;
     }
 }

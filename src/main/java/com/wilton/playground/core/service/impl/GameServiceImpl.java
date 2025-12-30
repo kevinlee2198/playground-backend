@@ -4,6 +4,7 @@ import static com.wilton.playground.common.security.SecurityUtil.buildPermission
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.security.SecurityUtil.convertPlaygroundUserToPermissionPrincipal;
 import static com.wilton.playground.common.security.SecurityUtil.filterEntities;
+import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -13,8 +14,9 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.dto.GameSaveRequest;
+import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
+import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -147,44 +149,49 @@ public class GameServiceImpl implements GameService {
 
     @Override
     @Transactional
-    public Game saveGame(GameSaveRequest gameSaveRequest, PlaygroundPrincipal principal) {
-        return gameSaveRequest.getId() == null
-                ? createGame(gameSaveRequest, principal)
-                : updateGame(gameSaveRequest, principal);
-    }
-
-    private Game createGame(GameSaveRequest gameSaveRequest, PlaygroundPrincipal principal) {
+    public Game createGame(CreateGameRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
         Game gameToSave = new Game();
-        gameToSave.setStartDate(gameSaveRequest.getStartDate());
-        gameToSave.setEndDate(gameSaveRequest.getEndDate());
-        gameToSave.setSportType(gameSaveRequest.getSportType());
+        gameToSave.setStartDate(request.getStartDate());
+        gameToSave.setSportType(request.getSportType());
         return gameRepository.save(gameToSave);
     }
 
-    private Game updateGame(GameSaveRequest gameSaveRequest, PlaygroundPrincipal principal) {
-        Game game = getGameStrict(gameSaveRequest.getId());
+    @Override
+    @Transactional
+    public Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal) {
+        Game game = getGameStrict(request.getId());
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, game, PlaygroundResourceAction.UPDATE);
 
-        game.setStartDate(gameSaveRequest.getStartDate());
-        game.setEndDate(gameSaveRequest.getEndDate());
-        game.setSportType(gameSaveRequest.getSportType());
+        request.getStartDate().ifPresent(startDate -> {
+            if (game.getEndDate() != null && startDate.isAfter(game.getEndDate())) {
+                throw new IllegalStateException("start date cannot be after end date");
+            }
+            game.setStartDate(startDate);
+        });
+
+        callIfNotOmitted(request.getEndDate(), endDate -> {
+            if (game.getStartDate() != null && endDate != null && endDate.isBefore(game.getStartDate())) {
+                throw new IllegalStateException("end date cannot be after end date");
+            }
+            game.setEndDate(endDate);
+        });
         return gameRepository.save(game);
     }
 
     @Override
     @Transactional
-    public void deleteGame(Long id, PlaygroundPrincipal principal) {
+    public Optional<Game> deleteGame(Long id, PlaygroundPrincipal principal) {
         Optional<Game> game = getGame(id);
-        if (game.isEmpty()) {
-            return;
-        }
-        canUserPerformActionStrict(
-                permissionService, principal, GAME_RESOURCE_NAME, game.get(), PlaygroundResourceAction.DELETE);
-        gameRepository.deleteById(id);
+        game.ifPresent(foundGame -> {
+            canUserPerformActionStrict(
+                    permissionService, principal, GAME_RESOURCE_NAME, foundGame, PlaygroundResourceAction.DELETE);
+            gameRepository.deleteById(id);
+        });
+        return game;
     }
 
     private Map<String, Boolean> checkBatchPermissions(

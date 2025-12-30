@@ -1,15 +1,25 @@
 scalar DateTime
 scalar JSON
 
+"""
+Different sport types supported by Playground
+"""
 enum SportType {
   BASKETBALL
   FOOTBALL
   TENNIS
 }
 
+"""
+The direction to sort results
+"""
 enum SortDirection {
   ASC
   DESC
+}
+
+interface Node {
+  id: ID!
 }
 
 type PageInfo {
@@ -20,9 +30,23 @@ type PageInfo {
 }
 
 type Query {
+  """
+  Get a player by ID
+  """
   player(id: ID!): Player
+  """
+  Get the player for the current logged-in user
+  """
   currentPlayer: Player
+  """
+  Get a game by ID
+  """
   game(id: ID!): Game
+  """
+  Query and filter games
+  Filters are AND-ed together
+  Sort entries are sorted in-order of the list
+  """
   games(
     input: GameFilterInput!
     sort: [GameSortInput!]
@@ -30,6 +54,9 @@ type Query {
     after: String
     last: Int
     before: String): GameConnection!
+  """
+  Query and filter basketball box scores
+  """
   basketballBoxScores(
     input: GameIdsAndPlayerIdsInput!
     sort: [BoxScoreSortInput!]
@@ -41,15 +68,55 @@ type Query {
 }
 
 type Mutation {
-  savePlayer(input: SavePlayerInput!): SavePlayerResponse!
-  deletePlayer(id: ID!): ID
-  saveGame(input: SaveGameInput!): SaveGameResponse!
-  deleteGame(id: ID!): ID
-  saveTeamInstances(input: SaveTeamInstancesInput!): SaveTeamInstancesResponse!
-  #    saveLivestream(input: SaveLivestreamInput!): SaveLivestreamResponse!
+  """
+  Create a new player
+  """
+  createPlayer(input: CreatePlayerInput!): CreatePlayerResponse!
+  """
+  Update an existing player
+  """
+  updatePlayer(input: UpdatePlayerInput!): UpdatePlayerResponse!
+  """
+  Delete a player
+  """
+  deletePlayer(input: DeletePlayerInput!): DeletePlayerResponse!
+  """
+  Create a game
+  """
+  createGame(input: CreateGameInput!): CreateGameResponse!
+  """
+  Update a game
+  """
+  updateGame(input: UpdateGameInput!): UpdateGameResponse!
+  """
+  Delete a game
+  """
+  deleteGame(input: DeleteGameInput!): DeleteGameResponse!
+  """
+  Create team instances for a game
+  """
+  createTeamInstances(input: CreateTeamInstancesInput!): CreateTeamInstancesResponse!
+  """
+  Update team instances in a game
+  """
+  updateTeamInstances(input: UpdateTeamInstancesInput!): UpdateTeamInstancesResponse!
+  """
+  Delete team instances
+  """
+  deleteTeamInstances(input: DeleteTeamInstancesInput!): DeleteTeamInstancesResponse!
+  """
+  Start a game.
+  Enables saving of statistics to the game.
+  """
   startGame(input: StartGameInput!): StartGameResponse!
+  """
+  End a game.
+  """
   endGame(input: EndGameInput!): EndGameResponse!
-  #    endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
+  """
+  Save box scores for a basketball game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
   saveBasketballBoxScores(
     input: SaveBasketballBoxScoresInput!
   ): SaveBasketballBoxScoresResponse!

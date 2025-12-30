@@ -4,5 +4,5 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
-public record SaveTeamInstancesInputGraphQLDto(
-        @NotNull Long gameId, @NotEmpty List<SaveTeamInstanceRequestGraphQLDto> teamInstances) {}
+public record UpdateTeamInstancesInputGraphQLDto(
+        @NotNull Long gameId, @NotEmpty List<UpdateTeamInstanceRequestGraphQLDto> teamInstances) {}

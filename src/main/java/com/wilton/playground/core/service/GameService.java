@@ -5,10 +5,10 @@ import static com.wilton.playground.common.core.GameStateConstants.GameState;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.service.dto.GameSaveRequest;
+import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
+import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import java.awt.*;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -73,21 +73,24 @@ public interface GameService {
 
     Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundPrincipal principal);
 
+    Game createGame(CreateGameRequest request, PlaygroundPrincipal principal);
+
     /**
      * Saves a game
      * Games can only be saved when they are in the {@link GameState#SCHEDULED} state
      *
-     * @param gameSaveRequest game to be saved
+     * @param request game to be saved
      * @param principal       user who is saving the game
      * @return saved game
      */
-    Game saveGame(GameSaveRequest gameSaveRequest, PlaygroundPrincipal principal);
+    Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal);
 
     /**
      * Delete a game
      *
      * @param id game id
      * @param principal user making the request
+     * @return the deleted game
      */
-    void deleteGame(Long id, PlaygroundPrincipal principal);
+    Optional<Game> deleteGame(Long id, PlaygroundPrincipal principal);
 }

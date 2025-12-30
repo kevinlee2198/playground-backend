@@ -1,4 +1,7 @@
-type Player {
+"""
+A player in a game. Persists across games
+"""
+type Player implements Node{
     id: ID!
     firstName: String!
     lastName: String!
@@ -8,8 +11,10 @@ type Player {
     biography: String
 }
 
-input SavePlayerInput {
-    id: ID
+"""
+Creates a new player
+"""
+input CreatePlayerInput {
     firstName: String!
     lastName: String!
     age: Int
@@ -18,12 +23,43 @@ input SavePlayerInput {
     biography: String
 }
 
-type SavePlayerResponse {
+"""
+Updates an existing player
+Fields not specified will not be updated
+"""
+input UpdatePlayerInput {
     id: ID!
-    firstName: String!
-    lastName: String!
+    """
+    Omit a field to leave it unchanged.
+    Setting to null will leave it unchanged.
+    """
+    firstName: String
+    """
+    Omit a field to leave it unchanged.
+    Setting to null will leave it unchanged.
+    """
+    lastName: String
     age: Int
     height: Float
     weight: Float
     biography: String
+}
+
+"""
+Deletes a player
+"""
+input DeletePlayerInput {
+    id: ID!
+}
+
+type CreatePlayerResponse {
+    player: Player!
+}
+
+type UpdatePlayerResponse {
+    player: Player!
+}
+
+type DeletePlayerResponse {
+    player: Player
 }

@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller.dto;
 
-public class StartGameGraphQLDto {
+public class DeleteGameResponseGraphQLDto {
     private GameGraphQLDto game;
 
     public GameGraphQLDto getGame() {

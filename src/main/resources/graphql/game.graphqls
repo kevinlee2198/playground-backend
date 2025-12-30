@@ -1,15 +1,24 @@
+"""
+What state a game is in.
+"""
 enum GameState {
   SCHEDULED
   IN_PROGRESS
   COMPLETE
 }
 
-type TeamInstance {
+"""
+A grouping of players in a game. Is game-specific
+"""
+type TeamInstance implements Node {
   id: ID!
   name: String!
   description: String
-  players: [Player!]
-  attributes: JSON # map of attributes expected
+  players: [Player!]!
+  """
+  Map of attributes - flexible for different types of teams
+  """
+  attributes: JSON!
 }
 
 type Livestream {
@@ -30,12 +39,18 @@ type TeamInstanceConnection {
   totalCount: Int
 }
 
-type Game {
+"""
+A game for a sport.
+"""
+type Game implements Node {
   id: ID!
   startDate: DateTime!
   endDate: DateTime
   sportType: SportType!
   gameState: GameState!
+  """
+  Teams in a game. Relay / Connection pagination
+  """
   teamInstances(
     first: Int
     after: String
@@ -56,82 +71,172 @@ type GameConnection {
   totalCount: Int
 }
 
+"""
+Fields to filter games by
+"""
 input GameFilterInput {
+  """
+  Inclusive
+  """
   startAfter: DateTime
+  """
+  Inclusive
+  """
   startBefore: DateTime
+  """
+  Inclusive
+  """
   endAfter: DateTime
+  """
+  Inclusive
+  """
   endBefore: DateTime
+  """
+  Equals
+  """
   sportType: SportType
+  """
+  Equals
+  """
   playerId: ID
+  """
+  Equals
+  """
   gameState: GameState
 }
 
+"""
+Fields to sort a game by
+"""
 enum GameSortField {
   START_DATE
   END_DATE
   GAME_STATE
 }
 
+"""
+Input to sort games
+"""
 input GameSortInput {
   field: GameSortField!
   direction: SortDirection = ASC
 }
 
-input SaveTeamInstancesInput {
-  gameId: ID!
-  teamInstances: [SaveTeamInstanceRequest!]!
-}
-
-input SaveTeamInstanceRequest {
-  id: ID
+"""
+Create a new team instance
+"""
+input CreateTeamInstanceRequest {
   name: String!
   description: String
   playerIds: [ID!]
-  attributes: JSON # map of attributes expected
+  """
+  Map of flexible attributes
+  If null will be set to empty map
+  """
+  attributes: JSON
 }
 
-input SaveGameInput {
-  id: ID
-  startDate: DateTime!
-  sportType: SportType!
+
+"""
+Update a team instance
+Fields not specified will not be updated
+"""
+input UpdateTeamInstanceRequest {
+  id: ID!
+  """
+  If null will not be updated
+  """
+  name: String
+  description: String
+  playerIds: [ID!]
+  """
+  Map of flexible attributes
+  If null will be set to empty map
+  """
+  attributes: JSON
 }
 
-type SaveTeamInstancesResponse {
+input CreateTeamInstancesInput {
   gameId: ID!
+  teamInstances: [CreateTeamInstanceRequest!]!
+}
+
+input UpdateTeamInstancesInput {
+  teamInstances: [UpdateTeamInstanceRequest!]!
+}
+
+input DeleteTeamInstancesInput {
+  ids: [ID!]!
+}
+
+type CreateTeamInstancesResponse {
+  teamInstances: [TeamInstance!]!
+}
+
+type UpdateTeamInstancesResponse {
+  teamInstances: [TeamInstance!]!
+}
+
+type DeleteTeamInstancesResponse {
   teamInstances: [TeamInstance!]
 }
 
-type SaveGameResponse {
+input CreateGameInput {
+  startDate: DateTime!
+  sportType: SportType!
+}
+
+input UpdateGameInput {
   id: ID!
   startDate: DateTime
-  sportType: SportType!
-  gameState: GameState!
 }
 
-input SaveLivestreamInput {
+input DeleteGameInput {
+  id: ID!
+}
+
+type CreateGameResponse {
+  game: Game!
+}
+
+type UpdateGameResponse {
+  game: Game!
+}
+
+type DeleteGameResponse {
+  game: Game
+}
+
+input CreateLivestreamInput {
   gameId: ID!
   url: String!
   startDate: DateTime!
 }
 
-type SaveLivestreamResponse {
+type CreateLivestreamResponse {
   gameId: ID!
   url: String!
   startDate: DateTime!
 }
 
+"""
+Start a game. If startDate is not provided defaults to current time
+"""
 input StartGameInput {
   id: ID!
-  startDate: DateTime!
+  startDate: DateTime
 }
 
 type StartGameResponse {
   game: Game!
 }
 
+"""
+End a game. If endDate is not provided defaults to current time
+"""
 input EndGameInput {
   id: ID!
-  endDate: DateTime!
+  endDate: DateTime
 }
 
 type EndGameResponse {

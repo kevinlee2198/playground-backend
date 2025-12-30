@@ -1,6 +1,8 @@
 package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
+import static com.wilton.playground.common.security.SecurityUtil.filterEntities;
+import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -12,19 +14,23 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.TeamInstanceService;
-import com.wilton.playground.core.service.dto.TeamInstanceSaveRequest;
+import com.wilton.playground.core.service.dto.CreateTeamInstancesRequest;
+import com.wilton.playground.core.service.dto.UpdateInstanceSaveRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.apache.commons.collections4.MapUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TeamInstanceServiceImpl implements TeamInstanceService {
@@ -62,50 +68,83 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
     }
 
     @Override
-    public List<TeamInstance> saveTeamInstances(
-            List<TeamInstanceSaveRequest> teamInstanceSaveRequests, PlaygroundPrincipal principal) {
-        List<TeamInstance> teamInstancesToSave = teamInstanceSaveRequests.stream()
-                .map(teamInstanceSaveRequest -> teamInstanceSaveRequest.getId() == null
-                        ? createTeamInstance(teamInstanceSaveRequest, principal)
-                        : updateTeamInstance(teamInstanceSaveRequest, principal))
-                .toList();
-
-        return teamInstanceRepository.saveAll(teamInstancesToSave);
-    }
-
-    private TeamInstance createTeamInstance(
-            TeamInstanceSaveRequest teamInstanceSaveRequest, PlaygroundPrincipal principal) {
+    @Transactional
+    public List<TeamInstance> createTeamInstances(
+            List<CreateTeamInstancesRequest> requests, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, TEAM_INSTANCE_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
-        TeamInstance teamInstance = new TeamInstance();
-        addTeamSaveRequestInfoToTeamInstance(teamInstance, teamInstanceSaveRequest);
-        return teamInstance;
+        List<TeamInstance> teamInstancesToSave =
+                requests.stream().map(this::createTeamInstance).toList();
+        return teamInstanceRepository.saveAll(teamInstancesToSave);
     }
 
-    private TeamInstance updateTeamInstance(
-            TeamInstanceSaveRequest teamInstanceSaveRequest, PlaygroundPrincipal principal) {
-        TeamInstance teamInstance = getTeamInstanceStrict(teamInstanceSaveRequest.getId());
-        canUserPerformActionStrict(
+    @Override
+    @Transactional
+    public List<TeamInstance> updateTeamInstances(
+            List<UpdateInstanceSaveRequest> requests, PlaygroundPrincipal principal) {
+        Set<Long> ids = requests.stream().map(UpdateInstanceSaveRequest::getId).collect(Collectors.toSet());
+        List<TeamInstance> teamInstances = teamInstanceRepository.findAllById(ids);
+        teamInstances = filterEntities(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
-                teamInstance,
-                PlaygroundResourceAction.CREATE);
+                teamInstances,
+                PlaygroundResourceAction.UPDATE);
 
-        addTeamSaveRequestInfoToTeamInstance(teamInstance, teamInstanceSaveRequest);
+        Map<Long, TeamInstance> teamInstanceMap =
+                teamInstances.stream().collect(Collectors.toMap(TeamInstance::getId, Function.identity()));
+
+        for (UpdateInstanceSaveRequest request : requests) {
+            TeamInstance teamInstance = teamInstanceMap.get(request.getId());
+            if (teamInstance != null) {
+                updateTeamInstance(request, teamInstance);
+            }
+        }
+
+        return teamInstanceRepository.saveAll(teamInstanceMap.values());
+    }
+
+    private TeamInstance createTeamInstance(CreateTeamInstancesRequest request) {
+        TeamInstance teamInstance = new TeamInstance();
+        teamInstance.setName(request.getName());
+        teamInstance.setDescription(request.getDescription());
+        teamInstance.setPlayers(request.getPlayerIds().stream()
+                .map(playerRepository::getReferenceById)
+                .collect(Collectors.toSet()));
+        teamInstance.setGame(gameRepository.getReferenceById(request.getGameId()));
+        teamInstance.setAttributes(MapUtils.emptyIfNull(request.getAttributes()));
         return teamInstance;
     }
 
-    private void addTeamSaveRequestInfoToTeamInstance(
-            TeamInstance teamInstance, TeamInstanceSaveRequest teamInstanceSaveRequest) {
-        teamInstance.setName(teamInstanceSaveRequest.getName());
-        teamInstance.setDescription(teamInstanceSaveRequest.getDescription());
-        teamInstance.setGame(gameRepository.getReferenceById(teamInstanceSaveRequest.getGameId()));
-        teamInstance.setPlayers(teamInstanceSaveRequest.getPlayerIds().stream()
-                .map(playerRepository::getReferenceById)
-                .collect(Collectors.toSet()));
-        teamInstance.setAttributes(teamInstanceSaveRequest.getAttributes());
+    private void updateTeamInstance(UpdateInstanceSaveRequest request, TeamInstance teamInstance) {
+        request.getName().ifPresent(teamInstance::setName);
+        callIfNotOmitted(request.getDescription(), teamInstance::setDescription);
+        callIfNotOmitted(
+                request.getPlayerIds(),
+                playerIds -> teamInstance.setPlayers(playerIds.stream()
+                        .map(playerRepository::getReferenceById)
+                        .collect(Collectors.toSet())),
+                Set.of());
+        callIfNotOmitted(
+                request.getAttributes(),
+                attributes -> teamInstance.setAttributes(MapUtils.emptyIfNull(attributes)),
+                Map.of());
+    }
+
+    @Override
+    @Transactional
+    public List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
+        List<TeamInstance> teamInstances = teamInstanceRepository.findAllById(ids);
+        teamInstances = filterEntities(
+                permissionService,
+                principal,
+                TEAM_INSTANCE_RESOURCE_NAME,
+                teamInstances,
+                PlaygroundResourceAction.DELETE);
+        teamInstanceRepository.deleteAllById(
+                teamInstances.stream().map(TeamInstance::getId).collect(Collectors.toSet()));
+        return teamInstances;
     }
 
     @Override
@@ -116,7 +155,7 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
 
     @Override
     public Map<Long, List<Player>> getPlayersInTeamInstances(Set<Long> teamInstanceIds) {
-        return teamInstanceRepository.findAllByIdIn(teamInstanceIds).stream()
+        return teamInstanceRepository.findAllById(teamInstanceIds).stream()
                 .collect(Collectors.toMap(
                         TeamInstance::getId, teamInstance -> new ArrayList<>(teamInstance.getPlayers())));
     }
