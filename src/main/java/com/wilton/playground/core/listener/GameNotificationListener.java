@@ -2,7 +2,6 @@ package com.wilton.playground.core.listener;
 
 import com.wilton.playground.core.listener.dto.GameFinishedEvent;
 import com.wilton.playground.core.listener.dto.GameStartedEvent;
-import com.wilton.playground.core.service.TeamInstanceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;

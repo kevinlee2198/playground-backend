@@ -48,7 +48,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     private SportType sportType;
 
     @NotNull
-    @Column(name = "game_state")
+    @Column(name = "game_status")
     @Enumerated(value = EnumType.STRING)
     private GameStatus gameStatus = GameStatus.SCHEDULED;
 

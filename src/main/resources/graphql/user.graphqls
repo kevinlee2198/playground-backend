@@ -1,0 +1,65 @@
+"""
+A Playground user
+"""
+type User implements Node {
+    id: ID!
+    firstName: String!
+    lastName: String!
+    email: String!
+}
+
+enum FriendshipStatus {
+    PENDING,
+    ACCEPTED,
+    DECLINED,
+    BLOCKED
+}
+
+type Friendship {
+    requesterId: ID!
+    addresseeId: ID!
+    friendshipStatus: FriendshipStatus!
+}
+
+type UserEdge {
+    cursor: String!
+    node: User!
+}
+
+type UserConnection {
+    edges: [UserEdge!]!
+    pageInfo: PageInfo!
+    totalCount: Int
+}
+
+input FriendInput {
+    userId: ID!
+}
+
+type FriendResponse {
+    friendship: Friendship!
+}
+
+input AcceptFriendRequestInput {
+    requesterId: ID!
+}
+
+type AcceptFriendRequestResponse {
+    friendship: Friendship!
+}
+
+input DeclineFriendRequestInput {
+    requesterId: ID!
+}
+
+type DeclineFriendRequestResponse {
+    friendship: Friendship!
+}
+
+input UnfriendRequestInput {
+    userId: ID!
+}
+
+type UnfriendResponse {
+    friendship: Friendship
+}

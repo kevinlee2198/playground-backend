@@ -1,0 +1,18 @@
+package com.wilton.playground.user.controller.converter;
+
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import org.jspecify.annotations.Nullable;
+import org.springframework.core.convert.converter.Converter;
+
+public class PlaygroundUserToUserGraphQLDto implements Converter<PlaygroundUser, UserGraphQLDto> {
+    @Override
+    public @Nullable UserGraphQLDto convert(PlaygroundUser source) {
+        UserGraphQLDto destination = new UserGraphQLDto();
+        destination.setId(source.getId());
+        destination.setFirstName(source.getFirstName());
+        destination.setLastName(source.getLastName());
+        destination.setEmail(source.getEmail());
+        return destination;
+    }
+}

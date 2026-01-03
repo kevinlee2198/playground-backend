@@ -1,0 +1,98 @@
+package com.wilton.playground.user.controller;
+
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.controller.dto.AcceptFriendRequestInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.AcceptFriendRequestResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.DeclineFriendRequestInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.DeclineFriendRequestResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.FriendInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.FriendResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.FriendshipGraphQLDto;
+import com.wilton.playground.user.controller.dto.UnfriendRequestInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.UnfriendResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.Friendship;
+import com.wilton.playground.user.service.FriendshipService;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class FriendController {
+    private final FriendshipService friendshipService;
+    private final ConversionService conversionService;
+
+    @Autowired
+    public FriendController(FriendshipService friendshipService, ConversionService conversionService) {
+        this.friendshipService = friendshipService;
+        this.conversionService = conversionService;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @QueryMapping
+    public Window<UserGraphQLDto> friends(
+            ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
+        Limit limit = Limit.of(subrange.count().orElse(20));
+        Sort sort = Sort.by("pair_key");
+
+        return friendshipService
+                .getFriends(new Scrollable(position, limit, sort), principal)
+                .map(user -> conversionService.convert(user, UserGraphQLDto.class));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public FriendResponseGraphQLDto friend(
+            @Argument FriendInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Friendship friendship = friendshipService.friend(input.userId(), principal);
+        FriendResponseGraphQLDto response = new FriendResponseGraphQLDto();
+        response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public AcceptFriendRequestResponseGraphQLDto acceptFriendRequest(
+            @Argument AcceptFriendRequestInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Friendship friendship = friendshipService.acceptFriendRequest(input.requesterId(), principal);
+        AcceptFriendRequestResponseGraphQLDto response = new AcceptFriendRequestResponseGraphQLDto();
+        response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public DeclineFriendRequestResponseGraphQLDto declineFriendRequest(
+            @Argument DeclineFriendRequestInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Friendship friendship = friendshipService.declineFriendRequest(input.requesterId(), principal);
+        DeclineFriendRequestResponseGraphQLDto response = new DeclineFriendRequestResponseGraphQLDto();
+        response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public UnfriendResponseGraphQLDto unfriend(
+            @Argument UnfriendRequestInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Optional<Friendship> deletedFriendship = friendshipService.unfriend(input.userId(), principal);
+        UnfriendResponseGraphQLDto response = new UnfriendResponseGraphQLDto();
+        deletedFriendship.ifPresent(friendship ->
+                response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class)));
+        return response;
+    }
+}

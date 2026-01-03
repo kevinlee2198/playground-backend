@@ -13,6 +13,7 @@ import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGr
 import com.wilton.playground.statistic.controller.converter.BasketballBoxScoreToBasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.statistic.service.converter.BasketballBoxScoreSaveRequestToBasketballBoxScore;
+import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,6 +48,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
+        registry.addConverter(new PlaygroundUserToUserGraphQLDto());
         registry.addConverter(new SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest());
         registry.addConverter(new UpdateGameInputGraphQLDtoToUpdateGameRequest());
         registry.addConverter(new UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest());

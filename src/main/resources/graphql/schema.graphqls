@@ -31,6 +31,16 @@ type PageInfo {
 
 type Query {
   """
+  Get friends for the current logged-in user.
+  User must be authenticated.
+  """
+  friends(
+    first: Int
+    after: String
+    last: Int
+    before: String): UserConnection!
+
+  """
   Get a player by ID
   """
   player(id: ID!): Player
@@ -69,53 +79,85 @@ type Query {
 
 type Mutation {
   """
-  Create a new player
+  Create a new player.
+  User must be authenticated.
   """
   createPlayer(input: CreatePlayerInput!): CreatePlayerResponse!
   """
-  Update an existing player
+  Update an existing player.
+  User must be authenticated.
   """
   updatePlayer(input: UpdatePlayerInput!): UpdatePlayerResponse!
   """
-  Delete a player
+  Delete a player.
+  User must be authenticated.
   """
   deletePlayer(input: DeletePlayerInput!): DeletePlayerResponse!
   """
-  Create a game
+  Create a game.
+  User must be authenticated.
   """
   createGame(input: CreateGameInput!): CreateGameResponse!
   """
-  Update a game
+  Update a game.
+  User must be authenticated.
   """
   updateGame(input: UpdateGameInput!): UpdateGameResponse!
   """
-  Delete a game
+  Delete a game.
+  User must be authenticated.
   """
   deleteGame(input: DeleteGameInput!): DeleteGameResponse!
   """
-  Create team instances for a game
+  Create team instances for a game.
+  User must be authenticated.
   """
   createTeamInstances(input: CreateTeamInstancesInput!): CreateTeamInstancesResponse!
   """
-  Update team instances in a game
+  Update team instances in a game.
+  User must be authenticated.
   """
   updateTeamInstances(input: UpdateTeamInstancesInput!): UpdateTeamInstancesResponse!
   """
-  Delete team instances
+  Delete team instances.
+  User must be authenticated.
   """
   deleteTeamInstances(input: DeleteTeamInstancesInput!): DeleteTeamInstancesResponse!
   """
   Start a game.
   Enables saving of statistics to the game.
+  User must be authenticated.
   """
   startGame(input: StartGameInput!): StartGameResponse!
   """
   End a game.
+  User must be authenticated.
   """
   endGame(input: EndGameInput!): EndGameResponse!
   """
+  Add a friend.
+  User must be authenticated.
+  """
+  friend(input: FriendInput!): FriendResponse!
+  """
+  Accept a friend request.
+  User must be authenticated.
+  """
+  acceptFriendRequest(input: AcceptFriendRequestInput!): AcceptFriendRequestResponse!
+  """
+  Decline a friend request.
+  User must be authenticated.
+  """
+  declineFriendRequest(input: DeclineFriendRequestInput!): DeclineFriendRequestResponse!
+  """
+  Unfriend a user.
+  User must be authenticated.
+  """
+  unfriend(input: UnfriendRequestInput!): UnfriendResponse!
+  """
   Save box scores for a basketball game.
   Only available for games that are IN_PROGRESS or COMPLETE
+  User must be authenticated.
   """
   saveBasketballBoxScores(
     input: SaveBasketballBoxScoresInput!
