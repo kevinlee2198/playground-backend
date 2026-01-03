@@ -11,6 +11,10 @@ spring:
         jwt:
           issuer-uri: https://auth.sports-playground.fyi/realms/playground-dev
 
+  jpa:
+    hibernate:
+      ddl-auto: create
+
 playground:
   # CORS should only be enabled by default with the "dev" profile
   cors:

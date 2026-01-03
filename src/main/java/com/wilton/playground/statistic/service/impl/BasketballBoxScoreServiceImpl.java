@@ -16,6 +16,7 @@ import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.domain.StatisticEntityId;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
+import com.wilton.playground.statistic.listener.dto.BasketballScoreChangeEvent;
 import com.wilton.playground.statistic.repository.BasketballBoxScoreRepository;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
@@ -32,6 +33,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
@@ -40,6 +42,8 @@ import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService {
@@ -50,6 +54,7 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
     private final BasketballBoxScoreRepository basketballBoxScoreRepository;
     private final GameService gameService;
     private final PlayerRepository playerRepository;
+    private final ApplicationEventPublisher publisher; // todo - switch the an external queue
     private final ConversionService conversionService;
     private final PermissionService permissionService;
 
@@ -61,11 +66,13 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
             BasketballBoxScoreRepository basketballBoxScoreRepository,
             GameService gameService,
             PlayerRepository playerRepository,
+            ApplicationEventPublisher publisher,
             ConversionService conversionService,
             PermissionService permissionService) {
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
         this.gameService = gameService;
         this.playerRepository = playerRepository;
+        this.publisher = publisher;
         this.conversionService = conversionService;
         this.permissionService = permissionService;
     }
@@ -205,7 +212,17 @@ public class BasketballBoxScoreServiceImpl implements BasketballBoxScoreService 
             toSave.add(entity);
         }
 
-        return basketballBoxScoreRepository.saveAll(toSave);
+        List<BasketballBoxScore> boxScores = basketballBoxScoreRepository.saveAll(toSave);
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                boxScores.forEach(boxScore -> publisher.publishEvent(
+                        new BasketballScoreChangeEvent(boxScore.getId().getGameId())));
+            }
+        });
+
+        return boxScores;
     }
 
     @Override

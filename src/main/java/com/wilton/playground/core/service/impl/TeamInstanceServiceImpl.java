@@ -15,7 +15,7 @@ import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.core.service.dto.CreateTeamInstancesRequest;
-import com.wilton.playground.core.service.dto.UpdateInstanceSaveRequest;
+import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
 import java.util.List;
@@ -82,8 +82,8 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
     @Override
     @Transactional
     public List<TeamInstance> updateTeamInstances(
-            List<UpdateInstanceSaveRequest> requests, PlaygroundPrincipal principal) {
-        Set<Long> ids = requests.stream().map(UpdateInstanceSaveRequest::getId).collect(Collectors.toSet());
+            List<UpdateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
+        Set<Long> ids = requests.stream().map(UpdateTeamInstanceRequest::getId).collect(Collectors.toSet());
         List<TeamInstance> teamInstances = teamInstanceRepository.findAllById(ids);
         teamInstances = filterEntities(
                 permissionService,
@@ -95,7 +95,7 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
         Map<Long, TeamInstance> teamInstanceMap =
                 teamInstances.stream().collect(Collectors.toMap(TeamInstance::getId, Function.identity()));
 
-        for (UpdateInstanceSaveRequest request : requests) {
+        for (UpdateTeamInstanceRequest request : requests) {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
             if (teamInstance != null) {
                 updateTeamInstance(request, teamInstance);
@@ -117,7 +117,7 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
         return teamInstance;
     }
 
-    private void updateTeamInstance(UpdateInstanceSaveRequest request, TeamInstance teamInstance) {
+    private void updateTeamInstance(UpdateTeamInstanceRequest request, TeamInstance teamInstance) {
         request.getName().ifPresent(teamInstance::setName);
         callIfNotOmitted(request.getDescription(), teamInstance::setDescription);
         callIfNotOmitted(

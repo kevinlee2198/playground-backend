@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.core.GameStatus;
-
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.domain.Game;

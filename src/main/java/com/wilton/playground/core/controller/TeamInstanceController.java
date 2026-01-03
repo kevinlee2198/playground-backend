@@ -11,7 +11,7 @@ import com.wilton.playground.core.controller.dto.UpdateTeamInstancesInputGraphQL
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.core.service.dto.CreateTeamInstancesRequest;
-import com.wilton.playground.core.service.dto.UpdateInstanceSaveRequest;
+import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.Collections;
 import java.util.List;
@@ -67,8 +67,8 @@ public class TeamInstanceController {
     public UpdateTeamInstanceGraphQLDto updateTeamInstances(
             @Argument UpdateTeamInstancesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        List<UpdateInstanceSaveRequest> requests = input.teamInstances().stream()
-                .map(dto -> conversionService.convert(dto, UpdateInstanceSaveRequest.class))
+        List<UpdateTeamInstanceRequest> requests = input.teamInstances().stream()
+                .map(dto -> conversionService.convert(dto, UpdateTeamInstanceRequest.class))
                 .toList();
         List<TeamInstanceGraphQLDto> savedTeamInstances =
                 teamInstanceService.updateTeamInstances(requests, playgroundPrincipal).stream()

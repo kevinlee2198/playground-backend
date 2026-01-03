@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.graphql.data.ArgumentValue;
 
-public class UpdateInstanceSaveRequest {
+public class UpdateTeamInstanceRequest {
     private Long id;
     private ArgumentValue<String> name;
     private ArgumentValue<String> description;
