@@ -1,0 +1,49 @@
+enum LivestreamProvider {
+    YOUTUBE,
+    TWITCH
+}
+
+enum LivestreamStatus {
+    LIVE,
+    COMPLETE
+}
+
+type Livestream {
+    gameId: ID!
+    provider: LivestreamProvider!
+    title: String!
+    description: String
+    url: String!
+    status: LivestreamStatus!
+}
+
+type LivestreamEdge {
+    cursor: String!
+    node: Livestream!
+}
+
+type LivestreamConnection {
+    edges: [LivestreamEdge!]!
+    pageInfo: PageInfo!
+    totalCount: Int
+}
+
+input StartLivestreamInput {
+    gameId: ID!
+    provider: LivestreamProvider!
+    title: String!
+    description: String
+    url: String!
+}
+
+type StartLivestreamResponse {
+    livestream: Livestream!
+}
+
+input EndLivestreamInput {
+    gameId: ID!
+}
+
+type EndLivestreamResponse {
+    livestream: Livestream!
+}

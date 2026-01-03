@@ -1,43 +1,71 @@
 package com.wilton.playground.core.controller.dto;
 
+import com.wilton.playground.common.core.LivestreamProvider;
+import com.wilton.playground.common.core.LivestreamStatus;
 import java.net.URI;
-import java.time.Instant;
 
 public class LivestreamGraphQLDto {
-    private String streamer;
-    private URI url;
-    private Instant startDate;
-    private Instant endDate;
+    private Long gameId;
+    private String userId;
+    private LivestreamProvider provider;
+    private String title;
+    private String description;
+    private URI streamUrl;
+    private LivestreamStatus status;
 
-    public String getStreamer() {
-        return streamer;
+    public Long getGameId() {
+        return gameId;
     }
 
-    public void setStreamer(String streamer) {
-        this.streamer = streamer;
+    public void setGameId(Long gameId) {
+        this.gameId = gameId;
     }
 
-    public URI getUrl() {
-        return url;
+    public String getUserId() {
+        return userId;
     }
 
-    public void setUrl(URI url) {
-        this.url = url;
+    public void setUserId(String userId) {
+        this.userId = userId;
     }
 
-    public Instant getStartDate() {
-        return startDate;
+    public LivestreamProvider getProvider() {
+        return provider;
     }
 
-    public void setStartDate(Instant startDate) {
-        this.startDate = startDate;
+    public void setProvider(LivestreamProvider provider) {
+        this.provider = provider;
     }
 
-    public Instant getEndDate() {
-        return endDate;
+    public String getTitle() {
+        return title;
     }
 
-    public void setEndDate(Instant endDate) {
-        this.endDate = endDate;
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public URI getStreamUrl() {
+        return streamUrl;
+    }
+
+    public void setStreamUrl(URI streamUrl) {
+        this.streamUrl = streamUrl;
+    }
+
+    public LivestreamStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(LivestreamStatus status) {
+        this.status = status;
     }
 }

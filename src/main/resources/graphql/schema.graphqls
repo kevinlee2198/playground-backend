@@ -135,6 +135,14 @@ type Mutation {
   """
   endGame(input: EndGameInput!): EndGameResponse!
   """
+  Start a livestream on a game
+  """
+  startLivestream(input: StartLivestreamInput!): StartLivestreamResponse!
+  """
+  End a livestream on a game
+  """
+  endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
+  """
   Add a friend.
   User must be authenticated.
   """

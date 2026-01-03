@@ -21,13 +21,6 @@ type TeamInstance implements Node {
   attributes: JSON!
 }
 
-type Livestream {
-  streamer: String!
-  url: String!
-  startDate: DateTime!
-  endDate: DateTime
-}
-
 type TeamInstanceEdge {
   cursor: String!
   node: TeamInstance!
@@ -56,8 +49,13 @@ type Game implements Node {
     after: String
     last: Int
     before: String
-  ): TeamInstanceConnection
-  livestreams: [Livestream!]
+  ): TeamInstanceConnection!
+  livestreams(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): LivestreamConnection!
 }
 
 type GameEdge {
@@ -207,18 +205,6 @@ type DeleteGameResponse {
   game: Game
 }
 
-input CreateLivestreamInput {
-  gameId: ID!
-  url: String!
-  startDate: DateTime!
-}
-
-type CreateLivestreamResponse {
-  gameId: ID!
-  url: String!
-  startDate: DateTime!
-}
-
 """
 Start a game. If startDate is not provided defaults to current time
 """
@@ -241,16 +227,4 @@ input EndGameInput {
 
 type EndGameResponse {
   game: Game!
-}
-
-input EndLivestreamInput {
-  gameId: ID!
-}
-
-type EndLivestreamResponse {
-  gameId: ID!
-  streamer: String!
-  url: String!
-  startDate: DateTime!
-  endDate: DateTime!
 }

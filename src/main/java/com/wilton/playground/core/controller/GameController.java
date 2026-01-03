@@ -10,15 +10,18 @@ import com.wilton.playground.core.controller.dto.EndGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.LivestreamGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameResponseGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.Livestream;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -49,6 +52,7 @@ public class GameController {
     private final GameService gameService;
     private final TeamInstanceService teamInstanceService;
     private final GameLifecycleService gameLifecycleService;
+    private final LivestreamService livestreamService;
     private final ConversionService conversionService;
 
     @Autowired
@@ -56,10 +60,12 @@ public class GameController {
             GameService gameService,
             TeamInstanceService teamInstanceService,
             GameLifecycleService gameLifecycleService,
+            LivestreamService livestreamService,
             ConversionService conversionService) {
         this.gameService = gameService;
         this.teamInstanceService = teamInstanceService;
         this.gameLifecycleService = gameLifecycleService;
+        this.livestreamService = livestreamService;
         this.conversionService = conversionService;
     }
 
@@ -176,6 +182,30 @@ public class GameController {
         return teamInstances.map(teamInstance -> conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class));
     }
 
+    @SchemaMapping(typeName = "Game", field = "livestreams")
+    public Window<LivestreamGraphQLDto> livestreams(
+            GameGraphQLDto game,
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+
+        // 1. Decode the cursor (or start at the beginning)
+        ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
+
+        // 2. Determine how many to fetch (default to 10 if not specified)
+        Limit limit = Limit.of(subrange.count().orElse(10));
+
+        // 3. Define the Sort
+        Sort sort = Sort.by("id").ascending();
+
+        // 4. Fetch the Window
+        // Note: You might want to move this call into a Service wrapper
+        // if you need to convert Domain -> DTO, but Spring GraphQL can
+        // often handle the Window mapping automatically if types align.
+        Window<Livestream> livestreams = livestreamService.getLivestreamsForGame(
+                game.getId(), new Scrollable(position, limit, sort), playgroundPrincipal);
+        return livestreams.map(teamInstance -> conversionService.convert(teamInstance, LivestreamGraphQLDto.class));
+    }
+
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public StartGameResponseGraphQLDto startGame(
@@ -183,9 +213,9 @@ public class GameController {
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
         Game game = gameLifecycleService.startGame(input.id(), startDate, playgroundPrincipal);
-        StartGameResponseGraphQLDto returnObj = new StartGameResponseGraphQLDto();
-        returnObj.setGame(conversionService.convert(game, GameGraphQLDto.class));
-        return returnObj;
+        StartGameResponseGraphQLDto response = new StartGameResponseGraphQLDto();
+        response.setGame(conversionService.convert(game, GameGraphQLDto.class));
+        return response;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -194,8 +224,8 @@ public class GameController {
             @Argument EndGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
         Game game = gameLifecycleService.endGame(input.id(), endDate, playgroundPrincipal);
-        EndGameResponseGraphQLDto returnObj = new EndGameResponseGraphQLDto();
-        returnObj.setGame(conversionService.convert(game, GameGraphQLDto.class));
-        return returnObj;
+        EndGameResponseGraphQLDto response = new EndGameResponseGraphQLDto();
+        response.setGame(conversionService.convert(game, GameGraphQLDto.class));
+        return response;
     }
 }
