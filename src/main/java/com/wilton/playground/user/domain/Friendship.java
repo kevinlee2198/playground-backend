@@ -16,8 +16,8 @@ import jakarta.persistence.UniqueConstraint;
         name = "friendship",
         uniqueConstraints = {@UniqueConstraint(name = "friendship_pair_key_uk", columnNames = "pair_key")},
         indexes = {
-            @Index(name = "friendship_requester_status_idx", columnList = "requester_id, status"),
-            @Index(name = "friendship_addressee_status_idx", columnList = "addressee_id, status"),
+            @Index(name = "friendship_requester_status_idx", columnList = "requester_id, friendship_status"),
+            @Index(name = "friendship_addressee_status_idx", columnList = "addressee_id, friendship_status"),
             @Index(name = "friendship_status_idx", columnList = "friendship_status")
         })
 public class Friendship extends AbstractTimestampEntity<Long> {

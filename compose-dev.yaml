@@ -1,0 +1,44 @@
+services:
+  #  elasticsearch:
+  #    image: 'docker.elastic.co/elasticsearch/elasticsearch:7.17.10'
+  #    environment:
+  #      - 'ELASTIC_PASSWORD=secret'
+  #      - 'discovery.type=single-node'
+  #      - 'xpack.security.enabled=false'
+  #    ports:
+  #      - '9200'
+  #      - '9300'
+
+  # --- 1. APP DATABASE (Standard Port 5432) ---
+  postgres:
+    image: postgres:18.1
+    container_name: playground-server-postgres
+    environment:
+      POSTGRES_DB: playground
+      POSTGRES_USER: myuser
+      POSTGRES_PASSWORD: secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - playground_server_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U myuser -d playground" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  # --- 2. CERBOS ---
+  cerbos:
+    image: ghcr.io/cerbos/cerbos:0.50.0
+    container_name: cerbos
+    ports:
+      - "3592:3592"
+      - "3593:3593"
+    volumes:
+      - ./cerbos/policies:/policies
+    command: server
+    restart: unless-stopped
+
+volumes:
+  playground_server_postgres_data:

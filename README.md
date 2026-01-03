@@ -10,29 +10,35 @@ A Java 21 Spring Boot application serving a GraphQL API, secured by Keycloak.
 
 ## Quick Start (Local Dev)
 
-1. **Start Keycloak** (Ensure your local Keycloak is running on port 8081 or similar to avoid conflict).
-2. **Configure Environment**:
-   Set the following environment variables (or update `application.yml`):
-   ```bash
-   export SPRING_PROFILES_ACTIVE=dev
-   export KEYCLOAK_ISSUER_URI=http://localhost:8081/realms/my-realm
-   ```
-3. **Run the App**:
-   ```bash
-   ./gradlew bootRun
-   ```
+1. **Run the app**
+    ```bash
+    ./gradlew bootRun --args='--spring.profiles.active=local'
+    ```
+    Due to the `org.springframework.boot:spring-boot-docker-compose` dependency this will trigger docker to spin up the deps
+2. **Configure a Keycloak Realm**
+    Go to http://localhost:8081 and sign in with admin, admin
+    Then follow https://wjw465150.gitbooks.io/keycloak-documentation/content/server_admin/topics/realms/create.html or use chatgpt to walk you through
+    You can name the realm `playground-local`
+3. **Create a User In Keycloak**
+    Follow https://wjw465150.gitbooks.io/keycloak-documentation/content/server_admin/topics/users/create-user.html
+4. **Update issuer-uri**:
+    In application-dev.yaml update the issuer-uri to be http://localhost:8081/realms/my-realm
+    This will allow the server to know how to decode the JWT bearer token
+5. **Re-Run the App**:
+    ```bash
+    ./gradlew bootRun --args='--spring.profiles.active=dev'
+    ```
    Due to the `org.springframework.boot:spring-boot-docker-compose` dependency this will trigger docker to spin up the deps
-
-To get a JWT from the local keycloak server run
-```bash
-curl --location 'http://localhost:8081/realms/{my-realm}/protocol/openid-connect/token' \
---header 'Content-Type: application/x-www-form-urlencoded' \
---data-urlencode 'client_id={my-client-id}' \
---data-urlencode 'username={user}' \
---data-urlencode 'password={passowrd}' \
---data-urlencode 'grant_type=password' \
---data-urlencode 'client_secret={my-secret}'
-```
+6. **Get a JWT from the local Keycloak Server**
+    ```bash
+    curl --location 'http://localhost:8081/realms/{my-realm}/protocol/openid-connect/token' \
+    --header 'Content-Type: application/x-www-form-urlencoded' \
+    --data-urlencode 'client_id={my-client-id}' \
+    --data-urlencode 'username={user}' \
+    --data-urlencode 'password={passowrd}' \
+    --data-urlencode 'grant_type=password' \
+    --data-urlencode 'client_secret={my-secret}'
+    ```
 
 ## API Endpoints
 ### GraphQL
@@ -51,6 +57,8 @@ Note: You may need to inject a valid Bearer Token in the headers section of Grap
 "Authorization": "Bearer <YOUR_ACCESS_TOKEN>"
 }
 ```
+
+Postman comes with a graphql schema inspector and is very nice
 
 ## Gradle Commands
 Using the included Gradle Wrapper (./gradlew):
@@ -104,3 +112,8 @@ This is the standard workflow you will run whenever you change your code.
    ```bash
    docker push 123456789012.dkr.ecr.us-west-1.amazonaws.com/playground-api-server:latest
    ```
+
+## Profiles
+The local profile will run everything locally
+The dev profile will use an external keycloak server. It will allow you to connect to the dev db.
+The prod profile is only used for deployment

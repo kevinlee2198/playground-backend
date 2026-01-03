@@ -3,7 +3,15 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://localhost:8081/realms/playground-dev
+          issuer-uri: https://auth.sports-playground.fyi/realms/playground-dev
   graphql:
     graphiql:
       enabled: true
+  docker:
+    compose:
+      file: compose-dev.yaml
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/playground
+    username: myuser
+    password: secret

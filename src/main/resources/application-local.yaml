@@ -1,0 +1,31 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8081/realms/playground-local
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/playground
+    username: myuser
+    password: secret
+    driver-class-name: org.postgresql.Driver
+
+  graphql:
+    graphiql:
+      enabled: true
+
+  docker:
+    compose:
+      file: compose-local.yaml
+
+playground:
+  # CORS should only be enabled by default with the "dev" profile
+  cors:
+    allowed-origins: 'http://localhost:3000'
+    # Enable CORS when running in GitHub Codespaces
+    allowed-origin-patterns: 'https://*.githubpreview.dev'
+    allowed-methods: '*'
+    allowed-headers: '*'
+    allow-credentials: true
+    max-age: 1800

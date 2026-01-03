@@ -3,7 +3,7 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: https://auth.sports-playground.fyi/realms/playground-dev
+          issuer-uri: https://auth.sports-playground.fyi/realms/playground
 
 logging:
   level:
