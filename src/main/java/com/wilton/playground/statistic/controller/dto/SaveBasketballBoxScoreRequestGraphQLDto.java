@@ -1,21 +1,22 @@
 package com.wilton.playground.statistic.controller.dto;
 
+import jakarta.validation.constraints.NotNull;
+import org.springframework.graphql.data.ArgumentValue;
+
 public record SaveBasketballBoxScoreRequestGraphQLDto(
-        Long playerId,
-        Long gameId,
-        Integer fieldGoalsMade,
-        Integer fieldGoalsAttempted,
-        Integer threePointersMade,
-        Integer threePointersAttempted,
-        Integer twoPointersMade,
-        Integer twoPointersAttempted,
-        Integer freeThrowsMade,
-        Integer freeThrowsAttempted,
-        Integer offensiveRebounds,
-        Integer defensiveRebounds,
-        Integer assists,
-        Integer steals,
-        Integer blocks,
-        Integer turnovers,
-        Integer personalFouls,
-        Integer points) {}
+        @NotNull Long playerId,
+        @NotNull Long gameId,
+        ArgumentValue<Integer> threePointersMade,
+        ArgumentValue<Integer> threePointersAttempted,
+        ArgumentValue<Integer> twoPointersMade,
+        ArgumentValue<Integer> twoPointersAttempted,
+        ArgumentValue<Integer> freeThrowsMade,
+        ArgumentValue<Integer> freeThrowsAttempted,
+        ArgumentValue<Integer> offensiveRebounds,
+        ArgumentValue<Integer> defensiveRebounds,
+        ArgumentValue<Integer> assists,
+        ArgumentValue<Integer> steals,
+        ArgumentValue<Integer> blocks,
+        ArgumentValue<Integer> turnovers,
+        ArgumentValue<Integer> personalFouls,
+        ArgumentValue<Integer> points) {}

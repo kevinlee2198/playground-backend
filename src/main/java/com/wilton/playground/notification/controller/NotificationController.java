@@ -1,17 +1,14 @@
 package com.wilton.playground.notification.controller;
 
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReadNotificationsInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReadNotificationsResponseGraphQLDto;
 import com.wilton.playground.notification.service.NotificationService;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.notification.service.dto.RenderedNotification;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.List;
-import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -41,15 +38,9 @@ public class NotificationController {
     @QueryMapping
     public Window<NotificationGraphQLDto> notifications(
             ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        CreateNotificationRequest request = new CreateNotificationRequest();
-        request.setRecipientId(principal.id());
-        request.setTemplate(NotificationTemplate.GAME_START);
-        request.setTokenMap(Map.of("sportType", SportType.BASKETBALL));
-        notificationService.createNotification(List.of(request));
-
-        ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
         Sort sort = Sort.by("createdDate").descending();
-        Limit limit = Limit.of(subrange.count().orElse(20));
+        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Window<RenderedNotification> renderedNotifications =
                 notificationService.getNotifications(new Scrollable(position, limit, sort), principal);

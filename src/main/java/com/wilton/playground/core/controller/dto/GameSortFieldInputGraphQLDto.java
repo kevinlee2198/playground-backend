@@ -1,6 +1,8 @@
 package com.wilton.playground.core.controller.dto;
 
-public enum GameSortFieldInputGraphQLDto {
+import com.wilton.playground.common.api.SortFieldGraphQLDto;
+
+public enum GameSortFieldInputGraphQLDto implements SortFieldGraphQLDto {
     START_DATE("start_date"),
     END_DATE("end_date"),
     GAME_STATE("game_state");
@@ -11,6 +13,7 @@ public enum GameSortFieldInputGraphQLDto {
         this.entityProperty = entityProperty;
     }
 
+    @Override
     public String getEntityProperty() {
         return entityProperty;
     }

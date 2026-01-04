@@ -88,61 +88,54 @@ type Query {
   ): BasketballBoxScoreConnection!
 }
 
+"""
+Unless otherwise specified users must be authenticated before calling a mutation
+When performing an update, only fields specified in the input will be updated
+"""
 type Mutation {
   """
   Create a new player.
-  User must be authenticated.
   """
   createPlayer(input: CreatePlayerInput!): CreatePlayerResponse!
   """
   Update an existing player.
-  User must be authenticated.
   """
   updatePlayer(input: UpdatePlayerInput!): UpdatePlayerResponse!
   """
   Delete a player.
-  User must be authenticated.
   """
   deletePlayer(input: DeletePlayerInput!): DeletePlayerResponse!
   """
   Create a game.
-  User must be authenticated.
   """
   createGame(input: CreateGameInput!): CreateGameResponse!
   """
   Update a game.
-  User must be authenticated.
   """
   updateGame(input: UpdateGameInput!): UpdateGameResponse!
   """
   Delete a game.
-  User must be authenticated.
   """
   deleteGame(input: DeleteGameInput!): DeleteGameResponse!
   """
   Create team instances for a game.
-  User must be authenticated.
   """
   createTeamInstances(input: CreateTeamInstancesInput!): CreateTeamInstancesResponse!
   """
   Update team instances in a game.
-  User must be authenticated.
   """
   updateTeamInstances(input: UpdateTeamInstancesInput!): UpdateTeamInstancesResponse!
   """
   Delete team instances.
-  User must be authenticated.
   """
   deleteTeamInstances(input: DeleteTeamInstancesInput!): DeleteTeamInstancesResponse!
   """
   Start a game.
   Enables saving of statistics to the game.
-  User must be authenticated.
   """
   startGame(input: StartGameInput!): StartGameResponse!
   """
   End a game.
-  User must be authenticated.
   """
   endGame(input: EndGameInput!): EndGameResponse!
   """
@@ -155,33 +148,27 @@ type Mutation {
   endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
   """
   Add a friend.
-  User must be authenticated.
   """
   friend(input: FriendInput!): FriendResponse!
   """
   Accept a friend request.
-  User must be authenticated.
   """
   acceptFriendRequest(input: AcceptFriendRequestInput!): AcceptFriendRequestResponse!
   """
   Decline a friend request.
-  User must be authenticated.
   """
   declineFriendRequest(input: DeclineFriendRequestInput!): DeclineFriendRequestResponse!
   """
   Unfriend a user.
-  User must be authenticated.
   """
   unfriend(input: UnfriendRequestInput!): UnfriendResponse!
   """
   Read notifications for the current user
-  User must be authenticated.
   """
   readNotifications(input: ReadNotificationsInput!): ReadNotificationsResponse!
   """
   Save box scores for a basketball game.
   Only available for games that are IN_PROGRESS or COMPLETE
-  User must be authenticated.
   """
   saveBasketballBoxScores(
     input: SaveBasketballBoxScoresInput!

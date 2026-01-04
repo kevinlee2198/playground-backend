@@ -1,6 +1,8 @@
 package com.wilton.playground.statistic.controller.dto;
 
-public enum BasketballBoxScoreSortFieldInputGraphQLDto {
+import com.wilton.playground.common.api.SortFieldGraphQLDto;
+
+public enum BasketballBoxScoreSortFieldInputGraphQLDto implements SortFieldGraphQLDto {
     POINTS("points"),
     ASSISTS("assists"),
     TOTAL_REBOUNDS("totalRebounds"),
@@ -13,6 +15,7 @@ public enum BasketballBoxScoreSortFieldInputGraphQLDto {
         this.entityProperty = entityProperty;
     }
 
+    @Override
     public String getEntityProperty() {
         return entityProperty;
     }

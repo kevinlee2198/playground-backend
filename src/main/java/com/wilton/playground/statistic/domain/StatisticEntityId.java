@@ -40,8 +40,7 @@ public class StatisticEntityId implements Serializable {
             return false;
         }
         StatisticEntityId that = (StatisticEntityId) o;
-        return Objects.equals(playerId, that.playerId)
-                && Objects.equals(gameId, that.gameId);
+        return Objects.equals(playerId, that.playerId) && Objects.equals(gameId, that.gameId);
     }
 
     @Override

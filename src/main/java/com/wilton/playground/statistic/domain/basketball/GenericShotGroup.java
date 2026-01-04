@@ -10,10 +10,10 @@ public class GenericShotGroup {
 
     public GenericShotGroup() {}
 
-    public GenericShotGroup(Integer made, Integer attempted, Float percentage) {
+    public GenericShotGroup(Integer made, Integer attempted) {
         this.made = made;
         this.attempted = attempted;
-        this.percentage = percentage;
+        calculatePercentage();
     }
 
     public Integer getMade() {
@@ -37,6 +37,14 @@ public class GenericShotGroup {
     }
 
     public void setPercentage(Float percentage) {
+        this.percentage = percentage;
+    }
+
+    public void calculatePercentage() {
+        Float percentage = null;
+        if (made != null && attempted != null && attempted > 0) {
+            percentage = (float) made / attempted;
+        }
         this.percentage = percentage;
     }
 }

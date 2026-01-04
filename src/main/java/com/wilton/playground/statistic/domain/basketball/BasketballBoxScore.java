@@ -1,36 +1,17 @@
 package com.wilton.playground.statistic.domain.basketball;
 
-import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.statistic.domain.StatisticEntityId;
+import com.wilton.playground.statistic.domain.AbstractStatistic;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
-import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
+import java.util.Objects;
 
 @Entity
 @Table(name = "basketball_box_score")
-public class BasketballBoxScore extends AbstractAuditingEntity<StatisticEntityId> {
-    @EmbeddedId
-    private StatisticEntityId id = new StatisticEntityId();
-
-    @ManyToOne
-    @MapsId("playerId")
-    @JoinColumn(name = "player_id")
-    private Player player;
-
-    @ManyToOne
-    @MapsId("gameId")
-    @JoinColumn(name = "game_id")
-    private Game game;
-
+public class BasketballBoxScore extends AbstractStatistic {
     @Embedded
     @AttributeOverrides({
         @AttributeOverride(name = "made", column = @Column(name = "field_goals_made")),
@@ -89,32 +70,6 @@ public class BasketballBoxScore extends AbstractAuditingEntity<StatisticEntityId
 
     @Column(name = "points")
     private Integer points;
-
-    public BasketballBoxScore() {}
-
-    public StatisticEntityId getId() {
-        return id;
-    }
-
-    public void setId(StatisticEntityId id) {
-        this.id = id;
-    }
-
-    public Player getPlayer() {
-        return player;
-    }
-
-    public void setPlayer(Player player) {
-        this.player = player;
-    }
-
-    public Game getGame() {
-        return game;
-    }
-
-    public void setGame(Game game) {
-        this.game = game;
-    }
 
     public GenericShotGroup getFieldGoals() {
         return fieldGoals;
@@ -218,5 +173,50 @@ public class BasketballBoxScore extends AbstractAuditingEntity<StatisticEntityId
 
     public void setPoints(Integer points) {
         this.points = points;
+    }
+
+    public void calculateTotalRebounds() {
+        Integer totalRebounds;
+        if (offensiveRebounds == null && defensiveRebounds == null) {
+            totalRebounds = null;
+        } else if (offensiveRebounds == null) {
+            totalRebounds = defensiveRebounds;
+        } else if (defensiveRebounds == null) {
+            totalRebounds = offensiveRebounds;
+        } else {
+            totalRebounds = offensiveRebounds + defensiveRebounds;
+        }
+        this.totalRebounds = totalRebounds;
+    }
+
+    public void calculatePoints() {
+        if (freeThrows.getMade() == null && twoPointers.getMade() == null && threePointers.getMade() == null) {
+            return;
+        }
+
+        int freeThrowsValue = Objects.requireNonNullElse(freeThrows.getMade(), 0);
+        int twoPointerValue = Objects.requireNonNullElse(twoPointers.getMade(), 0) * 2;
+        int threePointerValue = Objects.requireNonNullElse(threePointers.getMade(), 0) * 3;
+        this.points = freeThrowsValue + twoPointerValue + threePointerValue;
+    }
+
+    public void calculateFieldGoals() {
+        Integer fieldGoalsMade = null;
+        if (twoPointers.getMade() != null) {
+            fieldGoalsMade = twoPointers.getMade();
+        }
+        if (threePointers.getMade() != null) {
+            fieldGoalsMade += threePointers.getMade();
+        }
+
+        Integer fieldGoalsAttempted = null;
+        if (twoPointers.getAttempted() != null) {
+            fieldGoalsAttempted = twoPointers.getAttempted();
+        }
+        if (threePointers.getAttempted() != null) {
+            fieldGoalsAttempted += threePointers.getAttempted();
+        }
+
+        this.fieldGoals = new GenericShotGroup(fieldGoalsMade, fieldGoalsAttempted);
     }
 }

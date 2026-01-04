@@ -38,5 +38,5 @@ public interface BasketballBoxScoreService {
      * @param gameIds   if null, method will delete for designated players for all games
      * @param playerIds if null, method will delete all stats for specified games
      */
-    void deleteBoxScores(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
+    List<BasketballBoxScore> deleteBoxScores(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
 }

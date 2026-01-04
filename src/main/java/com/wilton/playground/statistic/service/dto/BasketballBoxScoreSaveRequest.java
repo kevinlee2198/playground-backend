@@ -1,149 +1,89 @@
 package com.wilton.playground.statistic.service.dto;
 
-import java.util.Optional;
-import org.springframework.util.Assert;
+import org.springframework.graphql.data.ArgumentValue;
 
-public class BasketballBoxScoreSaveRequest {
-    private final Long playerId;
-    private final Long gameId;
-    private final Integer fieldGoalsMade;
-    private final Integer fieldGoalsAttempted;
-    private final Float fieldGoalPercentage;
-    private final Integer threePointersMade;
-    private final Integer threePointersAttempted;
-    private final Float threePointerPercentage;
-    private final Integer twoPointersMade;
-    private final Integer twoPointersAttempted;
-    private final Float twoPointerPercentage;
-    private final Integer freeThrowsMade;
-    private final Integer freeThrowsAttempted;
-    private final Float freeThrowPercentage;
-    private final Integer offensiveRebounds;
-    private final Integer defensiveRebounds;
-    private final Integer totalRebounds;
-    private final Integer assists;
-    private final Integer steals;
-    private final Integer blocks;
-    private final Integer turnovers;
-    private final Integer personalFouls;
-    private final Integer points;
+public class BasketballBoxScoreSaveRequest extends AbstractStatisticSaveRequest {
+    private final ArgumentValue<Integer> threePointersMade;
+    private final ArgumentValue<Integer> threePointersAttempted;
+    private final ArgumentValue<Integer> twoPointersMade;
+    private final ArgumentValue<Integer> twoPointersAttempted;
+    private final ArgumentValue<Integer> freeThrowsMade;
+    private final ArgumentValue<Integer> freeThrowsAttempted;
+    private final ArgumentValue<Integer> offensiveRebounds;
+    private final ArgumentValue<Integer> defensiveRebounds;
+    private final ArgumentValue<Integer> assists;
+    private final ArgumentValue<Integer> steals;
+    private final ArgumentValue<Integer> blocks;
+    private final ArgumentValue<Integer> turnovers;
+    private final ArgumentValue<Integer> personalFouls;
 
     private BasketballBoxScoreSaveRequest(Builder builder) {
-        this.playerId = builder.playerId;
-        this.gameId = builder.gameId;
-        this.fieldGoalsMade = builder.fieldGoalsMade;
-        this.fieldGoalsAttempted = builder.fieldGoalsAttempted;
-        this.fieldGoalPercentage = builder.fieldGoalPercentage;
+        super(builder.playerId, builder.gameId);
         this.threePointersMade = builder.threePointersMade;
         this.threePointersAttempted = builder.threePointersAttempted;
-        this.threePointerPercentage = builder.threePointerPercentage;
         this.twoPointersMade = builder.twoPointersMade;
         this.twoPointersAttempted = builder.twoPointersAttempted;
-        this.twoPointerPercentage = builder.twoPointerPercentage;
         this.freeThrowsMade = builder.freeThrowsMade;
         this.freeThrowsAttempted = builder.freeThrowsAttempted;
-        this.freeThrowPercentage = builder.freeThrowPercentage;
         this.offensiveRebounds = builder.offensiveRebounds;
         this.defensiveRebounds = builder.defensiveRebounds;
-        this.totalRebounds = builder.totalRebounds;
         this.assists = builder.assists;
         this.steals = builder.steals;
         this.blocks = builder.blocks;
         this.turnovers = builder.turnovers;
         this.personalFouls = builder.personalFouls;
-        this.points = builder.points;
     }
 
-    public Long getPlayerId() {
-        return playerId;
-    }
-
-    public Long getGameId() {
-        return gameId;
-    }
-
-    public Integer getFieldGoalsMade() {
-        return fieldGoalsMade;
-    }
-
-    public Integer getFieldGoalsAttempted() {
-        return fieldGoalsAttempted;
-    }
-
-    public Float getFieldGoalPercentage() {
-        return fieldGoalPercentage;
-    }
-
-    public Integer getThreePointersMade() {
+    public ArgumentValue<Integer> getThreePointersMade() {
         return threePointersMade;
     }
 
-    public Integer getThreePointersAttempted() {
+    public ArgumentValue<Integer> getThreePointersAttempted() {
         return threePointersAttempted;
     }
 
-    public Float getThreePointerPercentage() {
-        return threePointerPercentage;
-    }
-
-    public Integer getTwoPointersMade() {
+    public ArgumentValue<Integer> getTwoPointersMade() {
         return twoPointersMade;
     }
 
-    public Integer getTwoPointersAttempted() {
+    public ArgumentValue<Integer> getTwoPointersAttempted() {
         return twoPointersAttempted;
     }
 
-    public Float getTwoPointerPercentage() {
-        return twoPointerPercentage;
-    }
-
-    public Integer getFreeThrowsMade() {
+    public ArgumentValue<Integer> getFreeThrowsMade() {
         return freeThrowsMade;
     }
 
-    public Integer getFreeThrowsAttempted() {
+    public ArgumentValue<Integer> getFreeThrowsAttempted() {
         return freeThrowsAttempted;
     }
 
-    public Float getFreeThrowPercentage() {
-        return freeThrowPercentage;
-    }
-
-    public Integer getOffensiveRebounds() {
+    public ArgumentValue<Integer> getOffensiveRebounds() {
         return offensiveRebounds;
     }
 
-    public Integer getDefensiveRebounds() {
+    public ArgumentValue<Integer> getDefensiveRebounds() {
         return defensiveRebounds;
     }
 
-    public Integer getTotalRebounds() {
-        return totalRebounds;
-    }
-
-    public Integer getAssists() {
+    public ArgumentValue<Integer> getAssists() {
         return assists;
     }
 
-    public Integer getSteals() {
+    public ArgumentValue<Integer> getSteals() {
         return steals;
     }
 
-    public Integer getBlocks() {
+    public ArgumentValue<Integer> getBlocks() {
         return blocks;
     }
 
-    public Integer getTurnovers() {
+    public ArgumentValue<Integer> getTurnovers() {
         return turnovers;
     }
 
-    public Integer getPersonalFouls() {
+    public ArgumentValue<Integer> getPersonalFouls() {
         return personalFouls;
-    }
-
-    public Integer getPoints() {
-        return points;
     }
 
     public static Builder builder() {
@@ -153,27 +93,19 @@ public class BasketballBoxScoreSaveRequest {
     public static class Builder {
         private Long playerId;
         private Long gameId;
-        private Integer fieldGoalsMade;
-        private Integer fieldGoalsAttempted;
-        private Float fieldGoalPercentage;
-        private Integer threePointersMade;
-        private Integer threePointersAttempted;
-        private Float threePointerPercentage;
-        private Integer twoPointersMade;
-        private Integer twoPointersAttempted;
-        private Float twoPointerPercentage;
-        private Integer freeThrowsMade;
-        private Integer freeThrowsAttempted;
-        private Float freeThrowPercentage;
-        private Integer offensiveRebounds;
-        private Integer defensiveRebounds;
-        private Integer totalRebounds;
-        private Integer assists;
-        private Integer steals;
-        private Integer blocks;
-        private Integer turnovers;
-        private Integer personalFouls;
-        private Integer points;
+        private ArgumentValue<Integer> threePointersMade;
+        private ArgumentValue<Integer> threePointersAttempted;
+        private ArgumentValue<Integer> twoPointersMade;
+        private ArgumentValue<Integer> twoPointersAttempted;
+        private ArgumentValue<Integer> freeThrowsMade;
+        private ArgumentValue<Integer> freeThrowsAttempted;
+        private ArgumentValue<Integer> offensiveRebounds;
+        private ArgumentValue<Integer> defensiveRebounds;
+        private ArgumentValue<Integer> assists;
+        private ArgumentValue<Integer> steals;
+        private ArgumentValue<Integer> blocks;
+        private ArgumentValue<Integer> turnovers;
+        private ArgumentValue<Integer> personalFouls;
 
         private Builder() {}
 
@@ -187,126 +119,73 @@ public class BasketballBoxScoreSaveRequest {
             return this;
         }
 
-        public Builder threePointersMade(Integer threePointersMade) {
+        public Builder threePointersMade(ArgumentValue<Integer> threePointersMade) {
             this.threePointersMade = threePointersMade;
             return this;
         }
 
-        public Builder threePointersAttempted(Integer threePointersAttempted) {
+        public Builder threePointersAttempted(ArgumentValue<Integer> threePointersAttempted) {
             this.threePointersAttempted = threePointersAttempted;
             return this;
         }
 
-        public Builder twoPointersMade(Integer twoPointersMade) {
+        public Builder twoPointersMade(ArgumentValue<Integer> twoPointersMade) {
             this.twoPointersMade = twoPointersMade;
             return this;
         }
 
-        public Builder twoPointersAttempted(Integer twoPointersAttempted) {
+        public Builder twoPointersAttempted(ArgumentValue<Integer> twoPointersAttempted) {
             this.twoPointersAttempted = twoPointersAttempted;
             return this;
         }
 
-        public Builder freeThrowsMade(Integer freeThrowsMade) {
+        public Builder freeThrowsMade(ArgumentValue<Integer> freeThrowsMade) {
             this.freeThrowsMade = freeThrowsMade;
             return this;
         }
 
-        public Builder freeThrowsAttempted(Integer freeThrowsAttempted) {
+        public Builder freeThrowsAttempted(ArgumentValue<Integer> freeThrowsAttempted) {
             this.freeThrowsAttempted = freeThrowsAttempted;
             return this;
         }
 
-        public Builder offensiveRebounds(Integer offensiveRebounds) {
+        public Builder offensiveRebounds(ArgumentValue<Integer> offensiveRebounds) {
             this.offensiveRebounds = offensiveRebounds;
             return this;
         }
 
-        public Builder defensiveRebounds(Integer defensiveRebounds) {
+        public Builder defensiveRebounds(ArgumentValue<Integer> defensiveRebounds) {
             this.defensiveRebounds = defensiveRebounds;
             return this;
         }
 
-        public Builder assists(Integer assists) {
+        public Builder assists(ArgumentValue<Integer> assists) {
             this.assists = assists;
             return this;
         }
 
-        public Builder steals(Integer steals) {
+        public Builder steals(ArgumentValue<Integer> steals) {
             this.steals = steals;
             return this;
         }
 
-        public Builder blocks(Integer blocks) {
+        public Builder blocks(ArgumentValue<Integer> blocks) {
             this.blocks = blocks;
             return this;
         }
 
-        public Builder turnovers(Integer turnovers) {
+        public Builder turnovers(ArgumentValue<Integer> turnovers) {
             this.turnovers = turnovers;
             return this;
         }
 
-        public Builder personalFouls(Integer personalFouls) {
+        public Builder personalFouls(ArgumentValue<Integer> personalFouls) {
             this.personalFouls = personalFouls;
             return this;
         }
 
         public BasketballBoxScoreSaveRequest build() {
-            Assert.notNull(playerId, "playerId cannot be null");
-            Assert.notNull(gameId, "gameId cannot be null");
-
-            this.fieldGoalsMade = calculateFieldGoalValue(twoPointersMade, threePointersMade);
-            this.fieldGoalsAttempted = calculateFieldGoalValue(twoPointersAttempted, threePointersAttempted);
-            this.fieldGoalPercentage = calculatePercentage(fieldGoalsMade, fieldGoalsAttempted);
-            this.threePointerPercentage = calculatePercentage(threePointersMade, threePointersAttempted);
-            this.twoPointerPercentage = calculatePercentage(twoPointersMade, twoPointersAttempted);
-            this.freeThrowPercentage = calculatePercentage(freeThrowsMade, freeThrowsAttempted);
-            this.totalRebounds = calculateTotalRebounds();
-            this.points = calculatePoints();
             return new BasketballBoxScoreSaveRequest(this);
-        }
-
-        private Integer calculateFieldGoalValue(Integer twoPointers, Integer threePointers) {
-            if (twoPointers == null && threePointers == null) {
-                return null;
-            }
-            int twoPointersNotNull = Optional.ofNullable(twoPointers).orElse(0);
-            int threePointersNotNull = Optional.ofNullable(threePointers).orElse(0);
-            return twoPointersNotNull + threePointersNotNull;
-        }
-
-        private Float calculatePercentage(Integer made, Integer attempted) {
-            Float percentage = null;
-            if (made != null && attempted != null && attempted > 0) {
-                percentage = (float) made / attempted;
-            }
-            return percentage;
-        }
-
-        private Integer calculateTotalRebounds() {
-            Integer totalRebounds;
-            if (offensiveRebounds == null && defensiveRebounds == null) {
-                totalRebounds = null;
-            } else if (offensiveRebounds == null) {
-                totalRebounds = defensiveRebounds;
-            } else if (defensiveRebounds == null) {
-                totalRebounds = offensiveRebounds;
-            } else {
-                totalRebounds = offensiveRebounds + defensiveRebounds;
-            }
-            return totalRebounds;
-        }
-
-        private Integer calculatePoints() {
-            if (freeThrowsMade == null && twoPointersMade == null && threePointersMade == null) {
-                return null;
-            }
-
-            int freeThrowsValue = freeThrowsMade != null ? freeThrowsMade : 0;
-            int twoPointerValue = twoPointersMade != null ? 2 * twoPointersMade : 0;
-            int threePointerValue = threePointersMade != null ? 3 * threePointersMade : 0;
-            return freeThrowsValue + twoPointerValue + threePointerValue;
         }
     }
 }

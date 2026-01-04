@@ -1,5 +1,6 @@
 package com.wilton.playground.core.controller;
 
+import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.CreateGameResponseGraphQLDto;
@@ -84,11 +85,11 @@ public class GameController {
 
         // 1. Build the Sort
         // Default to ID if no sort provided, otherwise use user selection
-        Sort springSort = buildSort(sort);
+        Sort springSort = GraphQLScrollUtil.buildSort(sort).and(Sort.by("id"));
 
         // 2. Setup Scroll Position & Limit
-        ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
-        Limit limit = Limit.of(subrange.count().orElse(20));
+        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         // 3. Fetch Data
         Window<Game> gamesWindow = gameService.getGames(

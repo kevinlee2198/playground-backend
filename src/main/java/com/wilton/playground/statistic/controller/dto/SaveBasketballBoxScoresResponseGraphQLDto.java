@@ -2,7 +2,7 @@ package com.wilton.playground.statistic.controller.dto;
 
 import java.util.List;
 
-public class SaveBasketballBoxScoresGraphQLDto {
+public class SaveBasketballBoxScoresResponseGraphQLDto {
     private List<BasketballBoxScoreGraphQLDto> basketballBoxScores;
 
     public List<BasketballBoxScoreGraphQLDto> getBasketballBoxScores() {
