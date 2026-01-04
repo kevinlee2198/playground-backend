@@ -46,7 +46,8 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
                 playgroundUser.getFirstName(),
                 playgroundUser.getLastName(),
                 playgroundUser.getDisplayName(),
-                authorities);
+                authorities,
+                playgroundUser.getLocale());
 
         // Create Authentication with the User as the principal
         return new JwtAuthenticationToken(source, authorities, playgroundUser.getId()) {

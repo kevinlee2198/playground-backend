@@ -63,3 +63,28 @@ input UnfriendRequestInput {
 type UnfriendResponse {
     friendship: Friendship
 }
+
+type Notification implements Node {
+    id: ID!
+    body: String!
+    read: Boolean!
+}
+
+type NotificationEdge {
+    cursor: String!
+    node: Notification!
+}
+
+type NotificationConnection {
+    edges: [NotificationEdge!]!
+    pageInfo: PageInfo!
+    totalCount: Int
+}
+
+input ReadNotificationsInput {
+    ids: [ID!]!
+}
+
+type ReadNotificationsResponse {
+    notifications: [Notification!]!
+}

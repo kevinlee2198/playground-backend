@@ -14,7 +14,7 @@ import jakarta.validation.constraints.NotBlank;
 @Table(name = "player", indexes = @Index(name = "created_by_idx", columnList = "created_by"))
 public class Player extends AbstractAuditingEntity<Long> {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.AUTO)
     @Column(name = "id")
     private Long id;
 

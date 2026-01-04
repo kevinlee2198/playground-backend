@@ -65,6 +65,17 @@ type Query {
     last: Int
     before: String): GameConnection!
   """
+  Query for notifications for the current user
+  Notifications are sorted by created date
+  User must be authenticated.
+  """
+  notifications(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): NotificationConnection!
+  """
   Query and filter basketball box scores
   """
   basketballBoxScores(
@@ -162,6 +173,11 @@ type Mutation {
   User must be authenticated.
   """
   unfriend(input: UnfriendRequestInput!): UnfriendResponse!
+  """
+  Read notifications for the current user
+  User must be authenticated.
+  """
+  readNotifications(input: ReadNotificationsInput!): ReadNotificationsResponse!
   """
   Save box scores for a basketball game.
   Only available for games that are IN_PROGRESS or COMPLETE

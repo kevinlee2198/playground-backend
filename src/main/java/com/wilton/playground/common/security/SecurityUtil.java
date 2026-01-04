@@ -78,7 +78,13 @@ public final class SecurityUtil {
 
     public static PlaygroundPrincipal getAnonymousUser() {
         return new PlaygroundPrincipal(
-                "anonymous", "", "", "", "", Collections.singleton(new SimpleGrantedAuthority(ROLE_ANONYMOUS)));
+                "anonymous",
+                "",
+                "",
+                "",
+                "",
+                Collections.singleton(new SimpleGrantedAuthority(ROLE_ANONYMOUS)),
+                Locale.US);
     }
 
     public static PlaygroundPrincipal getSystemUser() {
@@ -88,7 +94,8 @@ public final class SecurityUtil {
                 "SYSTEM",
                 "SYSTEM",
                 "SYSTEM",
-                Collections.singleton(new SimpleGrantedAuthority(ROLE_SYSTEM)));
+                Collections.singleton(new SimpleGrantedAuthority(ROLE_SYSTEM)),
+                Locale.US);
     }
 
     public static PermissionActionsOnResource buildPermissionActionsOnResource(

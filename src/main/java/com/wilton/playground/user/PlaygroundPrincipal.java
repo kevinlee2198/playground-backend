@@ -1,5 +1,6 @@
 package com.wilton.playground.user;
 
+import java.util.Locale;
 import java.util.Set;
 import org.springframework.security.core.GrantedAuthority;
 
@@ -9,4 +10,5 @@ public record PlaygroundPrincipal(
         String firstName,
         String lastName,
         String displayName,
-        Set<GrantedAuthority> authorities) {}
+        Set<GrantedAuthority> authorities,
+        Locale locale) {}

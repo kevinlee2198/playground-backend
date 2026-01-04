@@ -1,9 +1,14 @@
 package com.wilton.playground.user.domain;
 
 import com.wilton.playground.common.domain.AbstractTimestampEntity;
+import com.wilton.playground.common.domain.LocaleAttributeConverter;
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotNull;
+import java.util.Locale;
 
 @Entity
 @Table(name = "playground_user")
@@ -15,6 +20,11 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
     private String firstName;
     private String lastName;
     private String displayName;
+
+    @NotNull
+    @Column(name = "locale")
+    @Convert(converter = LocaleAttributeConverter.class)
+    private Locale locale = Locale.US;
 
     public String getId() {
         return id;
@@ -54,5 +64,13 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
 
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
+    }
+
+    public Locale getLocale() {
+        return locale;
+    }
+
+    public void setLocale(Locale locale) {
+        this.locale = locale;
     }
 }

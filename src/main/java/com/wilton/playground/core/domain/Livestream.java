@@ -9,6 +9,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -24,6 +26,8 @@ import java.net.URI;
 @Table(name = "livestream", uniqueConstraints = @UniqueConstraint(columnNames = {"game_id", "user_id"}))
 public class Livestream extends AbstractAuditingEntity<Long> {
     @Id
+    @GeneratedValue(strategy = GenerationType.AUTO)
+    @Column(name = "id")
     private Long id;
 
     @NotNull
@@ -38,19 +42,23 @@ public class Livestream extends AbstractAuditingEntity<Long> {
 
     @Enumerated(EnumType.STRING)
     @NotNull
+    @Column(name = "provider")
     private LivestreamProvider provider; // "twitch" or "youtube"
 
     @NotNull
+    @Column(name = "title")
     private String title;
 
-    @Column(length = 500)
+    @Column(name = "description", length = 500)
     private String description;
 
     @NotNull
+    @Column(name = "stream_url")
     private URI streamUrl;
 
     @Enumerated(EnumType.STRING)
     @NotNull
+    @Column(name = "status")
     private LivestreamStatus status;
 
     public Long getId() {

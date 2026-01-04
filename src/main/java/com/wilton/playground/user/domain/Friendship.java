@@ -5,11 +5,14 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.validation.constraints.NotNull;
 
 @Entity
 @Table(
@@ -21,25 +24,30 @@ import jakarta.persistence.UniqueConstraint;
             @Index(name = "friendship_status_idx", columnList = "friendship_status")
         })
 public class Friendship extends AbstractTimestampEntity<Long> {
-
     @Id
+    @GeneratedValue(strategy = GenerationType.AUTO)
+    @Column(name = "id")
     private Long id;
 
     /**
      * Canonical key: min(userA, userB) + ':' + max(userA, userB)
      * Guarantees bidirectional uniqueness at the DB level.
      */
-    @Column(name = "pair_key", nullable = false, updatable = false)
+    @NotNull
+    @Column(name = "pair_key", updatable = false)
     private String pairKey;
 
-    @Column(name = "requester_id", nullable = false)
+    @NotNull
+    @Column(name = "requester_id")
     private String requesterId;
 
-    @Column(name = "addressee_id", nullable = false)
+    @NotNull
+    @Column(name = "addressee_id")
     private String addresseeId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "friendship_status", nullable = false)
+    @NotNull
+    @Column(name = "friendship_status")
     private FriendshipStatus friendshipStatus;
 
     public Long getId() {

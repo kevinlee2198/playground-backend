@@ -19,17 +19,27 @@ A Java 21 Spring Boot application serving a GraphQL API, secured by Keycloak.
     Go to http://localhost:8081 and sign in with admin, admin
     Then follow https://wjw465150.gitbooks.io/keycloak-documentation/content/server_admin/topics/realms/create.html or use chatgpt to walk you through
     You can name the realm `playground-local`
-3. **Create a User In Keycloak**
+3. **Configure a Client**
+    Create a client for that realm. Use the following options:
+    Client type: OpenID Connect (OIDC)
+    Client ID: `playground-web-client`
+    Client Authentication: Off
+    Authentication flow: Standard flow, Direct Access Grants
+    Root URL: http://localhost:3000
+4. **Create a User In Keycloak**
     Follow https://wjw465150.gitbooks.io/keycloak-documentation/content/server_admin/topics/users/create-user.html
-4. **Update issuer-uri**:
+    Username: testuser
+    Password: password (set as not temporary)
+    Fill out the email and first/last names as well
+5. **Update issuer-uri**:
     In application-dev.yaml update the issuer-uri to be http://localhost:8081/realms/my-realm
     This will allow the server to know how to decode the JWT bearer token
-5. **Re-Run the App**:
+6. **Re-Run the App**:
     ```bash
     ./gradlew bootRun --args='--spring.profiles.active=dev'
     ```
    Due to the `org.springframework.boot:spring-boot-docker-compose` dependency this will trigger docker to spin up the deps
-6. **Get a JWT from the local Keycloak Server**
+7. **Get a JWT from the local Keycloak Server**
     ```bash
     curl --location 'http://localhost:8081/realms/{my-realm}/protocol/openid-connect/token' \
     --header 'Content-Type: application/x-www-form-urlencoded' \

@@ -13,6 +13,7 @@ import com.wilton.playground.core.controller.converter.TeamInstanceToTeamGraphQL
 import com.wilton.playground.core.controller.converter.UpdateGameInputGraphQLDtoToUpdateGameRequest;
 import com.wilton.playground.core.controller.converter.UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest;
 import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGraphQLDtoToUpdateInstanceSaveRequest;
+import com.wilton.playground.notification.controller.converter.RenderedNotificationToNotificationGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.BasketballBoxScoreToBasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.statistic.service.converter.BasketballBoxScoreSaveRequestToBasketballBoxScore;
@@ -52,6 +53,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new LivestreamToLivestreamGraphQLDto());
+        registry.addConverter(new RenderedNotificationToNotificationGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
         registry.addConverter(new PlaygroundUserToUserGraphQLDto());
         registry.addConverter(new SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest());
