@@ -9,6 +9,10 @@ spring:
     hibernate:
       ddl-auto: create
 
+  threads:
+    virtual:
+      enabled: true
+
 playground:
   cerbos:
     server:

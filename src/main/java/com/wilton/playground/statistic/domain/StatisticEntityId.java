@@ -2,6 +2,7 @@ package com.wilton.playground.statistic.domain;
 
 import jakarta.persistence.Embeddable;
 import java.io.Serializable;
+import java.util.Objects;
 
 @Embeddable
 public class StatisticEntityId implements Serializable {
@@ -29,5 +30,22 @@ public class StatisticEntityId implements Serializable {
 
     public void setGameId(Long gameId) {
         this.gameId = gameId;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        } else if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
+        StatisticEntityId that = (StatisticEntityId) o;
+        return Objects.equals(playerId, that.playerId)
+                && Objects.equals(gameId, that.gameId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(playerId, gameId);
     }
 }

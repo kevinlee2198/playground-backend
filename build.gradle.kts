@@ -30,7 +30,6 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-graphql")
 //	implementation("org.springframework.boot:spring-boot-starter-mail")
 //	implementation("org.springframework.boot:spring-boot-starter-quartz")
-//	implementation("org.springframework.boot:spring-boot-starter-rsocket")
 	implementation("org.springframework.boot:spring-boot-starter-security")
 	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 	implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
@@ -40,7 +39,6 @@ dependencies {
 	implementation("org.springframework.modulith:spring-modulith-starter-core")
 	implementation("org.springframework.modulith:spring-modulith-starter-jpa")
 	implementation("org.springframework.security:spring-security-messaging")
-//	implementation("org.springframework.security:spring-security-rsocket")
 
     implementation("dev.cerbos:cerbos-sdk-java:0.16.0")
     implementation("org.apache.commons:commons-collections4:4.5.0")
@@ -59,7 +57,6 @@ dependencies {
 	testImplementation("org.springframework.boot:spring-boot-starter-graphql-test")
 //	testImplementation("org.springframework.boot:spring-boot-starter-mail-test")
 //	testImplementation("org.springframework.boot:spring-boot-starter-quartz-test")
-//	testImplementation("org.springframework.boot:spring-boot-starter-rsocket-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-security-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-thymeleaf-test")
