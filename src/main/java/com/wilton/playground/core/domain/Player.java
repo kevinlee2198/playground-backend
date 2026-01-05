@@ -4,7 +4,6 @@ import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -14,7 +13,7 @@ import jakarta.validation.constraints.NotBlank;
 @Table(name = "player", indexes = @Index(name = "created_by_idx", columnList = "created_by"))
 public class Player extends AbstractAuditingEntity<Long> {
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue
     @Column(name = "id")
     private Long id;
 

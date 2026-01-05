@@ -8,6 +8,9 @@ type User implements Node {
     email: String!
 }
 
+"""
+The Friendship status between two users
+"""
 enum FriendshipStatus {
     PENDING,
     ACCEPTED,
@@ -15,6 +18,11 @@ enum FriendshipStatus {
     BLOCKED
 }
 
+"""
+The Friendship between two users
+Can be bidirectional - ACCEPTED status
+Can be unidirectional - PENDING status
+"""
 type Friendship {
     requesterId: ID!
     addresseeId: ID!
