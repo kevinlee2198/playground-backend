@@ -9,11 +9,11 @@ enum LivestreamStatus {
 }
 
 type Livestream {
-    gameId: ID!
+    user: User!
     provider: LivestreamProvider!
     title: String!
     description: String
-    url: String!
+    streamUrl: String!
     status: LivestreamStatus!
 }
 

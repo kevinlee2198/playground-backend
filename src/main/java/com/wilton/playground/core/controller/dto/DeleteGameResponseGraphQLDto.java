@@ -1,13 +1,13 @@
 package com.wilton.playground.core.controller.dto;
 
 public class DeleteGameResponseGraphQLDto {
-    private GameGraphQLDto game;
+    private Long id;
 
-    public GameGraphQLDto getGame() {
-        return game;
+    public Long getId() {
+        return id;
     }
 
-    public void setGame(GameGraphQLDto game) {
-        this.game = game;
+    public void setId(Long id) {
+        this.id = id;
     }
 }

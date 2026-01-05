@@ -10,9 +10,19 @@ import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.dto.EndLivestreamRequest;
 import com.wilton.playground.core.service.dto.StartLivestreamRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,11 +31,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class LivestreamController {
     private final LivestreamService livestreamService;
+    private final PlaygroundUserService userService;
     private final ConversionService conversionService;
 
     @Autowired
-    public LivestreamController(LivestreamService livestreamService, ConversionService conversionService) {
+    public LivestreamController(
+            LivestreamService livestreamService,
+            PlaygroundUserService userService,
+            ConversionService conversionService) {
         this.livestreamService = livestreamService;
+        this.userService = userService;
         this.conversionService = conversionService;
     }
 
@@ -51,5 +66,22 @@ public class LivestreamController {
         EndLivestreamResponseGraphQLDto response = new EndLivestreamResponseGraphQLDto();
         response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
         return response;
+    }
+
+    @BatchMapping(typeName = "Livestream")
+    public Map<LivestreamGraphQLDto, UserGraphQLDto> user(
+            List<LivestreamGraphQLDto> livestreams, @ContextValue PlaygroundPrincipal principal) {
+        Set<String> userIds =
+                livestreams.stream().map(LivestreamGraphQLDto::getUserId).collect(Collectors.toSet());
+        List<PlaygroundUser> users = userService.getUsers(userIds);
+        Map<String, PlaygroundUser> usersByUserId =
+                users.stream().collect(Collectors.toMap(PlaygroundUser::getId, Function.identity()));
+
+        // Map DTOs back to converted results
+        return livestreams.stream()
+                .collect(Collectors.toMap(
+                        Function.identity(),
+                        livestream -> conversionService.convert(
+                                usersByUserId.get(livestream.getUserId()), UserGraphQLDto.class)));
     }
 }

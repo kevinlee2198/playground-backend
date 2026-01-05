@@ -13,7 +13,6 @@ import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.CreatePlayerRequest;
 import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -82,10 +81,9 @@ public class PlayerController {
     public DeletePlayerResponseGraphQLDto deletePlayer(
             @Argument DeletePlayerInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        Optional<Player> player = playerService.deletePlayer(input.id(), playgroundPrincipal);
+        playerService.deletePlayer(input.id(), playgroundPrincipal);
         DeletePlayerResponseGraphQLDto response = new DeletePlayerResponseGraphQLDto();
-        player.ifPresent(
-                deletedPlayer -> response.setPlayer(conversionService.convert(deletedPlayer, PlayerGraphQLDto.class)));
+        response.setId(input.id());
         return response;
     }
 }

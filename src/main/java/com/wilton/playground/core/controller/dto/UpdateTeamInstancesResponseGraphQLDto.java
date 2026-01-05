@@ -2,7 +2,7 @@ package com.wilton.playground.core.controller.dto;
 
 import java.util.List;
 
-public class UpdateTeamInstanceGraphQLDto {
+public class UpdateTeamInstancesResponseGraphQLDto {
     private List<TeamInstanceGraphQLDto> teamInstances;
 
     public List<TeamInstanceGraphQLDto> getTeamInstances() {

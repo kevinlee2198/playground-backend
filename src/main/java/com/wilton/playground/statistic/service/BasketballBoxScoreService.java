@@ -22,14 +22,15 @@ public interface BasketballBoxScoreService {
     Window<BasketballBoxScore> getBoxScores(
             Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal);
 
+    BasketballBoxScore saveBoxScore(BasketballBoxScoreSaveRequest request, PlaygroundPrincipal principal);
+
     /**
      * Updates basketball box scores and creates a new ones if does not exist
      *
-     * @param saveRequest basketball box scores to save
+     * @param requests basketball box scores to save
      * @return saved basketball box scores
      */
-    List<BasketballBoxScore> saveBoxScores(
-            Set<BasketballBoxScoreSaveRequest> saveRequest, PlaygroundPrincipal principal);
+    List<BasketballBoxScore> saveBoxScores(Set<BasketballBoxScoreSaveRequest> requests, PlaygroundPrincipal principal);
 
     /**
      * Deletes box scores from all player + game combinations

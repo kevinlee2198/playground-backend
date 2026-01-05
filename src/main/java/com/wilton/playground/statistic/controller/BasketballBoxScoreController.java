@@ -10,6 +10,8 @@ import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreGraphQLD
 import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreSortInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.GameIdsAndPlayerIdsInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveBasketballBoxScoreInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveBasketballBoxScoreResponseGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveBasketballBoxScoresInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveBasketballBoxScoresResponseGraphQLDto;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
@@ -53,7 +55,7 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
             @Argument GameIdsAndPlayerIdsInputGraphQLDto input,
             @Argument List<BasketballBoxScoreSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         // 1. Build the Sort Object
         Sort sortObj = buildSort(sort);
 
@@ -62,7 +64,7 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Window<BasketballBoxScore> boxScores = basketballBoxScoreService.getBoxScores(
-                input.gameIds(), input.playerIds(), new Scrollable(position, limit, sortObj), playgroundPrincipal);
+                input.gameIds(), input.playerIds(), new Scrollable(position, limit, sortObj), principal);
         return boxScores.map(boxScore -> conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class));
     }
 
@@ -78,13 +80,25 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public SaveBasketballBoxScoresResponseGraphQLDto saveBasketballBoxScores(
+    public SaveBasketballBoxScoreResponseGraphQLDto saveBasketballBoxScore(
             @Argument SaveBasketballBoxScoreInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        BasketballBoxScoreSaveRequest request = conversionService.convert(input, BasketballBoxScoreSaveRequest.class);
+        BasketballBoxScore boxScore = basketballBoxScoreService.saveBoxScore(request, principal);
+        SaveBasketballBoxScoreResponseGraphQLDto response = new SaveBasketballBoxScoreResponseGraphQLDto();
+        response.setBasketballBoxScore(conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public SaveBasketballBoxScoresResponseGraphQLDto saveBasketballBoxScores(
+            @Argument SaveBasketballBoxScoresInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Set<BasketballBoxScoreSaveRequest> saveRequests = input.basketballBoxScores().stream()
                 .map(dto -> conversionService.convert(dto, BasketballBoxScoreSaveRequest.class))
                 .collect(Collectors.toSet());
-        List<BasketballBoxScore> boxScores = basketballBoxScoreService.saveBoxScores(saveRequests, playgroundPrincipal);
+        List<BasketballBoxScore> boxScores = basketballBoxScoreService.saveBoxScores(saveRequests, principal);
         SaveBasketballBoxScoresResponseGraphQLDto response = new SaveBasketballBoxScoresResponseGraphQLDto();
         response.setBasketballBoxScores(boxScores.stream()
                 .map(boxScore -> conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class))

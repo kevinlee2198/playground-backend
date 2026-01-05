@@ -123,7 +123,8 @@ input GameSortInput {
 """
 Create a new team instance
 """
-input CreateTeamInstanceRequest {
+input CreateTeamInstanceInput {
+  gameId: ID!
   name: String!
   description: String
   playerIds: [ID!]
@@ -139,7 +140,7 @@ input CreateTeamInstanceRequest {
 Update a team instance
 Fields not specified will not be updated
 """
-input UpdateTeamInstanceRequest {
+input UpdateTeamInstanceInput {
   id: ID!
   """
   If null will not be updated
@@ -155,28 +156,43 @@ input UpdateTeamInstanceRequest {
 }
 
 input CreateTeamInstancesInput {
-  gameId: ID!
-  teamInstances: [CreateTeamInstanceRequest!]!
+  teamInstances: [CreateTeamInstanceInput!]!
 }
 
 input UpdateTeamInstancesInput {
-  teamInstances: [UpdateTeamInstanceRequest!]!
+  teamInstances: [UpdateTeamInstanceInput!]!
+}
+
+input DeleteTeamInstanceInput {
+  id: ID!
 }
 
 input DeleteTeamInstancesInput {
   ids: [ID!]!
 }
 
+type CreateTeamInstanceResponse {
+  teamInstance: TeamInstance!
+}
+
 type CreateTeamInstancesResponse {
   teamInstances: [TeamInstance!]!
+}
+
+type UpdateTeamInstanceResponse {
+  teamInstance: TeamInstance!
 }
 
 type UpdateTeamInstancesResponse {
   teamInstances: [TeamInstance!]!
 }
 
+type DeleteTeamInstanceResponse implements DeleteResponse {
+  id: ID
+}
+
 type DeleteTeamInstancesResponse {
-  teamInstances: [TeamInstance!]
+  ids: [ID]!
 }
 
 input CreateGameInput {
@@ -201,8 +217,8 @@ type UpdateGameResponse {
   game: Game!
 }
 
-type DeleteGameResponse {
-  game: Game
+type DeleteGameResponse implements DeleteResponse {
+  id: ID
 }
 
 """

@@ -14,7 +14,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.TeamInstanceService;
-import com.wilton.playground.core.service.dto.CreateTeamInstancesRequest;
+import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
@@ -68,15 +68,50 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
     }
 
     @Override
+    public boolean isPlayerInGame(Long playerId, Long gameId) {
+        return teamInstanceRepository.existsByGame_IdAndPlayers_Id(gameId, playerId);
+    }
+
+    @Override
+    public Map<Long, Boolean> arePlayersInGame(Set<Long> playerIds, Long gameId) {
+        Set<Long> presentPlayerIds = teamInstanceRepository.findPlayerIdsInGame(gameId, playerIds);
+
+        return playerIds.stream().collect(Collectors.toMap(Function.identity(), presentPlayerIds::contains));
+    }
+
+    @Override
+    @Transactional
+    public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
+        canUserPerformActionStrict(
+                permissionService, principal, TEAM_INSTANCE_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
+
+        TeamInstance teamInstanceToSave = createTeamInstance(request);
+        return teamInstanceRepository.save(teamInstanceToSave);
+    }
+
+    @Override
     @Transactional
     public List<TeamInstance> createTeamInstances(
-            List<CreateTeamInstancesRequest> requests, PlaygroundPrincipal principal) {
+            List<CreateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, TEAM_INSTANCE_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
         List<TeamInstance> teamInstancesToSave =
                 requests.stream().map(this::createTeamInstance).toList();
         return teamInstanceRepository.saveAll(teamInstancesToSave);
+    }
+
+    @Override
+    public TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal) {
+        TeamInstance teamInstance = getTeamInstanceStrict(request.getId());
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                TEAM_INSTANCE_RESOURCE_NAME,
+                teamInstance,
+                PlaygroundResourceAction.UPDATE);
+        updateTeamInstance(request, teamInstance);
+        return teamInstanceRepository.save(teamInstance);
     }
 
     @Override
@@ -105,7 +140,7 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
         return teamInstanceRepository.saveAll(teamInstanceMap.values());
     }
 
-    private TeamInstance createTeamInstance(CreateTeamInstancesRequest request) {
+    private TeamInstance createTeamInstance(CreateTeamInstanceRequest request) {
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setName(request.getName());
         teamInstance.setDescription(request.getDescription());
@@ -133,6 +168,21 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
     }
 
     @Override
+    public Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal) {
+        Optional<TeamInstance> teamInstance = getTeamInstance(id);
+        teamInstance.ifPresent(foundTeamInstance -> {
+            canUserPerformActionStrict(
+                    permissionService,
+                    principal,
+                    TEAM_INSTANCE_RESOURCE_NAME,
+                    foundTeamInstance,
+                    PlaygroundResourceAction.DELETE);
+            teamInstanceRepository.deleteById(id);
+        });
+        return teamInstance;
+    }
+
+    @Override
     @Transactional
     public List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
         List<TeamInstance> teamInstances = teamInstanceRepository.findAllById(ids);
@@ -148,14 +198,16 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Window<TeamInstance> getTeamInstancesByGameId(Long gameId, Scrollable scrollable) {
-        return teamInstanceRepository.findByGameId(
+        return teamInstanceRepository.findByGame_Id(
                 gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Map<Long, List<Player>> getPlayersInTeamInstances(Set<Long> teamInstanceIds) {
-        return teamInstanceRepository.findAllById(teamInstanceIds).stream()
+        return teamInstanceRepository.findAllByIdIn(teamInstanceIds).stream()
                 .collect(Collectors.toMap(
                         TeamInstance::getId, teamInstance -> new ArrayList<>(teamInstance.getPlayers())));
     }

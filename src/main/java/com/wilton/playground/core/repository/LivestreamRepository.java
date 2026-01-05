@@ -9,7 +9,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface LivestreamRepository extends JpaRepository<Livestream, Long> {
-    Optional<Livestream> findByUserIdAndGameId(String userId, Long gameId);
+    Optional<Livestream> findByUser_IdAndGame_Id(String userId, Long gameId);
 
-    Window<Livestream> findByGameId(Long gameId, ScrollPosition position, Limit limit, Sort sort);
+    Window<Livestream> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 }

@@ -4,7 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.service.dto.CreateTeamInstancesRequest;
+import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.List;
@@ -24,16 +24,31 @@ public interface TeamInstanceService {
 
     TeamInstance getTeamInstanceStrict(Long id) throws ResourceNotFoundException;
 
-    List<TeamInstance> createTeamInstances(List<CreateTeamInstancesRequest> requests, PlaygroundPrincipal principal);
+    boolean isPlayerInGame(Long playerId, Long gameId);
+
+    Map<Long, Boolean> arePlayersInGame(Set<Long> playerIds, Long gameId);
+
+    TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
+
+    List<TeamInstance> createTeamInstances(List<CreateTeamInstanceRequest> requests, PlaygroundPrincipal principal);
 
     /**
      * Save team instances
-     * @param updateTeamInstanceRequests
+     * @param request
      * @param principal
      * @return
      */
-    List<TeamInstance> updateTeamInstances(
-            List<UpdateTeamInstanceRequest> updateTeamInstanceRequests, PlaygroundPrincipal principal);
+    TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal);
+
+    /**
+     * Save team instances
+     * @param request
+     * @param principal
+     * @return
+     */
+    List<TeamInstance> updateTeamInstances(List<UpdateTeamInstanceRequest> request, PlaygroundPrincipal principal);
+
+    Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal);
 
     List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal);
 

@@ -9,6 +9,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.statistic.domain.StatisticEntityId;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.domain.basketball.GenericShotGroup;
@@ -24,7 +25,6 @@ import java.util.Set;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,7 +39,6 @@ public class BasketballBoxScoreServiceImpl
 
     private final BasketballBoxScoreRepository basketballBoxScoreRepository;
     private final ApplicationEventPublisher publisher; // todo - switch the an external queue
-    private final ConversionService conversionService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -48,19 +47,19 @@ public class BasketballBoxScoreServiceImpl
     public BasketballBoxScoreServiceImpl(
             BasketballBoxScoreRepository basketballBoxScoreRepository,
             GameService gameService,
+            TeamInstanceService teamInstanceService,
             PlayerRepository playerRepository,
             ApplicationEventPublisher publisher,
-            ConversionService conversionService,
             PermissionService permissionService) {
         super(
                 BASKETBALL_BOX_SCORE_RESOURCE_NAME,
                 SportType.BASKETBALL,
                 gameService,
+                teamInstanceService,
                 playerRepository,
                 permissionService);
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
         this.publisher = publisher;
-        this.conversionService = conversionService;
     }
 
     @Override
@@ -72,9 +71,25 @@ public class BasketballBoxScoreServiceImpl
 
     @Override
     @Transactional
+    public BasketballBoxScore saveBoxScore(BasketballBoxScoreSaveRequest request, PlaygroundPrincipal principal) {
+        List<BasketballBoxScore> boxScoreToSave = super.convertSaveRequestsToEntities(Set.of(request), principal);
+        BasketballBoxScore boxScore = basketballBoxScoreRepository.save(boxScoreToSave.getFirst());
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                publisher.publishEvent(
+                        new BasketballScoreChangeEvent(boxScore.getId().getGameId()));
+            }
+        });
+        return boxScore;
+    }
+
+    @Override
+    @Transactional
     public List<BasketballBoxScore> saveBoxScores(
-            Set<BasketballBoxScoreSaveRequest> saveRequests, PlaygroundPrincipal principal) {
-        List<BasketballBoxScore> boxScoresToSave = super.convertSaveRequestsToEntities(saveRequests, principal);
+            Set<BasketballBoxScoreSaveRequest> requests, PlaygroundPrincipal principal) {
+        List<BasketballBoxScore> boxScoresToSave = super.convertSaveRequestsToEntities(requests, principal);
         List<BasketballBoxScore> boxScores = basketballBoxScoreRepository.saveAll(boxScoresToSave);
 
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -158,12 +173,6 @@ public class BasketballBoxScoreServiceImpl
         entity.calculateFieldGoals();
         entity.calculateTotalRebounds();
         return entity;
-    }
-
-    @Override
-    protected BasketballBoxScore convertSaveRequestToEntity(BasketballBoxScoreSaveRequest req) {
-        // DTO Conversion assumes fields match. Ensure DTO has basic stats.
-        return conversionService.convert(req, BasketballBoxScore.class);
     }
 
     @Override

@@ -7,7 +7,7 @@ resourcePolicy:
   resource: "livestream"
   rules:
     - actions:
-        - create
+        - start
         - read
       effect: EFFECT_ALLOW
       roles:

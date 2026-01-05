@@ -1,16 +1,23 @@
 package com.wilton.playground.core.controller;
 
+import com.wilton.playground.core.controller.dto.CreateTeamInstanceInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.CreateTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.CreateTeamInstancesInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.CreateTeamInstancesResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.DeleteTeamInstanceInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.DeleteTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.DeleteTeamInstancesInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.DeleteTeamInstancesResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto; // Import the DTO
-import com.wilton.playground.core.controller.dto.UpdateTeamInstanceGraphQLDto;
+import com.wilton.playground.core.controller.dto.UpdateTeamInstanceInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.UpdateTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateTeamInstancesInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.UpdateTeamInstancesResponseGraphQLDto;
 import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.TeamInstanceService;
-import com.wilton.playground.core.service.dto.CreateTeamInstancesRequest;
+import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.Collections;
@@ -45,12 +52,24 @@ public class TeamInstanceController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
+    public CreateTeamInstanceResponseGraphQLDto createTeamInstance(
+            @Argument CreateTeamInstanceInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        CreateTeamInstanceRequest request = conversionService.convert(input, CreateTeamInstanceRequest.class);
+        TeamInstanceGraphQLDto savedTeamInstance = conversionService.convert(
+                teamInstanceService.createTeamInstance(request, playgroundPrincipal), TeamInstanceGraphQLDto.class);
+        CreateTeamInstanceResponseGraphQLDto response = new CreateTeamInstanceResponseGraphQLDto();
+        response.setTeamInstance(savedTeamInstance);
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
     public CreateTeamInstancesResponseGraphQLDto createTeamInstances(
             @Argument CreateTeamInstancesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        List<CreateTeamInstancesRequest> requests = input.teamInstances().stream()
-                .map(dto -> conversionService.convert(dto, CreateTeamInstancesRequest.class))
-                .peek(request -> request.setGameId(input.gameId()))
+        List<CreateTeamInstanceRequest> requests = input.teamInstances().stream()
+                .map(dto -> conversionService.convert(dto, CreateTeamInstanceRequest.class))
                 .toList();
         List<TeamInstanceGraphQLDto> savedTeamInstances =
                 teamInstanceService.createTeamInstances(requests, playgroundPrincipal).stream()
@@ -64,7 +83,20 @@ public class TeamInstanceController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UpdateTeamInstanceGraphQLDto updateTeamInstances(
+    public UpdateTeamInstanceResponseGraphQLDto updateTeamInstance(
+            @Argument UpdateTeamInstanceInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        UpdateTeamInstanceRequest request = conversionService.convert(input, UpdateTeamInstanceRequest.class);
+        TeamInstanceGraphQLDto savedTeamInstance = conversionService.convert(
+                teamInstanceService.updateTeamInstance(request, playgroundPrincipal), TeamInstanceGraphQLDto.class);
+        UpdateTeamInstanceResponseGraphQLDto response = new UpdateTeamInstanceResponseGraphQLDto();
+        response.setTeamInstance(savedTeamInstance);
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public UpdateTeamInstancesResponseGraphQLDto updateTeamInstances(
             @Argument UpdateTeamInstancesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         List<UpdateTeamInstanceRequest> requests = input.teamInstances().stream()
@@ -75,8 +107,19 @@ public class TeamInstanceController {
                         .map(savedTeamInstance ->
                                 conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class))
                         .toList();
-        UpdateTeamInstanceGraphQLDto response = new UpdateTeamInstanceGraphQLDto();
+        UpdateTeamInstancesResponseGraphQLDto response = new UpdateTeamInstancesResponseGraphQLDto();
         response.setTeamInstances(savedTeamInstances);
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public DeleteTeamInstanceResponseGraphQLDto deleteTeamInstance(
+            @Argument DeleteTeamInstanceInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        teamInstanceService.deleteTeamInstance(input.id(), playgroundPrincipal);
+        DeleteTeamInstanceResponseGraphQLDto response = new DeleteTeamInstanceResponseGraphQLDto();
+        response.setId(input.id());
         return response;
     }
 
@@ -85,13 +128,10 @@ public class TeamInstanceController {
     public DeleteTeamInstancesResponseGraphQLDto deleteTeamInstances(
             @Argument DeleteTeamInstancesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        List<TeamInstanceGraphQLDto> deletedTeamInstances =
-                teamInstanceService.deleteTeamInstances(input.ids(), playgroundPrincipal).stream()
-                        .map(savedTeamInstance ->
-                                conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class))
-                        .toList();
+        List<TeamInstance> deletedTeamInstances =
+                teamInstanceService.deleteTeamInstances(input.ids(), playgroundPrincipal);
         DeleteTeamInstancesResponseGraphQLDto response = new DeleteTeamInstancesResponseGraphQLDto();
-        response.setTeamInstances(deletedTeamInstances);
+        response.setIds(deletedTeamInstances.stream().map(TeamInstance::getId).toList());
         return response;
     }
 

@@ -25,6 +25,9 @@ public class PermissionActionsOnResource {
     }
 
     public String[] getResourceActionsAsStrings() {
-        return resourceActions.stream().map(PlaygroundResourceAction::toString).toArray(String[]::new);
+        return resourceActions.stream()
+                .map(PlaygroundResourceAction::toString)
+                .map(String::toLowerCase)
+                .toArray(String[]::new);
     }
 }

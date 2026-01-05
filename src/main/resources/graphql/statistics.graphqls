@@ -60,10 +60,10 @@ input BoxScoreSortInput {
 }
 
 input SaveBasketballBoxScoresInput {
-    basketballBoxScores: [SaveBasketballBoxScoreRequest!]!
+    basketballBoxScores: [SaveBasketballBoxScoreInput!]!
 }
 
-input SaveBasketballBoxScoreRequest {
+input SaveBasketballBoxScoreInput {
     playerId: ID!
     gameId: ID!
     defensiveRebounds: Int
@@ -83,4 +83,8 @@ input SaveBasketballBoxScoreRequest {
 
 type SaveBasketballBoxScoresResponse {
     basketballBoxScores: [BasketballBoxScore!]!
+}
+
+type SaveBasketballBoxScoreResponse {
+    basketballBoxScore: BasketballBoxScore!
 }

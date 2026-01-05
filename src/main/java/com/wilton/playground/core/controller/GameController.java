@@ -31,7 +31,6 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -149,9 +148,9 @@ public class GameController {
     public DeleteGameResponseGraphQLDto deleteGame(
             @Argument DeleteGameInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        Optional<Game> game = gameService.deleteGame(input.id(), playgroundPrincipal);
+        gameService.deleteGame(input.id(), playgroundPrincipal);
         DeleteGameResponseGraphQLDto response = new DeleteGameResponseGraphQLDto();
-        game.ifPresent(value -> response.setGame(conversionService.convert(value, GameGraphQLDto.class)));
+        response.setId(input.id());
         return response;
     }
 

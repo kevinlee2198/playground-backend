@@ -2,7 +2,7 @@ package com.wilton.playground.configuration;
 
 import com.wilton.playground.core.controller.converter.CreateGameInputGraphQLDtoToCreateGameRequest;
 import com.wilton.playground.core.controller.converter.CreatePlayerInputGraphQLDtoToCreatePlayerRequest;
-import com.wilton.playground.core.controller.converter.CreateTeamInstanceRequestGraphQLDtoToCreateTeamInstancesRequest;
+import com.wilton.playground.core.controller.converter.CreateTeamInstanceInputGraphQLDtoToCreateTeamInstancesRequest;
 import com.wilton.playground.core.controller.converter.EndLivestreamInputGraphQLDtoToEndLivestreamRequest;
 import com.wilton.playground.core.controller.converter.GameFilterInputGraphQLDtoToQueryGameRequest;
 import com.wilton.playground.core.controller.converter.GameToGameGraphQLDto;
@@ -15,7 +15,7 @@ import com.wilton.playground.core.controller.converter.UpdatePlayerInputGraphQLD
 import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGraphQLDtoToUpdateInstanceSaveRequest;
 import com.wilton.playground.notification.controller.converter.RenderedNotificationToNotificationGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.BasketballBoxScoreToBasketballBoxScoreGraphQLDto;
-import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest;
+import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreInputGraphQLDtoToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -46,7 +46,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new BasketballBoxScoreToBasketballBoxScoreGraphQLDto());
         registry.addConverter(new CreateGameInputGraphQLDtoToCreateGameRequest());
         registry.addConverter(new CreatePlayerInputGraphQLDtoToCreatePlayerRequest());
-        registry.addConverter(new CreateTeamInstanceRequestGraphQLDtoToCreateTeamInstancesRequest());
+        registry.addConverter(new CreateTeamInstanceInputGraphQLDtoToCreateTeamInstancesRequest());
         registry.addConverter(new EndLivestreamInputGraphQLDtoToEndLivestreamRequest());
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
         registry.addConverter(new GameToGameGraphQLDto());
@@ -54,7 +54,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new RenderedNotificationToNotificationGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
         registry.addConverter(new PlaygroundUserToUserGraphQLDto());
-        registry.addConverter(new SaveBasketballBoxScoreRequestGraphQLDtoToBasketballBoxScoreSaveRequest());
+        registry.addConverter(new SaveBasketballBoxScoreInputGraphQLDtoToBasketballBoxScoreSaveRequest());
         registry.addConverter(new StartLivestreamInputGraphQLDtoToStartLivestreamRequest());
         registry.addConverter(new UpdateGameInputGraphQLDtoToUpdateGameRequest());
         registry.addConverter(new UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest());

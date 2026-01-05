@@ -3,13 +3,13 @@ package com.wilton.playground.core.controller.dto;
 import java.util.List;
 
 public class DeleteTeamInstancesResponseGraphQLDto {
-    private List<TeamInstanceGraphQLDto> teamInstances;
+    private List<Long> ids;
 
-    public List<TeamInstanceGraphQLDto> getTeamInstances() {
-        return teamInstances;
+    public List<Long> getIds() {
+        return ids;
     }
 
-    public void setTeamInstances(List<TeamInstanceGraphQLDto> teamInstances) {
-        this.teamInstances = teamInstances;
+    public void setIds(List<Long> ids) {
+        this.ids = ids;
     }
 }

@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.graphql.data.ArgumentValue;
 
-public record UpdateTeamInstanceRequestGraphQLDto(
+public record UpdateTeamInstanceInputGraphQLDto(
         @NotNull Long id,
         ArgumentValue<String> name,
         ArgumentValue<String> description,

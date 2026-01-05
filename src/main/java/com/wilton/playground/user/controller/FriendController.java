@@ -46,7 +46,7 @@ public class FriendController {
             ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
         Limit limit = Limit.of(subrange.count().orElse(20));
-        Sort sort = Sort.by("pair_key");
+        Sort sort = Sort.by("pairKey");
 
         return friendshipService
                 .getFriends(new Scrollable(position, limit, sort), principal)

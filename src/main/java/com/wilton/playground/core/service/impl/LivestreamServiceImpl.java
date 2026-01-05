@@ -18,6 +18,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class LivestreamServiceImpl implements LivestreamService {
@@ -41,11 +42,13 @@ public class LivestreamServiceImpl implements LivestreamService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Window<Livestream> getLivestreamsForGame(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return livestreamRepository.findByGameId(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        return livestreamRepository.findByGame_Id(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override
+    @Transactional
     public Livestream startLivestream(StartLivestreamRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, LIVESTREAM_ENTITY_NAME, null, PlaygroundResourceAction.START);
@@ -61,9 +64,10 @@ public class LivestreamServiceImpl implements LivestreamService {
     }
 
     @Override
+    @Transactional
     public Livestream endLivestream(EndLivestreamRequest request, PlaygroundPrincipal principal) {
         Livestream livestream = livestreamRepository
-                .findByUserIdAndGameId(principal.id(), request.getGameId())
+                .findByUser_IdAndGame_Id(principal.id(), request.getGameId())
                 .orElseThrow(() -> new ResourceNotFoundException(LIVESTREAM_ENTITY_NAME, "userId", principal.id()));
         canUserPerformActionStrict(
                 permissionService, principal, LIVESTREAM_ENTITY_NAME, livestream, PlaygroundResourceAction.END);

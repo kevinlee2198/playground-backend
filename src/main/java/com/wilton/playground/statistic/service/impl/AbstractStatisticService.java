@@ -9,18 +9,22 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.AbstractConnectionService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.StatisticEntityId;
 import com.wilton.playground.statistic.service.dto.AbstractStatisticSaveRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,17 +42,20 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected final SportType sportType;
     protected final GameService gameService;
     protected final PlayerRepository playerRepository;
+    protected final TeamInstanceService teamInstanceService;
 
     protected AbstractStatisticService(
             String resourceName,
             SportType sportType,
             GameService gameService,
+            TeamInstanceService teamInstanceService,
             PlayerRepository playerRepository,
             PermissionService permissionService) {
         super(resourceName, permissionService);
         this.sportType = sportType;
         this.gameService = gameService;
         this.playerRepository = playerRepository;
+        this.teamInstanceService = teamInstanceService;
     }
 
     protected Window<T> getStatistics(StatisticFetchQuery fetchQuery, PlaygroundPrincipal principal) {
@@ -61,19 +68,20 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
     protected List<T> convertSaveRequestsToEntities(Set<S> saveRequests, PlaygroundPrincipal principal) {
         // 1. Pre-fetch Data
-        Set<Long> gameIds = saveRequests.stream()
-                .map(AbstractStatisticSaveRequest::getGameId)
-                .collect(Collectors.toSet());
+        Set<Long> gameIds = new HashSet<>();
+        Map<Long, Player> playerProxyMap = new HashMap<>();
+        Set<StatisticEntityId> idsToFind = new HashSet<>();
+        Map<Long, Set<Long>> gameIdToPlayerIds = new HashMap<>();
+
+        for (S saveRequest : saveRequests) {
+            gameIds.add(saveRequest.getGameId());
+            playerProxyMap.put(saveRequest.getPlayerId(), playerRepository.getReferenceById(saveRequest.getPlayerId()));
+            idsToFind.add(new StatisticEntityId(saveRequest.getPlayerId(), saveRequest.getGameId()));
+            gameIdToPlayerIds
+                    .computeIfAbsent(saveRequest.getGameId(), gameId -> new HashSet<>())
+                    .add(saveRequest.getPlayerId());
+        }
         Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType);
-
-        Map<Long, Player> playerProxyMap = saveRequests.stream()
-                .map(AbstractStatisticSaveRequest::getPlayerId)
-                .distinct()
-                .collect(Collectors.toMap(Function.identity(), playerRepository::getReferenceById));
-
-        Set<StatisticEntityId> idsToFind = saveRequests.stream()
-                .map(r -> new StatisticEntityId(r.getPlayerId(), r.getGameId()))
-                .collect(Collectors.toSet());
 
         Map<StatisticEntityId, T> existingEntities =
                 findAllById(idsToFind).stream().collect(Collectors.toMap(T::getId, Function.identity()));
@@ -103,13 +111,34 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         }
 
         // 3. Execute Batch Check
-        Map<String, Map<PlaygroundResourceAction, Boolean>> permissions = permissionService
-                .hasPermission(convertPlaygroundUserToPermissionPrincipal(principal), permissionChecks)
-                .entrySet()
-                .stream()
-                .collect(Collectors.toMap(e -> e.getKey().getId(), Map.Entry::getValue));
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> permissionsResult =
+                permissionService.hasPermission(
+                        convertPlaygroundUserToPermissionPrincipal(principal), permissionChecks);
 
-        // 4. Validate & Prepare Saves
+        boolean createPermission = false;
+        Map<String, Map<PlaygroundResourceAction, Boolean>> permissions = new HashMap<>();
+        for (Map.Entry<PermissionResource, Map<PlaygroundResourceAction, Boolean>> result :
+                permissionsResult.entrySet()) {
+            if (result.getKey().getId() == null) {
+                createPermission = result.getValue().get(PlaygroundResourceAction.CREATE);
+            } else {
+                permissions.put(result.getKey().getId(), result.getValue());
+            }
+        }
+
+        // 4. Validate that all players are actually in the games
+        for (Map.Entry<Long, Set<Long>> entry : gameIdToPlayerIds.entrySet()) {
+            Map<Long, Boolean> arePlayersInGame =
+                    teamInstanceService.arePlayersInGame(entry.getValue(), entry.getKey());
+            for (Map.Entry<Long, Boolean> isPlayerPresent : arePlayersInGame.entrySet()) {
+                if (!isPlayerPresent.getValue()) {
+                    throw new IllegalArgumentException(
+                            "Player " + isPlayerPresent.getKey() + " is not in Game " + isPlayerPresent.getKey());
+                }
+            }
+        }
+
+        // 5. Validate & Prepare Saves
         List<T> toSave = new ArrayList<>();
 
         for (Map.Entry<String, S> entry : resourceIdToRequestMap.entrySet()) {
@@ -117,13 +146,20 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             S req = entry.getValue();
             StatisticEntityId id = new StatisticEntityId(req.getPlayerId(), req.getGameId());
             T existingEntity = existingEntities.get(id);
-            boolean isUpdate = existingEntity == null;
+            boolean isUpdate = existingEntity != null;
+            PlaygroundResourceAction requiredAction;
 
-            Map<PlaygroundResourceAction, Boolean> perms = permissions.get(resourceKey);
-            PlaygroundResourceAction requiredAction =
-                    isUpdate ? PlaygroundResourceAction.UPDATE : PlaygroundResourceAction.CREATE;
+            boolean canPerformAction;
+            if (isUpdate) {
+                requiredAction = PlaygroundResourceAction.UPDATE;
+                Map<PlaygroundResourceAction, Boolean> perms = permissions.get(resourceKey);
+                canPerformAction = perms == null || !perms.getOrDefault(PlaygroundResourceAction.UPDATE, false);
+            } else {
+                canPerformAction = createPermission;
+                requiredAction = PlaygroundResourceAction.CREATE;
+            }
 
-            if (perms == null || !perms.getOrDefault(requiredAction, false)) {
+            if (!canPerformAction) {
                 throw new AccessDeniedException(String.format(
                         "User cannot %s box score [Player: %d, Game: %d]",
                         requiredAction, req.getPlayerId(), req.getGameId()));
@@ -202,8 +238,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected abstract T updateStatisticEntity(T entity, S req);
     // Abstract Methods
     protected abstract List<T> findAllById(Set<StatisticEntityId> idsToFind);
-
-    protected abstract T convertSaveRequestToEntity(S req);
 
     protected abstract void deleteEntities(List<StatisticEntityId> ids);
 

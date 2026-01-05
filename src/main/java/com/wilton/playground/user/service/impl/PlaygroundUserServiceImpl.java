@@ -11,6 +11,7 @@ import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PlaygroundUserServiceImpl implements PlaygroundUserService {
@@ -22,21 +23,25 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<PlaygroundUser> getUser(String id) {
         return playgroundUserRepository.findById(id);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PlaygroundUser getUserStrict(String id) {
         return getUser(id).orElseThrow(() -> new ResourceNotFoundException("user", "id", id));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<PlaygroundUser> getUsers(Collection<String> ids) {
         return playgroundUserRepository.findAllById(ids);
     }
 
     @Override
+    @Transactional
     public PlaygroundUser createUser(Jwt jwt) {
         PlaygroundUser playgroundUser = new PlaygroundUser();
         playgroundUser.setId(jwt.getSubject());

@@ -39,6 +39,7 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<Game> getGame(Long id, PlaygroundPrincipal principal) {
         Optional<Game> game = gameRepository.findById(id);
         game.ifPresent(value -> canUserPerformActionStrict(
@@ -47,26 +48,31 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<Game> getGame(Long id) {
         return gameRepository.findById(id);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Game getGameStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException {
         return getGame(id, principal).orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Game getGameStrict(Long id) throws ResourceNotFoundException {
         return getGame(id).orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Game> getGames(Set<Long> ids) {
         return gameRepository.findAllById(ids);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Game> getGames(Set<Long> ids, PlaygroundPrincipal principal) {
         List<Game> games = getGames(ids);
 

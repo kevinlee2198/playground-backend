@@ -60,6 +60,6 @@ type UpdatePlayerResponse {
     player: Player!
 }
 
-type DeletePlayerResponse {
-    player: Player
+type DeletePlayerResponse implements DeleteResponse{
+    id: ID
 }

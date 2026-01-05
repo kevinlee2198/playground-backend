@@ -61,6 +61,7 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<RenderedNotification> readNotifications(Set<Long> ids, PlaygroundPrincipal principal) {
         List<Notification> notifications = notificationRepository.findByIdInAndUserId(ids, principal.id());
         notifications.forEach(Notification::read);
