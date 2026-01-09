@@ -49,7 +49,7 @@ services:
 
   # --- 3. KEYCLOAK SERVER ---
   keycloak:
-    image: quay.io/keycloak/keycloak:24.0.4
+    image: quay.io/keycloak/keycloak:26.5.0
     container_name: keycloak
     command: start-dev
     environment:
@@ -57,11 +57,10 @@ services:
       KC_DB_URL: jdbc:postgresql://keycloak-postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: password
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: admin
-      KC_PROXY: edge
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     ports:
-      - "8081:8080" # Host 8081 -> Container 8080
+      - "8081:8080" # Host 8081 -> Container 8080 - might need to map 127.0.0.0 on macos
     depends_on:
       keycloak-postgres:
         condition: service_healthy
