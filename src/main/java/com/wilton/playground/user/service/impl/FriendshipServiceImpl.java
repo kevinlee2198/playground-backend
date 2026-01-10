@@ -198,10 +198,24 @@ public class FriendshipServiceImpl implements FriendshipService {
     }
 
     @Override
+    @Transactional
     public Optional<Friendship> unfriend(String addresseeId, PlaygroundPrincipal principal) {
         String pairKey = buildPairKey(addresseeId, principal.id());
         Optional<Friendship> friendshipOptional = friendshipRepository.findByPairKey(pairKey);
         friendshipOptional.ifPresent(friendshipRepository::delete);
         return friendshipOptional;
+    }
+
+    @Override
+    public Window<Friendship> getFriendships(
+            Set<String> userIds, Scrollable scrollable, PlaygroundPrincipal principal) {
+        return friendshipRepository.findByRequesterIdAndAddresseeIdInOrAddresseeIdAndRequesterIdIn(
+                principal.id(),
+                userIds,
+                principal.id(),
+                userIds,
+                scrollable.position(),
+                scrollable.limit(),
+                scrollable.sort());
     }
 }

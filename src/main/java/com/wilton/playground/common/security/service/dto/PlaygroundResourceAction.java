@@ -8,7 +8,9 @@ public enum PlaygroundResourceAction {
     UPDATE,
     DELETE,
     START,
-    END;
+    END,
+    ADD,
+    REMOVE;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

@@ -3,6 +3,7 @@ package com.wilton.playground.user.repository;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -17,6 +18,15 @@ public interface FriendshipRepository extends JpaRepository<Friendship, String> 
             String requesterId,
             FriendshipStatus status2,
             String addresseeId,
+            ScrollPosition position,
+            Limit limit,
+            Sort sort);
+
+    Window<Friendship> findByRequesterIdAndAddresseeIdInOrAddresseeIdAndRequesterIdIn(
+            String userId,
+            Set<String> userIds,
+            String userIdAgain,
+            Set<String> userIdsAgain,
             ScrollPosition position,
             Limit limit,
             Sort sort);
