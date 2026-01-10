@@ -1,0 +1,166 @@
+package com.wilton.playground.notification.service.impl;
+
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.notification.domain.ChatMessage;
+import com.wilton.playground.notification.domain.ChatRoom;
+import com.wilton.playground.notification.domain.ChatRoomMemberId;
+import com.wilton.playground.notification.domain.TextChatMessage;
+import com.wilton.playground.notification.repository.ChatMessageRepository;
+import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
+import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.service.ChatMessageService;
+import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
+import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
+import com.wilton.playground.notification.service.dto.UpdateMessageRequest;
+import com.wilton.playground.notification.service.dto.UpdateTextMessageRequest;
+import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import java.time.Instant;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Window;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ChatMessageServiceImpl implements ChatMessageService {
+    private final ChatMessageRepository chatMessageRepository;
+    private final ChatRoomRepository chatRoomRepository;
+    private final ChatRoomMemberRepository chatRoomMemberRepository;
+    private final PlaygroundUserRepository playgroundUserRepository;
+    private final PermissionService permissionService;
+
+    @Autowired
+    public ChatMessageServiceImpl(
+            ChatMessageRepository chatMessageRepository,
+            ChatRoomRepository chatRoomRepository,
+            ChatRoomMemberRepository chatRoomMemberRepository,
+            PlaygroundUserRepository playgroundUserRepository,
+            PermissionService permissionService) {
+        this.chatMessageRepository = chatMessageRepository;
+        this.chatRoomRepository = chatRoomRepository;
+        this.chatRoomMemberRepository = chatRoomMemberRepository;
+        this.playgroundUserRepository = playgroundUserRepository;
+        this.permissionService = permissionService;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ChatMessage getChatMessageStrict(Long id, PlaygroundPrincipal principal) {
+        return chatMessageRepository
+                .findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("chat-message", "id", id));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<ChatMessage> getMessages(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal) {
+        ChatRoom chatRoom = chatRoomRepository
+                .findById(chatRoomId)
+                .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", chatRoomId));
+        boolean isChatRoomMember = isChatRoomMember(chatRoomId, principal.id());
+
+        // todo - send to permission service
+        return chatMessageRepository
+                .findByRoomId(chatRoom.getId(), scrollable.position(), scrollable.limit(), scrollable.sort())
+                .map(this::removeDeletedContent);
+    }
+
+    private ChatMessage removeDeletedContent(ChatMessage chatMessage) {
+        if (chatMessage instanceof TextChatMessage) {
+            ((TextChatMessage) chatMessage).setContent(null);
+        }
+        return chatMessage;
+    }
+
+    @Override
+    @Transactional
+    public ChatMessage sendMessage(SendChatMessageRequest request, PlaygroundPrincipal principal) {
+        ChatRoom chatRoom = chatRoomRepository
+                .findById(request.getChatRoomId())
+                .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", request.getChatRoomId()));
+        boolean isChatRoomMember = isChatRoomMember(chatRoom.getId(), principal.id());
+
+        ChatMessage chatMessageToSave = convertSendMessageRequestToChatMessage(request, principal);
+        ChatMessage savedMessage = chatMessageRepository.save(chatMessageToSave);
+
+        // Update the chat room modified date
+        chatRoom.setLastModifiedDate(Instant.now());
+        chatRoomRepository.save(chatRoom);
+        return savedMessage;
+    }
+
+    @Override
+    @Transactional
+    public ChatMessage updateMessage(UpdateMessageRequest request, PlaygroundPrincipal principal) {
+        ChatMessage chatMessage = getChatMessageStrict(request.getId(), principal);
+        ChatRoom chatRoom = chatMessage.getRoom();
+        boolean isChatRoomMember = isChatRoomMember(chatRoom.getId(), principal.id());
+
+        TextChatMessage savedMessage =
+                updateTextMessage((TextChatMessage) chatMessage, (UpdateTextMessageRequest) request);
+
+        // Update the chat room modified date
+        chatRoom.setLastModifiedDate(Instant.now());
+        chatRoomRepository.save(chatRoom);
+        return savedMessage;
+    }
+
+    private TextChatMessage updateTextMessage(TextChatMessage message, UpdateTextMessageRequest request) {
+        message.setContent(request.getMessage());
+        return chatMessageRepository.save(message);
+    }
+
+    @Override
+    @Transactional
+    public Optional<ChatMessage> deleteMessage(Long id, PlaygroundPrincipal principal) {
+        ChatRoom chatRoom =
+                chatRoomRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", id));
+        boolean isChatRoomMember = isChatRoomMember(chatRoom.getId(), principal.id());
+        Optional<ChatMessage> chatMessageOptional = chatMessageRepository.findById(id);
+        if (chatMessageOptional.isEmpty()) {
+            return chatMessageOptional;
+        }
+
+        ChatMessage chatMessage = chatMessageOptional.get();
+        chatMessage.setDeletedDate(Instant.now());
+
+        ChatMessage savedMessage = chatMessageRepository.save(chatMessage);
+        chatRoom.setLastModifiedDate(Instant.now());
+        chatRoomRepository.save(chatRoom);
+        return Optional.of(savedMessage);
+    }
+
+    private boolean isChatRoomMember(Long chatRoomId, String userId) {
+        ChatRoomMemberId chatRoomMemberId = new ChatRoomMemberId();
+        chatRoomMemberId.setChatRoomId(chatRoomId);
+        chatRoomMemberId.setUserId(userId);
+        return chatRoomMemberRepository.findById(chatRoomMemberId).isPresent();
+    }
+
+    private ChatMessage convertSendMessageRequestToChatMessage(
+            SendChatMessageRequest request, PlaygroundPrincipal principal) {
+        if (request instanceof SendTextChatMessageRequest) {
+            return convertToTextChatMessage((SendTextChatMessageRequest) request, principal);
+        }
+        return null;
+    }
+
+    private TextChatMessage convertToTextChatMessage(
+            SendTextChatMessageRequest request, PlaygroundPrincipal principal) {
+        TextChatMessage message = new TextChatMessage();
+        addCommonTextAttributes(request, message, principal);
+        message.setContent(request.getMessage());
+        return message;
+    }
+
+    private void addCommonTextAttributes(
+            SendChatMessageRequest request, ChatMessage chatMessage, PlaygroundPrincipal principal) {
+        chatMessage.setRoom(chatRoomRepository.getReferenceById(request.getChatRoomId()));
+        chatMessage.setSender(playgroundUserRepository.getReferenceById(principal.id()));
+        chatMessage.setReplyTo(chatMessageRepository.getReferenceById(request.getReplyToId()));
+        chatMessage.setSystemMessage(request.isSystemMessage());
+    }
+}

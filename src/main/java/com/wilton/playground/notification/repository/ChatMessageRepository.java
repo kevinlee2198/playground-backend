@@ -1,6 +1,12 @@
 package com.wilton.playground.notification.repository;
 
 import com.wilton.playground.notification.domain.ChatMessage;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {}
+public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
+    Window<ChatMessage> findByRoomId(Long roomId, ScrollPosition position, Limit limit, Sort sort);
+}
