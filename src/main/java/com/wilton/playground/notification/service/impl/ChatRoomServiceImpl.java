@@ -13,7 +13,6 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
-import com.wilton.playground.notification.domain.ChatRoomMemberId;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -93,11 +92,9 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     private ChatRoomMember createChatRoomMember(ChatRoom chatRoom, ChatRoomRole role, String userId) {
-        ChatRoomMemberId memberId = new ChatRoomMemberId();
-        memberId.setChatRoomId(chatRoom.getId());
-        memberId.setUserId(userId);
         ChatRoomMember chatRoomMember = new ChatRoomMember();
-        chatRoomMember.setId(memberId);
+        chatRoomMember.setChatRoom(chatRoom);
+        chatRoomMember.setUser(playgroundUserRepository.getReferenceById(userId));
         chatRoomMember.setRole(role);
         return chatRoomMemberRepository.save(chatRoomMember);
     }
@@ -106,7 +103,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     @Transactional(readOnly = true)
     public Window<ChatRoomMember> getChatRoomMembers(
             Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return chatRoomMemberRepository.findByRoomId(
+        return chatRoomMemberRepository.findByChatRoomId(
                 chatRoomId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
@@ -115,20 +112,16 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     public ChatRoomMember addChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
-        ChatRoomMemberId chatRoomMemberId = new ChatRoomMemberId();
-        chatRoomMemberId.setUserId(userId);
-        chatRoomMemberId.setChatRoomId(chatRoomId);
-
-        Optional<ChatRoomMember> chatRoomMemberOpt = chatRoomMemberRepository.findById(chatRoomMemberId);
+        Optional<ChatRoomMember> chatRoomMemberOpt =
+                chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
         if (chatRoomMemberOpt.isPresent()) {
             return chatRoomMemberOpt.get();
         }
 
         ChatRoomMember chatRoomMember = new ChatRoomMember();
-        chatRoomMember.setId(chatRoomMemberId);
         chatRoomMember.setRole(ChatRoomRole.MEMBER);
         chatRoomMember.setUser(playgroundUserRepository.getReferenceById(userId));
-        chatRoomMember.setRoom(chatRoom);
+        chatRoomMember.setChatRoom(chatRoom);
 
         return chatRoomMemberRepository.save(chatRoomMember);
     }
@@ -138,11 +131,8 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             Long chatRoomId, String userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
-        ChatRoomMemberId chatRoomMemberId = new ChatRoomMemberId();
-        chatRoomMemberId.setUserId(userId);
-        chatRoomMemberId.setChatRoomId(chatRoomId);
-
-        Optional<ChatRoomMember> chatRoomMemberOpt = chatRoomMemberRepository.findById(chatRoomMemberId);
+        Optional<ChatRoomMember> chatRoomMemberOpt =
+                chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
         if (chatRoomMemberOpt.isPresent()) {
             // todo - check permissions
             chatRoomMemberRepository.deleteById(chatRoomMemberOpt.get().getId());

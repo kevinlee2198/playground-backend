@@ -4,49 +4,55 @@ import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.notification.ChatRoomRole;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
-import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
 
 @Entity
-@Table(name = "chat_room_member")
-public class ChatRoomMember extends AbstractAuditingEntity<ChatRoomMemberId> {
-    @EmbeddedId
-    private ChatRoomMemberId id;
+@Table(name = "chat_room_member", uniqueConstraints = @UniqueConstraint(columnNames = {"chat_room_id", "user_id"}))
+public class ChatRoomMember extends AbstractAuditingEntity<Long> {
+    @Id
+    @GeneratedValue
+    @Column(name = "id")
+    private Long id;
 
+    @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
-    @MapsId("chatRoomId")
-    private ChatRoom room;
+    @JoinColumn(name = "chat_room_id")
+    private ChatRoom chatRoom;
 
+    @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
-    @MapsId("userId")
+    @JoinColumn(name = "user_id")
     private PlaygroundUser user;
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column
+    @Column(name = "role")
     private ChatRoomRole role;
 
-    public ChatRoomMemberId getId() {
-        return null;
+    public Long getId() {
+        return id;
     }
 
-    public void setId(ChatRoomMemberId id) {
+    public void setId(Long id) {
         this.id = id;
     }
 
-    public ChatRoom getRoom() {
-        return room;
+    public ChatRoom getChatRoom() {
+        return chatRoom;
     }
 
-    public void setRoom(ChatRoom room) {
-        this.room = room;
+    public void setChatRoom(ChatRoom room) {
+        this.chatRoom = room;
     }
 
     public PlaygroundUser getUser() {

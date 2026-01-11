@@ -9,6 +9,7 @@ public class ChatRoomMemberToChatRoomMemberGraphQLDto implements Converter<ChatR
     @Override
     public @Nullable ChatRoomMemberGraphQLDto convert(ChatRoomMember source) {
         ChatRoomMemberGraphQLDto destination = new ChatRoomMemberGraphQLDto();
+        destination.setId(source.getId());
         destination.setUserId(source.getUser().getId());
         destination.setRole(source.getRole());
         destination.setJoinedDate(source.getCreatedDate());

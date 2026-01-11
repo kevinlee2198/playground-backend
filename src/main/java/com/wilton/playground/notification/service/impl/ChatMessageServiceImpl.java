@@ -6,7 +6,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
-import com.wilton.playground.notification.domain.ChatRoomMemberId;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
@@ -64,7 +63,9 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatRoom chatRoom = chatRoomRepository
                 .findById(chatRoomId)
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", chatRoomId));
-        boolean isChatRoomMember = isChatRoomMember(chatRoomId, principal.id());
+        boolean isChatRoomMember = chatRoomMemberRepository
+                .findByChatRoomIdAndUserId(chatRoomId, principal.id())
+                .isPresent();
 
         // todo - send to permission service
         return chatMessageRepository
@@ -75,11 +76,13 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     public List<ChatMessage> getChatMessages(Set<Long> ids, PlaygroundPrincipal principal) {
         List<ChatMessage> chatMessages = chatMessageRepository.findAllById(ids);
-        Set<ChatRoomMemberId> chatRoomMemberIds = chatMessages.stream()
+
+        // todo Check if user is allowed to see those msgs
+        Set<Long> chatRoomIds = chatMessages.stream()
                 .map(chatMessage -> chatMessage.getRoom().getId())
-                .map(roomId -> new ChatRoomMemberId(roomId, principal.id()))
                 .collect(Collectors.toSet());
-        List<ChatRoomMember> memberShip = chatRoomMemberRepository.findAllById(chatRoomMemberIds);
+        List<ChatRoomMember> memberShip =
+                chatRoomMemberRepository.findByChatRoomIdInAndUserId(chatRoomIds, principal.id());
         // todo - send to cerbos
         return chatMessages;
     }
@@ -97,7 +100,9 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatRoom chatRoom = chatRoomRepository
                 .findById(request.getChatRoomId())
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", request.getChatRoomId()));
-        boolean isChatRoomMember = isChatRoomMember(chatRoom.getId(), principal.id());
+        boolean isChatRoomMember = chatRoomMemberRepository
+                .findByChatRoomIdAndUserId(chatRoom.getId(), principal.id())
+                .isPresent();
 
         ChatMessage chatMessageToSave = convertSendMessageRequestToChatMessage(request, principal);
         ChatMessage savedMessage = chatMessageRepository.save(chatMessageToSave);
@@ -113,7 +118,9 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     public ChatMessage updateChatMessage(UpdateChatMessageRequest request, PlaygroundPrincipal principal) {
         ChatMessage chatMessage = getChatMessageStrict(request.getId(), principal);
         ChatRoom chatRoom = chatMessage.getRoom();
-        boolean isChatRoomMember = isChatRoomMember(chatRoom.getId(), principal.id());
+        boolean isChatRoomMember = chatRoomMemberRepository
+                .findByChatRoomIdAndUserId(chatRoom.getId(), principal.id())
+                .isPresent();
 
         TextChatMessage savedMessage =
                 updateTextMessage((TextChatMessage) chatMessage, (UpdateTextChatMessageRequest) request);
@@ -134,7 +141,9 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     public Optional<ChatMessage> deleteMessage(Long id, PlaygroundPrincipal principal) {
         ChatRoom chatRoom =
                 chatRoomRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", id));
-        boolean isChatRoomMember = isChatRoomMember(chatRoom.getId(), principal.id());
+        boolean isChatRoomMember = chatRoomMemberRepository
+                .findByChatRoomIdAndUserId(chatRoom.getId(), principal.id())
+                .isPresent();
         Optional<ChatMessage> chatMessageOptional = chatMessageRepository.findById(id);
         if (chatMessageOptional.isEmpty()) {
             return chatMessageOptional;
@@ -147,13 +156,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         chatRoom.setLastModifiedDate(Instant.now());
         chatRoomRepository.save(chatRoom);
         return Optional.of(savedMessage);
-    }
-
-    private boolean isChatRoomMember(Long chatRoomId, String userId) {
-        ChatRoomMemberId chatRoomMemberId = new ChatRoomMemberId();
-        chatRoomMemberId.setChatRoomId(chatRoomId);
-        chatRoomMemberId.setUserId(userId);
-        return chatRoomMemberRepository.findById(chatRoomMemberId).isPresent();
     }
 
     private ChatMessage convertSendMessageRequestToChatMessage(

@@ -83,7 +83,8 @@ enum ChatRoomRole {
     MEMBER
 }
 
-type ChatRoomMember {
+type ChatRoomMember implements Node {
+    id: ID!
     user: User!
     role: ChatRoomRole!
     joinedDate: DateTime!
