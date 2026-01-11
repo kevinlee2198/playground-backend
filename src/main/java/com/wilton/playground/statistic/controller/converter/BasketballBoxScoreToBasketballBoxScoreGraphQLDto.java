@@ -9,8 +9,9 @@ public class BasketballBoxScoreToBasketballBoxScoreGraphQLDto
     @Override
     public BasketballBoxScoreGraphQLDto convert(BasketballBoxScore source) {
         BasketballBoxScoreGraphQLDto destination = new BasketballBoxScoreGraphQLDto();
-        destination.setPlayerId(source.getId().getPlayerId());
-        destination.setGameId(source.getId().getGameId());
+        destination.setId(source.getId());
+        destination.setPlayerId(source.getPlayer().getId());
+        destination.setGameId(source.getGame().getId());
         destination.setDefensiveRebounds(source.getDefensiveRebounds());
         destination.setOffensiveRebounds(source.getOffensiveRebounds());
         destination.setTotalRebounds(source.getTotalRebounds());

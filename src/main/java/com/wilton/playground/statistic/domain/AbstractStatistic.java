@@ -3,32 +3,36 @@ package com.wilton.playground.statistic.domain;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
-import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Column;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MappedSuperclass;
-import jakarta.persistence.MapsId;
+import jakarta.validation.constraints.NotNull;
 
 @MappedSuperclass
-public abstract class AbstractStatistic extends AbstractAuditingEntity<StatisticEntityId> {
-    @EmbeddedId
-    private StatisticEntityId id = new StatisticEntityId();
+public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> {
+    @Id
+    @GeneratedValue
+    @Column(name = "id")
+    private Long id;
 
     @ManyToOne
-    @MapsId("playerId")
+    @NotNull
     @JoinColumn(name = "player_id")
     private Player player;
 
     @ManyToOne
-    @MapsId("gameId")
+    @NotNull
     @JoinColumn(name = "game_id")
     private Game game;
 
-    public StatisticEntityId getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(StatisticEntityId id) {
+    public void setId(Long id) {
         this.id = id;
     }
 

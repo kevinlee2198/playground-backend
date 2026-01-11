@@ -10,13 +10,13 @@ import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.TeamInstanceService;
-import com.wilton.playground.statistic.domain.StatisticEntityId;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.domain.basketball.GenericShotGroup;
 import com.wilton.playground.statistic.listener.dto.BasketballScoreChangeEvent;
 import com.wilton.playground.statistic.repository.BasketballBoxScoreRepository;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
+import com.wilton.playground.statistic.service.dto.StatisticEntityId;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -26,6 +26,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -79,7 +80,7 @@ public class BasketballBoxScoreServiceImpl
             @Override
             public void afterCommit() {
                 publisher.publishEvent(
-                        new BasketballScoreChangeEvent(boxScore.getId().getGameId()));
+                        new BasketballScoreChangeEvent(boxScore.getGame().getId()));
             }
         });
         return boxScore;
@@ -96,7 +97,7 @@ public class BasketballBoxScoreServiceImpl
             @Override
             public void afterCommit() {
                 boxScores.forEach(boxScore -> publisher.publishEvent(
-                        new BasketballScoreChangeEvent(boxScore.getId().getGameId())));
+                        new BasketballScoreChangeEvent(boxScore.getGame().getId())));
             }
         });
 
@@ -111,8 +112,9 @@ public class BasketballBoxScoreServiceImpl
     }
 
     @Override
-    protected List<BasketballBoxScore> findAllById(Set<StatisticEntityId> idsToFind) {
-        return basketballBoxScoreRepository.findAllById(idsToFind);
+    protected List<BasketballBoxScore> findAllByGameAndPlayerIdPairs(Set<StatisticEntityId> idsToFind) {
+        Specification<BasketballBoxScore> scoreSpecification = gameAndPlayerPairSpec(idsToFind);
+        return basketballBoxScoreRepository.findAll(scoreSpecification);
     }
 
     @Override
@@ -176,7 +178,7 @@ public class BasketballBoxScoreServiceImpl
     }
 
     @Override
-    protected void deleteEntities(List<StatisticEntityId> ids) {
+    protected void deleteEntities(List<Long> ids) {
         basketballBoxScoreRepository.deleteAllByIdInBatch(ids);
 
         basketballBoxScoreRepository.flush();

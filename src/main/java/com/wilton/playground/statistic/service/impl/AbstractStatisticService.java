@@ -18,9 +18,10 @@ import com.wilton.playground.core.service.AbstractConnectionService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
-import com.wilton.playground.statistic.domain.StatisticEntityId;
 import com.wilton.playground.statistic.service.dto.AbstractStatisticSaveRequest;
+import com.wilton.playground.statistic.service.dto.StatisticEntityId;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -35,6 +36,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 
 public abstract class AbstractStatisticService<T extends AbstractStatistic, S extends AbstractStatisticSaveRequest>
@@ -83,8 +85,11 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         }
         Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType);
 
-        Map<StatisticEntityId, T> existingEntities =
-                findAllById(idsToFind).stream().collect(Collectors.toMap(T::getId, Function.identity()));
+        Map<StatisticEntityId, T> existingEntities = findAllByGameAndPlayerIdPairs(idsToFind).stream()
+                .collect(Collectors.toMap(
+                        entity -> new StatisticEntityId(
+                                entity.getPlayer().getId(), entity.getGame().getId()),
+                        Function.identity()));
 
         // 2. Build Permission Requests
         List<PermissionActionsOnResource> permissionChecks = new ArrayList<>();
@@ -199,12 +204,12 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             Map<String, Boolean> canDeleteMap =
                     checkBatchPermissions(window.getContent(), permissionPrincipal, PlaygroundResourceAction.DELETE);
 
-            List<StatisticEntityId> idsToDelete = new ArrayList<>();
+            List<Long> idsToDelete = new ArrayList<>();
             for (T item : window) {
                 if (!canDeleteMap.getOrDefault(item.getId().toString(), false)) {
                     throw new AccessDeniedException(String.format(
                             "User cannot delete box score [Player: %d, Game: %d]",
-                            item.getId().getPlayerId(), item.getId().getGameId()));
+                            item.getPlayer().getId(), item.getGame().getId()));
                 }
                 idsToDelete.add(item.getId());
                 deletedEntities.add(item);
@@ -233,13 +238,29 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         return gameMap;
     }
 
+    protected Specification<T> gameAndPlayerPairSpec(Set<StatisticEntityId> pairs) {
+        return (root, query, cb) -> {
+            if (CollectionUtils.isEmpty(pairs)) {
+                return cb.conjunction();
+            }
+
+            Predicate[] predicates = pairs.stream()
+                    .map(pair -> cb.and(
+                            cb.equal(root.get("game").get("id"), pair.gameId()),
+                            cb.equal(root.get("player").get("id"), pair.playerId())))
+                    .toArray(Predicate[]::new);
+
+            return cb.or(predicates);
+        };
+    }
+
     protected abstract T createNewStatisticEntity(S req, Game game, Player player);
 
     protected abstract T updateStatisticEntity(T entity, S req);
     // Abstract Methods
-    protected abstract List<T> findAllById(Set<StatisticEntityId> idsToFind);
+    protected abstract List<T> findAllByGameAndPlayerIdPairs(Set<StatisticEntityId> idsToFind);
 
-    protected abstract void deleteEntities(List<StatisticEntityId> ids);
+    protected abstract void deleteEntities(List<Long> ids);
 
     protected static class StatisticFetchQuery extends AbstractConnectionService.FetchQuery {
         private final Set<Long> gameIds;

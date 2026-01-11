@@ -7,10 +7,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.util.Objects;
 
 @Entity
-@Table(name = "basketball_box_score")
+@Table(name = "basketball_box_score", uniqueConstraints = @UniqueConstraint(columnNames = {"player_id", "game_id"}))
 public class BasketballBoxScore extends AbstractStatistic {
     @Embedded
     @AttributeOverrides({

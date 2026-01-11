@@ -9,7 +9,8 @@ input GameIdsAndPlayerIdsInput {
 """
 Box scores for basketball
 """
-type BasketballBoxScore {
+type BasketballBoxScore implements Node {
+    id: ID!
     player: Player!
     game: Game!
     defensiveRebounds: Int
