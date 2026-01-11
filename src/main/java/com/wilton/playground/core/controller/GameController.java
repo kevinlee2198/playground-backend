@@ -163,10 +163,10 @@ public class GameController {
                             playgroundPrincipal) { // Spring automatically captures first/after/last/before here
 
         // 1. Decode the cursor (or start at the beginning)
-        ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
+        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
 
         // 2. Determine how many to fetch (default to 10 if not specified)
-        Limit limit = Limit.of(subrange.count().orElse(10));
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         // 3. Define the Sort
         // CRITICAL: For Keyset Pagination to work in Postgres, the sort order must be

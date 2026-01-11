@@ -65,6 +65,13 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal) {
+        return chatRoomRepository.findByMembersId_UserId(
+                principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
     @Transactional
     public ChatRoom createChatRoom(CreateChatRoomRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
@@ -93,6 +100,14 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         chatRoomMember.setId(memberId);
         chatRoomMember.setRole(role);
         return chatRoomMemberRepository.save(chatRoomMember);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<ChatRoomMember> getChatRoomMembers(
+            Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal) {
+        return chatRoomMemberRepository.findByRoomId(
+                chatRoomId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override

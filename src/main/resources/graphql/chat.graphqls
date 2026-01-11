@@ -1,0 +1,198 @@
+interface Message implements Node {
+    id: ID!
+    room: ChatRoom!
+    sender: User!
+    createdDate: DateTime!
+    """
+    if a user has edited their message this field will be present. It will not be present for deletion
+    """
+    updatedDate: DateTime
+    """
+    If a user has deleted their message this field will be present
+    """
+    deletedDate: DateTime
+    """
+    For threaded conversations
+    """
+    replyTo: Message
+    """
+    If a message is sent by the system - i.e. person was removed
+    """
+    systemMessage: Boolean!
+}
+
+type TextMessage implements Message & Node {
+    id: ID!
+    room: ChatRoom!
+    sender: User!
+    """
+    Can be null if the message has been deleted
+    """
+    content: String
+    createdDate: DateTime!
+    updatedDate: DateTime
+    deletedDate: DateTime
+    replyTo: Message
+    systemMessage: Boolean!
+}
+
+type FileMessage implements Message & Node {
+    id: ID!
+    room: ChatRoom!
+    sender: User!
+    createdDate: DateTime!
+    updatedDate: DateTime
+    deletedDate: DateTime
+    replyTo: Message
+    systemMessage: Boolean!
+    fileName: String!
+    fileUrl: String!
+    fileSize: Int!
+    mimeType: String!
+}
+
+type ImageMessage implements Message & Node {
+    id: ID!
+    room: ChatRoom!
+    sender: User!
+    createdDate: DateTime!
+    updatedDate: DateTime
+    deletedDate: DateTime
+    replyTo: Message
+    systemMessage: Boolean!
+    imageUrl: String!
+    thumbnailUrl: String
+    width: Int
+    height: Int
+    caption: String
+}
+
+union ChatMessage = TextMessage | ImageMessage | FileMessage
+
+type ChatMessageEdge {
+    cursor: String!
+    node: Message!
+}
+
+type ChatMessageConnection {
+    edges: [ChatMessageEdge!]!
+    pageInfo: PageInfo!
+}
+
+enum ChatRoomRole {
+    OWNER
+    ADMIN
+    MEMBER
+}
+
+type ChatRoomMember {
+    user: User!
+    role: ChatRoomRole!
+    joinedDate: DateTime!
+}
+
+type ChatRoomMemberEdge {
+    cursor: String!
+    node: ChatRoomMember!
+}
+
+type ChatRoomMemberConnection {
+    edges: [ChatRoomMemberEdge!]!
+    pageInfo: PageInfo!
+}
+
+type ChatRoom implements Node {
+    id: ID!
+    name: String!
+    createdDate: DateTime!
+
+    """
+    Members of the room
+    """
+    members(
+        first: Int
+        after: String
+        last: Int
+        before: String
+    ): ChatRoomMemberConnection!
+
+    """
+    Messages ordered by createdDate ASC.
+    Use `last` to fetch the most recent chatMessages.
+    """
+    chatMessages(
+        first: Int
+        after: String
+        last: Int
+        before: String
+    ): ChatMessageConnection!
+}
+
+type ChatRoomEdge {
+    cursor: String!
+    node: ChatRoom!
+}
+
+type ChatRoomConnection {
+    edges: [ChatRoomEdge!]!
+    pageInfo: PageInfo!
+}
+
+input CreateChatRoomInput {
+    name: String!
+    userIds: [ID!]!
+}
+
+type CreateChatRoomResponse {
+    chatRoom: ChatRoom!
+}
+
+input AddChatRoomMemberInput {
+    chatRoomId: ID!
+    userId: ID!
+}
+
+type AddChatRoomMemberResponse {
+    member: ChatRoomMember!
+}
+
+
+input RemoveChatRoomMemberInput {
+    chatRoomId: ID!
+    userId: ID!
+}
+
+type RemoveChatRoomMemberResponse {
+    member: ChatRoomMember!
+}
+
+interface SendMessageResponse {
+    message: Message!
+}
+
+input SendTextMessageInput {
+    chatRoomId: ID!
+    content: String!
+    replyToId: ID
+}
+
+type SendTextMessageResponse implements SendMessageResponse {
+    message: TextMessage!
+}
+
+input UpdateTextMessageInput {
+    id: ID!
+    content: String!
+}
+
+type UpdateTextMessageResponse {
+    message: TextMessage!
+}
+
+input DeleteMessageInput {
+    id: ID!
+}
+
+type DeleteMessageResponse {
+    id: ID!
+}

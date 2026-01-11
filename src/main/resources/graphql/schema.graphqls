@@ -80,6 +80,21 @@ type Query {
     before: String
   ): NotificationConnection!
   """
+  Get a chat room
+  User must be authenticated.
+  """
+  chatRoom(id: ID!): ChatRoom!
+  """
+  Query for chat rooms for the current user
+  User must be authenticated.
+  """
+  chatRooms(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): ChatRoomConnection!
+  """
   Query and filter basketball box scores
   """
   basketballBoxScores(
