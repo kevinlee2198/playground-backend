@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.service.dto;
 
-public class UpdateTextMessageRequest extends UpdateMessageRequest {
+public class UpdateTextChatMessageRequest extends UpdateChatMessageRequest {
     private String message;
 
     public String getMessage() {

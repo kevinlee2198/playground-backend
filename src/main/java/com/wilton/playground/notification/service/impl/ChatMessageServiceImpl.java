@@ -5,6 +5,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
+import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.ChatRoomMemberId;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
@@ -13,12 +14,15 @@ import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
-import com.wilton.playground.notification.service.dto.UpdateMessageRequest;
-import com.wilton.playground.notification.service.dto.UpdateTextMessageRequest;
+import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
+import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
@@ -68,6 +72,18 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 .map(this::removeDeletedContent);
     }
 
+    @Override
+    public List<ChatMessage> getChatMessages(Set<Long> ids, PlaygroundPrincipal principal) {
+        List<ChatMessage> chatMessages = chatMessageRepository.findAllById(ids);
+        Set<ChatRoomMemberId> chatRoomMemberIds = chatMessages.stream()
+                .map(chatMessage -> chatMessage.getRoom().getId())
+                .map(roomId -> new ChatRoomMemberId(roomId, principal.id()))
+                .collect(Collectors.toSet());
+        List<ChatRoomMember> memberShip = chatRoomMemberRepository.findAllById(chatRoomMemberIds);
+        // todo - send to cerbos
+        return chatMessages;
+    }
+
     private ChatMessage removeDeletedContent(ChatMessage chatMessage) {
         if (chatMessage instanceof TextChatMessage) {
             ((TextChatMessage) chatMessage).setContent(null);
@@ -77,7 +93,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     @Override
     @Transactional
-    public ChatMessage sendMessage(SendChatMessageRequest request, PlaygroundPrincipal principal) {
+    public ChatMessage sendChatMessage(SendChatMessageRequest request, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = chatRoomRepository
                 .findById(request.getChatRoomId())
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", request.getChatRoomId()));
@@ -94,13 +110,13 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     @Override
     @Transactional
-    public ChatMessage updateMessage(UpdateMessageRequest request, PlaygroundPrincipal principal) {
+    public ChatMessage updateChatMessage(UpdateChatMessageRequest request, PlaygroundPrincipal principal) {
         ChatMessage chatMessage = getChatMessageStrict(request.getId(), principal);
         ChatRoom chatRoom = chatMessage.getRoom();
         boolean isChatRoomMember = isChatRoomMember(chatRoom.getId(), principal.id());
 
         TextChatMessage savedMessage =
-                updateTextMessage((TextChatMessage) chatMessage, (UpdateTextMessageRequest) request);
+                updateTextMessage((TextChatMessage) chatMessage, (UpdateTextChatMessageRequest) request);
 
         // Update the chat room modified date
         chatRoom.setLastModifiedDate(Instant.now());
@@ -108,7 +124,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         return savedMessage;
     }
 
-    private TextChatMessage updateTextMessage(TextChatMessage message, UpdateTextMessageRequest request) {
+    private TextChatMessage updateTextMessage(TextChatMessage message, UpdateTextChatMessageRequest request) {
         message.setContent(request.getMessage());
         return chatMessageRepository.save(message);
     }

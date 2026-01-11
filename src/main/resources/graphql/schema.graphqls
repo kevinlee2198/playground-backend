@@ -198,6 +198,30 @@ type Mutation {
   """
   readNotifications(input: ReadNotificationsInput!): ReadNotificationsResponse!
   """
+  Create a chat room
+  """
+  createChatRoom(input: CreateChatRoomInput!): CreateChatRoomResponse!
+  """
+  Add a user to the chat room
+  """
+  addChatRoomMember(input: AddChatRoomMemberInput!): AddChatRoomMemberResponse!
+  """
+  Remove a user from the chat room
+  """
+  removeChatRoomMember(input: RemoveChatRoomMemberInput !): RemoveChatRoomMemberResponse!
+  """
+  Send a text message
+  """
+  sendTextChatMessage(input: SendTextChatMessageInput!): SendTextChatMessageResponse!
+  """
+  Update a text message
+  """
+  updateTextChatMessage(input: UpdateTextChatMessageInput!): UpdateTextChatMessageResponse!
+  """
+  Delete a message
+  """
+  deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResponse!
+  """
   Save a box score for a basketball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """

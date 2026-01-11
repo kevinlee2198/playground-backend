@@ -1,6 +1,6 @@
-package com.wilton.playground.notification.service.dto;
+package com.wilton.playground.notification.controller.dto;
 
-public abstract class UpdateMessageRequest {
+public class DeleteChatMessageResponseGraphQLDto {
     private Long id;
 
     public Long getId() {

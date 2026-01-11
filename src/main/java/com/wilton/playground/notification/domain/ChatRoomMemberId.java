@@ -9,6 +9,13 @@ public class ChatRoomMemberId implements Serializable {
     private Long chatRoomId;
     private String userId;
 
+    public ChatRoomMemberId() {}
+
+    public ChatRoomMemberId(Long chatRoomId, String userId) {
+        this.chatRoomId = chatRoomId;
+        this.userId = userId;
+    }
+
     public Long getChatRoomId() {
         return chatRoomId;
     }

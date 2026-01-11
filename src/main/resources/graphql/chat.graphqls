@@ -1,4 +1,4 @@
-interface Message implements Node {
+interface ChatMessage implements Node {
     id: ID!
     room: ChatRoom!
     sender: User!
@@ -14,14 +14,14 @@ interface Message implements Node {
     """
     For threaded conversations
     """
-    replyTo: Message
+    replyTo: ChatMessage
     """
     If a message is sent by the system - i.e. person was removed
     """
     systemMessage: Boolean!
 }
 
-type TextMessage implements Message & Node {
+type TextChatMessage implements ChatMessage & Node {
     id: ID!
     room: ChatRoom!
     sender: User!
@@ -32,18 +32,18 @@ type TextMessage implements Message & Node {
     createdDate: DateTime!
     updatedDate: DateTime
     deletedDate: DateTime
-    replyTo: Message
+    replyTo: ChatMessage
     systemMessage: Boolean!
 }
 
-type FileMessage implements Message & Node {
+type FileChatMessage implements ChatMessage & Node {
     id: ID!
     room: ChatRoom!
     sender: User!
     createdDate: DateTime!
     updatedDate: DateTime
     deletedDate: DateTime
-    replyTo: Message
+    replyTo: ChatMessage
     systemMessage: Boolean!
     fileName: String!
     fileUrl: String!
@@ -51,14 +51,14 @@ type FileMessage implements Message & Node {
     mimeType: String!
 }
 
-type ImageMessage implements Message & Node {
+type ImageChatMessage implements ChatMessage & Node {
     id: ID!
     room: ChatRoom!
     sender: User!
     createdDate: DateTime!
     updatedDate: DateTime
     deletedDate: DateTime
-    replyTo: Message
+    replyTo: ChatMessage
     systemMessage: Boolean!
     imageUrl: String!
     thumbnailUrl: String
@@ -67,11 +67,9 @@ type ImageMessage implements Message & Node {
     caption: String
 }
 
-union ChatMessage = TextMessage | ImageMessage | FileMessage
-
 type ChatMessageEdge {
     cursor: String!
-    node: Message!
+    node: ChatMessage!
 }
 
 type ChatMessageConnection {
@@ -163,36 +161,37 @@ input RemoveChatRoomMemberInput {
 }
 
 type RemoveChatRoomMemberResponse {
-    member: ChatRoomMember!
+    chatRoomId: ID!
+    userId: ID!
 }
 
-interface SendMessageResponse {
-    message: Message!
+interface SendChatMessageResponse {
+    chatMessage: ChatMessage!
 }
 
-input SendTextMessageInput {
+input SendTextChatMessageInput {
     chatRoomId: ID!
     content: String!
     replyToId: ID
 }
 
-type SendTextMessageResponse implements SendMessageResponse {
-    message: TextMessage!
+type SendTextChatMessageResponse implements SendChatMessageResponse {
+    chatMessage: TextChatMessage!
 }
 
-input UpdateTextMessageInput {
+input UpdateTextChatMessageInput {
     id: ID!
     content: String!
 }
 
-type UpdateTextMessageResponse {
-    message: TextMessage!
+type UpdateTextChatMessageResponse {
+    message: TextChatMessage!
 }
 
-input DeleteMessageInput {
+input DeleteChatMessageInput {
     id: ID!
 }
 
-type DeleteMessageResponse {
+type DeleteChatMessageResponse {
     id: ID!
 }
