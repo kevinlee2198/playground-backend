@@ -1,9 +1,10 @@
 package com.wilton.playground.notification.controller.dto;
 
+import com.wilton.playground.common.api.HasUserGraphQLDto;
 import com.wilton.playground.common.notification.ChatRoomRole;
 import java.time.Instant;
 
-public class ChatRoomMemberGraphQLDto {
+public class ChatRoomMemberGraphQLDto implements HasUserGraphQLDto {
     private Long id;
     private String userId;
     private ChatRoomRole role;

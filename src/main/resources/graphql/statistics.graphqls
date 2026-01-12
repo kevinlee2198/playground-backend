@@ -36,15 +36,14 @@ type BasketballBoxScore implements Node {
     fieldGoalPercentage: Float
 }
 
-type BasketballBoxScoreEdge {
+type BasketballBoxScoreEdge implements Edge{
     node: BasketballBoxScore!
     cursor: String!
 }
 
-type BasketballBoxScoreConnection {
+type BasketballBoxScoreConnection implements Connection{
     edges: [BasketballBoxScoreEdge!]!
     pageInfo: PageInfo!
-    totalCount: Int
 }
 
 enum BoxScoreSortField {

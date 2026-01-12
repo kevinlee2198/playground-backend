@@ -1,11 +1,12 @@
 package com.wilton.playground.notification.controller.dto;
 
+import com.wilton.playground.common.api.HasUserGraphQLDto;
 import java.time.Instant;
 
-public abstract class ChatMessageGraphQLDto {
+public abstract class ChatMessageGraphQLDto implements HasUserGraphQLDto {
     private Long id;
     private Long chatRoomId;
-    private String senderId;
+    private String userId;
     private Instant createdDate;
     private Instant updatedDate;
     private Instant deletedDate;
@@ -28,12 +29,12 @@ public abstract class ChatMessageGraphQLDto {
         this.chatRoomId = chatRoomId;
     }
 
-    public String getSenderId() {
-        return senderId;
+    public String getUserId() {
+        return userId;
     }
 
-    public void setSenderId(String senderId) {
-        this.senderId = senderId;
+    public void setUserId(String userId) {
+        this.userId = userId;
     }
 
     public Instant getCreatedDate() {

@@ -8,7 +8,8 @@ enum LivestreamStatus {
     COMPLETE
 }
 
-type Livestream {
+type Livestream implements HasUser & Node {
+    id: ID!
     user: User!
     provider: LivestreamProvider!
     title: String!
@@ -17,15 +18,14 @@ type Livestream {
     status: LivestreamStatus!
 }
 
-type LivestreamEdge {
+type LivestreamEdge implements Edge {
     cursor: String!
     node: Livestream!
 }
 
-type LivestreamConnection {
+type LivestreamConnection implements Connection {
     edges: [LivestreamEdge!]!
     pageInfo: PageInfo!
-    totalCount: Int
 }
 
 input StartLivestreamInput {

@@ -4,6 +4,7 @@ import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMemberInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMemberResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateChatRoomInputGraphQLDto;
@@ -15,7 +16,14 @@ import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateChatRoomRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -23,6 +31,8 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
@@ -82,6 +92,24 @@ public class ChatRoomController {
                 chatRoomService.getChatRoomMembers(roomId, new Scrollable(position, limit, sort), principal);
         return chatRoomMembers.map(
                 chatRoomMember -> conversionService.convert(chatRoomMember, ChatRoomMemberGraphQLDto.class));
+    }
+
+    @BatchMapping(typeName = "ChatMessage")
+    public Map<ChatMessageGraphQLDto, ChatRoomGraphQLDto> chatRoom(
+            List<ChatMessageGraphQLDto> chatMessages, @ContextValue PlaygroundPrincipal principal) {
+        Set<Long> roomIds = chatMessages.stream()
+                .map(ChatMessageGraphQLDto::getChatRoomId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, ChatRoom> chatRooms = chatRoomService.getChatRooms(roomIds, principal).stream()
+                .collect(Collectors.toMap(ChatRoom::getId, Function.identity()));
+
+        Map<ChatMessageGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
+        for (ChatMessageGraphQLDto dto : chatMessages) {
+            ChatRoom chatRoom = chatRooms.get(dto.getChatRoomId());
+            response.put(dto, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
+        }
+        return response;
     }
 
     @PreAuthorize("isAuthenticated()")

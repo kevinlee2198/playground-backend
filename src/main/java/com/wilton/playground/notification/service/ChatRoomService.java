@@ -5,11 +5,15 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.service.dto.CreateChatRoomRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface ChatRoomService {
     ChatRoom getChatRoomStrict(Long id, PlaygroundPrincipal principal);
+
+    List<ChatRoom> getChatRooms(Set<Long> ids, PlaygroundPrincipal principal);
 
     Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal);
 

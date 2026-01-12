@@ -1,15 +1,11 @@
 package com.wilton.playground.notification.service.impl;
 
-import static com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter.ROLE_PREFIX;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.notification.ChatRoomRole;
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
@@ -19,17 +15,20 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateChatRoomRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Friendship;
+import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FriendshipService;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,6 +63,11 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     @Override
+    public List<ChatRoom> getChatRooms(Set<Long> ids, PlaygroundPrincipal principal) {
+        return chatRoomRepository.findAllById(ids);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal) {
         return chatRoomRepository.findByMembersId_UserId(
@@ -76,6 +80,11 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         canUserPerformActionStrict(
                 permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
+        Set<String> usersToAdd = filterUsersFromCreateChatRoomRequest(request.getMembers(), principal);
+        if (usersToAdd.isEmpty()) {
+            throw new IllegalArgumentException("Cannot create empty chat room");
+        }
+
         // 1. Create the chat room
         ChatRoom chatRoom = new ChatRoom();
         chatRoom.setName(request.getName());
@@ -87,8 +96,52 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         // Check if we can add the requested users
 
         // Add the users as chat room members
-        request.getMembers().forEach(member -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, member));
-        return null;
+        usersToAdd.forEach(member -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, member));
+        return savedChatRoom;
+    }
+
+    private Set<String> filterUsersFromCreateChatRoomRequest(Set<String> members, PlaygroundPrincipal principal) {
+        // Validate that the user has at least one other person they can add
+        Limit limit = Limit.of(50);
+        Sort sort = Sort.by(Sort.Direction.ASC, "id");
+
+        Map<String, Friendship> userIdToFriendship = new HashMap<>();
+
+        ScrollPosition scrollPosition = ScrollPosition.offset();
+        Window<Friendship> friendshipWindow;
+
+        do {
+            friendshipWindow =
+                    friendshipService.getFriendships(members, new Scrollable(scrollPosition, limit, sort), principal);
+
+            friendshipWindow.forEach(friendship -> {
+                if (principal.id().equals(friendship.getRequesterId())) {
+                    userIdToFriendship.put(friendship.getAddresseeId(), friendship);
+                } else {
+                    userIdToFriendship.put(friendship.getRequesterId(), friendship);
+                }
+            });
+
+            if (friendshipWindow.hasNext()) {
+                scrollPosition = friendshipWindow.positionAt(friendshipWindow.size() - 1);
+            }
+
+        } while (friendshipWindow.hasNext());
+
+        Set<String> usersToBeAdded = new HashSet<>();
+
+        // todo - maybe move this to a cerbos call
+        for (String userId : members) {
+            Friendship friendship = userIdToFriendship.get(userId);
+            if (principal.id().equals(userId)) {
+            } else if (friendship == null) {
+                usersToBeAdded.add(userId);
+            } else if (friendship.getFriendshipStatus() != FriendshipStatus.BLOCKED) {
+                usersToBeAdded.add(userId);
+            }
+        }
+
+        return usersToBeAdded;
     }
 
     private ChatRoomMember createChatRoomMember(ChatRoom chatRoom, ChatRoomRole role, String userId) {
@@ -138,35 +191,5 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             chatRoomMemberRepository.deleteById(chatRoomMemberOpt.get().getId());
         }
         return chatRoomMemberOpt;
-    }
-
-    private void canAddUsers(Set<String> userIds, ChatRoomMember member, PlaygroundPrincipal principal) {
-        Sort sort = Sort.by(Sort.Order.by("id"));
-        Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(50), sort);
-
-        Window<Friendship> friendships;
-        do {
-            friendships = friendshipService.getFriendships(userIds, scrollable, principal);
-
-            Set<String> roles = principal.authorities().stream()
-                    .map(GrantedAuthority::getAuthority)
-                    .map(authority -> authority.replaceFirst(ROLE_PREFIX, ""))
-                    .map(String::toLowerCase)
-                    .collect(Collectors.toSet());
-
-            roles.add("chat-room-" + member.getRole().toString().toLowerCase());
-
-            PermissionPrincipal permissionPrincipal = PermissionPrincipal.builder()
-                    .id(principal.id())
-                    .roles(roles)
-                    .build();
-
-            PermissionResource permissionResource = PermissionResource.builder().build();
-
-            PermissionActionsOnResource actionsOnResource =
-                    new PermissionActionsOnResource(permissionResource, PlaygroundResourceAction.ADD);
-
-            permissionService.hasPermission(permissionPrincipal, actionsOnResource);
-        } while (friendships.hasNext());
     }
 }

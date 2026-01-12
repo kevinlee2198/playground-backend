@@ -14,7 +14,7 @@ public class TextChatMessageToTextChatMessageGraphQLDto
         // Common fields
         destination.setId(source.getId());
         destination.setChatRoomId(source.getRoom().getId());
-        destination.setSenderId(source.getSender().getId());
+        destination.setUserId(source.getSender().getId());
         destination.setReplyToId(source.getReplyTo().getId());
         destination.setSystemMessage(source.isSystemMessage());
         destination.setCreatedDate(source.getCreatedDate());

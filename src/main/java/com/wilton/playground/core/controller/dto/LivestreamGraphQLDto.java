@@ -1,10 +1,12 @@
 package com.wilton.playground.core.controller.dto;
 
+import com.wilton.playground.common.api.HasUserGraphQLDto;
 import com.wilton.playground.common.core.LivestreamProvider;
 import com.wilton.playground.common.core.LivestreamStatus;
 import java.net.URI;
 
-public class LivestreamGraphQLDto {
+public class LivestreamGraphQLDto implements HasUserGraphQLDto {
+    private Long id;
     private Long gameId;
     private String userId;
     private LivestreamProvider provider;
@@ -12,6 +14,14 @@ public class LivestreamGraphQLDto {
     private String description;
     private URI streamUrl;
     private LivestreamStatus status;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
 
     public Long getGameId() {
         return gameId;

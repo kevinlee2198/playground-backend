@@ -21,15 +21,14 @@ type TeamInstance implements Node {
   attributes: JSON!
 }
 
-type TeamInstanceEdge {
+type TeamInstanceEdge implements Edge {
   cursor: String!
   node: TeamInstance!
 }
 
-type TeamInstanceConnection {
+type TeamInstanceConnection implements Connection {
   edges: [TeamInstanceEdge!]!
   pageInfo: PageInfo!
-  totalCount: Int
 }
 
 """
@@ -58,15 +57,14 @@ type Game implements Node {
   ): LivestreamConnection!
 }
 
-type GameEdge {
+type GameEdge implements Edge {
   cursor: String!
   node: Game!
 }
 
-type GameConnection {
+type GameConnection implements Connection {
   edges: [GameEdge!]!
   pageInfo: PageInfo!
-  totalCount: Int
 }
 
 """

@@ -13,7 +13,7 @@ public class SecurityGraphQLInterceptor implements WebGraphQlInterceptor {
     public Mono<WebGraphQlResponse> intercept(WebGraphQlRequest request, Chain chain) {
         SecurityUtil.getPrincipal()
                 .ifPresent(principal -> request.configureExecutionInput((executionInput, builder) ->
-                        builder.graphQLContext(contextBuilder -> contextBuilder.put("playgroundPrincipal", principal))
+                        builder.graphQLContext(contextBuilder -> contextBuilder.put("principal", principal))
                                 .build()));
         return chain.next(request);
     }

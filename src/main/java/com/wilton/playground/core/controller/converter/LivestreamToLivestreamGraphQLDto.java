@@ -9,6 +9,7 @@ public class LivestreamToLivestreamGraphQLDto implements Converter<Livestream, L
     @Override
     public @Nullable LivestreamGraphQLDto convert(Livestream source) {
         LivestreamGraphQLDto destination = new LivestreamGraphQLDto();
+        destination.setId(source.getId());
         destination.setUserId(source.getUser().getId());
         destination.setGameId(source.getGame().getId());
         destination.setProvider(source.getProvider());

@@ -137,7 +137,7 @@ public class TeamInstanceController {
 
     @BatchMapping(typeName = "TeamInstance")
     public Map<TeamInstanceGraphQLDto, List<PlayerGraphQLDto>> players(
-            List<TeamInstanceGraphQLDto> teamInstances, @ContextValue PlaygroundPrincipal playgroundPrincipal) {
+            List<TeamInstanceGraphQLDto> teamInstances, @ContextValue PlaygroundPrincipal principal) {
         // Extract IDs from the DTOs
         Set<Long> teamInstanceIds =
                 teamInstances.stream().map(TeamInstanceGraphQLDto::getId).collect(Collectors.toSet());

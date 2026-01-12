@@ -1,7 +1,7 @@
-interface ChatMessage implements Node {
+interface ChatMessage implements Node & HasUser {
     id: ID!
-    room: ChatRoom!
-    sender: User!
+    chatRoom: ChatRoom!
+    user: User!
     createdDate: DateTime!
     """
     if a user has edited their message this field will be present. It will not be present for deletion
@@ -21,10 +21,10 @@ interface ChatMessage implements Node {
     systemMessage: Boolean!
 }
 
-type TextChatMessage implements ChatMessage & Node {
+type TextChatMessage implements ChatMessage & Node & HasUser {
     id: ID!
-    room: ChatRoom!
-    sender: User!
+    chatRoom: ChatRoom!
+    user: User!
     """
     Can be null if the message has been deleted
     """
@@ -36,10 +36,10 @@ type TextChatMessage implements ChatMessage & Node {
     systemMessage: Boolean!
 }
 
-type FileChatMessage implements ChatMessage & Node {
+type FileChatMessage implements ChatMessage & Node & HasUser {
     id: ID!
-    room: ChatRoom!
-    sender: User!
+    chatRoom: ChatRoom!
+    user: User!
     createdDate: DateTime!
     updatedDate: DateTime
     deletedDate: DateTime
@@ -51,10 +51,10 @@ type FileChatMessage implements ChatMessage & Node {
     mimeType: String!
 }
 
-type ImageChatMessage implements ChatMessage & Node {
+type ImageChatMessage implements ChatMessage & Node & HasUser {
     id: ID!
-    room: ChatRoom!
-    sender: User!
+    chatRoom: ChatRoom!
+    user: User!
     createdDate: DateTime!
     updatedDate: DateTime
     deletedDate: DateTime
@@ -67,12 +67,12 @@ type ImageChatMessage implements ChatMessage & Node {
     caption: String
 }
 
-type ChatMessageEdge {
+type ChatMessageEdge implements Edge {
     cursor: String!
     node: ChatMessage!
 }
 
-type ChatMessageConnection {
+type ChatMessageConnection implements Connection {
     edges: [ChatMessageEdge!]!
     pageInfo: PageInfo!
 }
@@ -83,7 +83,7 @@ enum ChatRoomRole {
     MEMBER
 }
 
-type ChatRoomMember implements Node {
+type ChatRoomMember implements HasUser & Node {
     id: ID!
     user: User!
     role: ChatRoomRole!
@@ -127,12 +127,12 @@ type ChatRoom implements Node {
     ): ChatMessageConnection!
 }
 
-type ChatRoomEdge {
+type ChatRoomEdge implements Edge {
     cursor: String!
     node: ChatRoom!
 }
 
-type ChatRoomConnection {
+type ChatRoomConnection implements Connection {
     edges: [ChatRoomEdge!]!
     pageInfo: PageInfo!
 }
@@ -154,7 +154,6 @@ input AddChatRoomMemberInput {
 type AddChatRoomMemberResponse {
     member: ChatRoomMember!
 }
-
 
 input RemoveChatRoomMemberInput {
     chatRoomId: ID!
@@ -193,6 +192,6 @@ input DeleteChatMessageInput {
     id: ID!
 }
 
-type DeleteChatMessageResponse {
+type DeleteChatMessageResponse implements DeleteResponse{
     id: ID!
 }

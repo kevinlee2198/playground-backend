@@ -9,6 +9,13 @@ type User implements Node {
 }
 
 """
+Something that is related to a user
+"""
+interface HasUser {
+    user: User!
+}
+
+"""
 The Friendship status between two users
 """
 enum FriendshipStatus {
@@ -29,15 +36,14 @@ type Friendship {
     friendshipStatus: FriendshipStatus!
 }
 
-type UserEdge {
+type UserEdge implements Edge {
     cursor: String!
     node: User!
 }
 
-type UserConnection {
+type UserConnection implements Connection {
     edges: [UserEdge!]!
     pageInfo: PageInfo!
-    totalCount: Int
 }
 
 input FriendInput {
@@ -78,15 +84,14 @@ type Notification implements Node {
     read: Boolean!
 }
 
-type NotificationEdge {
+type NotificationEdge implements Edge {
     cursor: String!
     node: Notification!
 }
 
-type NotificationConnection {
+type NotificationConnection implements Connection {
     edges: [NotificationEdge!]!
     pageInfo: PageInfo!
-    totalCount: Int
 }
 
 input ReadNotificationsInput {
