@@ -46,9 +46,15 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional
-    public List<Notification> createNotification(List<CreateNotificationRequest> requests) {
+    public void createNotification(CreateNotificationRequest request) {
+        createNotification(List.of(request));
+    }
+
+    @Override
+    @Transactional
+    public void createNotification(List<CreateNotificationRequest> requests) {
         List<Notification> notifications = requests.stream().map(this::convert).toList();
-        return notificationRepository.saveAll(notifications); // todo - probably should move this to an async process
+        notificationRepository.saveAll(notifications); // todo - probably should move this to an async process
     }
 
     private Notification convert(CreateNotificationRequest request) {

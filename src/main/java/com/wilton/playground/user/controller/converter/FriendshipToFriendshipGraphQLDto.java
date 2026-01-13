@@ -9,8 +9,8 @@ public class FriendshipToFriendshipGraphQLDto implements Converter<Friendship, F
     @Override
     public @Nullable FriendshipGraphQLDto convert(Friendship source) {
         FriendshipGraphQLDto destination = new FriendshipGraphQLDto();
-        destination.setAddresseeId(source.getAddresseeId());
-        destination.setRequesterId(source.getRequesterId());
+        destination.setAddresseeId(source.getAddressee().getId());
+        destination.setRequesterId(source.getRequester().getId());
         destination.setFriendshipStatus(source.getFriendshipStatus());
         return destination;
     }

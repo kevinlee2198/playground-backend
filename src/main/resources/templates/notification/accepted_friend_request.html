@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="notification notification-game-start">
+
+    <h3 th:text="#{notification.friend.accepted.request.title}">
+        Friend Request Accepted
+    </h3>
+
+    <p th:text="#{notification.friend.accepted.request.body(${addresseeId})}">
+        User has accepted your friend request.
+    </p>
+
+</div>
+</body>
+</html>

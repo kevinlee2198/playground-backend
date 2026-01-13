@@ -11,7 +11,10 @@ import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface FriendshipRepository extends JpaRepository<Friendship, String> {
-    Optional<Friendship> findByPairKey(String pairKey);
+    Optional<Friendship> findByRequesterIdAndAddresseeId(String requesterId, String addresseeId);
+
+    Optional<Friendship> findByRequesterIdAndAddresseeIdOrRequesterIdAndAddresseeId(
+            String requesterId1, String addresseeId1, String requesterId2, String addresseeId2);
 
     Window<Friendship> findByFriendshipStatusEqualsAndRequesterIdEqualsOrFriendshipStatusEqualsAndAddresseeIdEquals(
             FriendshipStatus status1,

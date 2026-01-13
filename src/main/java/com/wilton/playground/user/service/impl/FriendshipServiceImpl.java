@@ -1,17 +1,21 @@
 package com.wilton.playground.user.service.impl;
 
-import static com.wilton.playground.user.domain.Friendship.buildPairKey;
-
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.notification.NotificationTemplate;
+import com.wilton.playground.notification.service.NotificationService;
+import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.FriendshipRepository;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FriendshipService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -26,14 +30,21 @@ import org.springframework.transaction.annotation.Transactional;
 public class FriendshipServiceImpl implements FriendshipService {
     private final FriendshipRepository friendshipRepository;
     private final PlaygroundUserService playgroundUserService;
+    private final PlaygroundUserRepository playgroundUserRepository;
+    private final NotificationService notificationService;
 
     private static final Logger log = LoggerFactory.getLogger(FriendshipServiceImpl.class);
 
     @Autowired
     public FriendshipServiceImpl(
-            FriendshipRepository friendshipRepository, PlaygroundUserService playgroundUserService) {
+            FriendshipRepository friendshipRepository,
+            PlaygroundUserService playgroundUserService,
+            PlaygroundUserRepository playgroundUserRepository,
+            NotificationService notificationService) {
         this.friendshipRepository = friendshipRepository;
         this.playgroundUserService = playgroundUserService;
+        this.playgroundUserRepository = playgroundUserRepository;
+        this.notificationService = notificationService;
     }
 
     @Override
@@ -50,9 +61,10 @@ public class FriendshipServiceImpl implements FriendshipService {
                                 scrollable.limit(),
                                 scrollable.sort());
         Set<String> userIds = friendships.stream()
-                .map(friendship -> principal.id().equals(friendship.getRequesterId())
-                        ? friendship.getAddresseeId()
-                        : friendship.getRequesterId())
+                .map(friendship ->
+                        principal.id().equals(friendship.getRequester().getId())
+                                ? friendship.getAddressee().getId()
+                                : friendship.getRequester().getId())
                 .collect(Collectors.toSet());
         List<PlaygroundUser> users = playgroundUserService.getUsers(userIds);
         return Window.from(users, friendships::positionAt, friendships.hasNext());
@@ -61,65 +73,78 @@ public class FriendshipServiceImpl implements FriendshipService {
     @Override
     @Transactional
     public Friendship friend(String addresseeId, PlaygroundPrincipal principal) {
-        String pairKey = buildPairKey(addresseeId, principal.id());
-        Optional<Friendship> existingFriendship = friendshipRepository.findByPairKey(pairKey);
+        Optional<Friendship> friendshipRequestedByPrincipal =
+                friendshipRepository.findByRequesterIdAndAddresseeId(principal.id(), addresseeId);
 
-        return existingFriendship.isEmpty()
-                ? createFriendship(addresseeId, principal)
-                : updateFriendship(existingFriendship.get(), principal);
-    }
-
-    private Friendship createFriendship(String addresseeId, PlaygroundPrincipal principal) {
-        Friendship friendship = new Friendship();
-        friendship.setRequesterId(principal.id());
-        friendship.setAddresseeId(addresseeId);
-        friendship.setFriendshipStatus(FriendshipStatus.PENDING);
-        return friendshipRepository.save(friendship);
-    }
-
-    private Friendship updateFriendship(Friendship friendship, PlaygroundPrincipal principal) {
-        Friendship updatedFriendship;
-        switch (friendship.getFriendshipStatus()) {
-            case ACCEPTED -> updatedFriendship = friendship;
-            case PENDING -> updatedFriendship = handleAddFriendPendingFriendship(friendship, principal);
-            case DECLINED -> updatedFriendship = handleAddFriendDeclinedFriendship(friendship, principal);
-            case BLOCKED -> throw new IllegalStateException("User " + friendship.getAddresseeId() + " is blocked");
-            default -> updatedFriendship = friendship;
+        if (friendshipRequestedByPrincipal.isPresent()) {
+            return updateFriendshipRequestedByPrincipal(friendshipRequestedByPrincipal.get(), principal);
         }
-        return updatedFriendship;
+
+        Optional<Friendship> friendshipAddressedToPrincipal =
+                friendshipRepository.findByRequesterIdAndAddresseeId(addresseeId, principal.id());
+        if (friendshipAddressedToPrincipal.isPresent()) {
+            return updateFriendshipSentToPrincipal(friendshipAddressedToPrincipal.get(), principal);
+        }
+
+        return createAndSaveFriendship(principal.id(), addresseeId, FriendshipStatus.PENDING, new Friendship());
     }
 
     /**
-     * If the same person sends the same friend request, do nothing
-     * If the other person sends the friend request, auto-accept it
-     * @param friendship the existing friendship relationship
-     * @param principal the requester
-     * @return the friendship
-     */
-    private Friendship handleAddFriendPendingFriendship(Friendship friendship, PlaygroundPrincipal principal) {
-        if (principal.id().equals(friendship.getRequesterId())) {
-            return friendship;
-        }
-
-        friendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
-        return friendshipRepository.save(friendship);
-    }
-
-    /**
-     *
+     * Handles the case where principal has tried to friend User A
+     * 1. ACCEPTED - friend request has already been accepted, do nothing
+     * 2. PENDING - principal has already sent the friend request ot User A, do nothing
+     * 3. DECLINED - principal has previously declined the friend request - set this to pending
+     * 4. BLOCKED - principal has previously blocked the friend request - throw an exception
      * @param friendship
      * @param principal
      * @return
      */
-    private Friendship handleAddFriendDeclinedFriendship(Friendship friendship, PlaygroundPrincipal principal) {
-        if (principal.id().equals(friendship.getRequesterId())) {
-            friendship.setFriendshipStatus(FriendshipStatus.PENDING);
-        } else {
-            friendship.setAddresseeId(friendship.getRequesterId());
-            friendship.setRequesterId(principal.id());
-            friendship.setFriendshipStatus(FriendshipStatus.PENDING);
+    private Friendship updateFriendshipRequestedByPrincipal(Friendship friendship, PlaygroundPrincipal principal) {
+        switch (friendship.getFriendshipStatus()) {
+            case DECLINED -> {
+                friendship.setFriendshipStatus(FriendshipStatus.PENDING);
+                friendship = friendshipRepository.save(friendship);
+                sendNotification(
+                        principal.id(), friendship.getAddressee().getId(), NotificationTemplate.PENDING_FRIEND_REQUEST);
+                return friendship;
+            }
+            case BLOCKED ->
+                throw new IllegalStateException(
+                        "User " + friendship.getAddressee().getId() + " is blocked");
+            default -> {
+                return friendship;
+            }
         }
-        return friendshipRepository.save(friendship);
+    }
+
+    /**
+     * Handles the case where User A has previously sent a request to the principal
+     * 1. ACCEPTED - friend request has already been accepted, do nothing
+     * 2. PENDING - accept the existing friend request from User A
+     * 3. DECLINED - principal has previously declined the friend request - set this to pending
+     * 4. BLOCKED - User A has blocked the principal - throw an exception
+     * @param friendship
+     * @param principal
+     * @return
+     */
+    private Friendship updateFriendshipSentToPrincipal(Friendship friendship, PlaygroundPrincipal principal) {
+        switch (friendship.getFriendshipStatus()) {
+            case PENDING -> {
+                friendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
+                friendship = friendshipRepository.save(friendship);
+                sendNotification(
+                        principal.id(),
+                        friendship.getAddressee().getId(),
+                        NotificationTemplate.ACCEPTED_FRIEND_REQUEST);
+                return friendship;
+            }
+            case BLOCKED ->
+                throw new IllegalStateException(
+                        "User " + friendship.getAddressee().getId() + " is blocked");
+            default -> {
+                return friendship;
+            }
+        }
     }
 
     @Override
@@ -127,8 +152,8 @@ public class FriendshipServiceImpl implements FriendshipService {
     public Friendship acceptFriendRequest(String requesterId, PlaygroundPrincipal principal) {
         Friendship updatedFriendship = null;
 
-        String pairKey = buildPairKey(requesterId, principal.id());
-        Optional<Friendship> friendshipOptional = friendshipRepository.findByPairKey(pairKey);
+        Optional<Friendship> friendshipOptional =
+                friendshipRepository.findByRequesterIdAndAddresseeId(requesterId, principal.id());
         if (friendshipOptional.isEmpty()) {
             throw new ResourceNotFoundException("friend_request", "requester", requesterId);
         }
@@ -137,23 +162,20 @@ public class FriendshipServiceImpl implements FriendshipService {
 
         switch (existingFriendship.getFriendshipStatus()) {
             case ACCEPTED -> updatedFriendship = existingFriendship;
-            case PENDING -> updatedFriendship = acceptFriendRequestPendingStatus(existingFriendship, principal);
+            case PENDING -> {
+                existingFriendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
+                updatedFriendship = friendshipRepository.save(existingFriendship);
+                sendNotification(requesterId, principal.id(), NotificationTemplate.ACCEPTED_FRIEND_REQUEST);
+            }
             case DECLINED ->
-                throw new IllegalStateException("User " + existingFriendship.getAddresseeId() + " has been declined");
+                throw new IllegalStateException(
+                        "User " + existingFriendship.getAddressee().getId() + " has been declined");
             case BLOCKED ->
-                throw new IllegalStateException("User " + existingFriendship.getAddresseeId() + " is blocked");
+                throw new IllegalStateException(
+                        "User " + existingFriendship.getAddressee().getId() + " is blocked");
         }
 
         return updatedFriendship;
-    }
-
-    private Friendship acceptFriendRequestPendingStatus(Friendship friendship, PlaygroundPrincipal principal) {
-        if (principal.id().equals(friendship.getAddresseeId())) {
-            friendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
-            return friendshipRepository.save(friendship);
-        } else {
-            return friendship;
-        }
     }
 
     @Override
@@ -161,8 +183,8 @@ public class FriendshipServiceImpl implements FriendshipService {
     public Friendship declineFriendRequest(String requesterId, PlaygroundPrincipal principal) {
         Friendship updatedFriendship = null;
 
-        String pairKey = buildPairKey(requesterId, principal.id());
-        Optional<Friendship> friendshipOptional = friendshipRepository.findByPairKey(pairKey);
+        Optional<Friendship> friendshipOptional =
+                friendshipRepository.findByRequesterIdAndAddresseeId(requesterId, principal.id());
         if (friendshipOptional.isEmpty()) {
             throw new ResourceNotFoundException("friend_request", "requester", requesterId);
         }
@@ -170,43 +192,34 @@ public class FriendshipServiceImpl implements FriendshipService {
         Friendship existingFriendship = friendshipOptional.get();
 
         switch (existingFriendship.getFriendshipStatus()) {
-            case ACCEPTED, DECLINED -> updatedFriendship = existingFriendship;
-            case PENDING -> updatedFriendship = declineFriendRequestPendingStatus(existingFriendship, principal);
+            case ACCEPTED -> throw new IllegalStateException("Cannot delince an accepted friend request");
+            case PENDING -> {
+                existingFriendship.setFriendshipStatus(FriendshipStatus.DECLINED);
+                return friendshipRepository.save(existingFriendship);
+            }
+            case DECLINED -> {
+                return existingFriendship;
+            }
             case BLOCKED ->
-                throw new IllegalStateException("User " + existingFriendship.getAddresseeId() + " is blocked");
+                throw new IllegalStateException(
+                        "User " + existingFriendship.getAddressee().getId() + " is blocked");
         }
 
         return updatedFriendship;
     }
 
-    /**
-     * If the person the request is sent to declines the request, set the status to declined
-     * If the person is the one who sent the initial request, delete the relationship
-     * @param friendship the existing friendship in DB
-     * @param principal the user making the request
-     * @return updated friendship
-     */
-    private Friendship declineFriendRequestPendingStatus(Friendship friendship, PlaygroundPrincipal principal) {
-        if (principal.id().equals(friendship.getAddresseeId())) {
-            friendship.setFriendshipStatus(FriendshipStatus.DECLINED);
-            return friendshipRepository.save(friendship);
-        } else {
-            friendshipRepository.delete(friendship);
-            friendship.setFriendshipStatus(FriendshipStatus.DECLINED);
-            return friendship;
-        }
-    }
-
     @Override
     @Transactional
     public Optional<Friendship> unfriend(String addresseeId, PlaygroundPrincipal principal) {
-        String pairKey = buildPairKey(addresseeId, principal.id());
-        Optional<Friendship> friendshipOptional = friendshipRepository.findByPairKey(pairKey);
+        Optional<Friendship> friendshipOptional =
+                friendshipRepository.findByRequesterIdAndAddresseeIdOrRequesterIdAndAddresseeId(
+                        principal.id(), addresseeId, addresseeId, principal.id());
         friendshipOptional.ifPresent(friendshipRepository::delete);
         return friendshipOptional;
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Window<Friendship> getFriendships(
             Set<String> userIds, Scrollable scrollable, PlaygroundPrincipal principal) {
         return friendshipRepository.findByRequesterIdAndAddresseeIdInOrAddresseeIdAndRequesterIdIn(
@@ -217,5 +230,59 @@ public class FriendshipServiceImpl implements FriendshipService {
                 scrollable.position(),
                 scrollable.limit(),
                 scrollable.sort());
+    }
+
+    @Override
+    @Transactional
+    public Friendship blockFriend(String addresseeId, PlaygroundPrincipal principal) {
+        Optional<Friendship> friendshipRequestedByPrincipal =
+                friendshipRepository.findByRequesterIdAndAddresseeId(principal.id(), addresseeId);
+
+        if (friendshipRequestedByPrincipal.isPresent()) {
+            friendshipRequestedByPrincipal.get().setFriendshipStatus(FriendshipStatus.BLOCKED);
+            return friendshipRepository.save(friendshipRequestedByPrincipal.get());
+        }
+
+        Optional<Friendship> friendshipAddressedToPrincipal =
+                friendshipRepository.findByRequesterIdAndAddresseeId(addresseeId, principal.id());
+        if (friendshipAddressedToPrincipal.isPresent()) {
+            return blockFriendshipAddressedToPrincipal(friendshipAddressedToPrincipal.get(), principal);
+        }
+
+        return createBlockedFriendship(addresseeId, principal);
+    }
+
+    private Friendship blockFriendshipAddressedToPrincipal(Friendship friendship, PlaygroundPrincipal principal) {
+        if (Objects.requireNonNull(friendship.getFriendshipStatus()) == FriendshipStatus.BLOCKED) {
+            return friendship; // can't block someone who already blocked you
+        }
+        return createAndSaveFriendship(
+                principal.id(), friendship.getRequester().getId(), FriendshipStatus.BLOCKED, friendship);
+    }
+
+    private Friendship createBlockedFriendship(String addresseeId, PlaygroundPrincipal principal) {
+        Friendship friendship = new Friendship();
+        friendship.setRequester(playgroundUserRepository.getReferenceById(principal.id()));
+        friendship.setAddressee(playgroundUserRepository.getReferenceById(addresseeId));
+        friendship.setFriendshipStatus(FriendshipStatus.BLOCKED);
+        return createAndSaveFriendship(principal.id(), addresseeId, FriendshipStatus.BLOCKED, new Friendship());
+    }
+
+    private Friendship createAndSaveFriendship(
+            String requesterId, String addresseeId, FriendshipStatus status, Friendship friendship) {
+        friendship.setRequester(playgroundUserRepository.getReferenceById(requesterId));
+        friendship.setAddressee(playgroundUserRepository.getReferenceById(addresseeId));
+        friendship.setFriendshipStatus(status);
+        return friendshipRepository.save(friendship);
+    }
+
+    private void sendNotification(String requesterId, String addresseeId, NotificationTemplate template) {
+        Map<String, Object> tokenMap = Map.of("requesterId", requesterId, "addresseeId", addresseeId);
+
+        notificationService.createNotification(CreateNotificationRequest.builder()
+                .template(template)
+                .recipientId(addresseeId)
+                .tokenMap(tokenMap)
+                .build());
     }
 }

@@ -115,10 +115,10 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                     friendshipService.getFriendships(members, new Scrollable(scrollPosition, limit, sort), principal);
 
             friendshipWindow.forEach(friendship -> {
-                if (principal.id().equals(friendship.getRequesterId())) {
-                    userIdToFriendship.put(friendship.getAddresseeId(), friendship);
+                if (principal.id().equals(friendship.getRequester().getId())) {
+                    userIdToFriendship.put(friendship.getAddressee().getId(), friendship);
                 } else {
-                    userIdToFriendship.put(friendship.getRequesterId(), friendship);
+                    userIdToFriendship.put(friendship.getRequester().getId(), friendship);
                 }
             });
 

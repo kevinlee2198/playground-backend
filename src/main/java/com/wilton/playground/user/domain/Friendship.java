@@ -5,44 +5,52 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
-import jakarta.persistence.PrePersist;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
 
 @Entity
 @Table(
         name = "friendship",
-        uniqueConstraints = {@UniqueConstraint(name = "friendship_pair_key_uk", columnNames = "pair_key")},
         indexes = {
             @Index(name = "friendship_requester_status_idx", columnList = "requester_id, friendship_status"),
             @Index(name = "friendship_addressee_status_idx", columnList = "addressee_id, friendship_status"),
             @Index(name = "friendship_status_idx", columnList = "friendship_status")
         })
+// This needs another unique index
+/**
+ * CREATE UNIQUE INDEX ux_friendship_requester_addressee
+ * ON friendship (
+ *         LEAST(requester_id, addressee_id),
+ * GREATEST(requester_id, addressee_id)
+ * );
+ */
+
+/**
+ * ALTER TABLE friendship
+ * ADD CONSTRAINT chk_no_self_friendship
+ * CHECK (requester_id <> addressee_id);
+ */
 public class Friendship extends AbstractTimestampEntity<Long> {
     @Id
     @GeneratedValue
     @Column(name = "id")
     private Long id;
 
-    /**
-     * Canonical key: min(userA, userB) + ':' + max(userA, userB)
-     * Guarantees bidirectional uniqueness at the DB level.
-     */
     @NotNull
-    @Column(name = "pair_key", updatable = false)
-    private String pairKey;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "requester_id")
+    private PlaygroundUser requester;
 
     @NotNull
-    @Column(name = "requester_id")
-    private String requesterId;
-
-    @NotNull
-    @Column(name = "addressee_id")
-    private String addresseeId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "addressee_id")
+    private PlaygroundUser addressee;
 
     @Enumerated(EnumType.STRING)
     @NotNull
@@ -57,24 +65,20 @@ public class Friendship extends AbstractTimestampEntity<Long> {
         this.id = id;
     }
 
-    public String getPairKey() {
-        return pairKey;
+    public PlaygroundUser getRequester() {
+        return requester;
     }
 
-    public String getRequesterId() {
-        return requesterId;
+    public void setRequester(PlaygroundUser requester) {
+        this.requester = requester;
     }
 
-    public void setRequesterId(String requesterId) {
-        this.requesterId = requesterId;
+    public PlaygroundUser getAddressee() {
+        return addressee;
     }
 
-    public String getAddresseeId() {
-        return addresseeId;
-    }
-
-    public void setAddresseeId(String addresseeId) {
-        this.addresseeId = addresseeId;
+    public void setAddressee(PlaygroundUser addressee) {
+        this.addressee = addressee;
     }
 
     public void setFriendshipStatus(FriendshipStatus friendshipStatus) {
@@ -83,16 +87,5 @@ public class Friendship extends AbstractTimestampEntity<Long> {
 
     public FriendshipStatus getFriendshipStatus() {
         return friendshipStatus;
-    }
-
-    @PrePersist
-    public void prePersist() {
-        if (pairKey == null) {
-            pairKey = buildPairKey(requesterId, addresseeId);
-        }
-    }
-
-    public static String buildPairKey(String a, String b) {
-        return (a.compareTo(b) < 0) ? a + ":" + b : b + ":" + a;
     }
 }
