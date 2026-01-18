@@ -19,6 +19,9 @@ public interface ChatRoomService {
 
     ChatRoom createChatRoom(CreateChatRoomRequest request, PlaygroundPrincipal principal);
 
+    Window<ChatRoomMember> getChatRoomMembers(
+            Set<Long> memberIds, Scrollable scrollable, PlaygroundPrincipal principal);
+
     Window<ChatRoomMember> getChatRoomMembers(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal);
 
     ChatRoomMember addChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal);

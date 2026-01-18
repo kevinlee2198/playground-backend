@@ -163,6 +163,13 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     @Override
+    public Window<ChatRoomMember> getChatRoomMembers(
+            Set<Long> memberIds, Scrollable scrollable, PlaygroundPrincipal principal) {
+        return chatRoomMemberRepository.findAllByIdIn(
+                memberIds, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Window<ChatRoomMember> getChatRoomMembers(
             Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal) {

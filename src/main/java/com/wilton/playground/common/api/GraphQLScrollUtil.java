@@ -33,6 +33,10 @@ public final class GraphQLScrollUtil {
         return subrange.position().orElse(ScrollPosition.offset());
     }
 
+    public static Limit defaultLimit() {
+        return Limit.of(DEFAULT_LIMIT);
+    }
+
     public static Limit defaultLimit(ScrollSubrange subrange) {
         return Limit.of(subrange.count().orElse(DEFAULT_LIMIT));
     }

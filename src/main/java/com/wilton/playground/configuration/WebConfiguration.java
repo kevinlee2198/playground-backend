@@ -16,6 +16,8 @@ import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGr
 import com.wilton.playground.notification.controller.converter.ChatMessageDeletedEventToChatMessageDeletedEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatMessageSentEventToChatMessageSentEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatMessageUpdatedEventToChatMessageUpdatedEventGraphQLDto;
+import com.wilton.playground.notification.controller.converter.ChatRoomMemberAddedEventToChatRoomMemberAddedEventGraphQLDto;
+import com.wilton.playground.notification.controller.converter.ChatRoomMemberRemovedEventToChatRoomMemberRemovedEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatRoomMemberToChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatRoomToChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.converter.CreateChatRoomInputGraphQLDtoToCreateChatRoomRequest;
@@ -57,6 +59,8 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new ChatMessageDeletedEventToChatMessageDeletedEventGraphQLDto());
         registry.addConverter(new ChatMessageSentEventToChatMessageSentEventGraphQLDto());
         registry.addConverter(new ChatMessageUpdatedEventToChatMessageUpdatedEventGraphQLDto());
+        registry.addConverter(new ChatRoomMemberAddedEventToChatRoomMemberAddedEventGraphQLDto());
+        registry.addConverter(new ChatRoomMemberRemovedEventToChatRoomMemberRemovedEventGraphQLDto());
         registry.addConverter(new ChatRoomMemberToChatRoomMemberGraphQLDto());
         registry.addConverter(new ChatRoomToChatRoomGraphQLDto());
         registry.addConverter(new CreateChatRoomInputGraphQLDtoToCreateChatRoomRequest());
