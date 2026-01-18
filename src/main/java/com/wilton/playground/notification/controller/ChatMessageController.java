@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -85,8 +84,23 @@ public class ChatMessageController {
                 .map(ChatMessageGraphQLDto::getReplyToId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, ChatMessage> replyChatMessages = chatMessageService.getChatMessages(replyToIds, principal).stream()
-                .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
+
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<Long, ChatMessage> replyChatMessages = new HashMap<>();
+
+        boolean hasNext;
+        do {
+            Window<ChatMessage> replyChatMessageWindow =
+                    chatMessageService.getChatMessages(replyToIds, new Scrollable(position, limit, sort), principal);
+            hasNext = replyChatMessageWindow.hasNext();
+            if (hasNext) {
+                position = replyChatMessageWindow.positionAt(replyChatMessageWindow.size() - 1);
+            }
+            replyChatMessageWindow.stream().forEach(reply -> replyChatMessages.put(reply.getId(), reply));
+        } while (hasNext);
 
         Map<ChatMessageGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
         for (ChatMessageGraphQLDto dto : chatMessages) {

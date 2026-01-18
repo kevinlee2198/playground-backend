@@ -30,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -129,12 +128,27 @@ public class ChatSubscriptionController {
                 .map(ChatEventGraphQLDto::getChatRoomId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, ChatRoom> chatRooms = chatRoomService.getChatRooms(roomIds, principal).stream()
-                .collect(Collectors.toMap(ChatRoom::getId, Function.identity()));
+
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<Long, ChatRoom> chatRoomMap = new HashMap<>();
+
+        boolean hasNext;
+        do {
+            Window<ChatRoom> window =
+                    chatRoomService.getChatRooms(roomIds, new Scrollable(position, limit, sort), principal);
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+            window.stream().forEach(room -> chatRoomMap.put(room.getId(), room));
+        } while (hasNext);
 
         Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
         for (ChatEventGraphQLDto dto : chatEvents) {
-            ChatRoom chatRoom = chatRooms.get(dto.getChatRoomId());
+            ChatRoom chatRoom = chatRoomMap.get(dto.getChatRoomId());
             response.put(dto, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
         }
         return response;
@@ -143,12 +157,27 @@ public class ChatSubscriptionController {
     @BatchMapping(typeName = "ChatMessageEvent")
     public Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> chatMessage(
             List<ChatMessageEventGraphQLDto> events, @ContextValue PlaygroundPrincipal principal) {
-        Set<Long> replyToIds = events.stream()
+        Set<Long> messageIds = events.stream()
                 .map(ChatMessageEventGraphQLDto::getChatMessageId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, ChatMessage> chatMessages = chatMessageService.getChatMessages(replyToIds, principal).stream()
-                .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
+
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<Long, ChatMessage> chatMessages = new HashMap<>();
+
+        boolean hasNext;
+        do {
+            Window<ChatMessage> window =
+                    chatMessageService.getChatMessages(messageIds, new Scrollable(position, limit, sort), principal);
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+            window.stream().forEach(reply -> chatMessages.put(reply.getId(), reply));
+        } while (hasNext);
 
         Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
         for (ChatMessageEventGraphQLDto event : events) {

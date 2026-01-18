@@ -8,7 +8,6 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
@@ -56,19 +55,10 @@ public interface GameService {
      * Get games from IDs. No permission checks are performed
      *
      * @param ids game IDs
+     * @param scrollable scrollable
      * @return games of interest
      */
-    List<Game> getGames(Set<Long> ids);
-
-    /**
-     * Get games from IDs
-     * Relationships will be loaded by the behavior specified on the {@link Game} object
-     *
-     * @param ids game IDs
-     * @param principal the user making the request
-     * @return games of interest
-     */
-    List<Game> getGames(Set<Long> ids, PlaygroundPrincipal principal);
+    Window<Game> getGames(Set<Long> ids, Scrollable scrollable);
 
     Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundPrincipal principal);
 

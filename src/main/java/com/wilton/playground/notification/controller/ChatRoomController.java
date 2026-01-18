@@ -22,7 +22,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -101,12 +100,27 @@ public class ChatRoomController {
                 .map(ChatMessageGraphQLDto::getChatRoomId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, ChatRoom> chatRooms = chatRoomService.getChatRooms(roomIds, principal).stream()
-                .collect(Collectors.toMap(ChatRoom::getId, Function.identity()));
+
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<Long, ChatRoom> chatRoomMap = new HashMap<>();
+
+        boolean hasNext;
+        do {
+            Window<ChatRoom> window =
+                    chatRoomService.getChatRooms(roomIds, new Scrollable(position, limit, sort), principal);
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+            window.stream().forEach(room -> chatRoomMap.put(room.getId(), room));
+        } while (hasNext);
 
         Map<ChatMessageGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
         for (ChatMessageGraphQLDto dto : chatMessages) {
-            ChatRoom chatRoom = chatRooms.get(dto.getChatRoomId());
+            ChatRoom chatRoom = chatRoomMap.get(dto.getChatRoomId());
             response.put(dto, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
         }
         return response;

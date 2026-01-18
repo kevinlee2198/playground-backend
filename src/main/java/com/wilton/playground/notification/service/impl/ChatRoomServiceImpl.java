@@ -25,7 +25,6 @@ import com.wilton.playground.user.service.FriendshipService;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -73,8 +72,8 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     @Override
-    public List<ChatRoom> getChatRooms(Set<Long> ids, PlaygroundPrincipal principal) {
-        return chatRoomRepository.findAllById(ids);
+    public Window<ChatRoom> getChatRooms(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
+        return chatRoomRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override

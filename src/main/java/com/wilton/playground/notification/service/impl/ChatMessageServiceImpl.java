@@ -84,8 +84,9 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     }
 
     @Override
-    public List<ChatMessage> getChatMessages(Set<Long> ids, PlaygroundPrincipal principal) {
-        List<ChatMessage> chatMessages = chatMessageRepository.findAllById(ids);
+    public Window<ChatMessage> getChatMessages(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
+        Window<ChatMessage> chatMessages =
+                chatMessageRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
 
         // todo Check if user is allowed to see those msgs
         Set<Long> chatRoomIds = chatMessages.stream()

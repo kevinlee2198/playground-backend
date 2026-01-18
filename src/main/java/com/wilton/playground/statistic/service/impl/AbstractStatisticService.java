@@ -3,6 +3,7 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.buildPermissionActionsOnResource;
 import static com.wilton.playground.common.security.SecurityUtil.convertPlaygroundUserToPermissionPrincipal;
 
+import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -222,8 +223,21 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     private Map<Long, Game> getGamesAndValidateType(Set<Long> gameIds, SportType sportType) {
-        List<Game> games = gameService.getGames(gameIds);
-        Map<Long, Game> gameMap = games.stream().collect(Collectors.toMap(Game::getId, Function.identity()));
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<Long, Game> gameMap = new HashMap<>();
+
+        boolean hasNext;
+        do {
+            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort));
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+            window.stream().forEach(game -> gameMap.put(game.getId(), game));
+        } while (hasNext);
 
         // Validate all requested IDs exist and are valid types
         for (Long id : gameIds) {

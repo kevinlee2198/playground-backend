@@ -5,7 +5,6 @@ import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
@@ -15,7 +14,7 @@ public interface ChatMessageService {
 
     Window<ChatMessage> getMessages(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    List<ChatMessage> getChatMessages(Set<Long> ids, PlaygroundPrincipal principal);
+    Window<ChatMessage> getChatMessages(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
     ChatMessage sendChatMessage(SendChatMessageRequest request, PlaygroundPrincipal principal);
 

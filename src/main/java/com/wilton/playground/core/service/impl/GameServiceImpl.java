@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
-import static com.wilton.playground.common.security.SecurityUtil.filterEntities;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -16,7 +15,6 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,16 +65,8 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
 
     @Override
     @Transactional(readOnly = true)
-    public List<Game> getGames(Set<Long> ids) {
-        return gameRepository.findAllById(ids);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Game> getGames(Set<Long> ids, PlaygroundPrincipal principal) {
-        List<Game> games = getGames(ids);
-
-        return filterEntities(permissionService, principal, GAME_RESOURCE_NAME, games, PlaygroundResourceAction.READ);
+    public Window<Game> getGames(Set<Long> ids, Scrollable scrollable) {
+        return gameRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override

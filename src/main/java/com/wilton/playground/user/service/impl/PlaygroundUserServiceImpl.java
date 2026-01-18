@@ -1,14 +1,15 @@
 package com.wilton.playground.user.service.impl;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Window;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,9 +36,8 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public List<PlaygroundUser> getUsers(Collection<String> ids) {
-        return playgroundUserRepository.findAllById(ids);
+    public Window<PlaygroundUser> getUsers(Collection<String> ids, Scrollable scrollable) {
+        return playgroundUserRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override

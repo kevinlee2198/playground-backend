@@ -1,10 +1,11 @@
 package com.wilton.playground.user.service;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Window;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 public interface PlaygroundUserService {
@@ -28,7 +29,7 @@ public interface PlaygroundUserService {
      * @param ids user ids
      * @return users
      */
-    List<PlaygroundUser> getUsers(Collection<String> ids);
+    Window<PlaygroundUser> getUsers(Collection<String> ids, Scrollable scrollable);
 
     /**
      *

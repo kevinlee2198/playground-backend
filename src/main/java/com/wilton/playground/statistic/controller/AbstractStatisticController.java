@@ -2,18 +2,25 @@ package com.wilton.playground.statistic.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.api.SortInputGraphQLDto;
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 
 public abstract class AbstractStatisticController {
     protected final PlayerService playerService;
@@ -30,24 +37,51 @@ public abstract class AbstractStatisticController {
     protected <T extends AbstractStatisticGraphQLDto> Map<T, PlayerGraphQLDto> batchMapPlayer(List<T> scoreDtos) {
         Set<Long> playerIds = scoreDtos.stream().map(T::getPlayerId).collect(Collectors.toSet());
 
-        Map<Long, PlayerGraphQLDto> playerMap = playerService.getPlayers(playerIds).stream()
-                .map(p -> conversionService.convert(p, PlayerGraphQLDto.class))
-                .collect(Collectors.toMap(PlayerGraphQLDto::getId, Function.identity()));
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<Long, Player> playerMap = new HashMap<>();
+
+        boolean hasNext;
+        do {
+            Window<Player> window = playerService.getPlayers(playerIds, new Scrollable(position, limit, sort));
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+            window.stream().forEach(player -> playerMap.put(player.getId(), player));
+        } while (hasNext);
 
         return scoreDtos.stream()
                 .collect(Collectors.toMap(
                         Function.identity(), // Key must be the exact DTO instance from the list
-                        dto -> playerMap.get(dto.getPlayerId())));
+                        dto -> conversionService.convert(playerMap.get(dto.getPlayerId()), PlayerGraphQLDto.class)));
     }
 
     protected <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> batchMapGame(List<T> scoreDtos) {
         Set<Long> gameIds = scoreDtos.stream().map(T::getGameId).collect(Collectors.toSet());
 
-        Map<Long, GameGraphQLDto> gameMap = gameService.getGames(gameIds).stream()
-                .map(g -> conversionService.convert(g, GameGraphQLDto.class))
-                .collect(Collectors.toMap(GameGraphQLDto::getId, Function.identity()));
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
 
-        return scoreDtos.stream().collect(Collectors.toMap(Function.identity(), dto -> gameMap.get(dto.getGameId())));
+        Map<Long, Game> gameMap = new HashMap<>();
+
+        boolean hasNext;
+        do {
+            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort));
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+            window.stream().forEach(game -> gameMap.put(game.getId(), game));
+        } while (hasNext);
+
+        return scoreDtos.stream()
+                .collect(Collectors.toMap(
+                        Function.identity(),
+                        dto -> conversionService.convert(gameMap.get(dto.getGameId()), GameGraphQLDto.class)));
     }
 
     /**
