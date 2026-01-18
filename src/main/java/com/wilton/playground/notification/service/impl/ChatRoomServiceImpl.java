@@ -11,13 +11,18 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateChatRoomRequest;
+import com.wilton.playground.notification.service.dto.event.ChatEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FriendshipService;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -31,6 +36,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ChatRoomServiceImpl implements ChatRoomService {
@@ -38,6 +45,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final FriendshipService friendshipService;
+    private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
 
     private static final String CHAT_ROOM_RESOURCE_NAME = "chat-room";
@@ -48,11 +56,13 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             ChatRoomMemberRepository chatRoomMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
             FriendshipService friendshipService,
+            ChatEventPublisher chatEventPublisher,
             PermissionService permissionService) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.friendshipService = friendshipService;
+        this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
     }
 
@@ -176,7 +186,14 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         chatRoomMember.setUser(playgroundUserRepository.getReferenceById(userId));
         chatRoomMember.setChatRoom(chatRoom);
 
-        return chatRoomMemberRepository.save(chatRoomMember);
+        chatRoomMember = chatRoomMemberRepository.save(chatRoomMember);
+
+        ChatRoomMemberAddedEvent event = new ChatRoomMemberAddedEvent();
+        event.setChatRoomId(chatRoomId);
+        event.setCreatedDate(chatRoomMember.getCreatedDate());
+        broadcastChatMessageEvent(event);
+
+        return chatRoomMember;
     }
 
     @Override
@@ -190,6 +207,21 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             // todo - check permissions
             chatRoomMemberRepository.deleteById(chatRoomMemberOpt.get().getId());
         }
+
+        ChatRoomMemberRemovedEvent event = new ChatRoomMemberRemovedEvent();
+        event.setChatRoomId(chatRoomId);
+        event.setCreatedDate(Instant.now());
+        event.setUserId(userId);
+        broadcastChatMessageEvent(event);
         return chatRoomMemberOpt;
+    }
+
+    private void broadcastChatMessageEvent(ChatEvent event) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                chatEventPublisher.publish(event);
+            }
+        });
     }
 }

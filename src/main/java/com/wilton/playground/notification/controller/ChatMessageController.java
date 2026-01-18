@@ -11,6 +11,7 @@ import com.wilton.playground.notification.controller.dto.SendTextChatMessageResp
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.UpdateTextChatMessageInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.UpdateTextChatMessageResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.event.ChatMessageEventGraphQLDto;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.service.ChatMessageService;
@@ -101,6 +102,24 @@ public class ChatMessageController {
             } else {
                 response.put(dto, conversionService.convert(replyChatMessage, ChatMessageGraphQLDto.class));
             }
+        }
+        return response;
+    }
+
+    @BatchMapping(typeName = "ChatMessageEvent")
+    public Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> chatMessage(
+            List<ChatMessageEventGraphQLDto> events, @ContextValue PlaygroundPrincipal principal) {
+        Set<Long> replyToIds = events.stream()
+                .map(ChatMessageEventGraphQLDto::getChatMessageId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, ChatMessage> chatMessages = chatMessageService.getChatMessages(replyToIds, principal).stream()
+                .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
+
+        Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
+        for (ChatMessageEventGraphQLDto event : events) {
+            ChatMessage replyChatMessage = chatMessages.get(event.getChatMessageId());
+            response.put(event, conversionService.convert(replyChatMessage, ChatMessageGraphQLDto.class));
         }
         return response;
     }

@@ -52,6 +52,8 @@ public class SecurityConfiguration {
                                 .permitAll()
                                 .requestMatchers(HttpMethod.GET, "/favicon.ico")
                                 .permitAll()
+                                .requestMatchers(HttpMethod.GET, "/graphql") // WebSocket handshake
+                                .permitAll()
                                 .requestMatchers(HttpMethod.POST, "/graphql")
                                 .permitAll()
                                 .requestMatchers("/graphiql")

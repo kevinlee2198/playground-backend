@@ -10,11 +10,16 @@ import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
+import com.wilton.playground.notification.service.dto.event.ChatEvent;
+import com.wilton.playground.notification.service.dto.event.ChatMessageDeletedEvent;
+import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
+import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
@@ -26,6 +31,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ChatMessageServiceImpl implements ChatMessageService {
@@ -33,6 +40,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
+    private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
 
     @Autowired
@@ -41,11 +49,13 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             ChatRoomRepository chatRoomRepository,
             ChatRoomMemberRepository chatRoomMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
+            ChatEventPublisher chatEventPublisher,
             PermissionService permissionService) {
         this.chatMessageRepository = chatMessageRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
+        this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
     }
 
@@ -110,6 +120,13 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         // Update the chat room modified date
         chatRoom.setLastModifiedDate(Instant.now());
         chatRoomRepository.save(chatRoom);
+
+        ChatMessageSentEvent event = new ChatMessageSentEvent();
+        event.setChatRoomId(chatRoom.getId());
+        event.setChatMessageId(savedMessage.getId());
+        event.setCreatedDate(savedMessage.getCreatedDate());
+        broadcastChatMessageEvent(event);
+
         return savedMessage;
     }
 
@@ -128,6 +145,13 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         // Update the chat room modified date
         chatRoom.setLastModifiedDate(Instant.now());
         chatRoomRepository.save(chatRoom);
+
+        ChatMessageUpdatedEvent event = new ChatMessageUpdatedEvent();
+        event.setChatRoomId(chatRoom.getId());
+        event.setChatMessageId(savedMessage.getId());
+        event.setCreatedDate(savedMessage.getCreatedDate());
+        broadcastChatMessageEvent(event);
+
         return savedMessage;
     }
 
@@ -155,6 +179,13 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatMessage savedMessage = chatMessageRepository.save(chatMessage);
         chatRoom.setLastModifiedDate(Instant.now());
         chatRoomRepository.save(chatRoom);
+
+        ChatMessageDeletedEvent event = new ChatMessageDeletedEvent();
+        event.setChatRoomId(chatRoom.getId());
+        event.setChatMessageId(savedMessage.getId());
+        event.setCreatedDate(savedMessage.getCreatedDate());
+        broadcastChatMessageEvent(event);
+
         return Optional.of(savedMessage);
     }
 
@@ -180,5 +211,14 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         chatMessage.setSender(playgroundUserRepository.getReferenceById(principal.id()));
         chatMessage.setReplyTo(chatMessageRepository.getReferenceById(request.getReplyToId()));
         chatMessage.setSystemMessage(request.isSystemMessage());
+    }
+
+    private void broadcastChatMessageEvent(ChatEvent event) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                chatEventPublisher.publish(event);
+            }
+        });
     }
 }

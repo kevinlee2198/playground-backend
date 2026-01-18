@@ -246,3 +246,11 @@ type Mutation {
     input: SaveBasketballBoxScoresInput!
   ): SaveBasketballBoxScoresResponse!
 }
+
+type Subscription {
+  chatMessageSent(chatRoomId: ID!): ChatMessageEvent!
+  chatMessageUpdated(chatRoomId: ID!): ChatMessageEvent!
+  chatMessageDeleted(chatRoomId: ID!): ChatMessageEvent!
+  chatRoomMemberAdded(chatRoomId: ID!): ChatRoomMemberAddedEvent!
+  chatRoomMemberRemoved(chatRoomId: ID!): ChatRoomMemberRemovedEvent!
+}

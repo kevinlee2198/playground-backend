@@ -13,6 +13,10 @@ spring:
     virtual:
       enabled: true
 
+  graphql:
+    websocket:
+      path: '/graphql'
+
 playground:
   cerbos:
     server:

@@ -195,3 +195,44 @@ input DeleteChatMessageInput {
 type DeleteChatMessageResponse implements DeleteResponse{
     id: ID!
 }
+
+interface ChatEvent {
+    chatRoom: ChatRoom!
+    createdDate: DateTime!
+}
+
+interface ChatMessageEvent implements ChatEvent {
+    chatRoom: ChatRoom!
+    createdDate: DateTime!
+    chatMessage: ChatMessage!
+}
+
+type ChatMessageSentEvent implements ChatMessageEvent & ChatEvent {
+    chatRoom: ChatRoom!
+    createdDate: DateTime!
+    chatMessage: ChatMessage!
+}
+
+type ChatMessageUpdatedEvent implements ChatMessageEvent & ChatEvent {
+    chatRoom: ChatRoom!
+    createdDate: DateTime!
+    chatMessage: ChatMessage!
+}
+
+type ChatMessageDeletedEvent implements ChatMessageEvent & ChatEvent {
+    chatRoom: ChatRoom!
+    createdDate: DateTime!
+    chatMessage: ChatMessage!
+}
+
+type ChatRoomMemberAddedEvent implements ChatEvent {
+    chatRoom: ChatRoom!
+    createdDate: DateTime!
+    member: ChatRoomMember!
+}
+
+type ChatRoomMemberRemovedEvent implements ChatEvent {
+    chatRoom: ChatRoom!
+    createdDate: DateTime!
+    userId: ID!
+}
