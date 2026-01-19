@@ -13,4 +13,6 @@ public interface PlayerRepository extends JpaRepository<Player, Long> {
     Optional<Player> findByCreatedBy(String createdBy);
 
     Window<Player> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
+
+    Window<Player> findByCreatedByIn(Collection<String> createdByIds, ScrollPosition position, Limit limit, Sort sort);
 }

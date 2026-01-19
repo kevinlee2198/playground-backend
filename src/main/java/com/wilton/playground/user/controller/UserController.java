@@ -3,6 +3,9 @@ package com.wilton.playground.user.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.api.HasUserGraphQLDto;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
+import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -19,19 +22,46 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class UserController {
     private final PlaygroundUserService playgroundUserService;
+    private final PlayerService playerService;
     private final ConversionService conversionService;
 
     @Autowired
-    public UserController(PlaygroundUserService playgroundUserService, ConversionService conversionService) {
+    public UserController(
+            PlaygroundUserService playgroundUserService,
+            PlayerService playerService,
+            ConversionService conversionService) {
         this.playgroundUserService = playgroundUserService;
+        this.playerService = playerService;
         this.conversionService = conversionService;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @QueryMapping
+    public UserGraphQLDto user(@Argument String id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        PlaygroundUser user = playgroundUserService.getUserStrict(id);
+        return conversionService.convert(user, UserGraphQLDto.class);
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @QueryMapping
+    public UserGraphQLDto currentUser(@AuthenticationPrincipal PlaygroundPrincipal principal) {
+        UserGraphQLDto response = new UserGraphQLDto();
+        response.setId(principal.id());
+        response.setFirstName(principal.firstName());
+        response.setLastName(principal.lastName());
+        response.setEmail(principal.email());
+        return response;
     }
 
     @BatchMapping(typeName = "HasUser")
@@ -63,5 +93,33 @@ public class UserController {
                         Function.identity(),
                         source -> conversionService.convert(
                                 usersByUserId.get(source.getUserId()), UserGraphQLDto.class)));
+    }
+
+    @BatchMapping(typeName = "User")
+    public Map<UserGraphQLDto, PlayerGraphQLDto> player(
+            List<UserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
+        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<Long, Player> playerMap = new HashMap<>();
+
+        boolean hasNext;
+        do {
+            Window<Player> players = playerService.getPlayersForUsers(userIds, new Scrollable(position, limit, sort));
+            hasNext = players.hasNext();
+            if (hasNext) {
+                position = players.positionAt(players.size() - 1);
+            }
+            players.stream().forEach(player -> playerMap.put(player.getId(), player));
+        } while (hasNext);
+
+        // Map DTOs back to converted results
+        return users.stream()
+                .collect(Collectors.toMap(
+                        Function.identity(),
+                        source -> conversionService.convert(playerMap.get(source.getId()), PlayerGraphQLDto.class)));
     }
 }

@@ -6,6 +6,7 @@ type User implements Node {
     firstName: String!
     lastName: String!
     email: String!
+    player: Player
 }
 
 """

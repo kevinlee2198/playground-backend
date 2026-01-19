@@ -42,10 +42,11 @@ CREATE TABLE player
     created_by         TEXT,
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ
-);
+    last_modified_date TIMESTAMPTZ,
 
-CREATE INDEX player_created_by_idx ON player (created_by);
+    CONSTRAINT user_uq UNIQUE (created_by),
+    CONSTRAINT fk_user FOREIGN KEY (created_by) REFERENCES playground_user (id) ON DELETE CASCADE,
+);
 
 
 CREATE TABLE game

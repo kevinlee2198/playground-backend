@@ -45,6 +45,14 @@ interface DeleteResponse {
 
 type Query {
   """
+  Get a user by ID
+  """
+  user(id: ID!): User
+  """
+  Get the user info for the current logged-in user
+  """
+  currentUser: User!
+  """
   Get friends for the current logged-in user.
   User must be authenticated.
   """
@@ -53,7 +61,6 @@ type Query {
     after: String
     last: Int
     before: String): UserConnection!
-
   """
   Get a player by ID
   """

@@ -5,12 +5,14 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotBlank;
 
 @Entity
-@Table(name = "player", indexes = @Index(name = "created_by_idx", columnList = "created_by"))
+@Table(
+        name = "player",
+        uniqueConstraints = @UniqueConstraint(columnNames = "created_by"))
 public class Player extends AbstractAuditingEntity<Long> {
     @Id
     @GeneratedValue

@@ -83,6 +83,13 @@ public class PlayerServiceImpl implements PlayerService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Window<Player> getPlayersForUsers(Set<String> userIds, Scrollable scrollable) {
+        return playerRepository.findByCreatedByIn(
+                userIds, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
     @Transactional
     public Player createPlayer(CreatePlayerRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(

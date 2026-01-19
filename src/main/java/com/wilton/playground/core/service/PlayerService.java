@@ -57,6 +57,8 @@ public interface PlayerService {
 
     Window<Player> getPlayers(Set<Long> ids, Scrollable scrollable);
 
+    Window<Player> getPlayersForUsers(Set<String> userIds, Scrollable scrollable);
+
     Player createPlayer(CreatePlayerRequest request, PlaygroundPrincipal principal);
 
     /**
