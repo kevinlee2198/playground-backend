@@ -1,0 +1,317 @@
+-- ===============================
+-- Sequences
+-- ===============================
+CREATE SEQUENCE player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE game_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE basketball_box_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE chat_room_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE chat_message_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE chat_room_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE friendship_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE team_instance_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE livestream_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE pickleball_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+
+
+-- ===============================
+-- Tables
+-- ===============================
+CREATE TABLE playground_user
+(
+    id                 TEXT PRIMARY KEY,
+    first_name         TEXT,
+    last_name          TEXT,
+    display_name       TEXT,
+    email              TEXT,
+    locale             TEXT NOT NULL,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ
+);
+
+
+CREATE TABLE player
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('player_seq'),
+    first_name         TEXT NOT NULL,
+    last_name          TEXT NOT NULL,
+    age                INTEGER,
+    height             REAL,
+    weight             REAL,
+    biography          TEXT,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ
+);
+
+CREATE INDEX player_created_by_idx ON player (created_by);
+
+
+CREATE TABLE game
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('game_seq'),
+    sport_type         TEXT        NOT NULL CHECK (sport_type IN ('BASKETBALL', 'FOOTBALL', 'BASEBALL', 'SWIM')),
+    game_status        TEXT        NOT NULL CHECK (game_status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE')),
+    start_date         TIMESTAMPTZ NOT NULL,
+    end_date           TIMESTAMPTZ,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ
+);
+
+CREATE INDEX game_status_start_date_idx ON game (game_status, start_date);
+CREATE INDEX game_sport_start_date_idx ON game (sport_type, start_date);
+
+
+CREATE TABLE basketball_box_score
+(
+    id                        BIGINT PRIMARY KEY DEFAULT nextval('basketball_box_score_seq'),
+    game_id                   BIGINT NOT NULL,
+    player_id                 BIGINT NOT NULL,
+
+    points                    INTEGER,
+    assists                   INTEGER,
+    total_rebounds            INTEGER,
+    offensive_rebounds        INTEGER,
+    defensive_rebounds        INTEGER,
+    steals                    INTEGER,
+    blocks                    INTEGER,
+    turnovers                 INTEGER,
+    personal_fouls            INTEGER,
+
+    field_goals_made          INTEGER,
+    field_goals_attempted     INTEGER,
+    field_goal_percentage     REAL,
+
+    three_pointers_made       INTEGER,
+    three_pointers_attempted  INTEGER,
+    three_pointers_percentage REAL,
+
+    two_pointers_made         INTEGER,
+    two_pointers_attempted    INTEGER,
+    two_pointer_percentage    REAL,
+
+    free_throws_made          INTEGER,
+    free_throws_attempted     INTEGER,
+    free_throw_percentage     REAL,
+
+    created_by                TEXT,
+    last_modified_by          TEXT,
+    created_date              TIMESTAMPTZ,
+    last_modified_date        TIMESTAMPTZ,
+
+    CONSTRAINT basketball_box_score_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT fk_basketball_box_score_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_basketball_box_score_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX basketball_box_score_game_id_idx ON basketball_box_score (game_id);
+CREATE INDEX basketball_box_score_player_id_idx ON basketball_box_score (player_id);
+
+
+CREATE TABLE chat_room
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_room_seq'),
+    name               TEXT NOT NULL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ
+);
+
+
+CREATE TABLE chat_message
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_message_seq'),
+    room_id            BIGINT NOT NULL,
+    sender_id          TEXT   NOT NULL,
+    reply_to_id        BIGINT,
+
+    message_type       TEXT   NOT NULL CHECK (message_type IN ('FILE', 'IMAGE', 'TEXT')),
+    system_message     BOOLEAN,
+
+    content            TEXT,
+    caption            TEXT,
+
+    file_name          TEXT,
+    file_url           TEXT,
+    mime_type          TEXT,
+    file_size          INTEGER,
+
+    image_url          TEXT,
+    thumbnail_url      TEXT,
+    width              INTEGER,
+    height             INTEGER,
+
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    deleted_date       TIMESTAMPTZ,
+
+    CONSTRAINT fk_chat_message_room FOREIGN KEY (room_id) REFERENCES chat_room (id) ON DELETE CASCADE,
+    CONSTRAINT fk_chat_message_sender FOREIGN KEY (sender_id) REFERENCES playground_user (id),
+    CONSTRAINT fk_chat_message_reply FOREIGN KEY (reply_to_id) REFERENCES chat_message (id),
+    CONSTRAINT chk_chat_message_system_msg_file CHECK (message_type <> 'FILE' OR system_message IS NOT NULL),
+    CONSTRAINT chk_chat_message_system_msg_image CHECK (message_type <> 'IMAGE' OR system_message IS NOT NULL),
+    CONSTRAINT chk_chat_message_system_msg_text CHECK (message_type <> 'TEXT' OR system_message IS NOT NULL)
+);
+
+CREATE INDEX chat_message_room_created_date_idx ON chat_message (room_id, created_date);
+CREATE INDEX chat_message_sender_id_idx ON chat_message (sender_id);
+
+
+CREATE TABLE chat_room_member
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_room_member_seq'),
+    chat_room_id       BIGINT NOT NULL,
+    user_id            TEXT   NOT NULL,
+    role               TEXT   NOT NULL CHECK (role IN ('OWNER', 'ADMIN', 'MEMBER')),
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT chat_room_member_room_user_uq UNIQUE (chat_room_id, user_id),
+    CONSTRAINT fk_chat_room_member_room FOREIGN KEY (chat_room_id) REFERENCES chat_room (id) ON DELETE CASCADE,
+    CONSTRAINT fk_chat_room_member_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
+);
+
+CREATE INDEX chat_room_member_user_id_idx ON chat_room_member (user_id);
+
+
+CREATE TABLE friendship
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('friendship_seq'),
+    requester_id       TEXT NOT NULL,
+    addressee_id       TEXT NOT NULL,
+    friendship_status  TEXT NOT NULL CHECK (friendship_status IN ('PENDING', 'ACCEPTED', 'DECLINED', 'BLOCKED')),
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_friendship_requester FOREIGN KEY (requester_id) REFERENCES playground_user (id),
+    CONSTRAINT fk_friendship_addressee FOREIGN KEY (addressee_id) REFERENCES playground_user (id),
+    CONSTRAINT chk_no_self_friendship CHECK (requester_id <> addressee_id)
+);
+
+CREATE INDEX friendship_requester_status_idx ON friendship (requester_id, friendship_status);
+CREATE INDEX friendship_addressee_status_idx ON friendship (addressee_id, friendship_status);
+CREATE INDEX friendship_status_idx ON friendship (friendship_status);
+CREATE UNIQUE INDEX friendship_requester_addressee_ux ON friendship (LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id));
+
+
+CREATE TABLE team_instance
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('team_instance_seq'),
+    game_id            BIGINT NOT NULL,
+    name               TEXT   NOT NULL,
+    description        TEXT,
+    attributes         TEXT,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_team_instance_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);
+
+CREATE INDEX team_instance_game_name_id_idx ON team_instance (game_id, name, id);
+
+
+CREATE TABLE team_player
+(
+    team_id   BIGINT NOT NULL,
+    player_id BIGINT NOT NULL,
+
+    CONSTRAINT team_player_pkey PRIMARY KEY (team_id, player_id),
+    CONSTRAINT fk_team_player_team FOREIGN KEY (team_id) REFERENCES team_instance (id) ON DELETE CASCADE,
+    CONSTRAINT fk_team_player_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE TABLE livestream
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('livestream_seq'),
+    game_id            BIGINT NOT NULL,
+    user_id            TEXT   NOT NULL,
+    title              TEXT   NOT NULL,
+    description        TEXT,
+    provider           TEXT   NOT NULL CHECK (provider IN ('YOUTUBE', 'TWITCH')),
+    status             TEXT   NOT NULL CHECK (status IN ('LIVE', 'COMPLETE')),
+    stream_url         BYTEA  NOT NULL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_livestream_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_livestream_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT uq_livestream_game_user UNIQUE (game_id, user_id)
+);
+
+CREATE INDEX livestream_game_id_idx ON livestream (game_id);
+CREATE INDEX livestream_user_id_idx ON livestream (user_id);
+
+
+CREATE TABLE notification
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('notification_seq'),
+    user_id            TEXT,
+    template           TEXT    NOT NULL CHECK (template IN
+                                               ('GAME_START', 'PENDING_FRIEND_REQUEST', 'ACCEPTED_FRIEND_REQUEST')),
+    token_map          TEXT,
+    read               BOOLEAN NOT NULL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_notification_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
+);
+
+CREATE INDEX notification_user_id_idx ON notification (user_id);
+CREATE INDEX notification_template_idx ON notification (template);
+
+
+CREATE TABLE pickleball_statistics
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('pickleball_statistics_seq'),
+    game_id            BIGINT NOT NULL,
+    player_id          BIGINT NOT NULL,
+
+    aces               INTEGER,
+    double_faults      INTEGER,
+    faults             INTEGER,
+    points_won         INTEGER,
+
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT uq_pickleball_player_game UNIQUE (player_id, game_id),
+    CONSTRAINT fk_pickleball_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_pickleball_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX pickleball_game_id_idx ON pickleball_statistics (game_id);
+CREATE INDEX pickleball_player_id_idx ON pickleball_statistics (player_id);
+
+
+CREATE TABLE event_publication
+(
+    id                     UUID PRIMARY KEY,
+    event_type             TEXT,
+    listener_id            TEXT,
+    serialized_event       TEXT,
+    status                 TEXT CHECK (status IN ('PUBLISHED', 'PROCESSING', 'COMPLETED', 'FAILED', 'RESUBMITTED')),
+    publication_date       TIMESTAMPTZ,
+    completion_date        TIMESTAMPTZ,
+    last_resubmission_date TIMESTAMPTZ,
+    completion_attempts    INTEGER NOT NULL
+);
+
+CREATE INDEX event_publication_status_idx ON event_publication (status);
+CREATE INDEX event_publication_listener_id_idx ON event_publication (listener_id);
+CREATE INDEX event_publication_event_type_idx ON event_publication (event_type);

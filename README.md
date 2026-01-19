@@ -127,3 +127,7 @@ This is the standard workflow you will run whenever you change your code.
 The local profile will run everything locally
 The dev profile will use an external keycloak server. It will allow you to connect to the dev db.
 The prod profile is only used for deployment
+
+## Keycloak
+### Enable User Registration
+Realm Settings -> Login -> Enable User Registration

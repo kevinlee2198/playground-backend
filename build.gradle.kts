@@ -1,6 +1,6 @@
 plugins {
 	java
-	id("org.springframework.boot") version "4.0.0"
+	id("org.springframework.boot") version "4.0.1"
 	id("io.spring.dependency-management") version "1.1.7"
     id("com.diffplug.spotless") version "6.25.0"
 }
@@ -19,7 +19,7 @@ repositories {
 	mavenCentral()
 }
 
-extra["springModulithVersion"] = "2.0.0-RC1"
+extra["springModulithVersion"] = "2.0.1"
 
 dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
@@ -27,6 +27,7 @@ dependencies {
 //	implementation("org.springframework.boot:spring-boot-starter-cache")
 //	implementation("org.springframework.boot:spring-boot-starter-data-elasticsearch")
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+//	implementation("org.springframework.boot:spring-boot-starter-flyway")
 	implementation("org.springframework.boot:spring-boot-starter-graphql")
 //	implementation("org.springframework.boot:spring-boot-starter-mail")
 //	implementation("org.springframework.boot:spring-boot-starter-quartz")
@@ -36,6 +37,7 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-validation")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
 	implementation("org.springframework.boot:spring-boot-starter-websocket")
+//	implementation("org.flywaydb:flyway-database-postgresql")
 	implementation("org.springframework.modulith:spring-modulith-starter-core")
 	implementation("org.springframework.modulith:spring-modulith-starter-jpa")
 	implementation("org.springframework.security:spring-security-messaging")
@@ -54,6 +56,7 @@ dependencies {
 //	testImplementation("org.springframework.boot:spring-boot-starter-cache-test")
 //	testImplementation("org.springframework.boot:spring-boot-starter-data-elasticsearch-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
+//	testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-graphql-test")
 //	testImplementation("org.springframework.boot:spring-boot-starter-mail-test")
 //	testImplementation("org.springframework.boot:spring-boot-starter-quartz-test")
