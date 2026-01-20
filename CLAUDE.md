@@ -1,0 +1,71 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+Spring Boot 4.0.1 GraphQL backend for a sports app that organizes and manages games with friends. Uses Java 21, Spring Modulith for modular architecture, and PostgreSQL for persistence.
+
+## Build & Run Commands
+
+```bash
+# Run locally (starts Docker Compose services automatically)
+./gradlew bootRun --args='--spring.profiles.active=local'
+
+# Run tests
+./gradlew test
+
+# Run a single test class
+./gradlew test --tests "com.wilton.playground.SomeTest"
+
+# Run a single test method
+./gradlew test --tests "com.wilton.playground.SomeTest.testMethod"
+
+# Format code (Palantir Java Format)
+./gradlew spotlessApply
+
+# Build JAR
+./gradlew bootJar
+```
+
+## Architecture
+
+**Spring Modulith** with feature-based modules:
+
+- **core**: Game management, players, team instances, livestreams
+- **user**: User management, friendships, authentication
+- **notification**: Chat messaging, WebSocket subscriptions
+- **statistic**: Sport-specific statistics (basketball, football, pickleball)
+- **common**: Shared utilities, exceptions, security, base entities
+- **configuration**: Spring config, security, GraphQL setup
+
+Each module follows: `controller → service → repository → domain`
+
+## Key Patterns
+
+- **GraphQL-first**: Schemas in `src/main/resources/graphql/*.graphqls`
+- **Converter pattern**: Controllers use `*InputGraphQLDtoTo*Request` and `*To*GraphQLDto` converters
+- **Base entity**: All JPA entities extend `AbstractAuditingEntity<ID>` for audit fields
+- **Authorization**: Cerbos ABAC policies in `cerbos/policies/` directory
+- **Authentication**: Keycloak OAuth2 with JWT Bearer tokens
+
+## GraphQL
+
+- Endpoint: `POST /graphql`
+- GraphiQL UI: `GET /graphiql` (local/dev only)
+- WebSocket: `ws://localhost:8080/graphql` (subscriptions)
+- Custom scalars: `DateTime`, `JSON`
+
+## External Services (Docker Compose)
+
+- **PostgreSQL 18.1**: Database on port 5432
+- **Keycloak 26.5.0**: OAuth2/OIDC on port 9090 (local profile)
+- **Cerbos 0.50.0**: Authorization engine on port 3593
+
+Profiles:
+- `local`: All services in Docker Compose including Keycloak
+- `dev`: External Keycloak, local Postgres + Cerbos
+
+## Database
+
+PostgreSQL with Spring Data JPA. Migrations in `src/main/resources/db/migration/`. Connection defaults: `localhost:5432/playground`, user `myuser`, password `secret`.
