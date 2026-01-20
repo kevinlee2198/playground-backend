@@ -5,6 +5,16 @@ type User implements Node {
     id: ID!
     firstName: String!
     lastName: String!
+    player: Player
+}
+
+"""
+The current authenticated user with private fields
+"""
+type CurrentUser implements Node {
+    id: ID!
+    firstName: String!
+    lastName: String!
     email: String!
     player: Player
 }
@@ -82,7 +92,8 @@ type UnfriendResponse {
 type Notification implements Node {
     id: ID!
     body: String!
-    read: Boolean!
+    isRead: Boolean!
+    createdDate: DateTime!
 }
 
 type NotificationEdge implements Edge {

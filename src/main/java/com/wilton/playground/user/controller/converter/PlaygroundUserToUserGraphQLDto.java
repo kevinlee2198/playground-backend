@@ -12,7 +12,6 @@ public class PlaygroundUserToUserGraphQLDto implements Converter<PlaygroundUser,
         destination.setId(source.getId());
         destination.setFirstName(source.getFirstName());
         destination.setLastName(source.getLastName());
-        destination.setEmail(source.getEmail());
         return destination;
     }
 }

@@ -13,6 +13,7 @@ public class RenderedNotificationToNotificationGraphQLDto
         destination.setId(source.getId());
         destination.setBody(source.getBody());
         destination.setRead(source.isRead());
+        destination.setCreatedDate(source.getCreatedDate());
         return destination;
     }
 }

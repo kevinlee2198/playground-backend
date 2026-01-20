@@ -90,12 +90,12 @@ type ChatRoomMember implements HasUser & Node {
     joinedDate: DateTime!
 }
 
-type ChatRoomMemberEdge {
+type ChatRoomMemberEdge implements Edge{
     cursor: String!
     node: ChatRoomMember!
 }
 
-type ChatRoomMemberConnection {
+type ChatRoomMemberConnection implements Connection {
     edges: [ChatRoomMemberEdge!]!
     pageInfo: PageInfo!
 }
@@ -192,8 +192,8 @@ input DeleteChatMessageInput {
     id: ID!
 }
 
-type DeleteChatMessageResponse implements DeleteResponse{
-    id: ID!
+type DeleteChatMessageResponse implements DeleteResponse {
+    id: ID
 }
 
 interface ChatEvent {

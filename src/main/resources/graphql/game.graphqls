@@ -107,7 +107,7 @@ Fields to sort a game by
 enum GameSortField {
   START_DATE
   END_DATE
-  GAME_STATE
+  GAME_STATUS
 }
 
 """

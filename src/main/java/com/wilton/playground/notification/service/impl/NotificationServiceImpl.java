@@ -87,6 +87,7 @@ public class NotificationServiceImpl implements NotificationService {
             renderedNotification.setRead(notification.isRead());
             renderedNotification.setBody(templateEngine.process(
                     "notification/" + notification.getTemplate().getTemplateKey(), context));
+            renderedNotification.setCreatedDate(notification.getCreatedDate());
             renderedNotifications.add(renderedNotification);
         }
         return renderedNotifications;

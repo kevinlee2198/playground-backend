@@ -7,6 +7,7 @@ import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -55,8 +56,8 @@ public class UserController {
 
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
-    public UserGraphQLDto currentUser(@AuthenticationPrincipal PlaygroundPrincipal principal) {
-        UserGraphQLDto response = new UserGraphQLDto();
+    public CurrentUserGraphQLDto currentUser(@AuthenticationPrincipal PlaygroundPrincipal principal) {
+        CurrentUserGraphQLDto response = new CurrentUserGraphQLDto();
         response.setId(principal.id());
         response.setFirstName(principal.firstName());
         response.setLastName(principal.lastName());

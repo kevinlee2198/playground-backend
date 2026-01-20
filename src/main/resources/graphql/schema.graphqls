@@ -49,9 +49,10 @@ type Query {
   """
   user(id: ID!): User
   """
-  Get the user info for the current logged-in user
+  Get the user info for the current logged-in user.
+  Returns additional private fields like email.
   """
-  currentUser: User!
+  currentUser: CurrentUser!
   """
   Get friends for the current logged-in user.
   User must be authenticated.
