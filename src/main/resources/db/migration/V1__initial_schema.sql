@@ -39,13 +39,14 @@ CREATE TABLE player
     height             REAL,
     weight             REAL,
     biography          TEXT,
+    user_id            TEXT,
     created_by         TEXT,
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
-    CONSTRAINT user_uq UNIQUE (created_by),
-    CONSTRAINT fk_user FOREIGN KEY (created_by) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT user_uq UNIQUE (user_id),
+    CONSTRAINT fk_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 

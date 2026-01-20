@@ -7,12 +7,14 @@ import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -27,15 +29,11 @@ import java.util.Set;
 @Entity
 @Table(
         name = "team_instance",
-        indexes = {
-            @Index(
-                    name = "team_instances_in_game_idx",
-                    columnList = "game_id, name, id" // MUST match your Sort order + WHERE clause
-                    )
-        })
+        indexes = {@Index(name = "team_instance_game_name_id_idx", columnList = "game_id, name, id")})
 public class TeamInstance extends AbstractAuditingEntity<Long> {
     @Id
-    @GeneratedValue
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "team_instance_seq_gen")
+    @SequenceGenerator(name = "team_instance_seq_gen", sequenceName = "team_instance_seq", allocationSize = 50)
     @Column(name = "id")
     private Long id;
 

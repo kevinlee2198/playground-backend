@@ -3,11 +3,13 @@ package com.wilton.playground.statistic.domain.pickleball;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 @Entity
 @Table(name = "pickleball_statistics", uniqueConstraints = @UniqueConstraint(columnNames = {"player_id", "game_id"}))
+@SequenceGenerator(name = "statistic_seq_gen", sequenceName = "pickleball_statistics_seq", allocationSize = 50)
 public class PickleballStatistics extends AbstractStatistic {
     @Column(name = "points_won")
     private Integer pointsWon;

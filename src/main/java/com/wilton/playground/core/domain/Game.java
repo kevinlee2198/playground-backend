@@ -9,9 +9,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
@@ -30,7 +32,8 @@ import java.util.Set;
         })
 public class Game extends AbstractAuditingEntity<Long> {
     @Id
-    @GeneratedValue
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "game_seq_gen")
+    @SequenceGenerator(name = "game_seq_gen", sequenceName = "game_seq", allocationSize = 50)
     @Column(name = "id")
     private Long id;
 

@@ -14,6 +14,7 @@ import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.CreatePlayerRequest;
 import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,11 +28,16 @@ public class PlayerServiceImpl implements PlayerService {
     private static final String PLAYER_RESOURCE_NAME = "player";
 
     private final PlayerRepository playerRepository;
+    private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
 
     @Autowired
-    public PlayerServiceImpl(PlayerRepository playerRepository, PermissionService permissionService) {
+    public PlayerServiceImpl(
+            PlayerRepository playerRepository,
+            PlaygroundUserRepository playgroundUserRepository,
+            PermissionService permissionService) {
         this.playerRepository = playerRepository;
+        this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
     }
 
@@ -66,7 +72,7 @@ public class PlayerServiceImpl implements PlayerService {
     @Override
     @Transactional(readOnly = true)
     public Optional<Player> getPlayer(PlaygroundPrincipal principal) {
-        Optional<Player> player = playerRepository.findByCreatedBy(principal.id());
+        Optional<Player> player = playerRepository.findByPlaygroundUserId(principal.id());
         player.ifPresent(value -> {
             if (!canUserPerformAction(
                     permissionService, principal, PLAYER_RESOURCE_NAME, value, PlaygroundResourceAction.READ)) {
@@ -85,7 +91,7 @@ public class PlayerServiceImpl implements PlayerService {
     @Override
     @Transactional(readOnly = true)
     public Window<Player> getPlayersForUsers(Set<String> userIds, Scrollable scrollable) {
-        return playerRepository.findByCreatedByIn(
+        return playerRepository.findByPlaygroundUserIdIn(
                 userIds, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
@@ -96,6 +102,7 @@ public class PlayerServiceImpl implements PlayerService {
                 permissionService, principal, PLAYER_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
         Player player = new Player();
+        player.setPlaygroundUser(playgroundUserRepository.getReferenceById(principal.id()));
         player.setFirstName(request.getFirstName());
         player.setLastName(request.getLastName());
         player.setAge(request.getAge());

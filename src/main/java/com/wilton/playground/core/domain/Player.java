@@ -1,23 +1,31 @@
 package com.wilton.playground.core.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotBlank;
 
 @Entity
-@Table(
-        name = "player",
-        uniqueConstraints = @UniqueConstraint(columnNames = "created_by"))
+@Table(name = "player")
 public class Player extends AbstractAuditingEntity<Long> {
     @Id
-    @GeneratedValue
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "player_seq_gen")
+    @SequenceGenerator(name = "player_seq_gen", sequenceName = "player_seq", allocationSize = 50)
     @Column(name = "id")
     private Long id;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    private PlaygroundUser playgroundUser;
 
     @NotBlank
     @Column(name = "first_name")
@@ -51,6 +59,14 @@ public class Player extends AbstractAuditingEntity<Long> {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public PlaygroundUser getPlaygroundUser() {
+        return playgroundUser;
+    }
+
+    public void setPlaygroundUser(PlaygroundUser playgroundUser) {
+        this.playgroundUser = playgroundUser;
     }
 
     public String getFirstName() {

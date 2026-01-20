@@ -7,10 +7,12 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 
@@ -38,7 +40,8 @@ import jakarta.validation.constraints.NotNull;
  */
 public class Friendship extends AbstractTimestampEntity<Long> {
     @Id
-    @GeneratedValue
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "friendship_seq_gen")
+    @SequenceGenerator(name = "friendship_seq_gen", sequenceName = "friendship_seq", allocationSize = 50)
     @Column(name = "id")
     private Long id;
 

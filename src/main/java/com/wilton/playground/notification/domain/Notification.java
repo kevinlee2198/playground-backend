@@ -9,10 +9,13 @@ import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.util.Map;
@@ -21,12 +24,13 @@ import java.util.Map;
 @Table(name = "notification")
 public class Notification extends AbstractAuditingEntity<Long> {
     @Id
-    @GeneratedValue
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "notification_seq_gen")
+    @SequenceGenerator(name = "notification_seq_gen", sequenceName = "notification_seq", allocationSize = 50)
     @Column(name = "id")
     private Long id;
 
-    @ManyToOne
-    @JoinColumn(name = "user_id")
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", updatable = false)
     private PlaygroundUser user;
 
     @NotNull
@@ -38,7 +42,8 @@ public class Notification extends AbstractAuditingEntity<Long> {
     @Column(name = "token_map")
     private Map<String, Object> tokenMap;
 
-    private boolean read;
+    @Column(name = "isRead")
+    private boolean isRead;
 
     public Long getId() {
         return id;
@@ -73,11 +78,11 @@ public class Notification extends AbstractAuditingEntity<Long> {
     }
 
     public boolean isRead() {
-        return read;
+        return isRead;
     }
 
     public void setRead(boolean read) {
-        this.read = read;
+        this.isRead = read;
     }
 
     public void read() {

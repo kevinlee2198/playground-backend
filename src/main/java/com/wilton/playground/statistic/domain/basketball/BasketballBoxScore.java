@@ -6,12 +6,14 @@ import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.util.Objects;
 
 @Entity
 @Table(name = "basketball_box_score", uniqueConstraints = @UniqueConstraint(columnNames = {"player_id", "game_id"}))
+@SequenceGenerator(name = "statistic_seq_gen", sequenceName = "basketball_box_score_seq", allocationSize = 50)
 public class BasketballBoxScore extends AbstractStatistic {
     @Embedded
     @AttributeOverrides({
@@ -202,21 +204,17 @@ public class BasketballBoxScore extends AbstractStatistic {
     }
 
     public void calculateFieldGoals() {
-        Integer fieldGoalsMade = null;
-        if (twoPointers.getMade() != null) {
-            fieldGoalsMade = twoPointers.getMade();
-        }
-        if (threePointers.getMade() != null) {
-            fieldGoalsMade += threePointers.getMade();
+        if (twoPointers.getMade() == null
+                && threePointers.getMade() == null
+                && twoPointers.getAttempted() == null
+                && threePointers.getAttempted() == null) {
+            return;
         }
 
-        Integer fieldGoalsAttempted = null;
-        if (twoPointers.getAttempted() != null) {
-            fieldGoalsAttempted = twoPointers.getAttempted();
-        }
-        if (threePointers.getAttempted() != null) {
-            fieldGoalsAttempted += threePointers.getAttempted();
-        }
+        int fieldGoalsMade = Objects.requireNonNullElse(twoPointers.getMade(), 0)
+                + Objects.requireNonNullElse(threePointers.getMade(), 0);
+        int fieldGoalsAttempted = Objects.requireNonNullElse(twoPointers.getAttempted(), 0)
+                + Objects.requireNonNullElse(threePointers.getAttempted(), 0);
 
         this.fieldGoals = new GenericShotGroup(fieldGoalsMade, fieldGoalsAttempted);
     }

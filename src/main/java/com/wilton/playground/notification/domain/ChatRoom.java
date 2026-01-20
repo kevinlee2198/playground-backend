@@ -5,8 +5,10 @@ import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotEmpty;
 import java.util.HashSet;
@@ -16,7 +18,9 @@ import java.util.Set;
 @Table(name = "chat_room")
 public class ChatRoom extends AbstractAuditingEntity<Long> {
     @Id
-    @GeneratedValue
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "chat_room_seq_gen")
+    @SequenceGenerator(name = "chat_room_seq_gen", sequenceName = "chat_room_seq", allocationSize = 50)
+    @Column(name = "id")
     private Long id;
 
     @NotEmpty

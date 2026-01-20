@@ -10,9 +10,9 @@ import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PlayerRepository extends JpaRepository<Player, Long> {
-    Optional<Player> findByCreatedBy(String createdBy);
+    Optional<Player> findByPlaygroundUserId(String id);
 
     Window<Player> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
-    Window<Player> findByCreatedByIn(Collection<String> createdByIds, ScrollPosition position, Limit limit, Sort sort);
+    Window<Player> findByPlaygroundUserIdIn(Collection<String> ids, ScrollPosition position, Limit limit, Sort sort);
 }

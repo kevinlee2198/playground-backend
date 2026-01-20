@@ -21,7 +21,7 @@ public class ImageChatMessage extends ChatMessage {
     @Column(name = "height")
     private Integer height;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(name = "caption")
     private String caption;
 
     public String getImageUrl() {
