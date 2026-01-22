@@ -1,7 +1,6 @@
 package com.wilton.playground.core.controller.converter;
 
 import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import org.jspecify.annotations.Nullable;
@@ -25,14 +24,6 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
             destination.setSportSubtype(source.tennis().subtype());
             destination.setStartDate(source.tennis().startDate());
         }
-
-        validateSportSubtype(destination.getSportType(), destination.getSportSubtype());
         return destination;
-    }
-
-    private void validateSportSubtype(SportType sportType, SportSubtype sportSubtype) {
-        if (!sportType.getSubtypes().contains(sportSubtype)) {
-            throw new IllegalArgumentException("Sport " + sportType + " does not support " + sportSubtype);
-        }
     }
 }

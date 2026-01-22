@@ -226,7 +226,7 @@ input DeleteTeamInstanceInput {
   id: ID!
 }
 
-input DeleteIndividualParticipant {
+input DeleteIndividualParticipantInput {
   playerId: ID!
   gameId: ID!
 }
@@ -249,6 +249,10 @@ type UpdateTeamInstanceResponse {
 
 type UpdateTeamInstancesResponse {
   teamInstances: [TeamInstance!]!
+}
+
+type DeleteIndividualParticipantResponse {
+  playerId: ID
 }
 
 type DeleteTeamInstanceResponse implements DeleteResponse {

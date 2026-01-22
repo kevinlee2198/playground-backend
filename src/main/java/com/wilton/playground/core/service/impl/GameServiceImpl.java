@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
+import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -86,7 +87,15 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
         Game gameToSave = new Game();
         gameToSave.setStartDate(request.getStartDate());
         gameToSave.setSportType(request.getSportType());
+        gameToSave.setSportSubtype(request.getSportSubtype());
+        validateSportSubtype(gameToSave.getSportType(), gameToSave.getSportSubtype());
         return gameRepository.save(gameToSave);
+    }
+
+    private void validateSportSubtype(SportType sportType, SportType.SportSubtype sportSubtype) {
+        if (!sportType.getSubtypes().contains(sportSubtype)) {
+            throw new IllegalArgumentException("Sport " + sportType + " does not support " + sportSubtype);
+        }
     }
 
     @Override

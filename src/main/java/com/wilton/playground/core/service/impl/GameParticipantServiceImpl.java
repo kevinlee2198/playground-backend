@@ -104,9 +104,17 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public IndividualParticipant createIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
+        Game game = gameRepository
+                .findById(request.getGameId())
+                .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
+        if (ParticipationType.INDIVIDUAL != game.getSportSubtype().getParticipationType()) {
+            throw new IllegalArgumentException("Sport " + game.getSportType() + " " + game.getSportSubtype()
+                    + " does not support individual participants");
+        }
+
         IndividualParticipant individualParticipant = new IndividualParticipant();
         individualParticipant.setPlayer(playerRepository.getReferenceById(request.getPlayerId()));
-        individualParticipant.setGame(gameRepository.getReferenceById(request.getGameId()));
+        individualParticipant.setGame(game);
 
         return individualParticipantRepository.save(individualParticipant);
     }
@@ -174,13 +182,21 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private TeamInstance createTeamInstance(CreateTeamInstanceRequest request) {
+        Game game = gameRepository
+                .findById(request.getGameId())
+                .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
+        if (ParticipationType.TEAM != game.getSportSubtype().getParticipationType()) {
+            throw new IllegalArgumentException(
+                    "Sport " + game.getSportType() + " " + game.getSportSubtype() + " does not support teams");
+        }
+
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setName(request.getName());
         teamInstance.setDescription(request.getDescription());
         teamInstance.setPlayers(request.getPlayerIds().stream()
                 .map(playerRepository::getReferenceById)
                 .collect(Collectors.toSet()));
-        teamInstance.setGame(gameRepository.getReferenceById(request.getGameId()));
+        teamInstance.setGame(game);
         teamInstance.setAttributes(MapUtils.emptyIfNull(request.getAttributes()));
         return teamInstance;
     }

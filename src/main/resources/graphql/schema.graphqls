@@ -166,6 +166,10 @@ type Mutation {
   """
   updateTeamInstances(input: UpdateTeamInstancesInput!): UpdateTeamInstancesResponse!
   """
+  Remove a participant from a game that only allows individual participants
+  """
+  deleteIndividualParticipant(input: DeleteIndividualParticipantInput!): DeleteIndividualParticipantResponse
+  """
   Delete a team instance in a game.
   """
   deleteTeamInstance(input: DeleteTeamInstanceInput!): DeleteTeamInstanceResponse!
