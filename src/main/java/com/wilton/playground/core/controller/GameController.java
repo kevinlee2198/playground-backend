@@ -35,7 +35,6 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -102,25 +101,6 @@ public class GameController {
 
         // 4. Convert to DTO
         return gamesWindow.map(game -> conversionService.convert(game, GameGraphQLDto.class));
-    }
-
-    /**
-     * Helper to convert GraphQL input to Spring Data Sort
-     */
-    private Sort buildSort(List<GameSortInputGraphQLDto> sortInputs) {
-        Sort primarySort = Sort.unsorted();
-
-        if (CollectionUtils.isNotEmpty(sortInputs)) {
-            for (GameSortInputGraphQLDto input : sortInputs) {
-                Sort.Order order =
-                        new Sort.Order(input.direction(), input.field().getEntityProperty());
-                primarySort = primarySort.and(Sort.by(order));
-            }
-        }
-
-        // ALWAYS add a tie-breaker (Player ID + Game ID)
-        // If you don't do this, pagination will skip rows if multiple players have the same points.
-        return primarySort.and(Sort.by("id"));
     }
 
     @PreAuthorize("isAuthenticated()")

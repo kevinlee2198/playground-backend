@@ -8,9 +8,52 @@ enum GameStatus {
 }
 
 """
+Different sport types supported by Playground
+"""
+enum SportType {
+  BASKETBALL
+  FOOTBALL
+  TENNIS
+}
+
+"""
+Subtypes of the main sport type
+"""
+enum BasketballSubtype {
+  FIVE_ON_FIVE
+  THREE_ON_THREE
+}
+
+enum TennisSubtype {
+  SINGLES
+  DOUBLES
+}
+
+enum FootballSubtype {
+  FLAG_FOOTBALL
+  AMERICAN_FOOTBALL
+}
+
+"""
+Unified sport subtype enum for output types.
+The valid subtypes depend on the sportType field.
+"""
+enum SportSubtype {
+  # Basketball
+  FIVE_ON_FIVE
+  THREE_ON_THREE
+  # Football
+  FLAG_FOOTBALL
+  AMERICAN_FOOTBALL
+  # Tennis
+  SINGLES
+  DOUBLES
+}
+
+"""
 A grouping of players in a game. Is game-specific
 """
-type TeamInstance implements Node {
+type TeamInstance implements Node & GameParticipant {
   id: ID!
   name: String!
   description: String
@@ -21,13 +64,22 @@ type TeamInstance implements Node {
   attributes: JSON!
 }
 
-type TeamInstanceEdge implements Edge {
-  cursor: String!
-  node: TeamInstance!
+type IndividualParticipant implements Node & GameParticipant {
+  id: ID!
+  player: Player
 }
 
-type TeamInstanceConnection implements Connection {
-  edges: [TeamInstanceEdge!]!
+interface GameParticipant implements Node {
+  id: ID!
+}
+
+type GameParticipantEdge implements Edge {
+  cursor: String!
+  node: GameParticipant!
+}
+
+type GameParticipantConnection implements Connection {
+  edges: [GameParticipantEdge!]!
   pageInfo: PageInfo!
 }
 
@@ -39,16 +91,17 @@ type Game implements Node {
   startDate: DateTime!
   endDate: DateTime
   sportType: SportType!
+  sportSubtype: SportSubtype!
   gameStatus: GameStatus!
   """
-  Teams in a game. Relay / Connection pagination
+  Participants in a game. Relay / Connection pagination. Will either be teams or individuals
   """
-  teamInstances(
+  participants(
     first: Int
     after: String
     last: Int
     before: String
-  ): TeamInstanceConnection!
+  ): GameParticipantConnection!
   livestreams(
     first: Int
     after: String
@@ -133,6 +186,14 @@ input CreateTeamInstanceInput {
   attributes: JSON
 }
 
+input CreateIndividualParticipantInput {
+  gameId: ID!
+  playerId: ID!
+}
+
+type CreateIndividualParticipantResponse {
+  individualParticipant: IndividualParticipant!
+}
 
 """
 Update a team instance
@@ -165,6 +226,11 @@ input DeleteTeamInstanceInput {
   id: ID!
 }
 
+input DeleteIndividualParticipant {
+  playerId: ID!
+  gameId: ID!
+}
+
 input DeleteTeamInstancesInput {
   ids: [ID!]!
 }
@@ -193,9 +259,38 @@ type DeleteTeamInstancesResponse {
   ids: [ID]!
 }
 
-input CreateGameInput {
+"""
+Sport-specific game configuration. Exactly one must be provided.
+The main SportType is derived from the sport config chosen.
+"""
+input CreateGameInput @oneOf {
+  basketball: CreateBasketballGameInput
+  football: CreateFootballGameInput
+  tennis: CreateTennisGameInput
+}
+
+"""
+Create a basketball game
+"""
+input CreateBasketballGameInput {
   startDate: DateTime!
-  sportType: SportType!
+  subtype: BasketballSubtype!
+}
+
+"""
+Create a football game
+"""
+input CreateFootballGameInput {
+  startDate: DateTime!
+  subtype: FootballSubtype!
+}
+
+"""
+Create a tennis game
+"""
+input CreateTennisGameInput {
+  startDate: DateTime!
+  subtype: TennisSubtype!
 }
 
 input UpdateGameInput {

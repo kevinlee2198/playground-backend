@@ -22,7 +22,7 @@ import java.util.Set;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "player_game_ux",
-                        columnNames = {"game_id, player_id"}))
+                        columnNames = {"game_id", "player_id"}))
 public non-sealed class IndividualParticipant extends AbstractAuditingEntity<Long> implements GameParticipant {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "individual_participant_seq_gen")

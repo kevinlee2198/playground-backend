@@ -2,15 +2,6 @@ scalar DateTime
 scalar JSON
 
 """
-Different sport types supported by Playground
-"""
-enum SportType {
-  BASKETBALL
-  FOOTBALL
-  TENNIS
-}
-
-"""
 The direction to sort results
 """
 enum SortDirection {
@@ -154,6 +145,10 @@ type Mutation {
   Delete a game.
   """
   deleteGame(input: DeleteGameInput!): DeleteGameResponse!
+  """
+  Creates an individual participant for a game. The game subtype must support individual participants
+  """
+  createIndividualParticipant(input: CreateIndividualParticipantInput!): CreateIndividualParticipantResponse!
   """
   Create team instance for a game.
   """

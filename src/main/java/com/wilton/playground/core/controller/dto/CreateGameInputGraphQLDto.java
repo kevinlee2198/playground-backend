@@ -1,7 +1,10 @@
 package com.wilton.playground.core.controller.dto;
 
-import com.wilton.playground.common.core.SportType;
-import jakarta.validation.constraints.NotNull;
-import java.time.Instant;
+import com.wilton.playground.core.controller.dto.sport.CreateBasketballGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.CreateFootballGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.CreateTennisGameInputGraphQLDto;
 
-public record CreateGameInputGraphQLDto(@NotNull Instant startDate, @NotNull SportType sportType) {}
+public record CreateGameInputGraphQLDto(
+        CreateBasketballGameInputGraphQLDto basketball,
+        CreateFootballGameInputGraphQLDto football,
+        CreateTennisGameInputGraphQLDto tennis) {}
