@@ -38,7 +38,7 @@ type Query {
   """
   Get a user by ID
   """
-  user(id: ID!): User
+  user(id: ID!): PlaygroundUser
   """
   Get the user info for the current logged-in user.
   Returns additional private fields like email.

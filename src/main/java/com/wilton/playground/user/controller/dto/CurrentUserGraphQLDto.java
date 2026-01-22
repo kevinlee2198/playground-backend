@@ -1,6 +1,6 @@
 package com.wilton.playground.user.controller.dto;
 
-public class CurrentUserGraphQLDto extends UserGraphQLDto {
+public class CurrentUserGraphQLDto extends PlaygroundUserGraphQLDto {
     private String email;
 
     public String getEmail() {

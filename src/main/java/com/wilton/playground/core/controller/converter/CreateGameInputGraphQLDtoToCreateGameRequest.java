@@ -15,12 +15,15 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         if (source.basketball() != null) {
             destination.setSportType(SportType.BASKETBALL);
             destination.setSportSubtype(source.basketball().subtype());
+            destination.setStartDate(source.basketball().startDate());
         } else if (source.football() != null) {
             destination.setSportType(SportType.FOOTBALL);
             destination.setSportSubtype(source.football().subtype());
+            destination.setStartDate(source.football().startDate());
         } else if (source.tennis() != null) {
             destination.setSportType(SportType.TENNIS);
             destination.setSportSubtype(source.tennis().subtype());
+            destination.setStartDate(source.tennis().startDate());
         }
 
         validateSportSubtype(destination.getSportType(), destination.getSportSubtype());

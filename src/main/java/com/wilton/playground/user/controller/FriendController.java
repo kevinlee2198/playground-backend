@@ -9,9 +9,9 @@ import com.wilton.playground.user.controller.dto.DeclineFriendRequestResponseGra
 import com.wilton.playground.user.controller.dto.FriendInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.FriendResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.FriendshipGraphQLDto;
+import com.wilton.playground.user.controller.dto.PlaygroundUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendResponseGraphQLDto;
-import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.service.FriendshipService;
 import java.util.Optional;
@@ -42,7 +42,7 @@ public class FriendController {
 
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
-    public Window<UserGraphQLDto> friends(
+    public Window<PlaygroundUserGraphQLDto> friends(
             ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
         Limit limit = Limit.of(subrange.count().orElse(20));
@@ -50,7 +50,7 @@ public class FriendController {
 
         return friendshipService
                 .getFriends(new Scrollable(position, limit, sort), principal)
-                .map(user -> conversionService.convert(user, UserGraphQLDto.class));
+                .map(user -> conversionService.convert(user, PlaygroundUserGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")

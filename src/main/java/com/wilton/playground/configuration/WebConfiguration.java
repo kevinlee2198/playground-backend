@@ -29,7 +29,7 @@ import com.wilton.playground.notification.controller.converter.UpdateTextChatMes
 import com.wilton.playground.statistic.controller.converter.BasketballBoxScoreToBasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreInputGraphQLDtoToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.user.controller.converter.FriendshipToFriendshipGraphQLDto;
-import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
+import com.wilton.playground.user.controller.converter.PlaygroundUserToPlaygroundUserGraphQLDto;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -76,7 +76,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new LivestreamToLivestreamGraphQLDto());
         registry.addConverter(new RenderedNotificationToNotificationGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
-        registry.addConverter(new PlaygroundUserToUserGraphQLDto());
+        registry.addConverter(new PlaygroundUserToPlaygroundUserGraphQLDto());
         registry.addConverter(new SaveBasketballBoxScoreInputGraphQLDtoToBasketballBoxScoreSaveRequest());
         registry.addConverter(new SendTextChatMessageInputGraphQLDtoToSendTextChatMessageRequest());
         registry.addConverter(new StartLivestreamInputGraphQLDtoToStartLivestreamRequest());
