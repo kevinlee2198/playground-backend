@@ -4,16 +4,21 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.common.security.SecurityUtil.filterEntities;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
+import com.wilton.playground.common.core.SportType.ParticipationType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
-import com.wilton.playground.core.service.TeamInstanceService;
+import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
@@ -33,34 +38,39 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class TeamInstanceServiceImpl implements TeamInstanceService {
-    private static final Logger log = LoggerFactory.getLogger(TeamInstanceServiceImpl.class);
+public class GameParticipantServiceImpl implements GameParticipantService {
+    private static final Logger log = LoggerFactory.getLogger(GameParticipantServiceImpl.class);
 
     private static final String TEAM_INSTANCE_RESOURCE_NAME = "team-instance";
 
     private final TeamInstanceRepository teamInstanceRepository;
+    private final IndividualParticipantRepository individualParticipantRepository;
     private final GameRepository gameRepository;
     private final PlayerRepository playerRepository;
     private final PermissionService permissionService;
 
     @Autowired
-    public TeamInstanceServiceImpl(
+    public GameParticipantServiceImpl(
             TeamInstanceRepository teamInstanceRepository,
+            IndividualParticipantRepository individualParticipantRepository,
             GameRepository gameRepository,
             PlayerRepository playerRepository,
             PermissionService permissionService) {
         this.teamInstanceRepository = teamInstanceRepository;
+        this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
         this.playerRepository = playerRepository;
         this.permissionService = permissionService;
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<TeamInstance> getTeamInstance(Long id) {
         return teamInstanceRepository.findById(id);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public TeamInstance getTeamInstanceStrict(Long id) throws ResourceNotFoundException {
         return teamInstanceRepository
                 .findById(id)
@@ -68,15 +78,37 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public boolean isPlayerInGame(Long playerId, Long gameId) {
-        return teamInstanceRepository.existsByGame_IdAndPlayers_Id(gameId, playerId);
+        Game game =
+                gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
+        if (game.getSportSubtype() == null
+                || ParticipationType.TEAM == game.getSportSubtype().getParticipationType()) {
+            return teamInstanceRepository.existsByGame_IdAndPlayers_Id(gameId, playerId);
+        } else {
+            return individualParticipantRepository
+                    .findByGame_IdAndPlayer_Id(gameId, playerId)
+                    .isPresent();
+        }
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Map<Long, Boolean> arePlayersInGame(Set<Long> playerIds, Long gameId) {
         Set<Long> presentPlayerIds = teamInstanceRepository.findPlayerIdsInGame(gameId, playerIds);
 
         return playerIds.stream().collect(Collectors.toMap(Function.identity(), presentPlayerIds::contains));
+    }
+
+    @Override
+    @Transactional
+    public IndividualParticipant createIndividualParticipant(
+            CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
+        IndividualParticipant individualParticipant = new IndividualParticipant();
+        individualParticipant.setPlayer(playerRepository.getReferenceById(request.getPlayerId()));
+        individualParticipant.setGame(gameRepository.getReferenceById(request.getGameId()));
+
+        return individualParticipantRepository.save(individualParticipant);
     }
 
     @Override
@@ -102,6 +134,7 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
     }
 
     @Override
+    @Transactional
     public TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         TeamInstance teamInstance = getTeamInstanceStrict(request.getId());
         canUserPerformActionStrict(
@@ -168,7 +201,15 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
     }
 
     @Override
-    public Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal) {
+    @Transactional
+    public Long deleteIndividualParticipant(Long gameId, Long playerId, PlaygroundPrincipal principal) {
+        individualParticipantRepository.deleteByGame_IdAndPlayer_Id(gameId, playerId);
+        return playerId;
+    }
+
+    @Override
+    @Transactional
+    public Long deleteTeamInstance(Long id, PlaygroundPrincipal principal) {
         Optional<TeamInstance> teamInstance = getTeamInstance(id);
         teamInstance.ifPresent(foundTeamInstance -> {
             canUserPerformActionStrict(
@@ -179,12 +220,12 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
                     PlaygroundResourceAction.DELETE);
             teamInstanceRepository.deleteById(id);
         });
-        return teamInstance;
+        return id;
     }
 
     @Override
     @Transactional
-    public List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
+    public List<Long> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
         List<TeamInstance> teamInstances = teamInstanceRepository.findAllById(ids);
         teamInstances = filterEntities(
                 permissionService,
@@ -194,13 +235,20 @@ public class TeamInstanceServiceImpl implements TeamInstanceService {
                 PlaygroundResourceAction.DELETE);
         teamInstanceRepository.deleteAllById(
                 teamInstances.stream().map(TeamInstance::getId).collect(Collectors.toSet()));
-        return teamInstances;
+        return new ArrayList<>(ids);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Window<TeamInstance> getTeamInstancesByGameId(Long gameId, Scrollable scrollable) {
         return teamInstanceRepository.findByGame_Id(
+                gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<IndividualParticipant> getIndividualParticipantsByGameId(Long gameId, Scrollable scrollable) {
+        return individualParticipantRepository.findByGame_Id(
                 gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 

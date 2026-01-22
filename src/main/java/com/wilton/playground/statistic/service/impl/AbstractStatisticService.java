@@ -16,8 +16,8 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.AbstractConnectionService;
+import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.service.dto.AbstractStatisticSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
@@ -45,20 +45,20 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected final SportType sportType;
     protected final GameService gameService;
     protected final PlayerRepository playerRepository;
-    protected final TeamInstanceService teamInstanceService;
+    protected final GameParticipantService gameParticipantService;
 
     protected AbstractStatisticService(
             String resourceName,
             SportType sportType,
             GameService gameService,
-            TeamInstanceService teamInstanceService,
+            GameParticipantService gameParticipantService,
             PlayerRepository playerRepository,
             PermissionService permissionService) {
         super(resourceName, permissionService);
         this.sportType = sportType;
         this.gameService = gameService;
         this.playerRepository = playerRepository;
-        this.teamInstanceService = teamInstanceService;
+        this.gameParticipantService = gameParticipantService;
     }
 
     protected Window<T> getStatistics(StatisticFetchQuery fetchQuery, PlaygroundPrincipal principal) {
@@ -135,7 +135,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         // 4. Validate that all players are actually in the games
         for (Map.Entry<Long, Set<Long>> entry : gameIdToPlayerIds.entrySet()) {
             Map<Long, Boolean> arePlayersInGame =
-                    teamInstanceService.arePlayersInGame(entry.getValue(), entry.getKey());
+                    gameParticipantService.arePlayersInGame(entry.getValue(), entry.getKey());
             for (Map.Entry<Long, Boolean> isPlayerPresent : arePlayersInGame.entrySet()) {
                 if (!isPlayerPresent.getValue()) {
                     throw new IllegalArgumentException(

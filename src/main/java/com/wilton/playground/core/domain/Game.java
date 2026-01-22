@@ -50,9 +50,17 @@ public class Game extends AbstractAuditingEntity<Long> {
     private SportType sportType;
 
     @NotNull
+    @Column(name = "sport_subtype", updatable = false)
+    @Enumerated(value = EnumType.STRING)
+    private SportType.SportSubtype sportSubtype;
+
+    @NotNull
     @Column(name = "game_status")
     @Enumerated(value = EnumType.STRING)
     private GameStatus gameStatus = GameStatus.SCHEDULED;
+
+    @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    private Set<IndividualParticipant> individualParticipants = new HashSet<>();
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<TeamInstance> teamInstances = new HashSet<>();
@@ -90,6 +98,14 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.endDate = endDate;
     }
 
+    public Set<IndividualParticipant> getIndividualParticipants() {
+        return individualParticipants;
+    }
+
+    public void setIndividualParticipants(Set<IndividualParticipant> individualParticipants) {
+        this.individualParticipants = individualParticipants;
+    }
+
     public Set<TeamInstance> getTeamInstances() {
         return teamInstances;
     }
@@ -113,6 +129,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setSportType(SportType sportType) {
         this.sportType = sportType;
+    }
+
+    public SportType.SportSubtype getSportSubtype() {
+        return sportSubtype;
+    }
+
+    public void setSportSubtype(SportType.SportSubtype sportSubtype) {
+        this.sportSubtype = sportSubtype;
     }
 
     public GameStatus getGameStatus() {

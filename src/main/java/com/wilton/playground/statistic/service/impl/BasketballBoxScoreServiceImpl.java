@@ -8,8 +8,8 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
+import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.domain.basketball.GenericShotGroup;
 import com.wilton.playground.statistic.listener.dto.BasketballScoreChangeEvent;
@@ -48,7 +48,7 @@ public class BasketballBoxScoreServiceImpl
     public BasketballBoxScoreServiceImpl(
             BasketballBoxScoreRepository basketballBoxScoreRepository,
             GameService gameService,
-            TeamInstanceService teamInstanceService,
+            GameParticipantService gameParticipantService,
             PlayerRepository playerRepository,
             ApplicationEventPublisher publisher,
             PermissionService permissionService) {
@@ -56,7 +56,7 @@ public class BasketballBoxScoreServiceImpl
                 BASKETBALL_BOX_SCORE_RESOURCE_NAME,
                 SportType.BASKETBALL,
                 gameService,
-                teamInstanceService,
+                gameParticipantService,
                 playerRepository,
                 permissionService);
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;

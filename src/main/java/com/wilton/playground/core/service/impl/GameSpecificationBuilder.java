@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -38,17 +39,20 @@ public class GameSpecificationBuilder {
                 predicates.add(cb.equal(root.get("gameStatus"), filter.getGameStatus()));
             }
 
-            // 3. Player ID Filter (The Complex Join)
+            // 3. Player ID Filter - check BOTH paths
             if (filter.getPlayerId() != null) {
-                // Join Game -> TeamInstance
-                Join<Game, TeamInstance> teams = root.join("teamInstances", JoinType.INNER);
-                // Join TeamInstance -> Player (assuming relationship name is 'players')
-                Join<TeamInstance, Player> players = teams.join("players", JoinType.INNER);
+                // Path 1: Game -> TeamInstance -> Player
+                Join<Game, TeamInstance> teams = root.join("teamInstances", JoinType.LEFT);
+                Join<TeamInstance, Player> teamPlayers = teams.join("players", JoinType.LEFT);
+                Predicate teamPath = cb.equal(teamPlayers.get("id"), filter.getPlayerId());
 
-                predicates.add(cb.equal(players.get("id"), filter.getPlayerId()));
+                // Path 2: Game -> IndividualParticipant -> Player
+                Join<Game, IndividualParticipant> individuals = root.join("individualParticipants", JoinType.LEFT);
+                Predicate individualPath = cb.equal(individuals.get("player").get("id"), filter.getPlayerId());
 
-                // CRITICAL: Distinct is required because joining on a one-to-many
-                // produces duplicate Game rows for every matching player/team.
+                // Match if player is found in EITHER path
+                predicates.add(cb.or(teamPath, individualPath));
+
                 query.distinct(true);
             }
 

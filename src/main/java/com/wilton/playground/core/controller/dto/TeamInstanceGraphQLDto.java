@@ -2,7 +2,7 @@ package com.wilton.playground.core.controller.dto;
 
 import java.util.Map;
 
-public class TeamInstanceGraphQLDto {
+public class TeamInstanceGraphQLDto implements GameParticipantGraphQLDto {
     private Long id;
     private String name;
     private String description;

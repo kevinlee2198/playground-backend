@@ -1,6 +1,7 @@
 package com.wilton.playground.configuration;
 
 import com.wilton.playground.core.controller.converter.CreateGameInputGraphQLDtoToCreateGameRequest;
+import com.wilton.playground.core.controller.converter.CreateIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest;
 import com.wilton.playground.core.controller.converter.CreatePlayerInputGraphQLDtoToCreatePlayerRequest;
 import com.wilton.playground.core.controller.converter.CreateTeamInstanceInputGraphQLDtoToCreateTeamInstancesRequest;
 import com.wilton.playground.core.controller.converter.EndLivestreamInputGraphQLDtoToEndLivestreamRequest;
@@ -65,6 +66,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new ChatRoomToChatRoomGraphQLDto());
         registry.addConverter(new CreateChatRoomInputGraphQLDtoToCreateChatRoomRequest());
         registry.addConverter(new CreateGameInputGraphQLDtoToCreateGameRequest());
+        registry.addConverter(new CreateIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest());
         registry.addConverter(new CreatePlayerInputGraphQLDtoToCreatePlayerRequest());
         registry.addConverter(new CreateTeamInstanceInputGraphQLDtoToCreateTeamInstancesRequest());
         registry.addConverter(new EndLivestreamInputGraphQLDtoToEndLivestreamRequest());

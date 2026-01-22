@@ -1,6 +1,7 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.CreateGameResponseGraphQLDto;
@@ -10,7 +11,9 @@ import com.wilton.playground.core.controller.dto.EndGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.EndGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.LivestreamGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameResponseGraphQLDto;
@@ -18,12 +21,13 @@ import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameResponseGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Livestream;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.LivestreamService;
-import com.wilton.playground.core.service.TeamInstanceService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
@@ -50,7 +54,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class GameController {
     private final GameService gameService;
-    private final TeamInstanceService teamInstanceService;
+    private final GameParticipantService gameParticipantService;
     private final GameLifecycleService gameLifecycleService;
     private final LivestreamService livestreamService;
     private final ConversionService conversionService;
@@ -58,12 +62,12 @@ public class GameController {
     @Autowired
     public GameController(
             GameService gameService,
-            TeamInstanceService teamInstanceService,
+            GameParticipantService gameParticipantService,
             GameLifecycleService gameLifecycleService,
             LivestreamService livestreamService,
             ConversionService conversionService) {
         this.gameService = gameService;
-        this.teamInstanceService = teamInstanceService;
+        this.gameParticipantService = gameParticipantService;
         this.gameLifecycleService = gameLifecycleService;
         this.livestreamService = livestreamService;
         this.conversionService = conversionService;
@@ -154,13 +158,11 @@ public class GameController {
         return response;
     }
 
-    @SchemaMapping(typeName = "Game", field = "teamInstances")
-    public Window<TeamInstanceGraphQLDto> teamInstances(
+    @SchemaMapping(typeName = "Game", field = "participants")
+    public Window<GameParticipantGraphQLDto> participants(
             GameGraphQLDto game,
             ScrollSubrange subrange,
-            @AuthenticationPrincipal
-                    PlaygroundPrincipal
-                            playgroundPrincipal) { // Spring automatically captures first/after/last/before here
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
 
         // 1. Decode the cursor (or start at the beginning)
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
@@ -169,17 +171,21 @@ public class GameController {
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         // 3. Define the Sort
-        // CRITICAL: For Keyset Pagination to work in Postgres, the sort order must be
-        // deterministic. Always include the Primary Key (ID) as the tie-breaker.
-        Sort sort = Sort.by("name").ascending().and(Sort.by("id").ascending());
+        Sort sort = Sort.by("id").ascending();
+
+        Scrollable scrollable = new Scrollable(position, limit, sort);
 
         // 4. Fetch the Window
-        // Note: You might want to move this call into a Service wrapper
-        // if you need to convert Domain -> DTO, but Spring GraphQL can
-        // often handle the Window mapping automatically if types align.
-        Window<TeamInstance> teamInstances =
-                teamInstanceService.getTeamInstancesByGameId(game.getId(), new Scrollable(position, limit, sort));
-        return teamInstances.map(teamInstance -> conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class));
+        if (SportType.ParticipationType.TEAM == game.getSportSubtype().getParticipationType()) {
+            Window<TeamInstance> teamInstances =
+                    gameParticipantService.getTeamInstancesByGameId(game.getId(), scrollable);
+            return teamInstances.map(
+                    teamInstance -> conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class));
+        } else {
+            Window<IndividualParticipant> individuals =
+                    gameParticipantService.getIndividualParticipantsByGameId(game.getId(), scrollable);
+            return individuals.map(i -> conversionService.convert(i, IndividualParticipantGraphQLDto.class));
+        }
     }
 
     @SchemaMapping(typeName = "Game", field = "livestreams")

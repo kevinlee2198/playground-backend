@@ -4,7 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.listener.dto.GameStartedEvent;
-import com.wilton.playground.core.service.TeamInstanceService;
+import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.statistic.domain.InternalPointBasedGameTeamScore;
 import com.wilton.playground.statistic.listener.dto.BasketballScoreChangeEvent;
@@ -32,15 +32,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class BasketballGameListener {
     private final BasketballBoxScoreRepository basketballBoxScoreRepository;
-    private final TeamInstanceService teamInstanceService;
+    private final GameParticipantService gameParticipantService;
 
     private static final Logger log = LoggerFactory.getLogger(BasketballGameListener.class);
 
     @Autowired
     public BasketballGameListener(
-            BasketballBoxScoreRepository basketballBoxScoreRepository, TeamInstanceService teamInstanceService) {
+            BasketballBoxScoreRepository basketballBoxScoreRepository, GameParticipantService gameParticipantService) {
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
-        this.teamInstanceService = teamInstanceService;
+        this.gameParticipantService = gameParticipantService;
     }
 
     @Async // Run in background thread so user doesn't wait
@@ -50,7 +50,7 @@ public class BasketballGameListener {
                 basketballBoxScoreRepository.findAllGameScores(Set.of(event.gameId())).stream()
                         .collect(Collectors.toMap(InternalPointBasedGameTeamScore::teamId, Function.identity()));
 
-        Window<TeamInstance> teamInstances = teamInstanceService.getTeamInstancesByGameId(
+        Window<TeamInstance> teamInstances = gameParticipantService.getTeamInstancesByGameId(
                 event.gameId(),
                 new Scrollable(
                         ScrollPosition.offset(), Limit.of(10), Sort.by("id").ascending()));
@@ -73,13 +73,13 @@ public class BasketballGameListener {
             updateRequests.add(request);
         }
 
-        teamInstanceService.updateTeamInstances(updateRequests, SecurityUtil.getSystemUser());
+        gameParticipantService.updateTeamInstances(updateRequests, SecurityUtil.getSystemUser());
     }
 
     @Async // Run in background thread so user doesn't wait
     @EventListener
     public void onGameStart(GameStartedEvent event) {
-        Window<TeamInstance> teamInstances = teamInstanceService.getTeamInstancesByGameId(
+        Window<TeamInstance> teamInstances = gameParticipantService.getTeamInstancesByGameId(
                 event.id(),
                 new Scrollable(
                         ScrollPosition.offset(), Limit.of(10), Sort.by("id").ascending()));
@@ -96,6 +96,6 @@ public class BasketballGameListener {
             updateRequests.add(request);
         }
 
-        teamInstanceService.updateTeamInstances(updateRequests, SecurityUtil.getSystemUser());
+        gameParticipantService.updateTeamInstances(updateRequests, SecurityUtil.getSystemUser());
     }
 }
