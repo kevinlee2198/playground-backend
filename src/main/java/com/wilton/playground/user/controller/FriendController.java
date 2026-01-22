@@ -1,5 +1,6 @@
 package com.wilton.playground.user.controller;
 
+import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.AcceptFriendRequestInputGraphQLDto;
@@ -14,7 +15,13 @@ import com.wilton.playground.user.controller.dto.UnfriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendResponseGraphQLDto;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.service.FriendshipService;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -22,6 +29,8 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
@@ -35,7 +44,9 @@ public class FriendController {
     private final ConversionService conversionService;
 
     @Autowired
-    public FriendController(FriendshipService friendshipService, ConversionService conversionService) {
+    public FriendController(
+            FriendshipService friendshipService,
+            ConversionService conversionService) {
         this.friendshipService = friendshipService;
         this.conversionService = conversionService;
     }
@@ -94,5 +105,44 @@ public class FriendController {
         deletedFriendship.ifPresent(friendship ->
                 response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class)));
         return response;
+    }
+
+    @BatchMapping(typeName = "PlaygroundUser")
+    public Map<PlaygroundUserGraphQLDto, FriendshipGraphQLDto> friendship(
+            List<PlaygroundUserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
+        Set<String> userIds =
+                users.stream().map(PlaygroundUserGraphQLDto::getId).collect(Collectors.toSet());
+
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<String, Friendship> friendshipByUserId = new HashMap<>();
+
+        boolean hasNext;
+        do {
+            Window<Friendship> friendships =
+                    friendshipService.getFriendships(userIds, new Scrollable(position, limit, sort), principal);
+            hasNext = friendships.hasNext();
+            if (hasNext) {
+                position = friendships.positionAt(friendships.size() - 1);
+            }
+            friendships.stream().forEach(friendship -> {
+                if (!friendship.getRequester().getId().equals(principal.id())) {
+                    friendshipByUserId.put(friendship.getAddressee().getId(), friendship);
+                } else {
+                    friendshipByUserId.put(friendship.getRequester().getId(), friendship);
+                }
+            });
+        } while (hasNext);
+
+        return users.stream().collect(Collectors.toMap(Function.identity(), source -> {
+            Friendship friendship = friendshipByUserId.get(source.getId());
+            if (friendship != null) {
+                return conversionService.convert(friendship, FriendshipGraphQLDto.class);
+            } else {
+                return null;
+            }
+        }));
     }
 }

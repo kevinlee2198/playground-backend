@@ -1,26 +1,28 @@
 package com.wilton.playground.user.controller.dto;
 
 import com.wilton.playground.user.domain.FriendshipStatus;
+import java.time.Instant;
 
 public class FriendshipGraphQLDto {
-    private String requesterId;
-    private String addresseeId;
+    private PlaygroundUserGraphQLDto requester;
+    private PlaygroundUserGraphQLDto addressee;
     private FriendshipStatus friendshipStatus;
+    private Instant createdDate;
 
-    public String getRequesterId() {
-        return requesterId;
+    public PlaygroundUserGraphQLDto getRequester() {
+        return requester;
     }
 
-    public void setRequesterId(String requesterId) {
-        this.requesterId = requesterId;
+    public void setRequester(PlaygroundUserGraphQLDto requester) {
+        this.requester = requester;
     }
 
-    public String getAddresseeId() {
-        return addresseeId;
+    public PlaygroundUserGraphQLDto getAddressee() {
+        return addressee;
     }
 
-    public void setAddresseeId(String addresseeId) {
-        this.addresseeId = addresseeId;
+    public void setAddressee(PlaygroundUserGraphQLDto addressee) {
+        this.addressee = addressee;
     }
 
     public FriendshipStatus getFriendshipStatus() {
@@ -29,5 +31,13 @@ public class FriendshipGraphQLDto {
 
     public void setFriendshipStatus(FriendshipStatus friendshipStatus) {
         this.friendshipStatus = friendshipStatus;
+    }
+
+    public Instant getCreatedDate() {
+        return createdDate;
+    }
+
+    public void setCreatedDate(Instant createdDate) {
+        this.createdDate = createdDate;
     }
 }

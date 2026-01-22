@@ -4,6 +4,7 @@ public class PlaygroundUserGraphQLDto {
     private String id;
     private String firstName;
     private String lastName;
+    private FriendshipGraphQLDto friendshipGraphQLDto;
 
     public String getId() {
         return id;
@@ -27,5 +28,13 @@ public class PlaygroundUserGraphQLDto {
 
     public void setLastName(String lastName) {
         this.lastName = lastName;
+    }
+
+    public FriendshipGraphQLDto getFriendshipGraphQLDto() {
+        return friendshipGraphQLDto;
+    }
+
+    public void setFriendshipGraphQLDto(FriendshipGraphQLDto friendshipGraphQLDto) {
+        this.friendshipGraphQLDto = friendshipGraphQLDto;
     }
 }

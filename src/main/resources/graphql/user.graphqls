@@ -13,6 +13,7 @@ type PlaygroundUser implements Node & User {
     firstName: String!
     lastName: String!
     player: Player
+    friendship: Friendship
 }
 
 """
@@ -49,9 +50,10 @@ Can be bidirectional - ACCEPTED status
 Can be unidirectional - PENDING status
 """
 type Friendship {
-    requesterId: ID!
-    addresseeId: ID!
+    requester: PlaygroundUser!
+    addressee: PlaygroundUser!
     friendshipStatus: FriendshipStatus!
+    createdDate: DateTime!
 }
 
 type UserEdge implements Edge {

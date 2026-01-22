@@ -35,7 +35,7 @@ Spring Boot 4.0.1 GraphQL backend for a sports app that organizes and manages ga
 - **core**: Game management, players, team instances, livestreams
 - **user**: User management, friendships, authentication
 - **notification**: Chat messaging, WebSocket subscriptions
-- **statistic**: Sport-specific statistics (basketball, football, pickleball)
+- **statistic**: Sport-specific statistics (basketball, football, pickleball, tennis, etc.)
 - **common**: Shared utilities, exceptions, security, base entities
 - **configuration**: Spring config, security, GraphQL setup
 

@@ -45,6 +45,17 @@ type Query {
   """
   currentUser: CurrentUser!
   """
+  Search for users by name.
+  User must be authenticated.
+  """
+  searchUsers(
+    query: String!
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): UserConnection!
+  """
   Get friends for the current logged-in user.
   User must be authenticated.
   """
