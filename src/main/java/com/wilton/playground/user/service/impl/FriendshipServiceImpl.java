@@ -6,34 +6,27 @@ import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.FriendshipRepository;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FriendshipService;
-import com.wilton.playground.user.service.PlaygroundUserService;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FriendshipServiceImpl implements FriendshipService {
     private final FriendshipRepository friendshipRepository;
-    private final PlaygroundUserService playgroundUserService;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final NotificationService notificationService;
 
@@ -42,53 +35,21 @@ public class FriendshipServiceImpl implements FriendshipService {
     @Autowired
     public FriendshipServiceImpl(
             FriendshipRepository friendshipRepository,
-            PlaygroundUserService playgroundUserService,
             PlaygroundUserRepository playgroundUserRepository,
             NotificationService notificationService) {
         this.friendshipRepository = friendshipRepository;
-        this.playgroundUserService = playgroundUserService;
         this.playgroundUserRepository = playgroundUserRepository;
         this.notificationService = notificationService;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Window<PlaygroundUser> getFriends(Scrollable scrollable, PlaygroundPrincipal principal) {
-        Window<Friendship> friendships =
-                friendshipRepository
-                        .findByFriendshipStatusEqualsAndRequesterIdEqualsOrFriendshipStatusEqualsAndAddresseeIdEquals(
-                                FriendshipStatus.ACCEPTED,
-                                principal.id(),
-                                FriendshipStatus.ACCEPTED,
-                                principal.id(),
-                                scrollable.position(),
-                                scrollable.limit(),
-                                scrollable.sort());
-        Set<String> userIds = friendships.stream()
-                .map(friendship ->
-                        principal.id().equals(friendship.getRequester().getId())
-                                ? friendship.getAddressee().getId()
-                                : friendship.getRequester().getId())
-                .collect(Collectors.toSet());
-
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = scrollable.limit();
-        Sort sort = Sort.by("id").ascending();
-
-        List<PlaygroundUser> users = new ArrayList<>();
-
-        boolean hasNext;
-        do {
-            Window<PlaygroundUser> userWindow =
-                    playgroundUserService.getUsers(userIds, new Scrollable(position, limit, sort));
-            hasNext = userWindow.hasNext();
-            if (hasNext) {
-                position = userWindow.positionAt(userWindow.size() - 1);
-            }
-            users.addAll(userWindow.getContent());
-        } while (hasNext);
-
-        return Window.from(users, friendships::positionAt, friendships.hasNext());
+    public Window<Friendship> getFriendships(
+            FriendshipFilterInput filter, Scrollable scrollable, PlaygroundPrincipal principal) {
+        Specification<Friendship> spec = FriendshipSpecificationBuilder.withFilter(filter, principal.id());
+        return friendshipRepository.findBy(spec, query -> query.sortBy(scrollable.sort())
+                .limit(scrollable.limit().max())
+                .scroll(scrollable.position()));
     }
 
     @Override

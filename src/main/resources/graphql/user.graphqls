@@ -45,15 +45,56 @@ enum FriendshipStatus {
 }
 
 """
+Direction of a friendship relative to the current user
+"""
+enum FriendshipDirection {
+    """
+    Requests sent TO the current user
+    """
+    INCOMING
+    """
+    Requests sent BY the current user
+    """
+    OUTGOING
+}
+
+"""
 The Friendship between two users
 Can be bidirectional - ACCEPTED status
 Can be unidirectional - PENDING status
 """
-type Friendship {
+type Friendship implements Node {
+    id: ID!
     requester: PlaygroundUser!
     addressee: PlaygroundUser!
     friendshipStatus: FriendshipStatus!
     createdDate: DateTime!
+}
+
+type FriendshipEdge implements Edge {
+    cursor: String!
+    node: Friendship!
+}
+
+type FriendshipConnection implements Connection {
+    edges: [FriendshipEdge!]!
+    pageInfo: PageInfo!
+}
+
+"""
+Filters for querying friendships
+"""
+input FriendshipFilterInput {
+    """
+    Filter by friendship status
+    """
+    friendshipStatus: FriendshipStatus
+    """
+    Filter by direction relative to current user.
+    INCOMING = other users requested me, OUTGOING = I requested them.
+    If null, returns both directions.
+    """
+    direction: FriendshipDirection
 }
 
 type UserEdge implements Edge {

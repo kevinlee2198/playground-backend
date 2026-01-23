@@ -2,20 +2,22 @@ package com.wilton.playground.user.service;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
 import com.wilton.playground.user.domain.Friendship;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface FriendshipService {
     /**
-     * Get friends for the principal
+     * Get friendships for the principal with optional filtering
+     * @param filter optional filter for friendship status and direction
      * @param scrollable scroll information
-     * @param principal the user to get friends for
-     * @return users that the principal is friends with
+     * @param principal the user to get friendships for
+     * @return friendships matching the filter criteria
      */
-    Window<PlaygroundUser> getFriends(Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<Friendship> getFriendships(
+            FriendshipFilterInput filter, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
      * Send a friend request to another user

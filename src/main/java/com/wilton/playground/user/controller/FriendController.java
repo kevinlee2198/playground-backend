@@ -9,6 +9,7 @@ import com.wilton.playground.user.controller.dto.DeclineFriendRequestInputGraphQ
 import com.wilton.playground.user.controller.dto.DeclineFriendRequestResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.FriendInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.FriendResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
 import com.wilton.playground.user.controller.dto.FriendshipGraphQLDto;
 import com.wilton.playground.user.controller.dto.PlaygroundUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendRequestInputGraphQLDto;
@@ -44,24 +45,24 @@ public class FriendController {
     private final ConversionService conversionService;
 
     @Autowired
-    public FriendController(
-            FriendshipService friendshipService,
-            ConversionService conversionService) {
+    public FriendController(FriendshipService friendshipService, ConversionService conversionService) {
         this.friendshipService = friendshipService;
         this.conversionService = conversionService;
     }
 
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
-    public Window<PlaygroundUserGraphQLDto> friends(
-            ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public Window<FriendshipGraphQLDto> friendships(
+            @Argument FriendshipFilterInput input,
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
         Limit limit = Limit.of(subrange.count().orElse(20));
-        Sort sort = Sort.by("pairKey");
+        Sort sort = Sort.by("id");
 
         return friendshipService
-                .getFriends(new Scrollable(position, limit, sort), principal)
-                .map(user -> conversionService.convert(user, PlaygroundUserGraphQLDto.class));
+                .getFriendships(input, new Scrollable(position, limit, sort), principal)
+                .map(friendship -> conversionService.convert(friendship, FriendshipGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")

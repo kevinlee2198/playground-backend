@@ -56,14 +56,17 @@ type Query {
     before: String
   ): UserConnection!
   """
-  Get friends for the current logged-in user.
+  Query friendships for the current user.
+  Use filters to get pending requests, accepted friends, blocked users, etc.
   User must be authenticated.
   """
-  friends(
+  friendships(
+    input: FriendshipFilterInput
     first: Int
     after: String
     last: Int
-    before: String): UserConnection!
+    before: String
+  ): FriendshipConnection!
   """
   Get a player by ID
   """
