@@ -131,3 +131,10 @@ The prod profile is only used for deployment
 ## Keycloak
 ### Enable User Registration
 Realm Settings -> Login -> Enable User Registration
+
+## Claude
+### Skills
+Copy and paste skills from:
+- https://github.com/Jeffallan/claude-skills
+- https://github.com/pluginagentmarketplace/custom-plugin-java
+- https://github.com/pluginagentmarketplace/custom-plugin-spring-boot
