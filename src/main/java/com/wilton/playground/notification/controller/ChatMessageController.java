@@ -6,16 +6,14 @@ import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DeleteChatMessageInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DeleteChatMessageResponseGraphQLDto;
-import com.wilton.playground.notification.controller.dto.SendTextChatMessageInputGraphQLDto;
-import com.wilton.playground.notification.controller.dto.SendTextChatMessageResponseGraphQLDto;
-import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
-import com.wilton.playground.notification.controller.dto.UpdateTextChatMessageInputGraphQLDto;
-import com.wilton.playground.notification.controller.dto.UpdateTextChatMessageResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.SendChatMessageInputGraphQLDto;
+import com.wilton.playground.notification.controller.dto.SendChatMessageResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.UpdateChatMessageInputGraphQLDto;
+import com.wilton.playground.notification.controller.dto.UpdateChatMessageResponseGraphQLDto;
 import com.wilton.playground.notification.domain.ChatMessage;
-import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.service.ChatMessageService;
-import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
-import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
+import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
+import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.HashMap;
 import java.util.List;
@@ -69,12 +67,7 @@ public class ChatMessageController {
 
         Window<ChatMessage> messages =
                 chatMessageService.getMessages(roomId, new Scrollable(position, limit, sort), principal);
-        return messages.map(message -> {
-            if (message instanceof TextChatMessage) {
-                return conversionService.convert(message, TextChatMessageGraphQLDto.class);
-            }
-            return null;
-        });
+        return messages.map(message -> conversionService.convert(message, ChatMessageGraphQLDto.class));
     }
 
     @BatchMapping(typeName = "ChatMessage")
@@ -121,25 +114,23 @@ public class ChatMessageController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public SendTextChatMessageResponseGraphQLDto sendTextChatMessage(
-            @Argument SendTextChatMessageInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public SendChatMessageResponseGraphQLDto sendChatMessage(
+            @Argument SendChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ChatMessage chatMessage = chatMessageService.sendChatMessage(
-                conversionService.convert(input, SendTextChatMessageRequest.class), principal);
-        SendTextChatMessageResponseGraphQLDto response = new SendTextChatMessageResponseGraphQLDto();
-        response.setChatMessage(conversionService.convert(chatMessage, TextChatMessageGraphQLDto.class));
+                conversionService.convert(input, SendChatMessageRequest.class), principal);
+        SendChatMessageResponseGraphQLDto response = new SendChatMessageResponseGraphQLDto();
+        response.setChatMessage(conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
         return response;
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UpdateTextChatMessageResponseGraphQLDto updateTextChatMessage(
-            @Argument UpdateTextChatMessageInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public UpdateChatMessageResponseGraphQLDto updateChatMessage(
+            @Argument UpdateChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ChatMessage chatMessage = chatMessageService.updateChatMessage(
-                conversionService.convert(input, UpdateTextChatMessageRequest.class), principal);
-        UpdateTextChatMessageResponseGraphQLDto response = new UpdateTextChatMessageResponseGraphQLDto();
-        response.setMessage(conversionService.convert(chatMessage, TextChatMessageGraphQLDto.class));
+                conversionService.convert(input, UpdateChatMessageRequest.class), principal);
+        UpdateChatMessageResponseGraphQLDto response = new UpdateChatMessageResponseGraphQLDto();
+        response.setChatMessage(conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
         return response;
     }
 

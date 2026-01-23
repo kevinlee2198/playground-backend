@@ -16,6 +16,7 @@ import com.wilton.playground.core.controller.converter.UpdatePlayerInputGraphQLD
 import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGraphQLDtoToUpdateInstanceSaveRequest;
 import com.wilton.playground.notification.controller.converter.ChatMessageDeletedEventToChatMessageDeletedEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatMessageSentEventToChatMessageSentEventGraphQLDto;
+import com.wilton.playground.notification.controller.converter.ChatMessageToChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatMessageUpdatedEventToChatMessageUpdatedEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatRoomMemberAddedEventToChatRoomMemberAddedEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatRoomMemberRemovedEventToChatRoomMemberRemovedEventGraphQLDto;
@@ -23,9 +24,8 @@ import com.wilton.playground.notification.controller.converter.ChatRoomMemberToC
 import com.wilton.playground.notification.controller.converter.ChatRoomToChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.converter.CreateChatRoomInputGraphQLDtoToCreateChatRoomRequest;
 import com.wilton.playground.notification.controller.converter.RenderedNotificationToNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.converter.SendTextChatMessageInputGraphQLDtoToSendTextChatMessageRequest;
-import com.wilton.playground.notification.controller.converter.TextChatMessageToTextChatMessageGraphQLDto;
-import com.wilton.playground.notification.controller.converter.UpdateTextChatMessageInputGraphQLDtoToUpdateChatMessageRequest;
+import com.wilton.playground.notification.controller.converter.SendChatMessageInputGraphQLDtoToSendChatMessageRequest;
+import com.wilton.playground.notification.controller.converter.UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest;
 import com.wilton.playground.statistic.controller.converter.BasketballBoxScoreToBasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreInputGraphQLDtoToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.user.controller.converter.FriendshipToFriendshipGraphQLDto;
@@ -58,6 +58,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         // alphabetical order
         registry.addConverter(new BasketballBoxScoreToBasketballBoxScoreGraphQLDto());
         registry.addConverter(new ChatMessageDeletedEventToChatMessageDeletedEventGraphQLDto());
+        registry.addConverter(new ChatMessageToChatMessageGraphQLDto());
         registry.addConverter(new ChatMessageSentEventToChatMessageSentEventGraphQLDto());
         registry.addConverter(new ChatMessageUpdatedEventToChatMessageUpdatedEventGraphQLDto());
         registry.addConverter(new ChatRoomMemberAddedEventToChatRoomMemberAddedEventGraphQLDto());
@@ -78,14 +79,13 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new PlayerToPlayerGraphQLDto());
         registry.addConverter(new PlaygroundUserToPlaygroundUserGraphQLDto());
         registry.addConverter(new SaveBasketballBoxScoreInputGraphQLDtoToBasketballBoxScoreSaveRequest());
-        registry.addConverter(new SendTextChatMessageInputGraphQLDtoToSendTextChatMessageRequest());
+        registry.addConverter(new SendChatMessageInputGraphQLDtoToSendChatMessageRequest());
         registry.addConverter(new StartLivestreamInputGraphQLDtoToStartLivestreamRequest());
         registry.addConverter(new TeamInstanceToTeamGraphQLDto());
-        registry.addConverter(new TextChatMessageToTextChatMessageGraphQLDto());
         registry.addConverter(new UpdateGameInputGraphQLDtoToUpdateGameRequest());
         registry.addConverter(new UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest());
         registry.addConverter(new UpdateTeamInstanceInputGraphQLDtoToUpdateInstanceSaveRequest());
-        registry.addConverter(new UpdateTextChatMessageInputGraphQLDtoToUpdateChatMessageRequest());
+        registry.addConverter(new UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest());
     }
 
     @Bean

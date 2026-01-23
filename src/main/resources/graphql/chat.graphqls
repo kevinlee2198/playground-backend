@@ -175,6 +175,14 @@ input SendTextChatMessageInput {
     replyToId: ID
 }
 
+"""
+Polymorphic input for sending different types of chat messages.
+Exactly one field must be provided.
+"""
+input SendChatMessageInput @oneOf {
+    textMessage: SendTextChatMessageInput
+}
+
 type SendTextChatMessageResponse implements SendChatMessageResponse {
     chatMessage: TextChatMessage!
 }
@@ -184,8 +192,20 @@ input UpdateTextChatMessageInput {
     content: String!
 }
 
-type UpdateTextChatMessageResponse {
-    message: TextChatMessage!
+"""
+Polymorphic input for updating different types of chat messages.
+Exactly one field must be provided.
+"""
+input UpdateChatMessageInput @oneOf {
+    textMessage: UpdateTextChatMessageInput
+}
+
+interface UpdateChatMessageResponse {
+    chatMessage: ChatMessage!
+}
+
+type UpdateTextChatMessageResponse implements UpdateChatMessageResponse {
+    chatMessage: TextChatMessage!
 }
 
 input DeleteChatMessageInput {

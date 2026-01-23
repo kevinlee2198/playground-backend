@@ -241,13 +241,13 @@ type Mutation {
   """
   removeChatRoomMember(input: RemoveChatRoomMemberInput !): RemoveChatRoomMemberResponse!
   """
-  Send a text message
+  Send a chat message
   """
-  sendTextChatMessage(input: SendTextChatMessageInput!): SendTextChatMessageResponse!
+  sendChatMessage(input: SendChatMessageInput!): SendChatMessageResponse!
   """
-  Update a text message
+  Update a chat message
   """
-  updateTextChatMessage(input: UpdateTextChatMessageInput!): UpdateTextChatMessageResponse!
+  updateChatMessage(input: UpdateChatMessageInput!): UpdateChatMessageResponse!
   """
   Delete a message
   """
