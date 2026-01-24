@@ -60,7 +60,7 @@ type Friendship implements Node {
     id: ID!
     requester: User!
     addressee: User!
-    friendshipStatus: FriendshipStatus!
+    status: FriendshipStatus!
     createdDate: DateTime!
 }
 
@@ -81,7 +81,7 @@ input FriendshipFilterInput {
     """
     Filter by friendship status
     """
-    friendshipStatus: FriendshipStatus
+    status: FriendshipStatus
     """
     Filter by direction relative to current user.
     INCOMING = other users requested me, OUTGOING = I requested them.
@@ -100,11 +100,11 @@ type UserConnection implements Connection {
     pageInfo: PageInfo!
 }
 
-input FriendInput {
+input SendFriendRequestInput {
     userId: ID!
 }
 
-type FriendResponse {
+type SendFriendRequestResponse {
     friendship: Friendship!
 }
 
@@ -155,4 +155,11 @@ input ReadNotificationsInput {
 
 type ReadNotificationsResponse {
     notifications: [Notification!]!
+}
+
+input UserSearchInput {
+    query: String!
+#    excludeFriends: Boolean
+#    hasFriendshipStatus: FriendshipStatus
+#    hasPlayer: Boolean
 }

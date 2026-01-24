@@ -31,17 +31,33 @@ input UpdatePlayerInput {
     id: ID!
     """
     Omit a field to leave it unchanged.
-    Setting to null will leave it unchanged.
+    Setting to null here is not allowed
     """
     firstName: String
     """
     Omit a field to leave it unchanged.
-    Setting to null will leave it unchanged.
+    Setting to null here is not allowed
     """
     lastName: String
+    """
+    Omit a field to leave it unchanged.
+    Setting to null here will set it to null on the database
+    """
     age: Int
+    """
+    Omit a field to leave it unchanged.
+    Setting to null here will set it to null on the database
+    """
     height: Float
+    """
+    Omit a field to leave it unchanged.
+    Setting to null here will set it to null on the database
+    """
     weight: Float
+    """
+    Omit a field to leave it unchanged.
+    Setting to null here will set it to null on the database
+    """
     biography: String
 }
 

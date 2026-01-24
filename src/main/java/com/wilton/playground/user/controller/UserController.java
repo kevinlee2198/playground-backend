@@ -56,7 +56,7 @@ public class UserController {
 
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
-    public CurrentUserGraphQLDto currentUser(@AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public CurrentUserGraphQLDto me(@AuthenticationPrincipal PlaygroundPrincipal principal) {
         CurrentUserGraphQLDto response = new CurrentUserGraphQLDto();
         response.setId(principal.id());
         response.setFirstName(principal.firstName());
@@ -99,6 +99,16 @@ public class UserController {
     @BatchMapping(typeName = "User")
     public Map<UserGraphQLDto, PlayerGraphQLDto> player(
             List<UserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
+        return getPlayer(users, principal);
+    }
+
+    @BatchMapping(typeName = "CurrentUser", field = "player")
+    public Map<UserGraphQLDto, PlayerGraphQLDto> playerForCurrentUser(
+            List<UserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
+        return getPlayer(users, principal);
+    }
+
+    private Map<UserGraphQLDto, PlayerGraphQLDto> getPlayer(List<UserGraphQLDto> users, PlaygroundPrincipal principal) {
         Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
 
         ScrollPosition position = ScrollPosition.offset();

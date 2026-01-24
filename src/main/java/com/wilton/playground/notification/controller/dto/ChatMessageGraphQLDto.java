@@ -11,7 +11,7 @@ public abstract class ChatMessageGraphQLDto implements HasUserGraphQLDto {
     private Instant updatedDate;
     private Instant deletedDate;
     private Long replyToId;
-    private boolean systemMessage;
+    private boolean isSystemMessage;
 
     public Long getId() {
         return id;
@@ -70,10 +70,10 @@ public abstract class ChatMessageGraphQLDto implements HasUserGraphQLDto {
     }
 
     public boolean isSystemMessage() {
-        return systemMessage;
+        return isSystemMessage;
     }
 
     public void setSystemMessage(boolean systemMessage) {
-        this.systemMessage = systemMessage;
+        this.isSystemMessage = systemMessage;
     }
 }

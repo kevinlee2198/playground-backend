@@ -15,10 +15,10 @@ public class FriendshipSpecificationBuilder {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            // Filter by friendshipStatus if provided
-            FriendshipStatus status = filter != null ? filter.friendshipStatus() : null;
+            // Filter by status if provided
+            FriendshipStatus status = filter != null ? filter.status() : null;
             if (status != null) {
-                predicates.add(cb.equal(root.get("friendshipStatus"), status));
+                predicates.add(cb.equal(root.get("status"), status));
             }
 
             // Filter by direction relative to current user

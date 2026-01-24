@@ -46,13 +46,13 @@ type Query {
   Get the user info for the current logged-in user.
   Returns additional private fields like email.
   """
-  currentUser: CurrentUser!
+  me: CurrentUser!
   """
   Search for users by name.
   User must be authenticated.
   """
   searchUsers(
-    query: String!
+    input: UserSearchInput!
     first: Int
     after: String
     last: Int
@@ -208,7 +208,7 @@ type Mutation {
   """
   Add a friend.
   """
-  friend(input: FriendInput!): FriendResponse!
+  sendFriendRequest(input: SendFriendRequestInput!): SendFriendRequestResponse!
   """
   Accept a friend request.
   """
@@ -266,9 +266,5 @@ type Mutation {
 }
 
 type Subscription {
-  chatMessageSent(chatRoomId: ID!): ChatMessageEvent!
-  chatMessageUpdated(chatRoomId: ID!): ChatMessageEvent!
-  chatMessageDeleted(chatRoomId: ID!): ChatMessageEvent!
-  chatRoomMemberAdded(chatRoomId: ID!): ChatRoomMemberAddedEvent!
-  chatRoomMemberRemoved(chatRoomId: ID!): ChatRoomMemberRemovedEvent!
+  chatRoomEvents(chatRoomId: ID!): ChatEvent!
 }

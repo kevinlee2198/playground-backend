@@ -7,10 +7,10 @@ import com.wilton.playground.user.controller.dto.AcceptFriendRequestInputGraphQL
 import com.wilton.playground.user.controller.dto.AcceptFriendRequestResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.DeclineFriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.DeclineFriendRequestResponseGraphQLDto;
-import com.wilton.playground.user.controller.dto.FriendInputGraphQLDto;
-import com.wilton.playground.user.controller.dto.FriendResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
 import com.wilton.playground.user.controller.dto.FriendshipGraphQLDto;
+import com.wilton.playground.user.controller.dto.SendFriendRequestInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.SendFriendRequestResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -66,10 +66,10 @@ public class FriendController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public FriendResponseGraphQLDto friend(
-            @Argument FriendInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public SendFriendRequestResponseGraphQLDto sendFriendRequest(
+            @Argument SendFriendRequestInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Friendship friendship = friendshipService.friend(input.userId(), principal);
-        FriendResponseGraphQLDto response = new FriendResponseGraphQLDto();
+        SendFriendRequestResponseGraphQLDto response = new SendFriendRequestResponseGraphQLDto();
         response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
         return response;
     }

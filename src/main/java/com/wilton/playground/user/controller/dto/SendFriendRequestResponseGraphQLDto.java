@@ -1,6 +1,6 @@
 package com.wilton.playground.user.controller.dto;
 
-public class FriendResponseGraphQLDto {
+public class SendFriendRequestResponseGraphQLDto {
     private FriendshipGraphQLDto friendship;
 
     public FriendshipGraphQLDto getFriendship() {

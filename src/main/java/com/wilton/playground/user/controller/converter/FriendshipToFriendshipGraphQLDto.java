@@ -14,7 +14,7 @@ public class FriendshipToFriendshipGraphQLDto implements Converter<Friendship, F
 
         destination.setAddressee(userConverter.convert(source.getAddressee()));
         destination.setRequester(userConverter.convert(source.getRequester()));
-        destination.setFriendshipStatus(source.getFriendshipStatus());
+        destination.setStatus(source.getFriendshipStatus());
         destination.setCreatedDate(source.getCreatedDate());
         return destination;
     }

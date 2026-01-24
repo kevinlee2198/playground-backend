@@ -18,7 +18,7 @@ interface ChatMessage implements Node & HasUser {
     """
     If a message is sent by the system - i.e. person was removed
     """
-    systemMessage: Boolean!
+    isSystemMessage: Boolean!
 }
 
 type TextChatMessage implements ChatMessage & Node & HasUser {
@@ -33,7 +33,7 @@ type TextChatMessage implements ChatMessage & Node & HasUser {
     updatedDate: DateTime
     deletedDate: DateTime
     replyTo: ChatMessage
-    systemMessage: Boolean!
+    isSystemMessage: Boolean!
 }
 
 type FileChatMessage implements ChatMessage & Node & HasUser {
@@ -44,7 +44,7 @@ type FileChatMessage implements ChatMessage & Node & HasUser {
     updatedDate: DateTime
     deletedDate: DateTime
     replyTo: ChatMessage
-    systemMessage: Boolean!
+    isSystemMessage: Boolean!
     fileName: String!
     fileUrl: String!
     fileSize: Int!
@@ -59,7 +59,7 @@ type ImageChatMessage implements ChatMessage & Node & HasUser {
     updatedDate: DateTime
     deletedDate: DateTime
     replyTo: ChatMessage
-    systemMessage: Boolean!
+    isSystemMessage: Boolean!
     imageUrl: String!
     thumbnailUrl: String
     width: Int

@@ -7,7 +7,7 @@ public class FriendshipGraphQLDto {
     private Long id;
     private UserGraphQLDto requester;
     private UserGraphQLDto addressee;
-    private FriendshipStatus friendshipStatus;
+    private FriendshipStatus status;
     private Instant createdDate;
 
     public Long getId() {
@@ -34,12 +34,12 @@ public class FriendshipGraphQLDto {
         this.addressee = addressee;
     }
 
-    public FriendshipStatus getFriendshipStatus() {
-        return friendshipStatus;
+    public FriendshipStatus getStatus() {
+        return status;
     }
 
-    public void setFriendshipStatus(FriendshipStatus friendshipStatus) {
-        this.friendshipStatus = friendshipStatus;
+    public void setStatus(FriendshipStatus status) {
+        this.status = status;
     }
 
     public Instant getCreatedDate() {
