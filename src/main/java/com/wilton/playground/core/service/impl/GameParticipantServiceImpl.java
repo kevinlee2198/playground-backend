@@ -218,30 +218,39 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional
-    public Long deleteIndividualParticipant(Long gameId, Long playerId, PlaygroundPrincipal principal) {
-        individualParticipantRepository.deleteByGame_IdAndPlayer_Id(gameId, playerId);
-        return playerId;
+    public Optional<IndividualParticipant> deleteIndividualParticipant(
+            Long gameId, Long playerId, PlaygroundPrincipal principal) {
+        Optional<IndividualParticipant> participantOptional =
+                individualParticipantRepository.findByGame_IdAndPlayer_Id(gameId, playerId);
+        if (participantOptional.isEmpty()) {
+            return participantOptional;
+        }
+        individualParticipantRepository.delete(participantOptional.get());
+        return participantOptional;
     }
 
     @Override
     @Transactional
-    public Long deleteTeamInstance(Long id, PlaygroundPrincipal principal) {
-        Optional<TeamInstance> teamInstance = getTeamInstance(id);
-        teamInstance.ifPresent(foundTeamInstance -> {
-            canUserPerformActionStrict(
-                    permissionService,
-                    principal,
-                    TEAM_INSTANCE_RESOURCE_NAME,
-                    foundTeamInstance,
-                    PlaygroundResourceAction.DELETE);
-            teamInstanceRepository.deleteById(id);
-        });
-        return id;
+    public Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal) {
+        Optional<TeamInstance> teamInstanceOptional = getTeamInstance(id);
+        if (teamInstanceOptional.isEmpty()) {
+            return teamInstanceOptional;
+        }
+        TeamInstance teamInstance = teamInstanceOptional.get();
+
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                TEAM_INSTANCE_RESOURCE_NAME,
+                teamInstance,
+                PlaygroundResourceAction.DELETE);
+        teamInstanceRepository.deleteById(id);
+        return teamInstanceOptional;
     }
 
     @Override
     @Transactional
-    public List<Long> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
+    public List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
         List<TeamInstance> teamInstances = teamInstanceRepository.findAllById(ids);
         teamInstances = filterEntities(
                 permissionService,
@@ -251,7 +260,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 PlaygroundResourceAction.DELETE);
         teamInstanceRepository.deleteAllById(
                 teamInstances.stream().map(TeamInstance::getId).collect(Collectors.toSet()));
-        return new ArrayList<>(ids);
+        return teamInstances;
     }
 
     @Override

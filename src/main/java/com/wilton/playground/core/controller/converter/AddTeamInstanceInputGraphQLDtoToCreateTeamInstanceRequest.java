@@ -1,14 +1,14 @@
 package com.wilton.playground.core.controller.converter;
 
-import com.wilton.playground.core.controller.dto.CreateTeamInstanceInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.AddTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
-public class CreateTeamInstanceInputGraphQLDtoToCreateTeamInstancesRequest
-        implements Converter<CreateTeamInstanceInputGraphQLDto, CreateTeamInstanceRequest> {
+public class AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest
+        implements Converter<AddTeamInstanceInputGraphQLDto, CreateTeamInstanceRequest> {
     @Override
-    public @Nullable CreateTeamInstanceRequest convert(CreateTeamInstanceInputGraphQLDto source) {
+    public @Nullable CreateTeamInstanceRequest convert(AddTeamInstanceInputGraphQLDto source) {
         CreateTeamInstanceRequest destination = new CreateTeamInstanceRequest();
         destination.setGameId(source.gameId());
         destination.setName(source.name());

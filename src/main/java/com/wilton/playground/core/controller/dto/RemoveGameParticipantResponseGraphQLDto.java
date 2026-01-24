@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller.dto;
 
-public class DeleteTeamInstanceResponseGraphQLDto {
+public class RemoveGameParticipantResponseGraphQLDto {
     private Long id;
 
     public Long getId() {

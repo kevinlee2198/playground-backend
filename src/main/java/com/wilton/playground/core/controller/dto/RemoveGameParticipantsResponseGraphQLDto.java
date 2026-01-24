@@ -2,7 +2,7 @@ package com.wilton.playground.core.controller.dto;
 
 import java.util.List;
 
-public class DeleteTeamInstancesResponseGraphQLDto {
+public class RemoveGameParticipantsResponseGraphQLDto {
     private List<Long> ids;
 
     public List<Long> getIds() {

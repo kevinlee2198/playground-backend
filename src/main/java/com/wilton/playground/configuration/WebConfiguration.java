@@ -1,19 +1,21 @@
 package com.wilton.playground.configuration;
 
+import com.wilton.playground.core.controller.converter.AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest;
+import com.wilton.playground.core.controller.converter.AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest;
+import com.wilton.playground.core.controller.converter.AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest;
 import com.wilton.playground.core.controller.converter.CreateGameInputGraphQLDtoToCreateGameRequest;
-import com.wilton.playground.core.controller.converter.CreateIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest;
 import com.wilton.playground.core.controller.converter.CreatePlayerInputGraphQLDtoToCreatePlayerRequest;
-import com.wilton.playground.core.controller.converter.CreateTeamInstanceInputGraphQLDtoToCreateTeamInstancesRequest;
 import com.wilton.playground.core.controller.converter.EndLivestreamInputGraphQLDtoToEndLivestreamRequest;
 import com.wilton.playground.core.controller.converter.GameFilterInputGraphQLDtoToQueryGameRequest;
 import com.wilton.playground.core.controller.converter.GameToGameGraphQLDto;
+import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.converter.LivestreamToLivestreamGraphQLDto;
 import com.wilton.playground.core.controller.converter.PlayerToPlayerGraphQLDto;
 import com.wilton.playground.core.controller.converter.StartLivestreamInputGraphQLDtoToStartLivestreamRequest;
 import com.wilton.playground.core.controller.converter.TeamInstanceToTeamGraphQLDto;
 import com.wilton.playground.core.controller.converter.UpdateGameInputGraphQLDtoToUpdateGameRequest;
 import com.wilton.playground.core.controller.converter.UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest;
-import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGraphQLDtoToUpdateInstanceSaveRequest;
+import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest;
 import com.wilton.playground.notification.controller.converter.ChatMessageDeletedEventToChatMessageDeletedEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatMessageSentEventToChatMessageSentEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatMessageToChatMessageGraphQLDto;
@@ -56,6 +58,7 @@ public class WebConfiguration implements WebMvcConfigurer {
 
         // converters are used to convert between contract obj/dtos of different modules
         // alphabetical order
+        registry.addConverter(new AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest());
         registry.addConverter(new BasketballBoxScoreToBasketballBoxScoreGraphQLDto());
         registry.addConverter(new ChatMessageDeletedEventToChatMessageDeletedEventGraphQLDto());
         registry.addConverter(new ChatMessageToChatMessageGraphQLDto());
@@ -67,13 +70,14 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new ChatRoomToChatRoomGraphQLDto());
         registry.addConverter(new CreateChatRoomInputGraphQLDtoToCreateChatRoomRequest());
         registry.addConverter(new CreateGameInputGraphQLDtoToCreateGameRequest());
-        registry.addConverter(new CreateIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest());
+        registry.addConverter(new AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest());
         registry.addConverter(new CreatePlayerInputGraphQLDtoToCreatePlayerRequest());
-        registry.addConverter(new CreateTeamInstanceInputGraphQLDtoToCreateTeamInstancesRequest());
+        registry.addConverter(new AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest());
         registry.addConverter(new EndLivestreamInputGraphQLDtoToEndLivestreamRequest());
         registry.addConverter(new FriendshipToFriendshipGraphQLDto());
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
         registry.addConverter(new GameToGameGraphQLDto());
+        registry.addConverter(new IndividualParticipantToIndividualParticipantGraphQLDto());
         registry.addConverter(new LivestreamToLivestreamGraphQLDto());
         registry.addConverter(new RenderedNotificationToNotificationGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
@@ -84,7 +88,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new TeamInstanceToTeamGraphQLDto());
         registry.addConverter(new UpdateGameInputGraphQLDtoToUpdateGameRequest());
         registry.addConverter(new UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest());
-        registry.addConverter(new UpdateTeamInstanceInputGraphQLDtoToUpdateInstanceSaveRequest());
+        registry.addConverter(new UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest());
         registry.addConverter(new UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest());
     }
 

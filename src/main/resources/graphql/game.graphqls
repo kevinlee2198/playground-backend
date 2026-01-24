@@ -171,33 +171,105 @@ input GameSortInput {
   direction: SortDirection = ASC
 }
 
+# ============================================================================
+# Add Game Participant (Singular)
+# ============================================================================
+
 """
-Create a new team instance
+Add a team instance to a game.
+Use for team sports (5v5 basketball, doubles tennis, football).
 """
-input CreateTeamInstanceInput {
+input AddTeamInstanceInput {
   gameId: ID!
   name: String!
   description: String
   playerIds: [ID!]
   """
-  Map of flexible attributes
-  If null will be set to empty map
+  Map of flexible attributes.
+  If null will be set to empty map.
   """
   attributes: JSON
 }
 
-input CreateIndividualParticipantInput {
+"""
+Add an individual participant to a game.
+Use for individual sports (singles tennis, 3v3 basketball).
+"""
+input AddIndividualParticipantInput {
   gameId: ID!
   playerId: ID!
 }
 
-type CreateIndividualParticipantResponse {
-  individualParticipant: IndividualParticipant!
+"""
+Add a participant to a game.
+The participant type must match the game's sport subtype:
+- Team sports (5v5 basketball, doubles tennis, football): use teamInstance
+- Individual sports (singles tennis, 3v3 basketball): use individual
+"""
+input AddGameParticipantInput @oneOf {
+  teamInstance: AddTeamInstanceInput
+  individual: AddIndividualParticipantInput
+}
+
+type AddGameParticipantResponse {
+  participant: GameParticipant!
+}
+
+# ============================================================================
+# Add Game Participants (Bulk)
+# ============================================================================
+
+"""
+Team instance data for bulk add (gameId is at parent level).
+"""
+input AddTeamInstanceData {
+  name: String!
+  description: String
+  playerIds: [ID!]
+  """
+  Map of flexible attributes.
+  If null will be set to empty map.
+  """
+  attributes: JSON
 }
 
 """
-Update a team instance
-Fields not specified will not be updated
+Add multiple team instances to a game.
+"""
+input AddTeamInstancesInput {
+  gameId: ID!
+  teamInstances: [AddTeamInstanceData!]!
+}
+
+"""
+Add multiple individual participants to a game.
+"""
+input AddIndividualParticipantsInput {
+  gameId: ID!
+  playerIds: [ID!]!
+}
+
+"""
+Add multiple participants to a game.
+The participant type must match the game's sport subtype.
+Schema enforces that all participants in a batch are the same type.
+"""
+input AddGameParticipantsInput @oneOf {
+  teamInstances: AddTeamInstancesInput
+  individuals: AddIndividualParticipantsInput
+}
+
+type AddGameParticipantsResponse {
+  participants: [GameParticipant!]!
+}
+
+# ============================================================================
+# Update Game Participant (Singular)
+# ============================================================================
+
+"""
+Update a team instance.
+Fields not specified will not be updated.
 """
 input UpdateTeamInstanceInput {
   id: ID!
@@ -208,59 +280,110 @@ input UpdateTeamInstanceInput {
   description: String
   playerIds: [ID!]
   """
-  Map of flexible attributes
-  If null will be set to empty map
+  Map of flexible attributes.
+  If null will not be updated.
   """
   attributes: JSON
 }
 
-input CreateTeamInstancesInput {
-  teamInstances: [CreateTeamInstanceInput!]!
+"""
+Update a participant in a game.
+Currently only team instances have updatable fields.
+"""
+input UpdateGameParticipantInput @oneOf {
+  teamInstance: UpdateTeamInstanceInput
 }
 
+type UpdateGameParticipantResponse {
+  participant: GameParticipant!
+}
+
+# ============================================================================
+# Update Game Participants (Bulk)
+# ============================================================================
+
+"""
+Update multiple team instances.
+"""
 input UpdateTeamInstancesInput {
   teamInstances: [UpdateTeamInstanceInput!]!
 }
 
-input DeleteTeamInstanceInput {
+"""
+Update multiple participants in a game.
+Currently only team instances have updatable fields.
+Schema enforces that all participants in a batch are the same type.
+"""
+input UpdateGameParticipantsInput @oneOf {
+  teamInstances: UpdateTeamInstancesInput
+}
+
+type UpdateGameParticipantsResponse {
+  participants: [GameParticipant!]!
+}
+
+# ============================================================================
+# Remove Game Participant (Singular)
+# ============================================================================
+
+"""
+Remove a team instance from a game.
+"""
+input RemoveTeamInstanceInput {
   id: ID!
 }
 
-input DeleteIndividualParticipantInput {
-  playerId: ID!
+"""
+Remove an individual participant from a game.
+"""
+input RemoveIndividualParticipantInput {
   gameId: ID!
+  playerId: ID!
 }
 
-input DeleteTeamInstancesInput {
+"""
+Remove a participant from a game.
+Must specify which type of participant is being removed.
+"""
+input RemoveGameParticipantInput @oneOf {
+  teamInstance: RemoveTeamInstanceInput
+  individual: RemoveIndividualParticipantInput
+}
+
+type RemoveGameParticipantResponse {
+  id: ID!
+}
+
+# ============================================================================
+# Remove Game Participants (Bulk)
+# ============================================================================
+
+"""
+Remove multiple team instances from a game.
+"""
+input RemoveTeamInstancesInput {
   ids: [ID!]!
 }
 
-type CreateTeamInstanceResponse {
-  teamInstance: TeamInstance!
+"""
+Remove multiple individual participants from a game.
+"""
+input RemoveIndividualParticipantsInput {
+  gameId: ID!
+  playerIds: [ID!]!
 }
 
-type CreateTeamInstancesResponse {
-  teamInstances: [TeamInstance!]!
+"""
+Remove multiple participants from a game.
+Schema enforces that all participants in a batch are the same type.
+"""
+input RemoveGameParticipantsInput @oneOf {
+  teamInstances: RemoveTeamInstancesInput
+  individuals: RemoveIndividualParticipantsInput
 }
 
-type UpdateTeamInstanceResponse {
-  teamInstance: TeamInstance!
-}
-
-type UpdateTeamInstancesResponse {
-  teamInstances: [TeamInstance!]!
-}
-
-type DeleteIndividualParticipantResponse {
-  playerId: ID
-}
-
-type DeleteTeamInstanceResponse implements DeleteResponse {
-  id: ID
-}
-
-type DeleteTeamInstancesResponse {
-  ids: [ID]!
+type RemoveGameParticipantsResponse {
+  ids: [ID!]!
 }
 
 """

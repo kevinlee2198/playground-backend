@@ -5,7 +5,7 @@ import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
-public class UpdateTeamInstanceInputGraphQLDtoToUpdateInstanceSaveRequest
+public class UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest
         implements Converter<UpdateTeamInstanceInputGraphQLDto, UpdateTeamInstanceRequest> {
     @Override
     public @Nullable UpdateTeamInstanceRequest convert(UpdateTeamInstanceInputGraphQLDto source) {

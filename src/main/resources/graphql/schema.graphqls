@@ -9,6 +9,9 @@ enum SortDirection {
   DESC
 }
 
+"""
+Node IDs are unique only within a type
+"""
 interface Node {
   id: ID!
 }
@@ -160,37 +163,31 @@ type Mutation {
   """
   deleteGame(input: DeleteGameInput!): DeleteGameResponse!
   """
-  Creates an individual participant for a game. The game subtype must support individual participants
+  Add a participant to a game.
+  Use teamInstance for team sports, individual for individual competition formats.
   """
-  createIndividualParticipant(input: CreateIndividualParticipantInput!): CreateIndividualParticipantResponse!
+  addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResponse!
   """
-  Create team instance for a game.
+  Add multiple participants to a game.
   """
-  createTeamInstance(input: CreateTeamInstanceInput!): CreateTeamInstanceResponse!
+  addGameParticipants(input: AddGameParticipantsInput!): AddGameParticipantsResponse!
   """
-  Create team instances for a game.
+  Update a participant in a game.
+  Currently only team instances have updatable fields.
   """
-  createTeamInstances(input: CreateTeamInstancesInput!): CreateTeamInstancesResponse!
+  updateGameParticipant(input: UpdateGameParticipantInput!): UpdateGameParticipantResponse!
   """
-  Update a team instance in a game.
+  Update multiple participants in a game.
   """
-  updateTeamInstance(input: UpdateTeamInstanceInput!): UpdateTeamInstanceResponse!
+  updateGameParticipants(input: UpdateGameParticipantsInput!): UpdateGameParticipantsResponse!
   """
-  Update team instances in a game.
+  Remove a participant from a game.
   """
-  updateTeamInstances(input: UpdateTeamInstancesInput!): UpdateTeamInstancesResponse!
+  removeGameParticipant(input: RemoveGameParticipantInput!): RemoveGameParticipantResponse!
   """
-  Remove a participant from a game that only allows individual participants
+  Remove multiple participants from a game.
   """
-  deleteIndividualParticipant(input: DeleteIndividualParticipantInput!): DeleteIndividualParticipantResponse
-  """
-  Delete a team instance in a game.
-  """
-  deleteTeamInstance(input: DeleteTeamInstanceInput!): DeleteTeamInstanceResponse!
-  """
-  Delete team instances.
-  """
-  deleteTeamInstances(input: DeleteTeamInstancesInput!): DeleteTeamInstancesResponse!
+  removeGameParticipants(input: RemoveGameParticipantsInput!): RemoveGameParticipantsResponse!
   """
   Start a game.
   Enables saving of statistics to the game.

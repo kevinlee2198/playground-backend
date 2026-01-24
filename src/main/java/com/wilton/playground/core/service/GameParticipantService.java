@@ -53,11 +53,12 @@ public interface GameParticipantService {
      */
     List<TeamInstance> updateTeamInstances(List<UpdateTeamInstanceRequest> request, PlaygroundPrincipal principal);
 
-    Long deleteIndividualParticipant(Long gameId, Long playerId, PlaygroundPrincipal principal);
+    Optional<IndividualParticipant> deleteIndividualParticipant(
+            Long gameId, Long playerId, PlaygroundPrincipal principal);
 
-    Long deleteTeamInstance(Long id, PlaygroundPrincipal principal);
+    Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal);
 
-    List<Long> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal);
+    List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal);
 
     /**
      * Get team instances by the game ID
