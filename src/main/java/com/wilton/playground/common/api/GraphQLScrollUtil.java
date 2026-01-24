@@ -29,8 +29,31 @@ public final class GraphQLScrollUtil {
         return primarySort;
     }
 
+    /**
+     * Returns the scroll position from the subrange, defaulting to offset-based pagination.
+     *
+     * <p>Use this for queries that use offset-based pagination (most standard queries).
+     *
+     * @param subrange the GraphQL scroll subrange containing cursor information
+     * @return the scroll position, defaulting to offset-based if not specified
+     */
     public static ScrollPosition defaultScrollPosition(ScrollSubrange subrange) {
         return subrange.position().orElse(ScrollPosition.offset());
+    }
+
+    /**
+     * Returns the scroll position from the subrange, defaulting to keyset-based pagination.
+     *
+     * <p>Use this for queries that use keyset pagination with native queries (e.g., pg_trgm
+     * similarity search, geospatial queries). Keyset pagination provides O(1) performance for deep
+     * pagination compared to offset's O(n).
+     *
+     * @param subrange the GraphQL scroll subrange containing cursor information
+     * @return the scroll position, defaulting to keyset-based if not specified
+     * @see com.wilton.playground.common.repository.keyset.KeysetWindows
+     */
+    public static ScrollPosition defaultKeysetPosition(ScrollSubrange subrange) {
+        return subrange.position().orElse(ScrollPosition.keyset());
     }
 
     public static Limit defaultLimit() {
