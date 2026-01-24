@@ -210,7 +210,9 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             SendChatMessageRequest request, ChatMessage chatMessage, PlaygroundPrincipal principal) {
         chatMessage.setRoom(chatRoomRepository.getReferenceById(request.getChatRoomId()));
         chatMessage.setSender(playgroundUserRepository.getReferenceById(principal.id()));
-        chatMessage.setReplyTo(chatMessageRepository.getReferenceById(request.getReplyToId()));
+        if (request.getReplyToId() != null) {
+            chatMessage.setReplyTo(chatMessageRepository.getReferenceById(request.getReplyToId()));
+        }
         chatMessage.setSystemMessage(request.isSystemMessage());
     }
 

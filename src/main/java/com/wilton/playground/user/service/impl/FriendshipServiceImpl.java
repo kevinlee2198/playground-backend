@@ -10,8 +10,8 @@ import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.repository.FriendshipRepository;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FriendshipService;
+import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FriendshipServiceImpl implements FriendshipService {
     private final FriendshipRepository friendshipRepository;
-    private final PlaygroundUserRepository playgroundUserRepository;
+    private final PlaygroundUserService playgroundUserService;
     private final NotificationService notificationService;
 
     private static final Logger log = LoggerFactory.getLogger(FriendshipServiceImpl.class);
@@ -35,10 +35,10 @@ public class FriendshipServiceImpl implements FriendshipService {
     @Autowired
     public FriendshipServiceImpl(
             FriendshipRepository friendshipRepository,
-            PlaygroundUserRepository playgroundUserRepository,
+            PlaygroundUserService playgroundUserService,
             NotificationService notificationService) {
         this.friendshipRepository = friendshipRepository;
-        this.playgroundUserRepository = playgroundUserRepository;
+        this.playgroundUserService = playgroundUserService;
         this.notificationService = notificationService;
     }
 
@@ -244,16 +244,16 @@ public class FriendshipServiceImpl implements FriendshipService {
 
     private Friendship createBlockedFriendship(String addresseeId, PlaygroundPrincipal principal) {
         Friendship friendship = new Friendship();
-        friendship.setRequester(playgroundUserRepository.getReferenceById(principal.id()));
-        friendship.setAddressee(playgroundUserRepository.getReferenceById(addresseeId));
+        friendship.setRequester(playgroundUserService.getUserStrict(principal.id()));
+        friendship.setAddressee(playgroundUserService.getUserStrict(addresseeId));
         friendship.setFriendshipStatus(FriendshipStatus.BLOCKED);
         return createAndSaveFriendship(principal.id(), addresseeId, FriendshipStatus.BLOCKED, new Friendship());
     }
 
     private Friendship createAndSaveFriendship(
             String requesterId, String addresseeId, FriendshipStatus status, Friendship friendship) {
-        friendship.setRequester(playgroundUserRepository.getReferenceById(requesterId));
-        friendship.setAddressee(playgroundUserRepository.getReferenceById(addresseeId));
+        friendship.setRequester(playgroundUserService.getUserStrict(requesterId));
+        friendship.setAddressee(playgroundUserService.getUserStrict(addresseeId));
         friendship.setFriendshipStatus(status);
         return friendshipRepository.save(friendship);
     }

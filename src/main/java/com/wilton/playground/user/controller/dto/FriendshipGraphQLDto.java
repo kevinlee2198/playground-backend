@@ -5,8 +5,8 @@ import java.time.Instant;
 
 public class FriendshipGraphQLDto {
     private Long id;
-    private PlaygroundUserGraphQLDto requester;
-    private PlaygroundUserGraphQLDto addressee;
+    private UserGraphQLDto requester;
+    private UserGraphQLDto addressee;
     private FriendshipStatus friendshipStatus;
     private Instant createdDate;
 
@@ -18,19 +18,19 @@ public class FriendshipGraphQLDto {
         this.id = id;
     }
 
-    public PlaygroundUserGraphQLDto getRequester() {
+    public UserGraphQLDto getRequester() {
         return requester;
     }
 
-    public void setRequester(PlaygroundUserGraphQLDto requester) {
+    public void setRequester(UserGraphQLDto requester) {
         this.requester = requester;
     }
 
-    public PlaygroundUserGraphQLDto getAddressee() {
+    public UserGraphQLDto getAddressee() {
         return addressee;
     }
 
-    public void setAddressee(PlaygroundUserGraphQLDto addressee) {
+    public void setAddressee(UserGraphQLDto addressee) {
         this.addressee = addressee;
     }
 

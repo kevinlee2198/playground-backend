@@ -15,7 +15,9 @@ public class TextChatMessageToTextChatMessageGraphQLDto
         destination.setId(source.getId());
         destination.setChatRoomId(source.getRoom().getId());
         destination.setUserId(source.getSender().getId());
-        destination.setReplyToId(source.getReplyTo().getId());
+        if (source.getReplyTo() != null) {
+            destination.setReplyToId(source.getReplyTo().getId());
+        }
         destination.setSystemMessage(source.isSystemMessage());
         destination.setCreatedDate(source.getCreatedDate());
 

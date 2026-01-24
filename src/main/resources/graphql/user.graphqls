@@ -1,14 +1,7 @@
-interface User implements Node {
-    id: ID!
-    firstName: String!
-    lastName: String!
-    player: Player
-}
-
 """
 A Playground user
 """
-type PlaygroundUser implements Node & User {
+type User implements Node {
     id: ID!
     firstName: String!
     lastName: String!
@@ -19,7 +12,7 @@ type PlaygroundUser implements Node & User {
 """
 The current authenticated user with private fields
 """
-type CurrentUser implements Node & User {
+type CurrentUser implements Node {
     id: ID!
     firstName: String!
     lastName: String!
@@ -65,8 +58,8 @@ Can be unidirectional - PENDING status
 """
 type Friendship implements Node {
     id: ID!
-    requester: PlaygroundUser!
-    addressee: PlaygroundUser!
+    requester: User!
+    addressee: User!
     friendshipStatus: FriendshipStatus!
     createdDate: DateTime!
 }

@@ -165,7 +165,7 @@ type RemoveChatRoomMemberResponse {
     userId: ID!
 }
 
-interface SendChatMessageResponse {
+type SendChatMessageResponse {
     chatMessage: ChatMessage!
 }
 
@@ -183,10 +183,6 @@ input SendChatMessageInput @oneOf {
     textMessage: SendTextChatMessageInput
 }
 
-type SendTextChatMessageResponse implements SendChatMessageResponse {
-    chatMessage: TextChatMessage!
-}
-
 input UpdateTextChatMessageInput {
     id: ID!
     content: String!
@@ -200,12 +196,8 @@ input UpdateChatMessageInput @oneOf {
     textMessage: UpdateTextChatMessageInput
 }
 
-interface UpdateChatMessageResponse {
+type UpdateChatMessageResponse {
     chatMessage: ChatMessage!
-}
-
-type UpdateTextChatMessageResponse implements UpdateChatMessageResponse {
-    chatMessage: TextChatMessage!
 }
 
 input DeleteChatMessageInput {

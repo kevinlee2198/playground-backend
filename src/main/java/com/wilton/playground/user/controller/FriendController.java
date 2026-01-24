@@ -11,9 +11,9 @@ import com.wilton.playground.user.controller.dto.FriendInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.FriendResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
 import com.wilton.playground.user.controller.dto.FriendshipGraphQLDto;
-import com.wilton.playground.user.controller.dto.PlaygroundUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.service.FriendshipService;
 import java.util.HashMap;
@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -109,10 +108,9 @@ public class FriendController {
     }
 
     @BatchMapping(typeName = "PlaygroundUser")
-    public Map<PlaygroundUserGraphQLDto, FriendshipGraphQLDto> friendship(
-            List<PlaygroundUserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
-        Set<String> userIds =
-                users.stream().map(PlaygroundUserGraphQLDto::getId).collect(Collectors.toSet());
+    public Map<UserGraphQLDto, FriendshipGraphQLDto> friendship(
+            List<UserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
+        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
 
         ScrollPosition position = ScrollPosition.offset();
         Limit limit = GraphQLScrollUtil.defaultLimit();
@@ -137,13 +135,14 @@ public class FriendController {
             });
         } while (hasNext);
 
-        return users.stream().collect(Collectors.toMap(Function.identity(), source -> {
+        Map<UserGraphQLDto, FriendshipGraphQLDto> mapping = new HashMap<>();
+        for (UserGraphQLDto source : users) {
             Friendship friendship = friendshipByUserId.get(source.getId());
             if (friendship != null) {
-                return conversionService.convert(friendship, FriendshipGraphQLDto.class);
-            } else {
-                return null;
+                mapping.put(source, conversionService.convert(friendship, FriendshipGraphQLDto.class));
             }
-        }));
+        }
+
+        return mapping;
     }
 }

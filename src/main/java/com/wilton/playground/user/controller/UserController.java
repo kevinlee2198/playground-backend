@@ -8,7 +8,7 @@ import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
-import com.wilton.playground.user.controller.dto.PlaygroundUserGraphQLDto;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.HashMap;
@@ -49,9 +49,9 @@ public class UserController {
 
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
-    public PlaygroundUserGraphQLDto user(@Argument String id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public UserGraphQLDto user(@Argument String id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         PlaygroundUser user = playgroundUserService.getUserStrict(id);
-        return conversionService.convert(user, PlaygroundUserGraphQLDto.class);
+        return conversionService.convert(user, UserGraphQLDto.class);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -66,7 +66,7 @@ public class UserController {
     }
 
     @BatchMapping(typeName = "HasUser")
-    public Map<HasUserGraphQLDto, PlaygroundUserGraphQLDto> user(
+    public Map<HasUserGraphQLDto, UserGraphQLDto> user(
             List<HasUserGraphQLDto> hasUserSources, @ContextValue PlaygroundPrincipal principal) {
         Set<String> userIds =
                 hasUserSources.stream().map(HasUserGraphQLDto::getUserId).collect(Collectors.toSet());
@@ -93,14 +93,13 @@ public class UserController {
                 .collect(Collectors.toMap(
                         Function.identity(),
                         source -> conversionService.convert(
-                                usersByUserId.get(source.getUserId()), PlaygroundUserGraphQLDto.class)));
+                                usersByUserId.get(source.getUserId()), UserGraphQLDto.class)));
     }
 
     @BatchMapping(typeName = "User")
-    public Map<PlaygroundUserGraphQLDto, PlayerGraphQLDto> player(
-            List<PlaygroundUserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
-        Set<String> userIds =
-                users.stream().map(PlaygroundUserGraphQLDto::getId).collect(Collectors.toSet());
+    public Map<UserGraphQLDto, PlayerGraphQLDto> player(
+            List<UserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
+        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
 
         ScrollPosition position = ScrollPosition.offset();
         Limit limit = GraphQLScrollUtil.defaultLimit();
@@ -121,10 +120,14 @@ public class UserController {
         } while (hasNext);
 
         // Map DTOs back to converted results
-        return users.stream()
-                .collect(Collectors.toMap(
-                        Function.identity(),
-                        source -> conversionService.convert(
-                                userIdToPlayerMap.get(source.getId()), PlayerGraphQLDto.class)));
+
+        Map<UserGraphQLDto, PlayerGraphQLDto> mapping = new HashMap<>();
+        for (UserGraphQLDto user : users) {
+            Player playerForUser = userIdToPlayerMap.get(user.getId());
+            PlayerGraphQLDto playerGraphQLDto =
+                    playerForUser != null ? conversionService.convert(playerForUser, PlayerGraphQLDto.class) : null;
+            mapping.put(user, playerGraphQLDto);
+        }
+        return mapping;
     }
 }

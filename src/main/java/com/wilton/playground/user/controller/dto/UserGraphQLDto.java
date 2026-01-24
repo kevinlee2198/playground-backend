@@ -1,6 +1,6 @@
 package com.wilton.playground.user.controller.dto;
 
-public class PlaygroundUserGraphQLDto {
+public class UserGraphQLDto {
     private String id;
     private String firstName;
     private String lastName;

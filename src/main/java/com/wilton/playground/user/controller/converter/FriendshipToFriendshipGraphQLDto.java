@@ -10,7 +10,7 @@ public class FriendshipToFriendshipGraphQLDto implements Converter<Friendship, F
     public @Nullable FriendshipGraphQLDto convert(Friendship source) {
         FriendshipGraphQLDto destination = new FriendshipGraphQLDto();
         destination.setId(source.getId());
-        PlaygroundUserToPlaygroundUserGraphQLDto userConverter = new PlaygroundUserToPlaygroundUserGraphQLDto();
+        PlaygroundUserToUserGraphQLDto userConverter = new PlaygroundUserToUserGraphQLDto();
 
         destination.setAddressee(userConverter.convert(source.getAddressee()));
         destination.setRequester(userConverter.convert(source.getRequester()));
