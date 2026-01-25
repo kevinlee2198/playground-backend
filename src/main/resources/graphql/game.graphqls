@@ -133,19 +133,11 @@ input GameFilterInput {
   """
   startBefore: DateTime
   """
-  Inclusive
-  """
-  endAfter: DateTime
-  """
-  Inclusive
-  """
-  endBefore: DateTime
-  """
   Equals
   """
   sportType: SportType
   """
-  Equals
+  Equals - player is present in the game
   """
   playerId: ID
   """
@@ -159,7 +151,6 @@ Fields to sort a game by
 """
 enum GameSortField {
   START_DATE
-  END_DATE
   GAME_STATUS
 }
 

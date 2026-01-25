@@ -73,8 +73,8 @@ public class GameController {
     }
 
     @QueryMapping
-    public GameGraphQLDto game(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        Game game = gameService.getGameStrict(id, playgroundPrincipal);
+    public GameGraphQLDto game(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Game game = gameService.getGameStrict(id, principal);
         return conversionService.convert(game, GameGraphQLDto.class);
     }
 
@@ -83,7 +83,7 @@ public class GameController {
             @Argument GameFilterInputGraphQLDto input,
             @Argument List<GameSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
 
         // 1. Build the Sort
         // Default to ID if no sort provided, otherwise use user selection
@@ -97,7 +97,7 @@ public class GameController {
         Window<Game> gamesWindow = gameService.getGames(
                 conversionService.convert(input, QueryGameRequest.class),
                 new Scrollable(position, limit, springSort),
-                playgroundPrincipal);
+                principal);
 
         // 4. Convert to DTO
         return gamesWindow.map(game -> conversionService.convert(game, GameGraphQLDto.class));
@@ -107,9 +107,9 @@ public class GameController {
     @MutationMapping
     public CreateGameResponseGraphQLDto createGame(
             @Argument CreateGameInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Game game =
-                gameService.createGame(conversionService.convert(input, CreateGameRequest.class), playgroundPrincipal);
+                gameService.createGame(conversionService.convert(input, CreateGameRequest.class), principal);
         CreateGameResponseGraphQLDto response = new CreateGameResponseGraphQLDto();
         response.setGame(conversionService.convert(game, GameGraphQLDto.class));
         return response;
@@ -119,9 +119,9 @@ public class GameController {
     @MutationMapping
     public UpdateGameResponseGraphQLDto updateGame(
             @Argument UpdateGameInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Game game =
-                gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), playgroundPrincipal);
+                gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), principal);
         UpdateGameResponseGraphQLDto response = new UpdateGameResponseGraphQLDto();
         response.setGame(conversionService.convert(game, GameGraphQLDto.class));
         return response;
@@ -131,8 +131,8 @@ public class GameController {
     @MutationMapping
     public DeleteGameResponseGraphQLDto deleteGame(
             @Argument DeleteGameInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        gameService.deleteGame(input.id(), playgroundPrincipal);
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        gameService.deleteGame(input.id(), principal);
         DeleteGameResponseGraphQLDto response = new DeleteGameResponseGraphQLDto();
         response.setId(input.id());
         return response;
@@ -142,7 +142,7 @@ public class GameController {
     public Window<GameParticipantGraphQLDto> participants(
             GameGraphQLDto game,
             ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
 
         // 1. Decode the cursor (or start at the beginning)
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
@@ -172,7 +172,7 @@ public class GameController {
     public Window<LivestreamGraphQLDto> livestreams(
             GameGraphQLDto game,
             ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
 
         // 1. Decode the cursor (or start at the beginning)
         ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
@@ -188,7 +188,7 @@ public class GameController {
         // if you need to convert Domain -> DTO, but Spring GraphQL can
         // often handle the Window mapping automatically if types align.
         Window<Livestream> livestreams = livestreamService.getLivestreamsForGame(
-                game.getId(), new Scrollable(position, limit, sort), playgroundPrincipal);
+                game.getId(), new Scrollable(position, limit, sort), principal);
         return livestreams.map(teamInstance -> conversionService.convert(teamInstance, LivestreamGraphQLDto.class));
     }
 
@@ -196,9 +196,9 @@ public class GameController {
     @MutationMapping
     public StartGameResponseGraphQLDto startGame(
             @Argument StartGameInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
-        Game game = gameLifecycleService.startGame(input.id(), startDate, playgroundPrincipal);
+        Game game = gameLifecycleService.startGame(input.id(), startDate, principal);
         StartGameResponseGraphQLDto response = new StartGameResponseGraphQLDto();
         response.setGame(conversionService.convert(game, GameGraphQLDto.class));
         return response;
@@ -207,9 +207,9 @@ public class GameController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public EndGameResponseGraphQLDto endGame(
-            @Argument EndGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+            @Argument EndGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
-        Game game = gameLifecycleService.endGame(input.id(), endDate, playgroundPrincipal);
+        Game game = gameLifecycleService.endGame(input.id(), endDate, principal);
         EndGameResponseGraphQLDto response = new EndGameResponseGraphQLDto();
         response.setGame(conversionService.convert(game, GameGraphQLDto.class));
         return response;

@@ -5,10 +5,4 @@ import com.wilton.playground.common.core.SportType;
 import java.time.Instant;
 
 public record GameFilterInputGraphQLDto(
-        Long playerId,
-        Instant startAfter,
-        Instant startBefore,
-        Instant endAfter,
-        Instant endBefore,
-        SportType sportType,
-        GameStatus gameStatus) {}
+        Long playerId, Instant startAfter, Instant startBefore, SportType sportType, GameStatus gameStatus) {}

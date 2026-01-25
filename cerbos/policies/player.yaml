@@ -14,7 +14,15 @@ resourcePolicy:
         - user
 
     - actions:
+        - read
+      effect: EFFECT_ALLOW
+      roles:
+        - anonymous
+
+    - actions:
         - "*"
       effect: EFFECT_ALLOW
+      roles:
+        - system
       derivedRoles:
         - owner

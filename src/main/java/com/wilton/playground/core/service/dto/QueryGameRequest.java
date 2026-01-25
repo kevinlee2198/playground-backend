@@ -8,8 +8,6 @@ public class QueryGameRequest {
     private Long playerId;
     private Instant startAfter;
     private Instant startBefore;
-    private Instant endAfter;
-    private Instant endBefore;
     private SportType sportType;
     private GameStatus gameStatus;
 
@@ -35,22 +33,6 @@ public class QueryGameRequest {
 
     public void setStartBefore(Instant startBefore) {
         this.startBefore = startBefore;
-    }
-
-    public Instant getEndAfter() {
-        return endAfter;
-    }
-
-    public void setEndAfter(Instant endAfter) {
-        this.endAfter = endAfter;
-    }
-
-    public Instant getEndBefore() {
-        return endBefore;
-    }
-
-    public void setEndBefore(Instant endBefore) {
-        this.endBefore = endBefore;
     }
 
     public SportType getSportType() {

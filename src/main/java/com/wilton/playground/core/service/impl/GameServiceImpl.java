@@ -6,6 +6,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
@@ -75,6 +76,9 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
     public Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundPrincipal principal) {
         Specification<Game> spec = GameSpecificationBuilder.withFilter(request);
         GameFetchQuery fetchQuery = new GameFetchQuery(spec, scrollable);
+        if (principal == null) {
+            principal = SecurityUtil.getAnonymousUser();
+        }
         return super.getEntityWithPermissionCheck(fetchQuery, principal);
     }
 

@@ -29,12 +29,6 @@ public class GameSpecificationBuilder {
             if (filter.getStartBefore() != null) {
                 predicates.add(cb.lessThanOrEqualTo(root.get("startDate"), filter.getStartBefore()));
             }
-            if (filter.getEndAfter() != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("endDate"), filter.getEndAfter()));
-            }
-            if (filter.getEndBefore() != null) {
-                predicates.add(cb.lessThanOrEqualTo(root.get("endDate"), filter.getEndBefore()));
-            }
             if (filter.getGameStatus() != null) {
                 predicates.add(cb.equal(root.get("gameStatus"), filter.getGameStatus()));
             }

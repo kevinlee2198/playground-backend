@@ -16,5 +16,7 @@ resourcePolicy:
     - actions:
         - "*"
       effect: EFFECT_ALLOW
+      roles:
+        - system
       derivedRoles:
         - owner
