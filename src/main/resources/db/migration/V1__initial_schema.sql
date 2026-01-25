@@ -1,4 +1,11 @@
 -- ===============================
+-- Extensions
+-- ===============================
+-- Enable pg_trgm extension for similarity search
+CREATE
+EXTENSION IF NOT EXISTS pg_trgm;
+
+-- ===============================
 -- Sequences
 -- ===============================
 CREATE SEQUENCE player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -29,6 +36,10 @@ CREATE TABLE playground_user
     last_modified_date TIMESTAMPTZ
 );
 
+-- Create GIN index on playground_user for trigram similarity search
+-- This index will speed up similarity searches across multiple text columns
+CREATE INDEX playground_user_search_idx ON playground_user
+    USING gin ((first_name || ' ' || last_name || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(email, '')) gin_trgm_ops);
 
 CREATE TABLE player
 (
@@ -53,7 +64,11 @@ CREATE TABLE player
 CREATE TABLE game
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_seq'),
-    sport_type         TEXT        NOT NULL CHECK (sport_type IN ('BASKETBALL', 'FOOTBALL', 'BASEBALL', 'SWIM')),
+    sport_type         TEXT        NOT NULL CHECK (sport_type IN
+                                                   ('BASEBALL', 'BASKETBALL', 'FOOTBALL', 'TENNIS', 'PICKLEBALL',
+                                                    'SOFTBALL', 'SWIM')),
+    sport_subtype      TEXT        NOT NULL CHECK (sport_subtype IN ('FIVE_ON_FIVE', 'THREE_ON_THREE', 'FLAG_FOOTBALL',
+                                                                     'AMERICAN_FOOTBALL', 'SINGLES', 'DOUBLES')),
     game_status        TEXT        NOT NULL CHECK (game_status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE')),
     start_date         TIMESTAMPTZ NOT NULL,
     end_date           TIMESTAMPTZ,
@@ -263,7 +278,7 @@ CREATE TABLE notification
     template           TEXT    NOT NULL CHECK (template IN
                                                ('GAME_START', 'PENDING_FRIEND_REQUEST', 'ACCEPTED_FRIEND_REQUEST')),
     token_map          TEXT,
-    read               BOOLEAN NOT NULL,
+    is_read            BOOLEAN NOT NULL,
     created_by         TEXT,
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,

@@ -268,7 +268,7 @@ public final class KeysetConditionBuilder {
             // Only add this OR branch if we have conditions
             if (!andConditions.isEmpty()) {
                 String andClause = andConditions.size() == 1
-                        ? andConditions.get(0)
+                        ? andConditions.getFirst()
                         : "(" + String.join(" AND ", andConditions) + ")";
                 orConditions.add(andClause);
             }
@@ -283,7 +283,7 @@ public final class KeysetConditionBuilder {
             return KeysetCondition.empty();
         }
 
-        String sql = orConditions.size() == 1 ? orConditions.get(0) : "(" + String.join(" OR ", orConditions) + ")";
+        String sql = orConditions.size() == 1 ? orConditions.getFirst() : "(" + String.join(" OR ", orConditions) + ")";
 
         log.trace("Generated keyset condition SQL: {}, parameters: {}", sql, parameters);
         return new KeysetCondition(sql, parameters);

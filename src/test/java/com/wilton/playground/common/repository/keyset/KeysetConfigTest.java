@@ -9,7 +9,7 @@ import org.springframework.data.domain.Sort;
 public class KeysetConfigTest {
 
     // Test entity for demonstration
-    record UserSearchResult(String id, Double similarityScore, String username) {}
+    private record UserSearchResult(String id, Double similarityScore, String username) {}
 
     @Test
     public void testSimpleColumnBuilder() {
@@ -124,7 +124,7 @@ public class KeysetConfigTest {
         assertEquals(2, sort.stream().count());
 
         var orders = sort.stream().toList();
-        assertEquals("similarity_score", orders.get(0).getProperty());
+        assertEquals("similarity_score", orders.getFirst().getProperty());
         assertEquals(Sort.Direction.DESC, orders.get(0).getDirection());
         assertEquals(Sort.NullHandling.NULLS_FIRST, orders.get(0).getNullHandling());
 
@@ -143,8 +143,8 @@ public class KeysetConfigTest {
                 .done()
                 .build();
 
-        assertEquals("score", config.columns().get(0).columnName());
-        assertEquals("similarity_score", config.columns().get(0).sqlColumnName());
+        assertEquals("score", config.columns().getFirst().columnName());
+        assertEquals("similarity_score", config.columns().getFirst().sqlColumnName());
 
         String orderByClause = config.generateOrderByClause();
         assertEquals("similarity_score DESC NULLS FIRST", orderByClause);
@@ -160,20 +160,15 @@ public class KeysetConfigTest {
                 .column("id", String.class, UserSearchResult::id)
                 .build();
 
-        assertThrows(UnsupportedOperationException.class, () -> {
-            config.columns().clear();
-        });
+        assertThrows(UnsupportedOperationException.class, () -> config.columns().clear());
     }
 
     @Test
     public void testNoColumnsThrowsException() {
-        assertThrows(IllegalArgumentException.class, () -> {
-            new KeysetConfig<>(UserSearchResult.class, null);
-        });
+        assertThrows(IllegalArgumentException.class, () -> new KeysetConfig<>(UserSearchResult.class, null));
 
-        assertThrows(IllegalArgumentException.class, () -> {
-            new KeysetConfig<>(UserSearchResult.class, java.util.List.of());
-        });
+        assertThrows(
+                IllegalArgumentException.class, () -> new KeysetConfig<>(UserSearchResult.class, java.util.List.of()));
     }
 
     @Test

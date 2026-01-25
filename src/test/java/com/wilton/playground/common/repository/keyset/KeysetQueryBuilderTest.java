@@ -10,11 +10,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.MockitoAnnotations;
 
-@ExtendWith(MockitoExtension.class)
 public class KeysetQueryBuilderTest {
 
     @Mock
@@ -24,12 +22,13 @@ public class KeysetQueryBuilderTest {
     private Query query;
 
     // Test entity
-    record UserSearchResult(String id, Double similarityScore, String username) {}
+    private record UserSearchResult(String id, Double similarityScore, String username) {}
 
     private KeysetConfig<UserSearchResult> testConfig;
 
     @BeforeEach
     public void setUp() {
+        MockitoAnnotations.openMocks(this);
         testConfig = KeysetConfig.builder(UserSearchResult.class)
                 .column("similarity_score", Double.class)
                 .sqlColumn("max_similarity")

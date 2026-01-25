@@ -42,7 +42,7 @@ public class Notification extends AbstractAuditingEntity<Long> {
     @Column(name = "token_map")
     private Map<String, Object> tokenMap;
 
-    @Column(name = "isRead")
+    @Column(name = "is_read")
     private boolean isRead;
 
     public Long getId() {

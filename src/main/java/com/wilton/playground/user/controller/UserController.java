@@ -9,13 +9,13 @@ import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.controller.dto.UserSearchInputGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -27,6 +27,7 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -47,7 +48,6 @@ public class UserController {
         this.conversionService = conversionService;
     }
 
-    @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public UserGraphQLDto user(@Argument String id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         PlaygroundUser user = playgroundUserService.getUserStrict(id);
@@ -65,9 +65,23 @@ public class UserController {
         return response;
     }
 
+    @QueryMapping
+    public Window<UserGraphQLDto> searchUsers(
+            @Argument UserSearchInputGraphQLDto input,
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
+        Limit limit = Limit.of(subrange.count().orElse(20));
+        Sort sort = Sort.by("id");
+
+        return playgroundUserService
+                .searchUsers(input.query(), new Scrollable(position, limit, sort), principal)
+                .map(user -> conversionService.convert(user, UserGraphQLDto.class));
+    }
+
     @BatchMapping(typeName = "HasUser")
     public Map<HasUserGraphQLDto, UserGraphQLDto> user(
-            List<HasUserGraphQLDto> hasUserSources, @ContextValue PlaygroundPrincipal principal) {
+            List<HasUserGraphQLDto> hasUserSources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<String> userIds =
                 hasUserSources.stream().map(HasUserGraphQLDto::getUserId).collect(Collectors.toSet());
 
@@ -88,17 +102,20 @@ public class UserController {
             users.stream().forEach(user -> usersByUserId.put(user.getId(), user));
         } while (hasNext);
 
-        // Map DTOs back to converted results
-        return hasUserSources.stream()
-                .collect(Collectors.toMap(
-                        Function.identity(),
-                        source -> conversionService.convert(
-                                usersByUserId.get(source.getUserId()), UserGraphQLDto.class)));
+        Map<HasUserGraphQLDto, UserGraphQLDto> mapping = new HashMap<>();
+        for (HasUserGraphQLDto source : hasUserSources) {
+            PlaygroundUser user = usersByUserId.get(source.getUserId());
+            if (user != null) {
+                mapping.put(source, conversionService.convert(source, UserGraphQLDto.class));
+            }
+        }
+
+        return mapping;
     }
 
     @BatchMapping(typeName = "User")
     public Map<UserGraphQLDto, PlayerGraphQLDto> player(
-            List<UserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
+            List<UserGraphQLDto> users, @ContextValue(required = false) PlaygroundPrincipal principal) {
         return getPlayer(users, principal);
     }
 
