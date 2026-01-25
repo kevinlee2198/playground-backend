@@ -221,7 +221,8 @@ public class GameParticipantController {
 
     @BatchMapping(typeName = "IndividualParticipant")
     public Map<IndividualParticipantGraphQLDto, PlayerGraphQLDto> player(
-            List<IndividualParticipantGraphQLDto> individualParticipants, @ContextValue PlaygroundPrincipal principal) {
+            List<IndividualParticipantGraphQLDto> individualParticipants,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<Long> playerIds = individualParticipants.stream()
                 .map(IndividualParticipantGraphQLDto::getPlayerId)
                 .collect(Collectors.toSet());
@@ -254,7 +255,7 @@ public class GameParticipantController {
 
     @BatchMapping(typeName = "TeamInstance")
     public Map<TeamInstanceGraphQLDto, List<PlayerGraphQLDto>> players(
-            List<TeamInstanceGraphQLDto> teamInstances, @ContextValue PlaygroundPrincipal principal) {
+            List<TeamInstanceGraphQLDto> teamInstances, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<Long> teamInstanceIds =
                 teamInstances.stream().map(TeamInstanceGraphQLDto::getId).collect(Collectors.toSet());
 

@@ -2,6 +2,7 @@ package com.wilton.playground.user.service;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.Collection;
 import java.util.Optional;
@@ -30,6 +31,15 @@ public interface PlaygroundUserService {
      * @return users
      */
     Window<PlaygroundUser> getUsers(Collection<String> ids, Scrollable scrollable);
+
+    /**
+     * Search for users with a similar name / email to the query string
+     * @param query
+     * @param scrollable
+     * @param principal
+     * @return
+     */
+    Window<PlaygroundUser> searchUsers(String query, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
      *
