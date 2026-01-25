@@ -6,24 +6,15 @@ import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatEventGraphQLDto;
-import com.wilton.playground.notification.controller.dto.event.ChatMessageDeletedEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageEventGraphQLDto;
-import com.wilton.playground.notification.controller.dto.event.ChatMessageSentEventGraphQLDto;
-import com.wilton.playground.notification.controller.dto.event.ChatMessageUpdatedEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberAddedEventGraphQLDto;
-import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberRemovedEventGraphQLDto;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
-import com.wilton.playground.notification.service.dto.event.ChatMessageDeletedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageEvent;
-import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
-import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
-import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
-import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.HashMap;
 import java.util.List;
@@ -67,58 +58,12 @@ public class ChatSubscriptionController {
 
     @PreAuthorize("isAuthenticated()")
     @SubscriptionMapping
-    public Flux<ChatMessageSentEventGraphQLDto> chatMessageSent(
+    public Flux<ChatEventGraphQLDto> chatEvents(
             @Argument Long chatRoomId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return eventPublisher
                 .events(chatRoomId)
                 .ofType(ChatMessageEvent.class)
-                .filter(event -> event instanceof ChatMessageSentEvent)
-                // todo - add filter for if user is part of chat room
-                .map(event -> conversionService.convert(event, ChatMessageSentEventGraphQLDto.class));
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @SubscriptionMapping
-    public Flux<ChatMessageUpdatedEventGraphQLDto> chatMessageUpdated(
-            @Argument Long chatRoomId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return eventPublisher
-                .events(chatRoomId)
-                .ofType(ChatMessageEvent.class)
-                .filter(event -> event instanceof ChatMessageUpdatedEvent)
-                .map(event -> conversionService.convert(event, ChatMessageUpdatedEventGraphQLDto.class));
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @SubscriptionMapping
-    public Flux<ChatMessageDeletedEventGraphQLDto> chatMessageDeleted(
-            @Argument Long chatRoomId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return eventPublisher
-                .events(chatRoomId)
-                .ofType(ChatMessageEvent.class)
-                .filter(event -> event instanceof ChatMessageDeletedEvent)
-                .map(event -> conversionService.convert(event, ChatMessageDeletedEventGraphQLDto.class));
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @SubscriptionMapping
-    public Flux<ChatRoomMemberAddedEventGraphQLDto> chatRoomMemberAdded(
-            @Argument Long chatRoomId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return eventPublisher
-                .events(chatRoomId)
-                .ofType(ChatMessageEvent.class)
-                .filter(event -> event instanceof ChatRoomMemberAddedEvent)
-                .map(event -> conversionService.convert(event, ChatRoomMemberAddedEventGraphQLDto.class));
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @SubscriptionMapping
-    public Flux<ChatRoomMemberRemovedEventGraphQLDto> chatRoomMemberRemoved(
-            @Argument Long chatRoomId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return eventPublisher
-                .events(chatRoomId)
-                .ofType(ChatMessageEvent.class)
-                .filter(event -> event instanceof ChatRoomMemberRemovedEvent)
-                .map(event -> conversionService.convert(event, ChatRoomMemberRemovedEventGraphQLDto.class));
+                .map(event -> conversionService.convert(event, ChatEventGraphQLDto.class));
     }
 
     @BatchMapping(typeName = "ChatEvent")

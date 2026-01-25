@@ -266,5 +266,5 @@ type Mutation {
 }
 
 type Subscription {
-  chatRoomEvents(chatRoomId: ID!): ChatEvent!
+  chatEvents(chatRoomId: ID!): ChatEvent!
 }

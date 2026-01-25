@@ -106,10 +106,8 @@ public class GameController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public CreateGameResponseGraphQLDto createGame(
-            @Argument CreateGameInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Game game =
-                gameService.createGame(conversionService.convert(input, CreateGameRequest.class), principal);
+            @Argument CreateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Game game = gameService.createGame(conversionService.convert(input, CreateGameRequest.class), principal);
         CreateGameResponseGraphQLDto response = new CreateGameResponseGraphQLDto();
         response.setGame(conversionService.convert(game, GameGraphQLDto.class));
         return response;
@@ -118,10 +116,8 @@ public class GameController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public UpdateGameResponseGraphQLDto updateGame(
-            @Argument UpdateGameInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Game game =
-                gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), principal);
+            @Argument UpdateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Game game = gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), principal);
         UpdateGameResponseGraphQLDto response = new UpdateGameResponseGraphQLDto();
         response.setGame(conversionService.convert(game, GameGraphQLDto.class));
         return response;
@@ -130,8 +126,7 @@ public class GameController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public DeleteGameResponseGraphQLDto deleteGame(
-            @Argument DeleteGameInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument DeleteGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         gameService.deleteGame(input.id(), principal);
         DeleteGameResponseGraphQLDto response = new DeleteGameResponseGraphQLDto();
         response.setId(input.id());
@@ -140,9 +135,7 @@ public class GameController {
 
     @SchemaMapping(typeName = "Game", field = "participants")
     public Window<GameParticipantGraphQLDto> participants(
-            GameGraphQLDto game,
-            ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
 
         // 1. Decode the cursor (or start at the beginning)
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
@@ -170,9 +163,7 @@ public class GameController {
 
     @SchemaMapping(typeName = "Game", field = "livestreams")
     public Window<LivestreamGraphQLDto> livestreams(
-            GameGraphQLDto game,
-            ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
 
         // 1. Decode the cursor (or start at the beginning)
         ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
@@ -187,16 +178,15 @@ public class GameController {
         // Note: You might want to move this call into a Service wrapper
         // if you need to convert Domain -> DTO, but Spring GraphQL can
         // often handle the Window mapping automatically if types align.
-        Window<Livestream> livestreams = livestreamService.getLivestreamsForGame(
-                game.getId(), new Scrollable(position, limit, sort), principal);
+        Window<Livestream> livestreams =
+                livestreamService.getLivestreamsForGame(game.getId(), new Scrollable(position, limit, sort), principal);
         return livestreams.map(teamInstance -> conversionService.convert(teamInstance, LivestreamGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public StartGameResponseGraphQLDto startGame(
-            @Argument StartGameInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument StartGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
         Game game = gameLifecycleService.startGame(input.id(), startDate, principal);
         StartGameResponseGraphQLDto response = new StartGameResponseGraphQLDto();
