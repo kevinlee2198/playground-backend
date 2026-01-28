@@ -11,9 +11,17 @@ import org.springframework.data.domain.Window;
 public interface NotificationService {
     Window<RenderedNotification> getNotifications(Scrollable scrollable, PlaygroundPrincipal principal);
 
+    Window<RenderedNotification> getNotifications(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
+
     void createNotification(CreateNotificationRequest request);
 
     void createNotification(List<CreateNotificationRequest> requests);
 
+    /**
+     * Marks notifications as read
+     * @param ids
+     * @param principal
+     * @return
+     */
     List<RenderedNotification> readNotifications(Set<Long> ids, PlaygroundPrincipal principal);
 }

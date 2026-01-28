@@ -157,6 +157,10 @@ type ReadNotificationsResponse {
     notifications: [Notification!]!
 }
 
+type NotificationEvent {
+    notification: Notification!
+}
+
 input UserSearchInput {
     query: String!
 #    excludeFriends: Boolean
