@@ -10,11 +10,11 @@ import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -41,22 +41,32 @@ public abstract class AbstractStatisticController {
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
 
-        Map<Long, Player> playerMap = new HashMap<>();
+        Map<T, PlayerGraphQLDto> response = new HashMap<>();
+        Map<Long, List<T>> playerIdToScoreDto = new HashMap<>();
+        for (T dto : scoreDtos) {
+            playerIdToScoreDto
+                    .computeIfAbsent(dto.getPlayerId(), ignored -> new ArrayList<>())
+                    .add(dto);
+        }
 
         boolean hasNext;
         do {
             Window<Player> window = playerService.getPlayers(playerIds, new Scrollable(position, limit, sort));
+            for (Player player : window) {
+                PlayerGraphQLDto playerGraphQLDto = conversionService.convert(player, PlayerGraphQLDto.class);
+                List<T> dtos = playerIdToScoreDto.get(player.getId());
+                if (dtos != null) {
+                    dtos.forEach(scoreDto -> response.put(scoreDto, playerGraphQLDto));
+                }
+            }
+
             hasNext = window.hasNext();
             if (hasNext) {
                 position = window.positionAt(window.size() - 1);
             }
-            window.stream().forEach(player -> playerMap.put(player.getId(), player));
         } while (hasNext);
 
-        return scoreDtos.stream()
-                .collect(Collectors.toMap(
-                        Function.identity(), // Key must be the exact DTO instance from the list
-                        dto -> conversionService.convert(playerMap.get(dto.getPlayerId()), PlayerGraphQLDto.class)));
+        return response;
     }
 
     protected <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> batchMapGame(List<T> scoreDtos) {
@@ -66,22 +76,32 @@ public abstract class AbstractStatisticController {
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
 
-        Map<Long, Game> gameMap = new HashMap<>();
+        Map<T, GameGraphQLDto> response = new HashMap<>();
+        Map<Long, List<T>> gameIdToScoreDto = new HashMap<>();
+        for (T dto : scoreDtos) {
+            gameIdToScoreDto
+                    .computeIfAbsent(dto.getGameId(), ignored -> new ArrayList<>())
+                    .add(dto);
+        }
 
         boolean hasNext;
         do {
             Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort));
+            for (Game game : window) {
+                GameGraphQLDto playerGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
+                List<T> dtos = gameIdToScoreDto.get(game.getId());
+                if (dtos != null) {
+                    dtos.forEach(scoreDto -> response.put(scoreDto, playerGraphQLDto));
+                }
+            }
+
             hasNext = window.hasNext();
             if (hasNext) {
                 position = window.positionAt(window.size() - 1);
             }
-            window.stream().forEach(game -> gameMap.put(game.getId(), game));
         } while (hasNext);
 
-        return scoreDtos.stream()
-                .collect(Collectors.toMap(
-                        Function.identity(),
-                        dto -> conversionService.convert(gameMap.get(dto.getGameId()), GameGraphQLDto.class)));
+        return response;
     }
 
     /**

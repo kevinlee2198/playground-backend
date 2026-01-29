@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -116,33 +117,33 @@ public class FriendController {
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
 
-        Map<String, Friendship> friendshipByUserId = new HashMap<>();
+        Map<UserGraphQLDto, FriendshipGraphQLDto> response = new HashMap<>();
+        Map<String, UserGraphQLDto> usersById =
+                users.stream().collect(Collectors.toMap(UserGraphQLDto::getId, Function.identity()));
 
         boolean hasNext;
         do {
-            Window<Friendship> friendships =
+            Window<Friendship> window =
                     friendshipService.getFriendships(userIds, new Scrollable(position, limit, sort), principal);
-            hasNext = friendships.hasNext();
-            if (hasNext) {
-                position = friendships.positionAt(friendships.size() - 1);
-            }
-            friendships.stream().forEach(friendship -> {
+
+            for (Friendship friendship : window) {
+                String nonPrincipalUserId;
                 if (!friendship.getRequester().getId().equals(principal.id())) {
-                    friendshipByUserId.put(friendship.getAddressee().getId(), friendship);
+                    nonPrincipalUserId = friendship.getRequester().getId();
                 } else {
-                    friendshipByUserId.put(friendship.getRequester().getId(), friendship);
+                    nonPrincipalUserId = friendship.getAddressee().getId();
                 }
-            });
+                response.put(
+                        usersById.get(nonPrincipalUserId),
+                        conversionService.convert(friendship, FriendshipGraphQLDto.class));
+            }
+
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
         } while (hasNext);
 
-        Map<UserGraphQLDto, FriendshipGraphQLDto> mapping = new HashMap<>();
-        for (UserGraphQLDto source : users) {
-            Friendship friendship = friendshipByUserId.get(source.getId());
-            if (friendship != null) {
-                mapping.put(source, conversionService.convert(friendship, FriendshipGraphQLDto.class));
-            }
-        }
-
-        return mapping;
+        return response;
     }
 }

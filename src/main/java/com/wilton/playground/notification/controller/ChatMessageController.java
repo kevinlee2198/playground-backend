@@ -15,6 +15,7 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -82,33 +83,36 @@ public class ChatMessageController {
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
 
-        Map<Long, ChatMessage> replyChatMessages = new HashMap<>();
+        // The key is the child msg, the value is the parent
+        Map<ChatMessageGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
+        Map<Long, List<ChatMessageGraphQLDto>> chatMessageByReplyToId = new HashMap<>();
+        for (ChatMessageGraphQLDto chatMessageGraphQLDto : chatMessages) {
+            if (chatMessageGraphQLDto.getReplyToId() != null) {
+                chatMessageByReplyToId
+                        .computeIfAbsent(chatMessageGraphQLDto.getReplyToId(), chatRoomId -> new ArrayList<>())
+                        .add(chatMessageGraphQLDto);
+            }
+        }
 
         boolean hasNext;
         do {
-            Window<ChatMessage> replyChatMessageWindow =
+            Window<ChatMessage> window =
                     chatMessageService.getChatMessages(replyToIds, new Scrollable(position, limit, sort), principal);
-            hasNext = replyChatMessageWindow.hasNext();
+
+            for (ChatMessage replyChatMessage : window) {
+                ChatMessageGraphQLDto parentMessage =
+                        conversionService.convert(replyChatMessage, ChatMessageGraphQLDto.class);
+                List<ChatMessageGraphQLDto> children = chatMessageByReplyToId.get(replyChatMessage.getId());
+                if (children != null) {
+                    children.forEach(child -> response.put(child, parentMessage));
+                }
+            }
+
+            hasNext = window.hasNext();
             if (hasNext) {
-                position = replyChatMessageWindow.positionAt(replyChatMessageWindow.size() - 1);
+                position = window.positionAt(window.size() - 1);
             }
-            replyChatMessageWindow.stream().forEach(reply -> replyChatMessages.put(reply.getId(), reply));
         } while (hasNext);
-
-        Map<ChatMessageGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
-        for (ChatMessageGraphQLDto dto : chatMessages) {
-            if (dto.getReplyToId() == null) {
-                response.put(dto, null);
-                continue;
-            }
-
-            ChatMessage replyChatMessage = replyChatMessages.get(dto.getReplyToId());
-            if (replyChatMessage == null) {
-                response.put(dto, null);
-            } else {
-                response.put(dto, conversionService.convert(replyChatMessage, ChatMessageGraphQLDto.class));
-            }
-        }
         return response;
     }
 

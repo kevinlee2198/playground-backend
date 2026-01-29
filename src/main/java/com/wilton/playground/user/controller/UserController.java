@@ -12,10 +12,12 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserSearchInputGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -89,28 +91,34 @@ public class UserController {
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
 
-        Map<String, PlaygroundUser> usersByUserId = new HashMap<>();
+        Map<HasUserGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+        Map<String, List<HasUserGraphQLDto>> hasUserByUserId = new HashMap<>();
+        for (HasUserGraphQLDto hasUserGraphQLDto : hasUserSources) {
+            hasUserByUserId
+                    .computeIfAbsent(hasUserGraphQLDto.getUserId(), unused -> new ArrayList<>())
+                    .add(hasUserGraphQLDto);
+        }
 
         boolean hasNext;
         do {
-            Window<PlaygroundUser> users =
+            Window<PlaygroundUser> window =
                     playgroundUserService.getUsers(userIds, new Scrollable(position, limit, sort));
-            hasNext = users.hasNext();
-            if (hasNext) {
-                position = users.positionAt(users.size() - 1);
+
+            for (PlaygroundUser user : window) {
+                UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
+                List<HasUserGraphQLDto> sources = hasUserByUserId.get(user.getId());
+                if (sources != null) {
+                    sources.forEach(hasUser -> response.put(hasUser, userGraphQLDto));
+                }
             }
-            users.stream().forEach(user -> usersByUserId.put(user.getId(), user));
+
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
         } while (hasNext);
 
-        Map<HasUserGraphQLDto, UserGraphQLDto> mapping = new HashMap<>();
-        for (HasUserGraphQLDto source : hasUserSources) {
-            PlaygroundUser user = usersByUserId.get(source.getUserId());
-            if (user != null) {
-                mapping.put(source, conversionService.convert(source, UserGraphQLDto.class));
-            }
-        }
-
-        return mapping;
+        return response;
     }
 
     @BatchMapping(typeName = "User")
@@ -132,29 +140,25 @@ public class UserController {
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
 
-        Map<String, Player> userIdToPlayerMap = new HashMap<>();
+        Map<UserGraphQLDto, PlayerGraphQLDto> response = new HashMap<>();
+        Map<String, UserGraphQLDto> userByUserId =
+                users.stream().collect(Collectors.toMap(UserGraphQLDto::getId, Function.identity()));
 
         boolean hasNext;
         do {
             Window<Player> players = playerService.getPlayersForUsers(userIds, new Scrollable(position, limit, sort));
+            for (Player player : players) {
+                response.put(
+                        userByUserId.get(player.getPlaygroundUser().getId()),
+                        conversionService.convert(player, PlayerGraphQLDto.class));
+            }
+
             hasNext = players.hasNext();
             if (hasNext) {
                 position = players.positionAt(players.size() - 1);
             }
-            players.stream()
-                    .forEach(player ->
-                            userIdToPlayerMap.put(player.getPlaygroundUser().getId(), player));
         } while (hasNext);
 
-        // Map DTOs back to converted results
-
-        Map<UserGraphQLDto, PlayerGraphQLDto> mapping = new HashMap<>();
-        for (UserGraphQLDto user : users) {
-            Player playerForUser = userIdToPlayerMap.get(user.getId());
-            PlayerGraphQLDto playerGraphQLDto =
-                    playerForUser != null ? conversionService.convert(playerForUser, PlayerGraphQLDto.class) : null;
-            mapping.put(user, playerGraphQLDto);
-        }
-        return mapping;
+        return response;
     }
 }

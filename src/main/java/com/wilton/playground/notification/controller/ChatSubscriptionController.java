@@ -16,11 +16,13 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.event.ChatMessageEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -78,24 +80,31 @@ public class ChatSubscriptionController {
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
 
-        Map<Long, ChatRoom> chatRoomMap = new HashMap<>();
+        Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
+        Map<Long, List<ChatEventGraphQLDto>> chatRoomIdToChatEvents = new HashMap<>();
+        for (ChatEventGraphQLDto chatEvent : chatEvents) {
+            chatRoomIdToChatEvents
+                    .computeIfAbsent(chatEvent.getChatRoomId(), chatRoomId -> new ArrayList<>())
+                    .add(chatEvent);
+        }
 
         boolean hasNext;
         do {
             Window<ChatRoom> window =
                     chatRoomService.getChatRooms(roomIds, new Scrollable(position, limit, sort), principal);
+            for (ChatRoom chatRoom : window) {
+                ChatRoomGraphQLDto chatRoomGraphQLDto = conversionService.convert(chatRoom, ChatRoomGraphQLDto.class);
+                List<ChatEventGraphQLDto> events = chatRoomIdToChatEvents.get(chatRoom.getId());
+                if (events != null) {
+                    events.forEach(chatEvent -> response.put(chatEvent, chatRoomGraphQLDto));
+                }
+            }
+
             hasNext = window.hasNext();
             if (hasNext) {
                 position = window.positionAt(window.size() - 1);
             }
-            window.stream().forEach(room -> chatRoomMap.put(room.getId(), room));
         } while (hasNext);
-
-        Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
-        for (ChatEventGraphQLDto dto : chatEvents) {
-            ChatRoom chatRoom = chatRoomMap.get(dto.getChatRoomId());
-            response.put(dto, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
-        }
         return response;
     }
 
@@ -111,24 +120,30 @@ public class ChatSubscriptionController {
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
 
-        Map<Long, ChatMessage> chatMessages = new HashMap<>();
+        Map<Long, ChatMessageEventGraphQLDto> chatMessageEventByChatId = events.stream()
+                .collect(Collectors.toMap(ChatMessageEventGraphQLDto::getChatMessageId, Function.identity()));
+        Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
 
         boolean hasNext;
         do {
             Window<ChatMessage> window =
                     chatMessageService.getChatMessages(messageIds, new Scrollable(position, limit, sort), principal);
+
+            for (ChatMessage chatMessage : window) {
+                ChatMessageGraphQLDto chatMessageGraphQLDto =
+                        conversionService.convert(chatMessage, ChatMessageGraphQLDto.class);
+                ChatMessageEventGraphQLDto event = chatMessageEventByChatId.get(chatMessage.getId());
+                if (event != null) {
+                    response.put(event, chatMessageGraphQLDto);
+                }
+            }
+
             hasNext = window.hasNext();
             if (hasNext) {
                 position = window.positionAt(window.size() - 1);
             }
-            window.stream().forEach(reply -> chatMessages.put(reply.getId(), reply));
         } while (hasNext);
 
-        Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
-        for (ChatMessageEventGraphQLDto event : events) {
-            ChatMessage replyChatMessage = chatMessages.get(event.getChatMessageId());
-            response.put(event, conversionService.convert(replyChatMessage, ChatMessageGraphQLDto.class));
-        }
         return response;
     }
 
@@ -143,24 +158,29 @@ public class ChatSubscriptionController {
         ScrollPosition position = ScrollPosition.offset();
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
-        Map<Long, ChatRoomMember> chatRoomMemberMap = new HashMap<>();
+
+        Map<ChatRoomMemberAddedEventGraphQLDto, ChatRoomMemberGraphQLDto> response = new HashMap<>();
+        Map<Long, ChatRoomMemberAddedEventGraphQLDto> eventByChatRoomMemberId = chatEvents.stream()
+                .collect(
+                        Collectors.toMap(ChatRoomMemberAddedEventGraphQLDto::getChatRoomMemberId, Function.identity()));
 
         boolean hasNext;
         do {
-            Window<ChatRoomMember> chatRoomMembers = chatRoomService.getChatRoomMembers(
+            Window<ChatRoomMember> window = chatRoomService.getChatRoomMembers(
                     chatRoomMemberIds, new Scrollable(position, limit, sort), principal);
-            hasNext = chatRoomMembers.hasNext();
-            if (hasNext) {
-                position = chatRoomMembers.positionAt(chatRoomMembers.size() - 1);
-            }
-            chatRoomMembers.stream().forEach(member -> chatRoomMemberMap.put(member.getId(), member));
-        } while (hasNext);
 
-        Map<ChatRoomMemberAddedEventGraphQLDto, ChatRoomMemberGraphQLDto> response = new HashMap<>();
-        for (ChatRoomMemberAddedEventGraphQLDto dto : chatEvents) {
-            ChatRoomMember chatRoomMember = chatRoomMemberMap.get(dto.getChatRoomMemberId());
-            response.put(dto, conversionService.convert(chatRoomMember, ChatRoomMemberGraphQLDto.class));
-        }
+            for (ChatRoomMember chatRoomMember : window) {
+                ChatRoomMemberAddedEventGraphQLDto event = eventByChatRoomMemberId.get(chatRoomMember.getId());
+                if (event != null) {
+                    response.put(event, conversionService.convert(chatRoomMember, ChatRoomMemberGraphQLDto.class));
+                }
+            }
+
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+        } while (hasNext);
         return response;
     }
 }

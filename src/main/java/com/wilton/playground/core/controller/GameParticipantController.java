@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -230,25 +231,23 @@ public class GameParticipantController {
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
 
-        Map<Long, Player> playersById = new HashMap<>();
+        Map<Long, IndividualParticipantGraphQLDto> individualParticipantByPlayerId = individualParticipants.stream()
+                .collect(Collectors.toMap(IndividualParticipantGraphQLDto::getPlayerId, Function.identity()));
+        Map<IndividualParticipantGraphQLDto, PlayerGraphQLDto> response = new HashMap<>();
 
         boolean hasNext;
         do {
-            Window<Player> playerWindow = playerService.getPlayers(playerIds, new Scrollable(position, limit, sort));
-            hasNext = playerWindow.hasNext();
-            if (hasNext) {
-                position = playerWindow.positionAt(playerWindow.size() - 1);
+            Window<Player> window = playerService.getPlayers(playerIds, new Scrollable(position, limit, sort));
+            for (Player player : window) {
+                PlayerGraphQLDto playerGraphQLDto = conversionService.convert(player, PlayerGraphQLDto.class);
+                response.put(individualParticipantByPlayerId.get(player.getId()), playerGraphQLDto);
             }
-            playerWindow.stream().forEach(player -> playersById.put(player.getId(), player));
-        } while (hasNext);
 
-        Map<IndividualParticipantGraphQLDto, PlayerGraphQLDto> response = new HashMap<>();
-        for (IndividualParticipantGraphQLDto dto : individualParticipants) {
-            Player player = playersById.get(dto.getPlayerId());
-            if (player != null) {
-                response.put(dto, conversionService.convert(player, PlayerGraphQLDto.class));
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
             }
-        }
+        } while (hasNext);
 
         return response;
     }

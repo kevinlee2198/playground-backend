@@ -16,6 +16,7 @@ import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateChatRoomRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,24 +106,32 @@ public class ChatRoomController {
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
 
-        Map<Long, ChatRoom> chatRoomMap = new HashMap<>();
+        Map<ChatMessageGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
+        Map<Long, List<ChatMessageGraphQLDto>> chatMessageByChatRoom = new HashMap<>();
+        for (ChatMessageGraphQLDto chatMessageGraphQLDto : chatMessages) {
+            chatMessageByChatRoom
+                    .computeIfAbsent(chatMessageGraphQLDto.getChatRoomId(), chatRoomId -> new ArrayList<>())
+                    .add(chatMessageGraphQLDto);
+        }
 
         boolean hasNext;
         do {
             Window<ChatRoom> window =
                     chatRoomService.getChatRooms(roomIds, new Scrollable(position, limit, sort), principal);
+
+            for (ChatRoom chatRoom : window) {
+                ChatRoomGraphQLDto chatRoomGraphQLDto = conversionService.convert(chatRoom, ChatRoomGraphQLDto.class);
+                List<ChatMessageGraphQLDto> messages = chatMessageByChatRoom.get(chatRoom.getId());
+                if (messages != null) {
+                    messages.forEach(chatEvent -> response.put(chatEvent, chatRoomGraphQLDto));
+                }
+            }
+
             hasNext = window.hasNext();
             if (hasNext) {
                 position = window.positionAt(window.size() - 1);
             }
-            window.stream().forEach(room -> chatRoomMap.put(room.getId(), room));
         } while (hasNext);
-
-        Map<ChatMessageGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
-        for (ChatMessageGraphQLDto dto : chatMessages) {
-            ChatRoom chatRoom = chatRoomMap.get(dto.getChatRoomId());
-            response.put(dto, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
-        }
         return response;
     }
 
