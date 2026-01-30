@@ -28,7 +28,8 @@ import java.util.Set;
         name = "game",
         indexes = {
             @Index(name = "game_status_start_date_idx", columnList = "game_status, start_date"),
-            @Index(name = "game_sport_start_date_idx", columnList = "sport_type, start_date")
+            @Index(name = "game_sport_start_date_idx", columnList = "sport_type, start_date"),
+            @Index(name = "created_by_idx", columnList = "created_by")
         })
 public class Game extends AbstractAuditingEntity<Long> {
     @Id

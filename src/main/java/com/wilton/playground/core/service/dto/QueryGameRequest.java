@@ -10,6 +10,7 @@ public class QueryGameRequest {
     private Instant startBefore;
     private SportType sportType;
     private GameStatus gameStatus;
+    private String createdBy;
 
     public Long getPlayerId() {
         return playerId;
@@ -49,5 +50,13 @@ public class QueryGameRequest {
 
     public void setGameStatus(GameStatus gameStatus) {
         this.gameStatus = gameStatus;
+    }
+
+    public String getCreatedBy() {
+        return createdBy;
+    }
+
+    public void setCreatedBy(String createdBy) {
+        this.createdBy = createdBy;
     }
 }

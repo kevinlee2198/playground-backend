@@ -33,7 +33,12 @@ public class GameSpecificationBuilder {
                 predicates.add(cb.equal(root.get("gameStatus"), filter.getGameStatus()));
             }
 
-            // 3. Player ID Filter - check BOTH paths
+            // 3. Created By Filter
+            if (filter.getCreatedBy() != null) {
+                predicates.add(cb.equal(root.get("createdBy"), filter.getCreatedBy()));
+            }
+
+            // 4. Player ID Filter - check BOTH paths
             if (filter.getPlayerId() != null) {
                 // Path 1: Game -> TeamInstance -> Player
                 Join<Game, TeamInstance> teams = root.join("teamInstances", JoinType.LEFT);

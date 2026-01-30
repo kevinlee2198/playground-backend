@@ -144,6 +144,10 @@ input GameFilterInput {
   Equals
   """
   gameStatus: GameStatus
+  """
+  Equals - the user ID that created the game
+  """
+  createdBy: ID
 }
 
 """
