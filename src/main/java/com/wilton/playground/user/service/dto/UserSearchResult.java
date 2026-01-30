@@ -6,5 +6,5 @@ public record UserSearchResult(
         String firstName,
         String lastName,
         String displayName,
-        Double similarityScore // Maps to max_similarity column
-        ) {}
+        Double similarityScore,
+        Double weightedScore) {}

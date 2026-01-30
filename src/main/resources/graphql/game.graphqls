@@ -66,7 +66,7 @@ type TeamInstance implements Node & GameParticipant {
 
 type IndividualParticipant implements Node & GameParticipant {
   id: ID!
-  player: Player
+  player: Player!
 }
 
 interface GameParticipant implements Node {

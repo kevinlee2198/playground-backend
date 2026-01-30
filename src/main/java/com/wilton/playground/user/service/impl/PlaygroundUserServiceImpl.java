@@ -31,34 +31,44 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     private static final String SEARCH_USERS_QUERY =
             """
-                    SELECT                                                                                                                                                                                                                \s
-                        u.id,                                                                                                                                                                                                             \s
-                        u.email,                                                                                                                                                                                                          \s
-                        u.first_name AS firstName,                                                                                                                                                                                        \s
-                        u.last_name AS lastName,                                                                                                                                                                                          \s
-                        u.display_name AS displayName,                                                                                                                                                                                    \s
-                        GREATEST(                                                                                                                                                                                                         \s
-                            similarity(:query, COALESCE(u.first_name, '')),                                                                                                                                                               \s
-                            similarity(:query, COALESCE(u.last_name, '')),                                                                                                                                                                \s
-                            similarity(:query, COALESCE(u.display_name, '')),                                                                                                                                                             \s
-                            similarity(:query, COALESCE(u.email, ''))                                                                                                                                                                     \s
-                        ) AS similarityScore                                                                                                                                                                                              \s
-                    FROM playground_user u                                                                                                                                                                                                \s
-                    WHERE u.id <> :excludedUserId                                                                                                                                                                                         \s
-                      AND (                                                                                                                                                                                                               \s
-                          u.first_name || ' ' ||                                                                                                                                                                                          \s
-                          u.last_name || ' ' ||                                                                                                                                                                                           \s
-                          COALESCE(u.display_name, '') || ' ' ||                                                                                                                                                                          \s
-                          COALESCE(u.email, '')                                                                                                                                                                                           \s
+                    SELECT
+                        u.id,
+                        u.email,
+                        u.first_name AS firstName,
+                        u.last_name AS lastName,
+                        u.display_name AS displayName,
+                        GREATEST(
+                            similarity(:query, COALESCE(u.first_name, '')),
+                            similarity(:query, COALESCE(u.last_name, '')),
+                            similarity(:query, COALESCE(u.display_name, '')),
+                            similarity(:query, COALESCE(u.email, ''))
+                        ) AS similarityScore,
+                        GREATEST(
+                            similarity(:query, COALESCE(u.first_name, '')),
+                            similarity(:query, COALESCE(u.last_name, '')),
+                            similarity(:query, COALESCE(u.display_name, '')),
+                            similarity(:query, COALESCE(u.email, ''))
+                        ) + CASE WHEN f.id IS NOT NULL THEN 0.3 ELSE 0.0 END AS weightedScore
+                    FROM playground_user u
+                    LEFT JOIN friendship f ON (
+                        (f.requester_id = :currentUserId AND f.addressee_id = u.id)
+                        OR (f.addressee_id = :currentUserId AND f.requester_id = u.id)
+                    ) AND f.friendship_status = 'ACCEPTED'
+                    WHERE u.id <> :excludedUserId
+                      AND (
+                          u.first_name || ' ' ||
+                          u.last_name || ' ' ||
+                          COALESCE(u.display_name, '') || ' ' ||
+                          COALESCE(u.email, '')
                       ) % :query
                     """;
 
     // Define keyset config (can be a constant)
     private static final KeysetConfig<UserSearchResult> USER_SEARCH_KEYSET = KeysetConfig.builder(
                     UserSearchResult.class)
-            .column("similarity_score", Double.class)
-            .sqlColumn("similarityScore")
-            .extractor(UserSearchResult::similarityScore)
+            .column("weighted_score", Double.class)
+            .sqlColumn("weightedScore")
+            .extractor(UserSearchResult::weightedScore)
             .descending()
             .nullsLast()
             .done()
@@ -105,6 +115,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                         .limit(fetchLimit)
                         .parameter("query", query)
                         .parameter("excludedUserId", excludedUserId)
+                        .parameter("currentUserId", excludedUserId)
                         .resultClass(UserSearchResult.class)
                         .execute());
 
