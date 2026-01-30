@@ -82,4 +82,60 @@ public interface GameParticipantService {
      * @return map of team instance id to players in the team instance
      */
     Map<Long, List<Player>> getPlayersInTeamInstances(Set<Long> teamIds);
+
+    /**
+     * Add a player to a team instance. Operates directly on the join table to avoid
+     * concurrency issues with loading the players collection. Idempotent — adding a
+     * player already on the team is a no-op.
+     *
+     * @param teamInstanceId the team instance to add the player to
+     * @param playerId the player to add
+     * @param principal the authenticated user
+     * @return the updated team instance with players eagerly loaded
+     * @throws ResourceNotFoundException if the team instance does not exist
+     */
+    TeamInstance addPlayerToTeamInstance(Long teamInstanceId, Long playerId, PlaygroundPrincipal principal)
+            throws ResourceNotFoundException;
+
+    /**
+     * Add multiple players to a team instance. Operates directly on the join table to avoid
+     * concurrency issues with loading the players collection. Idempotent — players already
+     * on the team are silently skipped.
+     *
+     * @param teamInstanceId the team instance to add players to
+     * @param playerIds the players to add
+     * @param principal the authenticated user
+     * @return the updated team instance with players eagerly loaded
+     * @throws ResourceNotFoundException if the team instance does not exist
+     */
+    TeamInstance addPlayersToTeamInstance(Long teamInstanceId, Set<Long> playerIds, PlaygroundPrincipal principal)
+            throws ResourceNotFoundException;
+
+    /**
+     * Remove a player from a team instance. Operates directly on the join table to avoid
+     * concurrency issues with loading the players collection. Removing a player not on the
+     * team is a no-op.
+     *
+     * @param teamInstanceId the team instance to remove the player from
+     * @param playerId the player to remove
+     * @param principal the authenticated user
+     * @return the updated team instance with players eagerly loaded
+     * @throws ResourceNotFoundException if the team instance does not exist
+     */
+    TeamInstance removePlayerFromTeamInstance(Long teamInstanceId, Long playerId, PlaygroundPrincipal principal)
+            throws ResourceNotFoundException;
+
+    /**
+     * Remove multiple players from a team instance. Operates directly on the join table to avoid
+     * concurrency issues with loading the players collection. Players not on the team are
+     * silently skipped.
+     *
+     * @param teamInstanceId the team instance to remove players from
+     * @param playerIds the players to remove
+     * @param principal the authenticated user
+     * @return the updated team instance with players eagerly loaded
+     * @throws ResourceNotFoundException if the team instance does not exist
+     */
+    TeamInstance removePlayersFromTeamInstance(Long teamInstanceId, Set<Long> playerIds, PlaygroundPrincipal principal)
+            throws ResourceNotFoundException;
 }

@@ -15,4 +15,6 @@ public interface PlayerRepository extends JpaRepository<Player, Long> {
     Window<Player> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     Window<Player> findByPlaygroundUserIdIn(Collection<String> ids, ScrollPosition position, Limit limit, Sort sort);
+
+    long countByIdIn(Collection<Long> ids);
 }

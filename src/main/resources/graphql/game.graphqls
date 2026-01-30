@@ -377,6 +377,70 @@ type RemoveGameParticipantsResponse {
   ids: [ID!]!
 }
 
+# ============================================================================
+# Add Player to Team Instance (Singular)
+# ============================================================================
+
+"""
+Add a player to an existing team instance.
+"""
+input AddPlayerToTeamInstanceInput {
+  teamInstanceId: ID!
+  playerId: ID!
+}
+
+type AddPlayerToTeamInstanceResponse {
+  teamInstance: TeamInstance!
+}
+
+# ============================================================================
+# Add Players to Team Instance (Bulk)
+# ============================================================================
+
+"""
+Add multiple players to an existing team instance.
+"""
+input AddPlayersToTeamInstanceInput {
+  teamInstanceId: ID!
+  playerIds: [ID!]!
+}
+
+type AddPlayersToTeamInstanceResponse {
+  teamInstance: TeamInstance!
+}
+
+# ============================================================================
+# Remove Player from Team Instance (Singular)
+# ============================================================================
+
+"""
+Remove a player from a team instance.
+"""
+input RemovePlayerFromTeamInstanceInput {
+  teamInstanceId: ID!
+  playerId: ID!
+}
+
+type RemovePlayerFromTeamInstanceResponse {
+  teamInstance: TeamInstance!
+}
+
+# ============================================================================
+# Remove Players from Team Instance (Bulk)
+# ============================================================================
+
+"""
+Remove multiple players from a team instance.
+"""
+input RemovePlayersFromTeamInstanceInput {
+  teamInstanceId: ID!
+  playerIds: [ID!]!
+}
+
+type RemovePlayersFromTeamInstanceResponse {
+  teamInstance: TeamInstance!
+}
+
 """
 Sport-specific game configuration. Exactly one must be provided.
 The main SportType is derived from the sport config chosen.

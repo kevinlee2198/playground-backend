@@ -36,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 
 @Service
 public class GameParticipantServiceImpl implements GameParticipantService {
@@ -283,5 +284,96 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return teamInstanceRepository.findAllByIdIn(teamInstanceIds).stream()
                 .collect(Collectors.toMap(
                         TeamInstance::getId, teamInstance -> new ArrayList<>(teamInstance.getPlayers())));
+    }
+
+    @Override
+    @Transactional
+    public TeamInstance addPlayerToTeamInstance(Long teamInstanceId, Long playerId, PlaygroundPrincipal principal) {
+        TeamInstance teamInstance = lockTeamInstanceForPlayerUpdate(teamInstanceId, principal);
+        validatePlayerExists(playerId);
+
+        int maxTeamSize = teamInstance.getGame().getSportSubtype().getMaxTeamSize();
+        int inserted = teamInstanceRepository.addPlayerToTeamInstance(teamInstanceId, playerId, maxTeamSize);
+
+        if (inserted == 0 && !teamInstanceRepository.existsByIdAndPlayers_Id(teamInstanceId, playerId)) {
+            throw new IllegalStateException(
+                    "Team instance " + teamInstanceId + " is full (max " + maxTeamSize + " players)");
+        }
+
+        return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
+    }
+
+    @Override
+    @Transactional
+    public TeamInstance addPlayersToTeamInstance(
+            Long teamInstanceId, Set<Long> playerIds, PlaygroundPrincipal principal) {
+        TeamInstance teamInstance = lockTeamInstanceForPlayerUpdate(teamInstanceId, principal);
+        validatePlayersExist(playerIds);
+
+        int maxTeamSize = teamInstance.getGame().getSportSubtype().getMaxTeamSize();
+        int inserted = teamInstanceRepository.addPlayersToTeamInstance(teamInstanceId, playerIds, maxTeamSize);
+
+        if (inserted != playerIds.size()) {
+            log.debug(
+                    "addPlayersToTeamInstance: requested {} players, inserted {} for team {}",
+                    playerIds.size(),
+                    inserted,
+                    teamInstanceId);
+        }
+
+        return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
+    }
+
+    @Override
+    @Transactional
+    public TeamInstance removePlayerFromTeamInstance(
+            Long teamInstanceId, Long playerId, PlaygroundPrincipal principal) {
+        lockTeamInstanceForPlayerUpdate(teamInstanceId, principal);
+
+        teamInstanceRepository.removePlayerFromTeamInstance(teamInstanceId, playerId);
+        return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
+    }
+
+    @Override
+    @Transactional
+    public TeamInstance removePlayersFromTeamInstance(
+            Long teamInstanceId, Set<Long> playerIds, PlaygroundPrincipal principal) {
+        if (CollectionUtils.isEmpty(playerIds)) {
+            return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
+        }
+
+        lockTeamInstanceForPlayerUpdate(teamInstanceId, principal);
+
+        teamInstanceRepository.removePlayersFromTeamInstance(teamInstanceId, playerIds);
+        return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
+    }
+
+    private void validatePlayerExists(Long playerId) {
+        if (!playerRepository.existsById(playerId)) {
+            throw new ResourceNotFoundException("player", "id", playerId);
+        }
+    }
+
+    private void validatePlayersExist(Set<Long> playerIds) {
+        if (CollectionUtils.isEmpty(playerIds)) {
+            throw new IllegalArgumentException("playerIds must not be empty");
+        }
+        long count = playerRepository.countByIdIn(playerIds);
+        if (count != playerIds.size()) {
+            throw new ResourceNotFoundException("player", "ids", playerIds);
+        }
+    }
+
+    private TeamInstance lockTeamInstanceForPlayerUpdate(Long teamInstanceId, PlaygroundPrincipal principal) {
+        TeamInstance teamInstance = teamInstanceRepository
+                .findWithLockById(teamInstanceId)
+                .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                TEAM_INSTANCE_RESOURCE_NAME,
+                teamInstance,
+                PlaygroundResourceAction.UPDATE);
+        return teamInstance;
     }
 }

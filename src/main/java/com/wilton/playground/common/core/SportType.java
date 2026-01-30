@@ -22,21 +22,27 @@ public enum SportType {
     }
 
     public enum SportSubtype {
-        FIVE_ON_FIVE(ParticipationType.TEAM),
-        THREE_ON_THREE(ParticipationType.TEAM),
-        FLAG_FOOTBALL(ParticipationType.TEAM),
-        AMERICAN_FOOTBALL(ParticipationType.TEAM),
-        SINGLES(ParticipationType.INDIVIDUAL),
-        DOUBLES(ParticipationType.TEAM);
+        FIVE_ON_FIVE(ParticipationType.TEAM, 100),
+        THREE_ON_THREE(ParticipationType.TEAM, 100),
+        FLAG_FOOTBALL(ParticipationType.TEAM, 100),
+        AMERICAN_FOOTBALL(ParticipationType.TEAM, 100),
+        SINGLES(ParticipationType.INDIVIDUAL, 1),
+        DOUBLES(ParticipationType.TEAM, 2);
 
         private final ParticipationType participationType;
+        private final int maxTeamSize;
 
-        SportSubtype(ParticipationType participationType) {
+        SportSubtype(ParticipationType participationType, int maxTeamSize) {
             this.participationType = participationType;
+            this.maxTeamSize = maxTeamSize;
         }
 
         public ParticipationType getParticipationType() {
             return participationType;
+        }
+
+        public int getMaxTeamSize() {
+            return maxTeamSize;
         }
     }
 
