@@ -2,7 +2,7 @@ package com.wilton.playground.user.service.dto;
 
 public record UserSearchResult(
         String id,
-        String email,
+        String username,
         String firstName,
         String lastName,
         String displayName,

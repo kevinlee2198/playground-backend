@@ -8,6 +8,7 @@ import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
+import com.wilton.playground.user.controller.dto.QueryUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserSearchInputGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -51,8 +52,11 @@ public class UserController {
     }
 
     @QueryMapping
-    public UserGraphQLDto user(@Argument String id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        PlaygroundUser user = playgroundUserService.getUserStrict(id);
+    public UserGraphQLDto user(
+            @Argument QueryUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        PlaygroundUser user = input.id() != null
+                ? playgroundUserService.getUserStrict(input.id())
+                : playgroundUserService.getUserByUsernameStrict(input.username());
         return conversionService.convert(user, UserGraphQLDto.class);
     }
 
@@ -61,6 +65,7 @@ public class UserController {
     public CurrentUserGraphQLDto me(@AuthenticationPrincipal PlaygroundPrincipal principal) {
         CurrentUserGraphQLDto response = new CurrentUserGraphQLDto();
         response.setId(principal.id());
+        response.setUsername(principal.username());
         response.setFirstName(principal.firstName());
         response.setLastName(principal.lastName());
         response.setEmail(principal.email());

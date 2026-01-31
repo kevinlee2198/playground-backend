@@ -33,7 +33,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
             """
                     SELECT
                         u.id,
-                        u.email,
+                        u.username,
                         u.first_name AS firstName,
                         u.last_name AS lastName,
                         u.display_name AS displayName,
@@ -41,25 +41,25 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                             similarity(:query, COALESCE(u.first_name, '')),
                             similarity(:query, COALESCE(u.last_name, '')),
                             similarity(:query, COALESCE(u.display_name, '')),
-                            similarity(:query, COALESCE(u.email, ''))
+                            similarity(:query, COALESCE(u.username, ''))
                         ) AS similarityScore,
                         GREATEST(
                             similarity(:query, COALESCE(u.first_name, '')),
                             similarity(:query, COALESCE(u.last_name, '')),
                             similarity(:query, COALESCE(u.display_name, '')),
-                            similarity(:query, COALESCE(u.email, ''))
+                            similarity(:query, COALESCE(u.username, ''))
                         ) + CASE WHEN f.id IS NOT NULL THEN 0.3 ELSE 0.0 END AS weightedScore
                     FROM playground_user u
                     LEFT JOIN friendship f ON (
                         (f.requester_id = :currentUserId AND f.addressee_id = u.id)
                         OR (f.addressee_id = :currentUserId AND f.requester_id = u.id)
                     ) AND f.friendship_status = 'ACCEPTED'
-                    WHERE u.id <> :excludedUserId
+                    WHERE u.id <> :currentUserId
                       AND (
                           u.first_name || ' ' ||
                           u.last_name || ' ' ||
                           COALESCE(u.display_name, '') || ' ' ||
-                          COALESCE(u.email, '')
+                          COALESCE(u.username, '')
                       ) % :query
                     """;
 
@@ -92,8 +92,21 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<PlaygroundUser> getUserByUsername(String username) throws ResourceNotFoundException {
+        return playgroundUserRepository.findByUsername(username);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public PlaygroundUser getUserStrict(String id) {
         return getUser(id).orElseThrow(() -> new ResourceNotFoundException("user", "id", id));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PlaygroundUser getUserByUsernameStrict(String username) throws ResourceNotFoundException {
+        return getUserByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("user", "username", username));
     }
 
     @Override
@@ -114,7 +127,6 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                         .orderBy(USER_SEARCH_KEYSET)
                         .limit(fetchLimit)
                         .parameter("query", query)
-                        .parameter("excludedUserId", excludedUserId)
                         .parameter("currentUserId", excludedUserId)
                         .resultClass(UserSearchResult.class)
                         .execute());
@@ -131,6 +143,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     public PlaygroundUser createUser(Jwt jwt) {
         PlaygroundUser playgroundUser = new PlaygroundUser();
         playgroundUser.setId(jwt.getSubject());
+        playgroundUser.setUsername(SecurityUtil.getPrincipalUsername(jwt));
         playgroundUser.setEmail(SecurityUtil.getPrincipalEmail(jwt));
         playgroundUser.setFirstName(SecurityUtil.getPrincipalFirstName(jwt));
         playgroundUser.setLastName(SecurityUtil.getPrincipalLastName(jwt));

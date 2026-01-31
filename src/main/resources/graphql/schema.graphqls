@@ -39,9 +39,9 @@ interface DeleteResponse {
 
 type Query {
   """
-  Get a user by ID
+  Get a user by ID or username
   """
-  user(id: ID!): User
+  user(input: QueryUserInput!): User
   """
   Get the user info for the current logged-in user.
   Returns additional private fields like email.
@@ -49,7 +49,6 @@ type Query {
   me: CurrentUser!
   """
   Search for users by name.
-  User must be authenticated.
   """
   searchUsers(
     input: UserSearchInput!

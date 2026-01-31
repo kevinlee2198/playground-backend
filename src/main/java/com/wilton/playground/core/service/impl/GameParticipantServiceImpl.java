@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.collections4.SetUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -194,7 +195,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setName(request.getName());
         teamInstance.setDescription(request.getDescription());
-        teamInstance.setPlayers(request.getPlayerIds().stream()
+        teamInstance.setPlayers(SetUtils.emptyIfNull(request.getPlayerIds()).stream()
                 .map(playerRepository::getReferenceById)
                 .collect(Collectors.toSet()));
         teamInstance.setGame(game);
@@ -203,7 +204,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private void updateTeamInstance(UpdateTeamInstanceRequest request, TeamInstance teamInstance) {
-        request.getName().ifPresent(teamInstance::setName);
+        callIfNotOmitted(request.getName(), teamInstance::setName);
         callIfNotOmitted(request.getDescription(), teamInstance::setDescription);
         callIfNotOmitted(
                 request.getPlayerIds(),

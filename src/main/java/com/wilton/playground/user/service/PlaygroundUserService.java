@@ -15,7 +15,9 @@ public interface PlaygroundUserService {
      * @param id id of the user
      * @return the user if present
      */
-    Optional<PlaygroundUser> getUser(String id);
+    Optional<PlaygroundUser> getUser(String id) throws ResourceNotFoundException;
+
+    Optional<PlaygroundUser> getUserByUsername(String username) throws ResourceNotFoundException;
 
     /**
      *
@@ -24,6 +26,8 @@ public interface PlaygroundUserService {
      * @throws ResourceNotFoundException if the user cannot be found
      */
     PlaygroundUser getUserStrict(String id) throws ResourceNotFoundException;
+
+    PlaygroundUser getUserByUsernameStrict(String username) throws ResourceNotFoundException;
 
     /**
      *

@@ -10,6 +10,7 @@ public class PlaygroundUserToUserGraphQLDto implements Converter<PlaygroundUser,
     public @Nullable UserGraphQLDto convert(PlaygroundUser source) {
         UserGraphQLDto destination = new UserGraphQLDto();
         destination.setId(source.getId());
+        destination.setUsername(source.getUsername());
         destination.setFirstName(source.getFirstName());
         destination.setLastName(source.getLastName());
         return destination;

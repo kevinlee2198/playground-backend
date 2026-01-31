@@ -109,7 +109,7 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, game, PlaygroundResourceAction.UPDATE);
 
-        request.getStartDate().ifPresent(startDate -> {
+        callIfNotOmitted(request.getStartDate(), startDate -> {
             if (game.getEndDate() != null && startDate.isAfter(game.getEndDate())) {
                 throw new IllegalStateException("start date cannot be after end date");
             }

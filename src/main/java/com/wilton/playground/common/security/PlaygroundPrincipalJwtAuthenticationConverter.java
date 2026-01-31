@@ -42,6 +42,7 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
 
         PlaygroundPrincipal principal = new PlaygroundPrincipal(
                 source.getSubject(), // ID is just the sub!
+                playgroundUser.getUsername(),
                 playgroundUser.getEmail(),
                 playgroundUser.getFirstName(),
                 playgroundUser.getLastName(),

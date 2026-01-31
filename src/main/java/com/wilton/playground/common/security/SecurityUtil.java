@@ -21,6 +21,7 @@ import org.springframework.util.StringUtils;
  * Utility class for Spring Security.
  */
 public final class SecurityUtil {
+    private static final String USERNAME_CLAIM = "preferred_username";
     private static final String EMAIL_CLAIM = "email";
     private static final String FIRST_NAME_CLAIM = "given_name";
     private static final String LAST_NAME_CLAIM = "family_name";
@@ -45,6 +46,10 @@ public final class SecurityUtil {
 
     public static Optional<String> getPrincipalSubject() {
         return getPrincipal().map(PlaygroundPrincipal::id);
+    }
+
+    public static String getPrincipalUsername(Jwt principal) {
+        return principal.getClaimAsString(USERNAME_CLAIM);
     }
 
     public static Optional<String> getPrincipalEmail() {
@@ -83,6 +88,7 @@ public final class SecurityUtil {
                 "",
                 "",
                 "",
+                "",
                 Collections.singleton(new SimpleGrantedAuthority(ROLE_ANONYMOUS)),
                 Locale.US);
     }
@@ -90,6 +96,7 @@ public final class SecurityUtil {
     public static PlaygroundPrincipal getSystemUser() {
         return new PlaygroundPrincipal(
                 "SYSTEM",
+                "",
                 "system@playground.com",
                 "SYSTEM",
                 "SYSTEM",

@@ -87,7 +87,10 @@ public class FriendshipServiceImpl implements FriendshipService {
                 friendship.setFriendshipStatus(FriendshipStatus.PENDING);
                 friendship = friendshipRepository.save(friendship);
                 sendNotification(
-                        principal.id(), friendship.getAddressee().getId(), NotificationTemplate.PENDING_FRIEND_REQUEST);
+                        principal.id(),
+                        friendship.getAddressee().getId(),
+                        friendship.getAddressee().getUsername(),
+                        NotificationTemplate.PENDING_FRIEND_REQUEST);
                 return friendship;
             }
             case BLOCKED ->
@@ -117,6 +120,7 @@ public class FriendshipServiceImpl implements FriendshipService {
                 sendNotification(
                         principal.id(),
                         friendship.getAddressee().getId(),
+                        friendship.getAddressee().getUsername(),
                         NotificationTemplate.ACCEPTED_FRIEND_REQUEST);
                 return friendship;
             }
@@ -147,7 +151,11 @@ public class FriendshipServiceImpl implements FriendshipService {
             case PENDING -> {
                 existingFriendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
                 updatedFriendship = friendshipRepository.save(existingFriendship);
-                sendNotification(requesterId, principal.id(), NotificationTemplate.ACCEPTED_FRIEND_REQUEST);
+                sendNotification(
+                        requesterId,
+                        principal.id(),
+                        principal.username(),
+                        NotificationTemplate.ACCEPTED_FRIEND_REQUEST);
             }
             case DECLINED ->
                 throw new IllegalStateException(
@@ -258,8 +266,9 @@ public class FriendshipServiceImpl implements FriendshipService {
         return friendshipRepository.save(friendship);
     }
 
-    private void sendNotification(String requesterId, String addresseeId, NotificationTemplate template) {
-        Map<String, Object> tokenMap = Map.of("requesterId", requesterId, "addresseeId", addresseeId);
+    private void sendNotification(
+            String requesterId, String addresseeId, String addresseeUsername, NotificationTemplate template) {
+        Map<String, Object> tokenMap = Map.of("requesterId", requesterId, "addresseeUsername", addresseeUsername);
 
         notificationService.createNotification(CreateNotificationRequest.builder()
                 .template(template)

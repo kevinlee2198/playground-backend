@@ -6,6 +6,7 @@ import org.springframework.security.core.GrantedAuthority;
 
 public record PlaygroundPrincipal(
         String id, // sub of the JWT token
+        String username,
         String email,
         String firstName,
         String lastName,

@@ -7,18 +7,29 @@ import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
 import java.util.Locale;
 
 @Entity
-@Table(name = "playground_user")
+@Table(name = "playground_user", uniqueConstraints = @UniqueConstraint(columnNames = {"username"}))
 public class PlaygroundUser extends AbstractTimestampEntity<String> {
     @Id
     private String id; // sub of the JWT token
 
+    @Column(name = "username")
+    private String username;
+
+    @Column(name = "email")
     private String email;
+
+    @Column(name = "first_name")
     private String firstName;
+
+    @Column(name = "last_name")
     private String lastName;
+
+    @Column(name = "display_name")
     private String displayName;
 
     @NotNull
@@ -32,6 +43,14 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
 
     public void setId(String id) {
         this.id = id;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
     }
 
     public String getEmail() {

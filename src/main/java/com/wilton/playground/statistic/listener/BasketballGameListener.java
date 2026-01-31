@@ -20,13 +20,11 @@ import org.apache.commons.collections4.MapUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.ArgumentValue;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -43,8 +41,8 @@ public class BasketballGameListener {
         this.gameParticipantService = gameParticipantService;
     }
 
-    @Async // Run in background thread so user doesn't wait
-    @EventListener // Standard listener is fine now!
+    //    @Async // Run in background thread so user doesn't wait
+    //    @EventListener // Standard listener is fine now!
     public void onScoreChange(BasketballScoreChangeEvent event) {
         Map<Long, InternalPointBasedGameTeamScore> scores =
                 basketballBoxScoreRepository.findAllGameScores(Set.of(event.gameId())).stream()
@@ -76,8 +74,8 @@ public class BasketballGameListener {
         gameParticipantService.updateTeamInstances(updateRequests, SecurityUtil.getSystemUser());
     }
 
-    @Async // Run in background thread so user doesn't wait
-    @EventListener
+    //    @Async // Run in background thread so user doesn't wait
+    //    @EventListener
     public void onGameStart(GameStartedEvent event) {
         Window<TeamInstance> teamInstances = gameParticipantService.getTeamInstancesByGameId(
                 event.id(),

@@ -3,6 +3,7 @@ A Playground user
 """
 type User implements Node {
     id: ID!
+    username: String!
     firstName: String!
     lastName: String!
     player: Player
@@ -14,6 +15,7 @@ The current authenticated user with private fields
 """
 type CurrentUser implements Node {
     id: ID!
+    username: String!
     firstName: String!
     lastName: String!
     email: String!
@@ -159,6 +161,11 @@ type ReadNotificationsResponse {
 
 type NotificationEvent {
     notification: Notification!
+}
+
+input QueryUserInput @oneOf {
+    id: ID
+    username: String
 }
 
 input UserSearchInput {
