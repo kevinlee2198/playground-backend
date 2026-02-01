@@ -44,6 +44,9 @@ dependencies {
 
     implementation("dev.cerbos:cerbos-sdk-java:0.16.0")
     implementation("org.apache.commons:commons-collections4:4.5.0")
+//	implementation("org.hibernate.orm:hibernate-spatial") {
+//		exclude(group = "org.geolatte", module = "geom")
+//	}
 
 	developmentOnly("org.springframework.boot:spring-boot-devtools")
 	developmentOnly("org.springframework.boot:spring-boot-docker-compose")

@@ -37,6 +37,49 @@ interface DeleteResponse {
   id: ID
 }
 
+interface HasLocation {
+  location: Location
+}
+
+type Location {
+  id: ID!
+  name: String
+  address: Address!
+  coordinates: Coordinates
+}
+
+type Address {
+  street: String!
+  city: String!
+  state: String!
+  postalCode: String!
+  country: String!
+}
+
+type Coordinates {
+  latitude: Float!
+  longitude: Float!
+}
+
+input LocationInput {
+  name: String
+  address: AddressInput!
+  coordinates: CoordinatesInput
+}
+
+input AddressInput {
+  street: String
+  city: String
+  state: String
+  postalCode: String
+  country: String!
+}
+
+input CoordinatesInput {
+  latitude: Float!
+  longitude: Float!
+}
+
 type Query {
   """
   Get a user by ID or username

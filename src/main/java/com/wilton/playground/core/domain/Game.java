@@ -3,15 +3,19 @@ package com.wilton.playground.core.domain;
 import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.common.domain.geo.Location;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
@@ -60,6 +64,10 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Enumerated(value = EnumType.STRING)
     private GameStatus gameStatus = GameStatus.SCHEDULED;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "location_id")
+    private Location location;
+
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<IndividualParticipant> individualParticipants = new HashSet<>();
 
@@ -97,6 +105,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setEndDate(Instant endDate) {
         this.endDate = endDate;
+    }
+
+    public Location getLocation() {
+        return location;
+    }
+
+    public void setLocation(Location location) {
+        this.location = location;
     }
 
     public Set<IndividualParticipant> getIndividualParticipants() {

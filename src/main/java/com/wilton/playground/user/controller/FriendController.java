@@ -20,7 +20,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -108,11 +107,9 @@ public class FriendController {
         return response;
     }
 
-    @BatchMapping(typeName = "PlaygroundUser")
+    @BatchMapping(typeName = "User")
     public Map<UserGraphQLDto, FriendshipGraphQLDto> friendship(
             List<UserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
-        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-
         ScrollPosition position = ScrollPosition.offset();
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
@@ -123,8 +120,8 @@ public class FriendController {
 
         boolean hasNext;
         do {
-            Window<Friendship> window =
-                    friendshipService.getFriendships(userIds, new Scrollable(position, limit, sort), principal);
+            Window<Friendship> window = friendshipService.getFriendships(
+                    usersById.keySet(), new Scrollable(position, limit, sort), principal);
 
             for (Friendship friendship : window) {
                 String nonPrincipalUserId;

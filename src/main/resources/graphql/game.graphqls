@@ -86,13 +86,14 @@ type GameParticipantConnection implements Connection {
 """
 A game for a sport.
 """
-type Game implements Node {
+type Game implements Node & HasLocation {
   id: ID!
   startDate: DateTime!
   endDate: DateTime
   sportType: SportType!
   sportSubtype: SportSubtype!
   gameStatus: GameStatus!
+  location: Location
   """
   Participants in a game. Relay / Connection pagination. Will either be teams or individuals
   """
@@ -461,6 +462,7 @@ Create a basketball game
 input CreateBasketballGameInput {
   startDate: DateTime!
   subtype: BasketballSubtype!
+  location: LocationInput
 }
 
 """
@@ -469,6 +471,7 @@ Create a football game
 input CreateFootballGameInput {
   startDate: DateTime!
   subtype: FootballSubtype!
+  location: LocationInput
 }
 
 """
@@ -477,11 +480,13 @@ Create a tennis game
 input CreateTennisGameInput {
   startDate: DateTime!
   subtype: TennisSubtype!
+  location: LocationInput
 }
 
 input UpdateGameInput {
   id: ID!
   startDate: DateTime
+  location: LocationInput
 }
 
 input DeleteGameInput {

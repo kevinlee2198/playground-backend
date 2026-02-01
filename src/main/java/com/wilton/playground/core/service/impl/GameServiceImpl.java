@@ -9,6 +9,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.AbstractConnectionService;
@@ -31,11 +32,14 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
     public static final String GAME_RESOURCE_NAME = "game";
 
     private final GameRepository gameRepository;
+    private final LocationService locationService;
 
     @Autowired
-    public GameServiceImpl(GameRepository gameRepository, PermissionService permissionService) {
+    public GameServiceImpl(
+            GameRepository gameRepository, PermissionService permissionService, LocationService locationService) {
         super(GAME_RESOURCE_NAME, permissionService);
         this.gameRepository = gameRepository;
+        this.locationService = locationService;
     }
 
     @Override
@@ -93,6 +97,11 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
         gameToSave.setSportType(request.getSportType());
         gameToSave.setSportSubtype(request.getSportSubtype());
         validateSportSubtype(gameToSave.getSportType(), gameToSave.getSportSubtype());
+
+        if (request.getLocation() != null) {
+            gameToSave.setLocation(locationService.saveLocation(request.getLocation()));
+        }
+
         return gameRepository.save(gameToSave);
     }
 
@@ -122,6 +131,8 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
             }
             game.setEndDate(endDate);
         });
+
+        callIfNotOmitted(request.getLocation(), location -> game.setLocation(locationService.saveLocation(location)));
         return gameRepository.save(game);
     }
 
