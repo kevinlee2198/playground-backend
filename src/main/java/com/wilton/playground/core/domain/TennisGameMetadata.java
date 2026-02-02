@@ -1,6 +1,6 @@
 package com.wilton.playground.core.domain;
 
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -33,7 +33,7 @@ public final class TennisGameMetadata extends AbstractAuditingEntity<Long> imple
     @NotNull
     @Enumerated(EnumType.STRING)
     @Column(name = "subtype", updatable = false)
-    private SportType.SportSubtype subtype;
+    private SportSubtype subtype;
 
     @Column(name = "best_of")
     private Integer bestOf;
@@ -57,11 +57,11 @@ public final class TennisGameMetadata extends AbstractAuditingEntity<Long> imple
         this.game = game;
     }
 
-    public SportType.SportSubtype getSubtype() {
+    public SportSubtype getSubtype() {
         return subtype;
     }
 
-    public void setSubtype(SportType.SportSubtype subtype) {
+    public void setSubtype(SportSubtype subtype) {
         this.subtype = subtype;
     }
 

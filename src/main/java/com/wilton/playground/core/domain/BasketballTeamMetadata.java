@@ -4,14 +4,13 @@ import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
-import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.validation.constraints.NotNull;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * Basketball-specific team participant metadata.
@@ -22,16 +21,12 @@ public final class BasketballTeamMetadata extends AbstractAuditingEntity<Long>
         implements TeamParticipantMetadataEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "basketball_team_metadata_seq_gen")
-    @SequenceGenerator(
-            name = "basketball_team_metadata_seq_gen",
-            sequenceName = "basketball_team_metadata_seq",
-            allocationSize = 50)
     private Long id;
 
-    @NotNull
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "team_instance_id", unique = true, nullable = false)
+    @MapsId
+    @JoinColumn(name = "team_instance_id")
+    @OnDelete(action = OnDeleteAction.CASCADE)
     private TeamInstance teamInstance;
 
     @Column(name = "score", nullable = false)

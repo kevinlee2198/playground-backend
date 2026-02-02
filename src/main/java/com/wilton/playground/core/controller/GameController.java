@@ -53,8 +53,12 @@ import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -62,6 +66,7 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
@@ -187,10 +192,78 @@ public class GameController {
         }
     }
 
-    @SchemaMapping(typeName = "Game", field = "metadata")
-    public Object gameMetadata(GameGraphQLDto game) {
-        Game entity = gameService.getGameStrict(game.getId());
-        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(entity);
+    @BatchMapping(typeName = "Game", field = "metadata")
+    public Map<GameGraphQLDto, Object> gameMetadata(List<GameGraphQLDto> games) {
+        Map<GameGraphQLDto, Object> result = new HashMap<>();
+        games.stream()
+                .collect(Collectors.groupingBy(GameGraphQLDto::getSportType))
+                .forEach((sportType, gamesForSport) -> {
+                    List<Long> gameIds =
+                            gamesForSport.stream().map(GameGraphQLDto::getId).toList();
+                    Scrollable scrollable =
+                            new Scrollable(ScrollPosition.offset(), Limit.of(gameIds.size()), Sort.by("id"));
+                    Map<Long, GameMetadataEntity> metadataById =
+                            gameMetadataService.getGameMetadata(gameIds, sportType, scrollable).getContent().stream()
+                                    .collect(Collectors.toMap(GameMetadataEntity::getId, Function.identity()));
+                    for (GameGraphQLDto game : gamesForSport) {
+                        GameMetadataEntity metadata = metadataById.get(game.getId());
+                        result.put(game, metadata != null ? convertGameMetadata(metadata) : null);
+                    }
+                });
+        return result;
+    }
+
+    @BatchMapping(typeName = "TeamInstance", field = "metadata")
+    public Map<TeamInstanceGraphQLDto, Object> teamInstanceMetadata(List<TeamInstanceGraphQLDto> teamInstances) {
+        Map<TeamInstanceGraphQLDto, Object> result = new HashMap<>();
+        teamInstances.stream()
+                .collect(Collectors.groupingBy(TeamInstanceGraphQLDto::getSportType))
+                .forEach((sportType, instancesForSport) -> {
+                    List<Long> ids = instancesForSport.stream()
+                            .map(TeamInstanceGraphQLDto::getId)
+                            .toList();
+                    Scrollable scrollable =
+                            new Scrollable(ScrollPosition.offset(), Limit.of(ids.size()), Sort.by("id"));
+                    Map<Long, TeamParticipantMetadataEntity> metadataById =
+                            participantMetadataService.getTeamMetadata(ids, sportType, scrollable).getContent().stream()
+                                    .collect(Collectors.toMap(
+                                            TeamParticipantMetadataEntity::getId, Function.identity()));
+                    for (TeamInstanceGraphQLDto ti : instancesForSport) {
+                        TeamParticipantMetadataEntity metadata = metadataById.get(ti.getId());
+                        result.put(ti, metadata != null ? convertTeamMetadata(metadata) : null);
+                    }
+                });
+        return result;
+    }
+
+    @BatchMapping(typeName = "IndividualParticipant", field = "metadata")
+    public Map<IndividualParticipantGraphQLDto, Object> individualParticipantMetadata(
+            List<IndividualParticipantGraphQLDto> individualParticipants) {
+        Map<IndividualParticipantGraphQLDto, Object> result = new HashMap<>();
+        individualParticipants.stream()
+                .collect(Collectors.groupingBy(IndividualParticipantGraphQLDto::getSportType))
+                .forEach((sportType, participantsForSport) -> {
+                    List<Long> ids = participantsForSport.stream()
+                            .map(IndividualParticipantGraphQLDto::getId)
+                            .toList();
+                    Scrollable scrollable =
+                            new Scrollable(ScrollPosition.offset(), Limit.of(ids.size()), Sort.by("id"));
+                    Map<Long, IndividualParticipantMetadataEntity> metadataById =
+                            participantMetadataService
+                                    .getIndividualMetadata(ids, sportType, scrollable)
+                                    .getContent()
+                                    .stream()
+                                    .collect(Collectors.toMap(
+                                            IndividualParticipantMetadataEntity::getId, Function.identity()));
+                    for (IndividualParticipantGraphQLDto ip : participantsForSport) {
+                        IndividualParticipantMetadataEntity metadata = metadataById.get(ip.getId());
+                        result.put(ip, metadata != null ? convertIndividualMetadata(metadata) : null);
+                    }
+                });
+        return result;
+    }
+
+    private Object convertGameMetadata(GameMetadataEntity metadata) {
         return switch (metadata) {
             case BasketballGameMetadata m -> conversionService.convert(m, BasketballGameMetadataGraphQLDto.class);
             case TennisGameMetadata m -> conversionService.convert(m, TennisGameMetadataGraphQLDto.class);
@@ -198,18 +271,7 @@ public class GameController {
         };
     }
 
-    @SchemaMapping(typeName = "TeamInstance", field = "metadata")
-    public Object teamInstanceMetadata(TeamInstanceGraphQLDto teamInstance) {
-        SportType sportType = teamInstance.getSportType();
-        if (sportType == null) {
-            TeamInstance entity = gameParticipantService.getTeamInstanceStrict(teamInstance.getId());
-            sportType = entity.getGame().getSportType();
-        }
-        TeamParticipantMetadataEntity metadata =
-                participantMetadataService.getTeamMetadata(teamInstance.getId(), sportType);
-        if (metadata == null) {
-            return null;
-        }
+    private Object convertTeamMetadata(TeamParticipantMetadataEntity metadata) {
         return switch (metadata) {
             case BasketballTeamMetadata m ->
                 conversionService.convert(m, BasketballParticipantMetadataGraphQLDto.class);
@@ -218,14 +280,7 @@ public class GameController {
         };
     }
 
-    @SchemaMapping(typeName = "IndividualParticipant", field = "metadata")
-    public Object individualParticipantMetadata(IndividualParticipantGraphQLDto individualParticipant) {
-        SportType sportType = individualParticipant.getSportType();
-        IndividualParticipantMetadataEntity metadata =
-                participantMetadataService.getIndividualMetadata(individualParticipant.getId(), sportType);
-        if (metadata == null) {
-            return null;
-        }
+    private Object convertIndividualMetadata(IndividualParticipantMetadataEntity metadata) {
         return switch (metadata) {
             case BasketballIndividualMetadata m ->
                 conversionService.convert(m, BasketballParticipantMetadataGraphQLDto.class);

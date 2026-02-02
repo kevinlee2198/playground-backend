@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.domain.BasketballIndividualMetadata;
 import com.wilton.playground.core.domain.BasketballTeamMetadata;
 import com.wilton.playground.core.domain.FootballIndividualMetadata;
@@ -18,7 +19,12 @@ import com.wilton.playground.core.repository.FootballTeamMetadataRepository;
 import com.wilton.playground.core.repository.TennisIndividualMetadataRepository;
 import com.wilton.playground.core.repository.TennisTeamMetadataRepository;
 import com.wilton.playground.core.service.ParticipantMetadataService;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -101,42 +107,87 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
 
     @Override
     @Transactional(readOnly = true)
-    public TeamParticipantMetadataEntity getTeamMetadata(Long teamInstanceId, SportType sportType) {
+    public Optional<TeamParticipantMetadataEntity> getTeamMetadata(Long teamInstanceId, SportType sportType) {
         return switch (sportType) {
             case BASKETBALL ->
                 basketballTeamMetadataRepository
                         .findByTeamInstanceId(teamInstanceId)
-                        .orElse(null);
+                        .map(m -> m);
             case TENNIS ->
                 tennisTeamMetadataRepository
                         .findByTeamInstanceId(teamInstanceId)
-                        .orElse(null);
+                        .map(m -> m);
             case FOOTBALL ->
                 footballTeamMetadataRepository
                         .findByTeamInstanceId(teamInstanceId)
-                        .orElse(null);
-            default -> null;
+                        .map(m -> m);
+            default -> Optional.empty();
         };
     }
 
     @Override
     @Transactional(readOnly = true)
-    public IndividualParticipantMetadataEntity getIndividualMetadata(
+    public Optional<IndividualParticipantMetadataEntity> getIndividualMetadata(
             Long individualParticipantId, SportType sportType) {
         return switch (sportType) {
             case BASKETBALL ->
                 basketballIndividualMetadataRepository
                         .findByIndividualParticipantId(individualParticipantId)
-                        .orElse(null);
+                        .map(m -> m);
             case TENNIS ->
                 tennisIndividualMetadataRepository
                         .findByIndividualParticipantId(individualParticipantId)
-                        .orElse(null);
+                        .map(m -> m);
             case FOOTBALL ->
                 footballIndividualMetadataRepository
                         .findByIndividualParticipantId(individualParticipantId)
-                        .orElse(null);
-            default -> null;
+                        .map(m -> m);
+            default -> Optional.empty();
+        };
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<TeamParticipantMetadataEntity> getTeamMetadata(
+            Collection<Long> teamInstanceIds, SportType sportType, Scrollable scrollable) {
+        return switch (sportType) {
+            case BASKETBALL ->
+                basketballTeamMetadataRepository
+                        .findByIdIn(teamInstanceIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            case TENNIS ->
+                tennisTeamMetadataRepository
+                        .findByIdIn(teamInstanceIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            case FOOTBALL ->
+                footballTeamMetadataRepository
+                        .findByIdIn(teamInstanceIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            default -> Window.from(List.of(), i -> ScrollPosition.offset());
+        };
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<IndividualParticipantMetadataEntity> getIndividualMetadata(
+            Collection<Long> individualParticipantIds, SportType sportType, Scrollable scrollable) {
+        return switch (sportType) {
+            case BASKETBALL ->
+                basketballIndividualMetadataRepository
+                        .findByIdIn(
+                                individualParticipantIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            case TENNIS ->
+                tennisIndividualMetadataRepository
+                        .findByIdIn(
+                                individualParticipantIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            case FOOTBALL ->
+                footballIndividualMetadataRepository
+                        .findByIdIn(
+                                individualParticipantIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            default -> Window.from(List.of(), i -> ScrollPosition.offset());
         };
     }
 }

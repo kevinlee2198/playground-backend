@@ -27,7 +27,7 @@ import java.util.Set;
 @Table(
         name = "team_instance",
         indexes = {@Index(name = "team_instance_game_name_id_idx", columnList = "game_id, name, id")})
-public non-sealed class TeamInstance extends AbstractAuditingEntity<Long> implements GameParticipant {
+public class TeamInstance extends AbstractAuditingEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "team_instance_seq_gen")
     @SequenceGenerator(name = "team_instance_seq_gen", sequenceName = "team_instance_seq", allocationSize = 50)

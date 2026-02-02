@@ -1,6 +1,6 @@
 package com.wilton.playground.core.domain;
 
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.SportType.SportSubtype;
 
 /**
  * Sealed interface for sport-specific game metadata entities.
@@ -8,5 +8,7 @@ import com.wilton.playground.common.core.SportType;
  */
 public sealed interface GameMetadataEntity permits BasketballGameMetadata, TennisGameMetadata, FootballGameMetadata {
 
-    SportType.SportSubtype getSubtype();
+    Long getId();
+
+    SportSubtype getSubtype();
 }

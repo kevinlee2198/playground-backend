@@ -11,7 +11,7 @@ public class BasketballGameMetadataToBasketballGameMetadataGraphQLDto
     public @Nullable BasketballGameMetadataGraphQLDto convert(BasketballGameMetadata source) {
         BasketballGameMetadataGraphQLDto destination = new BasketballGameMetadataGraphQLDto();
         destination.setSubtype(source.getSubtype());
-        destination.setPeriods(source.getPeriods() != null ? source.getPeriods() : 0);
+        destination.setPeriods(source.getPeriods());
         return destination;
     }
 }

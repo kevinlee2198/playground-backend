@@ -1,6 +1,6 @@
 package com.wilton.playground.core.domain;
 
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -33,7 +33,7 @@ public final class BasketballGameMetadata extends AbstractAuditingEntity<Long> i
     @NotNull
     @Enumerated(EnumType.STRING)
     @Column(name = "subtype", updatable = false)
-    private SportType.SportSubtype subtype;
+    private SportSubtype subtype;
 
     @Column(name = "periods")
     private Integer periods;
@@ -54,11 +54,11 @@ public final class BasketballGameMetadata extends AbstractAuditingEntity<Long> i
         this.game = game;
     }
 
-    public SportType.SportSubtype getSubtype() {
+    public SportSubtype getSubtype() {
         return subtype;
     }
 
-    public void setSubtype(SportType.SportSubtype subtype) {
+    public void setSubtype(SportSubtype subtype) {
         this.subtype = subtype;
     }
 

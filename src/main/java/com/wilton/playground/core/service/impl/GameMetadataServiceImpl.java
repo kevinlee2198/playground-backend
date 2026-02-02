@@ -1,6 +1,8 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.SportType.SportSubtype;
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.FootballGameMetadata;
@@ -15,7 +17,9 @@ import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.TennisGameMetadataRequest;
+import java.util.Collection;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,7 +67,28 @@ public class GameMetadataServiceImpl implements GameMetadataService {
 
     @Override
     @Transactional(readOnly = true)
-    public SportType.SportSubtype getSubtype(Game game) {
+    public Window<GameMetadataEntity> getGameMetadata(
+            Collection<Long> gameIds, SportType sportType, Scrollable scrollable) {
+        return switch (sportType) {
+            case BASKETBALL ->
+                basketballGameMetadataRepository
+                        .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            case TENNIS ->
+                tennisGameMetadataRepository
+                        .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            case FOOTBALL ->
+                footballGameMetadataRepository
+                        .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            default -> throw new UnsupportedOperationException("Metadata not supported for sport type: " + sportType);
+        };
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SportSubtype getSubtype(Game game) {
         return getGameMetadata(game).getSubtype();
     }
 

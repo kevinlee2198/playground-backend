@@ -4,7 +4,7 @@ import com.wilton.playground.common.core.SportType.SportSubtype;
 
 public class BasketballGameMetadataGraphQLDto {
     private SportSubtype subtype;
-    private int periods;
+    private Integer periods;
 
     public SportSubtype getSubtype() {
         return subtype;
@@ -14,11 +14,11 @@ public class BasketballGameMetadataGraphQLDto {
         this.subtype = subtype;
     }
 
-    public int getPeriods() {
+    public Integer getPeriods() {
         return periods;
     }
 
-    public void setPeriods(int periods) {
+    public void setPeriods(Integer periods) {
         this.periods = periods;
     }
 }

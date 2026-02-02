@@ -1,10 +1,12 @@
 package com.wilton.playground.core.controller.dto;
 
+import com.wilton.playground.common.core.SportType;
+
 public class TeamInstanceGraphQLDto implements GameParticipantGraphQLDto {
     private Long id;
     private String name;
     private String description;
-    private com.wilton.playground.common.core.SportType sportType;
+    private SportType sportType;
 
     public Long getId() {
         return id;
@@ -30,11 +32,11 @@ public class TeamInstanceGraphQLDto implements GameParticipantGraphQLDto {
         this.description = description;
     }
 
-    public com.wilton.playground.common.core.SportType getSportType() {
+    public SportType getSportType() {
         return sportType;
     }
 
-    public void setSportType(com.wilton.playground.common.core.SportType sportType) {
+    public void setSportType(SportType sportType) {
         this.sportType = sportType;
     }
 }

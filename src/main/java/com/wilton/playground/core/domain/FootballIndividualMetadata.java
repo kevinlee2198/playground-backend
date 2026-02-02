@@ -4,14 +4,13 @@ import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
-import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.validation.constraints.NotNull;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * Football-specific individual participant metadata.
@@ -22,16 +21,12 @@ public final class FootballIndividualMetadata extends AbstractAuditingEntity<Lon
         implements IndividualParticipantMetadataEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "football_individual_metadata_seq_gen")
-    @SequenceGenerator(
-            name = "football_individual_metadata_seq_gen",
-            sequenceName = "football_individual_metadata_seq",
-            allocationSize = 50)
     private Long id;
 
-    @NotNull
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "individual_participant_id", unique = true, nullable = false)
+    @MapsId
+    @JoinColumn(name = "individual_participant_id")
+    @OnDelete(action = OnDeleteAction.CASCADE)
     private IndividualParticipant individualParticipant;
 
     @Column(name = "score", nullable = false)

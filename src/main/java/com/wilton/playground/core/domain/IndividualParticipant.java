@@ -13,9 +13,8 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
-import java.util.Set;
-
 // Entity for games that don't have teams - i.e. individual sports like marathons or 100m dash
+
 @Entity
 @Table(
         name = "individual_participant",
@@ -23,7 +22,7 @@ import java.util.Set;
                 @UniqueConstraint(
                         name = "player_game_ux",
                         columnNames = {"game_id", "player_id"}))
-public non-sealed class IndividualParticipant extends AbstractAuditingEntity<Long> implements GameParticipant {
+public class IndividualParticipant extends AbstractAuditingEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "individual_participant_seq_gen")
     @SequenceGenerator(
@@ -65,9 +64,5 @@ public non-sealed class IndividualParticipant extends AbstractAuditingEntity<Lon
 
     public void setPlayer(Player player) {
         this.player = player;
-    }
-
-    public Set<Player> getPlayers() {
-        return Set.of();
     }
 }

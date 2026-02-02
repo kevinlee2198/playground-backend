@@ -1,8 +1,13 @@
 package com.wilton.playground.core.service;
 
+import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.SportType.SportSubtype;
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMetadataEntity;
 import com.wilton.playground.core.service.dto.GameMetadataRequest;
+import java.util.Collection;
+import org.springframework.data.domain.Window;
 
 /**
  * Service for managing sport-specific game metadata.
@@ -25,7 +30,7 @@ public interface GameMetadataService {
      * @param game the game entity
      * @return the sport subtype
      */
-    com.wilton.playground.common.core.SportType.SportSubtype getSubtype(Game game);
+    SportSubtype getSubtype(Game game);
 
     /**
      * Create game metadata from a request. Called during game creation.
@@ -44,4 +49,14 @@ public interface GameMetadataService {
      * @return the updated game metadata entity
      */
     GameMetadataEntity updateGameMetadata(Game game, GameMetadataRequest request);
+
+    /**
+     * Load game metadata for a set of game IDs of the same sport type.
+     *
+     * @param gameIds the game IDs to load metadata for
+     * @param sportType the sport type
+     * @param scrollable scroll position, limit, and sort
+     * @return window of game metadata entities
+     */
+    Window<GameMetadataEntity> getGameMetadata(Collection<Long> gameIds, SportType sportType, Scrollable scrollable);
 }
