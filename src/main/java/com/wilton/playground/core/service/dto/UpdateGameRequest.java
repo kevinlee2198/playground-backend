@@ -9,6 +9,7 @@ public class UpdateGameRequest {
     private ArgumentValue<Instant> startDate;
     private ArgumentValue<Instant> endDate;
     private ArgumentValue<Location> location;
+    private ArgumentValue<GameMetadataRequest> metadata;
 
     public Long getId() {
         return id;
@@ -40,5 +41,13 @@ public class UpdateGameRequest {
 
     public void setLocation(ArgumentValue<Location> location) {
         this.location = location;
+    }
+
+    public ArgumentValue<GameMetadataRequest> getMetadata() {
+        return metadata;
+    }
+
+    public void setMetadata(ArgumentValue<GameMetadataRequest> metadata) {
+        this.metadata = metadata;
     }
 }

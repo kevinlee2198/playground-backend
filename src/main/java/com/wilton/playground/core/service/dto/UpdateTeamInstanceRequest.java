@@ -1,6 +1,5 @@
 package com.wilton.playground.core.service.dto;
 
-import java.util.Map;
 import java.util.Set;
 import org.springframework.graphql.data.ArgumentValue;
 
@@ -9,7 +8,6 @@ public class UpdateTeamInstanceRequest {
     private ArgumentValue<String> name;
     private ArgumentValue<String> description;
     private ArgumentValue<Set<Long>> playerIds;
-    private ArgumentValue<Map<String, Object>> attributes;
 
     public Long getId() {
         return id;
@@ -41,13 +39,5 @@ public class UpdateTeamInstanceRequest {
 
     public void setPlayerIds(ArgumentValue<Set<Long>> playerIds) {
         this.playerIds = playerIds;
-    }
-
-    public ArgumentValue<Map<String, Object>> getAttributes() {
-        return attributes;
-    }
-
-    public void setAttributes(ArgumentValue<Map<String, Object>> attributes) {
-        this.attributes = attributes;
     }
 }

@@ -13,7 +13,7 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         UpdateGameRequest destination = new UpdateGameRequest();
         destination.setId(source.id());
         destination.setStartDate(source.startDate());
-        destination.setEndDate(ArgumentValue.ofNullable(null));
+        destination.setEndDate(ArgumentValue.omitted());
         return destination;
     }
 }

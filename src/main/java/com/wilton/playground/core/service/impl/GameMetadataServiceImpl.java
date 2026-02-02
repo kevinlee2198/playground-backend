@@ -1,0 +1,138 @@
+package com.wilton.playground.core.service.impl;
+
+import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.core.domain.BasketballGameMetadata;
+import com.wilton.playground.core.domain.FootballGameMetadata;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameMetadataEntity;
+import com.wilton.playground.core.domain.TennisGameMetadata;
+import com.wilton.playground.core.repository.BasketballGameMetadataRepository;
+import com.wilton.playground.core.repository.FootballGameMetadataRepository;
+import com.wilton.playground.core.repository.TennisGameMetadataRepository;
+import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.FootballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.GameMetadataRequest;
+import com.wilton.playground.core.service.dto.TennisGameMetadataRequest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class GameMetadataServiceImpl implements GameMetadataService {
+
+    private final BasketballGameMetadataRepository basketballGameMetadataRepository;
+    private final TennisGameMetadataRepository tennisGameMetadataRepository;
+    private final FootballGameMetadataRepository footballGameMetadataRepository;
+
+    @Autowired
+    public GameMetadataServiceImpl(
+            BasketballGameMetadataRepository basketballGameMetadataRepository,
+            TennisGameMetadataRepository tennisGameMetadataRepository,
+            FootballGameMetadataRepository footballGameMetadataRepository) {
+        this.basketballGameMetadataRepository = basketballGameMetadataRepository;
+        this.tennisGameMetadataRepository = tennisGameMetadataRepository;
+        this.footballGameMetadataRepository = footballGameMetadataRepository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public GameMetadataEntity getGameMetadata(Game game) {
+        return switch (game.getSportType()) {
+            case BASKETBALL ->
+                basketballGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("basketball_game_metadata", "game_id", game.getId()));
+            case TENNIS ->
+                tennisGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException("tennis_game_metadata", "game_id", game.getId()));
+            case FOOTBALL ->
+                footballGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException("football_game_metadata", "game_id", game.getId()));
+            default ->
+                throw new UnsupportedOperationException(
+                        "Metadata not supported for sport type: " + game.getSportType());
+        };
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SportType.SportSubtype getSubtype(Game game) {
+        return getGameMetadata(game).getSubtype();
+    }
+
+    @Override
+    @Transactional
+    public GameMetadataEntity createGameMetadata(Game game, GameMetadataRequest request) {
+        return switch (request) {
+            case BasketballGameMetadataRequest r -> {
+                BasketballGameMetadata metadata = new BasketballGameMetadata();
+                metadata.setGame(game);
+                metadata.setSubtype(r.subtype());
+                metadata.setPeriods(r.periods());
+                yield basketballGameMetadataRepository.save(metadata);
+            }
+            case TennisGameMetadataRequest r -> {
+                TennisGameMetadata metadata = new TennisGameMetadata();
+                metadata.setGame(game);
+                metadata.setSubtype(r.subtype());
+                metadata.setBestOf(r.bestOf());
+                metadata.setTiebreakFinalSet(r.tiebreakFinalSet());
+                yield tennisGameMetadataRepository.save(metadata);
+            }
+            case FootballGameMetadataRequest r -> {
+                FootballGameMetadata metadata = new FootballGameMetadata();
+                metadata.setGame(game);
+                metadata.setSubtype(r.subtype());
+                metadata.setPeriods(r.periods());
+                yield footballGameMetadataRepository.save(metadata);
+            }
+        };
+    }
+
+    @Override
+    @Transactional
+    public GameMetadataEntity updateGameMetadata(Game game, GameMetadataRequest request) {
+        return switch (request) {
+            case BasketballGameMetadataRequest r -> {
+                BasketballGameMetadata metadata = basketballGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("basketball_game_metadata", "game_id", game.getId()));
+                if (r.periods() != null) {
+                    metadata.setPeriods(r.periods());
+                }
+                yield basketballGameMetadataRepository.save(metadata);
+            }
+            case TennisGameMetadataRequest r -> {
+                TennisGameMetadata metadata = tennisGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException("tennis_game_metadata", "game_id", game.getId()));
+                if (r.bestOf() != null) {
+                    metadata.setBestOf(r.bestOf());
+                }
+                if (r.tiebreakFinalSet() != null) {
+                    metadata.setTiebreakFinalSet(r.tiebreakFinalSet());
+                }
+                yield tennisGameMetadataRepository.save(metadata);
+            }
+            case FootballGameMetadataRequest r -> {
+                FootballGameMetadata metadata = footballGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException("football_game_metadata", "game_id", game.getId()));
+                if (r.periods() != null) {
+                    metadata.setPeriods(r.periods());
+                }
+                yield footballGameMetadataRepository.save(metadata);
+            }
+        };
+    }
+}

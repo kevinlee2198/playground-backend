@@ -1,14 +1,13 @@
 package com.wilton.playground.core.service.dto;
 
 import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.common.domain.geo.Location;
 import java.time.Instant;
 
 public class CreateGameRequest {
     private Instant startDate;
     private SportType sportType;
-    private SportSubtype sportSubtype;
+    private GameMetadataRequest metadata;
     private Location location;
 
     public Instant getStartDate() {
@@ -27,12 +26,12 @@ public class CreateGameRequest {
         this.sportType = sportType;
     }
 
-    public SportType.SportSubtype getSportSubtype() {
-        return sportSubtype;
+    public GameMetadataRequest getMetadata() {
+        return metadata;
     }
 
-    public void setSportSubtype(SportType.SportSubtype sportSubtype) {
-        this.sportSubtype = sportSubtype;
+    public void setMetadata(GameMetadataRequest metadata) {
+        this.metadata = metadata;
     }
 
     public Location getLocation() {
