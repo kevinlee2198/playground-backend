@@ -55,11 +55,6 @@ public class Game extends AbstractAuditingEntity<Long> {
     private SportType sportType;
 
     @NotNull
-    @Column(name = "sport_subtype", updatable = false)
-    @Enumerated(value = EnumType.STRING)
-    private SportType.SportSubtype sportSubtype;
-
-    @NotNull
     @Column(name = "game_status")
     @Enumerated(value = EnumType.STRING)
     private GameStatus gameStatus = GameStatus.SCHEDULED;
@@ -146,14 +141,6 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setSportType(SportType sportType) {
         this.sportType = sportType;
-    }
-
-    public SportType.SportSubtype getSportSubtype() {
-        return sportSubtype;
-    }
-
-    public void setSportSubtype(SportType.SportSubtype sportSubtype) {
-        this.sportSubtype = sportSubtype;
     }
 
     public GameStatus getGameStatus() {

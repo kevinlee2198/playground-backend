@@ -1,0 +1,62 @@
+package com.wilton.playground.core.domain;
+
+import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotNull;
+
+/**
+ * Football-specific team participant metadata.
+ */
+@Entity
+@Table(name = "football_team_metadata")
+public final class FootballTeamMetadata extends AbstractAuditingEntity<Long> implements TeamParticipantMetadataEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "football_team_metadata_seq_gen")
+    @SequenceGenerator(
+            name = "football_team_metadata_seq_gen",
+            sequenceName = "football_team_metadata_seq",
+            allocationSize = 50)
+    private Long id;
+
+    @NotNull
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "team_instance_id", unique = true, nullable = false)
+    private TeamInstance teamInstance;
+
+    @Column(name = "score", nullable = false)
+    private int score = 0;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public TeamInstance getTeamInstance() {
+        return teamInstance;
+    }
+
+    public void setTeamInstance(TeamInstance teamInstance) {
+        this.teamInstance = teamInstance;
+    }
+
+    public int getScore() {
+        return score;
+    }
+
+    public void setScore(int score) {
+        this.score = score;
+    }
+}
