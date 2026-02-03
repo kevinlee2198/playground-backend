@@ -1,8 +1,6 @@
 package com.wilton.playground.core.service.dto;
 
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 
 public class CreateTeamInstanceRequest {
@@ -10,7 +8,6 @@ public class CreateTeamInstanceRequest {
     private String description;
     private Long gameId;
     private Set<Long> playerIds = new HashSet<>();
-    private Map<String, Object> attributes = new HashMap<>();
 
     public String getName() {
         return name;
@@ -42,13 +39,5 @@ public class CreateTeamInstanceRequest {
 
     public void setPlayerIds(Set<Long> playerIds) {
         this.playerIds = playerIds;
-    }
-
-    public Map<String, Object> getAttributes() {
-        return attributes;
-    }
-
-    public void setAttributes(Map<String, Object> attributes) {
-        this.attributes = attributes;
     }
 }

@@ -12,7 +12,6 @@ public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
         destination.setId(source.getId());
         destination.setGameStatus(source.getGameStatus());
         destination.setSportType(source.getSportType());
-        destination.setSportSubtype(source.getSportSubtype());
         destination.setStartDate(source.getStartDate());
         destination.setEndDate(source.getEndDate());
 

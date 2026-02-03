@@ -12,11 +12,9 @@ import com.wilton.playground.statistic.repository.BasketballBoxScoreRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.apache.commons.collections4.MapUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,7 +22,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -41,6 +38,7 @@ public class BasketballGameListener {
         this.gameParticipantService = gameParticipantService;
     }
 
+    // TODO: Migrate to use ParticipantMetadataService instead of attributes (removed from TeamInstance)
     //    @Async // Run in background thread so user doesn't wait
     //    @EventListener // Standard listener is fine now!
     public void onScoreChange(BasketballScoreChangeEvent event) {
@@ -56,24 +54,15 @@ public class BasketballGameListener {
         List<UpdateTeamInstanceRequest> updateRequests = new ArrayList<>();
 
         for (TeamInstance teamInstance : teamInstances) {
-            Map<String, Object> attributes = MapUtils.emptyIfNull(teamInstance.getAttributes());
-            Long existingPoints = (Long) attributes.get("points");
-            Long newPoints = scores.get(teamInstance.getId()).totalPoints();
-            if (Objects.equals(existingPoints, newPoints)) {
-                continue;
-            }
-
-            attributes.put("points", scores.get(teamInstance.getId()).totalPoints());
-
             UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
             request.setId(teamInstance.getId());
-            request.setAttributes(ArgumentValue.ofNullable(attributes));
             updateRequests.add(request);
         }
 
         gameParticipantService.updateTeamInstances(updateRequests, SecurityUtil.getSystemUser());
     }
 
+    // TODO: Migrate to use ParticipantMetadataService instead of attributes (removed from TeamInstance)
     //    @Async // Run in background thread so user doesn't wait
     //    @EventListener
     public void onGameStart(GameStartedEvent event) {
@@ -85,12 +74,8 @@ public class BasketballGameListener {
         List<UpdateTeamInstanceRequest> updateRequests = new ArrayList<>();
 
         for (TeamInstance teamInstance : teamInstances) {
-            Map<String, Object> attributes = MapUtils.emptyIfNull(teamInstance.getAttributes());
-            attributes.put("points", 0);
-
             UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
             request.setId(teamInstance.getId());
-            request.setAttributes(ArgumentValue.ofNullable(attributes));
             updateRequests.add(request);
         }
 

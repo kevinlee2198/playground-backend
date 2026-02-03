@@ -12,6 +12,7 @@ public class IndividualParticipantToIndividualParticipantGraphQLDto
         IndividualParticipantGraphQLDto destination = new IndividualParticipantGraphQLDto();
         destination.setId(source.getId());
         destination.setPlayerId(source.getPlayer().getId());
+        destination.setSportType(source.getGame().getSportType());
         return destination;
     }
 }

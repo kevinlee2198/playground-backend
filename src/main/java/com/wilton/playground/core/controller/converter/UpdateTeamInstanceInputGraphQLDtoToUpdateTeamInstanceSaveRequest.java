@@ -14,7 +14,6 @@ public class UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest
         destination.setName(source.name());
         destination.setDescription(source.description());
         destination.setPlayerIds(source.playerIds());
-        destination.setAttributes(source.attributes());
         return destination;
     }
 }

@@ -12,7 +12,7 @@ public class TeamInstanceToTeamGraphQLDto implements Converter<TeamInstance, Tea
         destination.setId(source.getId());
         destination.setName(source.getName());
         destination.setDescription(source.getDescription());
-        destination.setAttributes(source.getAttributes());
+        destination.setSportType(source.getGame().getSportType());
         return destination;
     }
 }

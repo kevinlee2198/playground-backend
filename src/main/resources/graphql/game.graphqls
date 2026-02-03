@@ -34,20 +34,70 @@ enum FootballSubtype {
   AMERICAN_FOOTBALL
 }
 
+# ============================================================================
+# Game Metadata
+# ============================================================================
+
 """
-Unified sport subtype enum for output types.
-The valid subtypes depend on the sportType field.
+Sport-specific game configuration and rules.
+Clients branch on Game.sportType and use inline fragments for sport-specific fields.
 """
-enum SportSubtype {
-  # Basketball
-  FIVE_ON_FIVE
-  THREE_ON_THREE
-  # Football
-  FLAG_FOOTBALL
-  AMERICAN_FOOTBALL
-  # Tennis
-  SINGLES
-  DOUBLES
+union GameMetadata = BasketballGameMetadata | TennisGameMetadata | FootballGameMetadata
+
+type BasketballGameMetadata {
+  subtype: BasketballSubtype!
+  """
+  Number of periods (e.g. 4 for quarters, 2 for halves)
+  """
+  periods: Int
+}
+
+type TennisGameMetadata {
+  subtype: TennisSubtype!
+  """
+  Number of sets to win the match (3 or 5)
+  """
+  bestOf: Int!
+  """
+  Whether a tiebreak is played in the final set
+  """
+  tiebreakFinalSet: Boolean!
+}
+
+type FootballGameMetadata {
+  subtype: FootballSubtype!
+  """
+  Number of periods (e.g. 4 for quarters, 2 for halves)
+  """
+  periods: Int
+}
+
+# ============================================================================
+# Participant Metadata
+# ============================================================================
+
+"""
+Sport-specific participant result data (scores, set wins, etc.).
+Clients branch on Game.sportType and use inline fragments for sport-specific fields.
+"""
+union ParticipantMetadata = BasketballParticipantMetadata | TennisParticipantMetadata | FootballParticipantMetadata
+
+type BasketballParticipantMetadata {
+  score: Int!
+}
+
+type TennisParticipantMetadata {
+  setsWon: Int!
+  sets: [TennisSetScore!]!
+}
+
+type TennisSetScore {
+  gamesWon: Int!
+  tiebreakPoints: Int
+}
+
+type FootballParticipantMetadata {
+  score: Int!
 }
 
 """
@@ -58,19 +108,18 @@ type TeamInstance implements Node & GameParticipant {
   name: String!
   description: String
   players: [Player!]!
-  """
-  Map of attributes - flexible for different types of teams
-  """
-  attributes: JSON!
+  metadata: ParticipantMetadata
 }
 
 type IndividualParticipant implements Node & GameParticipant {
   id: ID!
   player: Player!
+  metadata: ParticipantMetadata
 }
 
 interface GameParticipant implements Node {
   id: ID!
+  metadata: ParticipantMetadata
 }
 
 type GameParticipantEdge implements Edge {
@@ -91,8 +140,8 @@ type Game implements Node & HasLocation {
   startDate: DateTime!
   endDate: DateTime
   sportType: SportType!
-  sportSubtype: SportSubtype!
   gameStatus: GameStatus!
+  metadata: GameMetadata!
   location: Location
   """
   Participants in a game. Relay / Connection pagination. Will either be teams or individuals
@@ -180,11 +229,6 @@ input AddTeamInstanceInput {
   name: String!
   description: String
   playerIds: [ID!]
-  """
-  Map of flexible attributes.
-  If null will be set to empty map.
-  """
-  attributes: JSON
 }
 
 """
@@ -222,11 +266,6 @@ input AddTeamInstanceData {
   name: String!
   description: String
   playerIds: [ID!]
-  """
-  Map of flexible attributes.
-  If null will be set to empty map.
-  """
-  attributes: JSON
 }
 
 """
@@ -276,18 +315,30 @@ input UpdateTeamInstanceInput {
   description: String
   playerIds: [ID!]
   """
-  Map of flexible attributes.
+  Sport-specific participant metadata (e.g. score).
   If null will not be updated.
   """
-  attributes: JSON
+  metadata: ParticipantMetadataInput
+}
+
+"""
+Update an individual participant.
+"""
+input UpdateIndividualParticipantInput {
+  id: ID!
+  """
+  Sport-specific participant metadata (e.g. score, sets won).
+  If null will not be updated.
+  """
+  metadata: ParticipantMetadataInput
 }
 
 """
 Update a participant in a game.
-Currently only team instances have updatable fields.
 """
 input UpdateGameParticipantInput @oneOf {
   teamInstance: UpdateTeamInstanceInput
+  individual: UpdateIndividualParticipantInput
 }
 
 type UpdateGameParticipantResponse {
@@ -306,12 +357,19 @@ input UpdateTeamInstancesInput {
 }
 
 """
+Update multiple individual participants.
+"""
+input UpdateIndividualParticipantsInput {
+  individuals: [UpdateIndividualParticipantInput!]!
+}
+
+"""
 Update multiple participants in a game.
-Currently only team instances have updatable fields.
 Schema enforces that all participants in a batch are the same type.
 """
 input UpdateGameParticipantsInput @oneOf {
   teamInstances: UpdateTeamInstancesInput
+  individuals: UpdateIndividualParticipantsInput
 }
 
 type UpdateGameParticipantsResponse {
@@ -446,6 +504,81 @@ type RemovePlayersFromTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
+# ============================================================================
+# Game Metadata Inputs
+# ============================================================================
+
+"""
+Create inputs require subtype. Update inputs (below) make subtype optional.
+"""
+input CreateBasketballGameMetadataInput {
+  subtype: BasketballSubtype!
+  periods: Int
+}
+
+input CreateTennisGameMetadataInput {
+  subtype: TennisSubtype!
+  bestOf: Int
+  tiebreakFinalSet: Boolean
+}
+
+input CreateFootballGameMetadataInput {
+  subtype: FootballSubtype!
+  periods: Int
+}
+
+input BasketballGameMetadataInput {
+  subtype: BasketballSubtype
+  periods: Int
+}
+
+input TennisGameMetadataInput {
+  subtype: TennisSubtype
+  bestOf: Int
+  tiebreakFinalSet: Boolean
+}
+
+input FootballGameMetadataInput {
+  subtype: FootballSubtype
+  periods: Int
+}
+
+# ============================================================================
+# Participant Metadata Inputs
+# ============================================================================
+
+input BasketballParticipantMetadataInput {
+  score: Int!
+}
+
+input TennisParticipantMetadataInput {
+  setsWon: Int!
+  sets: [TennisSetScoreInput!]!
+}
+
+input TennisSetScoreInput {
+  gamesWon: Int!
+  tiebreakPoints: Int
+}
+
+input FootballParticipantMetadataInput {
+  score: Int!
+}
+
+"""
+Sport-specific participant metadata. Exactly one must be provided.
+Must match the game's sport type.
+"""
+input ParticipantMetadataInput @oneOf {
+  basketball: BasketballParticipantMetadataInput
+  tennis: TennisParticipantMetadataInput
+  football: FootballParticipantMetadataInput
+}
+
+# ============================================================================
+# Create Game
+# ============================================================================
+
 """
 Sport-specific game configuration. Exactly one must be provided.
 The main SportType is derived from the sport config chosen.
@@ -461,8 +594,8 @@ Create a basketball game
 """
 input CreateBasketballGameInput {
   startDate: DateTime!
-  subtype: BasketballSubtype!
   location: LocationInput
+  metadata: CreateBasketballGameMetadataInput!
 }
 
 """
@@ -470,8 +603,8 @@ Create a football game
 """
 input CreateFootballGameInput {
   startDate: DateTime!
-  subtype: FootballSubtype!
   location: LocationInput
+  metadata: CreateFootballGameMetadataInput!
 }
 
 """
@@ -479,14 +612,29 @@ Create a tennis game
 """
 input CreateTennisGameInput {
   startDate: DateTime!
-  subtype: TennisSubtype!
   location: LocationInput
+  metadata: CreateTennisGameMetadataInput!
 }
 
 input UpdateGameInput {
   id: ID!
   startDate: DateTime
   location: LocationInput
+  """
+  Sport-specific game configuration. Must match the game's sport type.
+  If null will not be updated.
+  """
+  metadata: GameMetadataInput
+}
+
+"""
+Sport-specific game configuration for updates. Exactly one must be provided.
+Must match the game's sport type.
+"""
+input GameMetadataInput @oneOf {
+  basketball: BasketballGameMetadataInput
+  tennis: TennisGameMetadataInput
+  football: FootballGameMetadataInput
 }
 
 input DeleteGameInput {

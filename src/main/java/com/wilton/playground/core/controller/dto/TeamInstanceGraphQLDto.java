@@ -1,12 +1,12 @@
 package com.wilton.playground.core.controller.dto;
 
-import java.util.Map;
+import com.wilton.playground.common.core.SportType;
 
 public class TeamInstanceGraphQLDto implements GameParticipantGraphQLDto {
     private Long id;
     private String name;
     private String description;
-    private Map<String, Object> attributes;
+    private SportType sportType;
 
     public Long getId() {
         return id;
@@ -32,11 +32,11 @@ public class TeamInstanceGraphQLDto implements GameParticipantGraphQLDto {
         this.description = description;
     }
 
-    public Map<String, Object> getAttributes() {
-        return attributes;
+    public SportType getSportType() {
+        return sportType;
     }
 
-    public void setAttributes(Map<String, Object> attributes) {
-        this.attributes = attributes;
+    public void setSportType(SportType sportType) {
+        this.sportType = sportType;
     }
 }

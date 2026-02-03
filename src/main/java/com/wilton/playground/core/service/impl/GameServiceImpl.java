@@ -13,6 +13,7 @@ import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.AbstractConnectionService;
+import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -33,13 +34,18 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
 
     private final GameRepository gameRepository;
     private final LocationService locationService;
+    private final GameMetadataService gameMetadataService;
 
     @Autowired
     public GameServiceImpl(
-            GameRepository gameRepository, PermissionService permissionService, LocationService locationService) {
+            GameRepository gameRepository,
+            PermissionService permissionService,
+            LocationService locationService,
+            GameMetadataService gameMetadataService) {
         super(GAME_RESOURCE_NAME, permissionService);
         this.gameRepository = gameRepository;
         this.locationService = locationService;
+        this.gameMetadataService = gameMetadataService;
     }
 
     @Override
@@ -95,14 +101,18 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
         Game gameToSave = new Game();
         gameToSave.setStartDate(request.getStartDate());
         gameToSave.setSportType(request.getSportType());
-        gameToSave.setSportSubtype(request.getSportSubtype());
-        validateSportSubtype(gameToSave.getSportType(), gameToSave.getSportSubtype());
+        validateSportSubtype(gameToSave.getSportType(), request.getMetadata().getSubtype());
 
         if (request.getLocation() != null) {
             gameToSave.setLocation(locationService.saveLocation(request.getLocation()));
         }
 
-        return gameRepository.save(gameToSave);
+        Game savedGame = gameRepository.save(gameToSave);
+
+        // Create sport-specific metadata
+        gameMetadataService.createGameMetadata(savedGame, request.getMetadata());
+
+        return savedGame;
     }
 
     private void validateSportSubtype(SportType sportType, SportType.SportSubtype sportSubtype) {
@@ -133,6 +143,11 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
         });
 
         callIfNotOmitted(request.getLocation(), location -> game.setLocation(locationService.saveLocation(location)));
+
+        callIfNotOmitted(request.getMetadata(), metadata -> {
+            gameMetadataService.updateGameMetadata(game, metadata);
+        });
+
         return gameRepository.save(game);
     }
 

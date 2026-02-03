@@ -2,6 +2,12 @@ package com.wilton.playground.configuration.graphql;
 
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.BasketballGameMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.BasketballParticipantMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.FootballGameMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.FootballParticipantMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.TennisGameMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.TennisParticipantMetadataGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FileChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ImageChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
@@ -29,25 +35,55 @@ public class GraphQLConfig {
                         "GameParticipant",
                         typeWiring -> typeWiring.typeResolver(env -> {
                             Object javaObject = env.getObject();
-                            if (javaObject instanceof TeamInstanceGraphQLDto) {
-                                return env.getSchema().getObjectType("TeamInstance");
-                            } else if (javaObject instanceof IndividualParticipantGraphQLDto) {
-                                return env.getSchema().getObjectType("IndividualParticipant");
-                            }
-                            return null;
+                            return switch (javaObject) {
+                                case TeamInstanceGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("TeamInstance");
+                                case IndividualParticipantGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("IndividualParticipant");
+                                case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "ParticipantMetadata",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            return switch (javaObject) {
+                                case BasketballParticipantMetadataGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("BasketballParticipantMetadata");
+                                case FootballParticipantMetadataGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("FootballParticipantMetadata");
+                                case TennisParticipantMetadataGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("TennisParticipantMetadata");
+                                case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "GameMetadata",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            return switch (javaObject) {
+                                case BasketballGameMetadataGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("BasketballGameMetadata");
+                                case FootballGameMetadataGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("FootballGameMetadata");
+                                case TennisGameMetadataGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("TennisGameMetadata");
+                                case null, default -> null;
+                            };
                         }))
                 .type(
                         "ChatMessage",
                         typeWiring -> typeWiring.typeResolver(env -> {
                             Object javaObject = env.getObject();
-                            if (javaObject instanceof TextChatMessageGraphQLDto) {
-                                return env.getSchema().getObjectType("TextChatMessage");
-                            } else if (javaObject instanceof FileChatMessageGraphQLDto) {
-                                return env.getSchema().getObjectType("FileChatMessage");
-                            } else if (javaObject instanceof ImageChatMessageGraphQLDto) {
-                                return env.getSchema().getObjectType("ImageChatMessage");
-                            }
-                            return null;
+                            return switch (javaObject) {
+                                case TextChatMessageGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("TextChatMessage");
+                                case FileChatMessageGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("FileChatMessage");
+                                case ImageChatMessageGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("ImageChatMessage");
+                                case null, default -> null;
+                            };
                         }));
     }
 }

@@ -1,9 +1,7 @@
 package com.wilton.playground.core.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.common.domain.EntityAttributeConverter;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -19,7 +17,6 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -30,7 +27,7 @@ import java.util.Set;
 @Table(
         name = "team_instance",
         indexes = {@Index(name = "team_instance_game_name_id_idx", columnList = "game_id, name, id")})
-public non-sealed class TeamInstance extends AbstractAuditingEntity<Long> implements GameParticipant {
+public class TeamInstance extends AbstractAuditingEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "team_instance_seq_gen")
     @SequenceGenerator(name = "team_instance_seq_gen", sequenceName = "team_instance_seq", allocationSize = 50)
@@ -55,9 +52,6 @@ public non-sealed class TeamInstance extends AbstractAuditingEntity<Long> implem
             joinColumns = @JoinColumn(name = "team_id"),
             inverseJoinColumns = @JoinColumn(name = "player_id"))
     private Set<Player> players = new HashSet<>();
-
-    @Convert(converter = EntityAttributeConverter.class)
-    private Map<String, Object> attributes;
 
     public Long getId() {
         return id;
@@ -105,13 +99,5 @@ public non-sealed class TeamInstance extends AbstractAuditingEntity<Long> implem
 
     public void addPlayer(Player player) {
         this.players.add(player);
-    }
-
-    public Map<String, Object> getAttributes() {
-        return attributes;
-    }
-
-    public void setAttributes(Map<String, Object> attributes) {
-        this.attributes = attributes;
     }
 }
