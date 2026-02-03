@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
+import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
@@ -128,12 +129,15 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, game, PlaygroundResourceAction.UPDATE);
 
-        callIfNotOmitted(request.getStartDate(), startDate -> {
-            if (game.getEndDate() != null && startDate.isAfter(game.getEndDate())) {
-                throw new IllegalStateException("start date cannot be after end date");
-            }
-            game.setStartDate(startDate);
-        });
+        callIfNotOmittedRejectNull(
+                request.getStartDate(),
+                startDate -> {
+                    if (game.getEndDate() != null && startDate.isAfter(game.getEndDate())) {
+                        throw new IllegalStateException("start date cannot be after end date");
+                    }
+                    game.setStartDate(startDate);
+                },
+                "startDate");
 
         callIfNotOmitted(request.getEndDate(), endDate -> {
             if (game.getStartDate() != null && endDate != null && endDate.isBefore(game.getStartDate())) {

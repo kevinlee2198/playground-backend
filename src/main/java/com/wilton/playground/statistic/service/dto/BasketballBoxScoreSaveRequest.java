@@ -93,19 +93,19 @@ public class BasketballBoxScoreSaveRequest extends AbstractStatisticSaveRequest 
     public static class Builder {
         private Long playerId;
         private Long gameId;
-        private ArgumentValue<Integer> threePointersMade;
-        private ArgumentValue<Integer> threePointersAttempted;
-        private ArgumentValue<Integer> twoPointersMade;
-        private ArgumentValue<Integer> twoPointersAttempted;
-        private ArgumentValue<Integer> freeThrowsMade;
-        private ArgumentValue<Integer> freeThrowsAttempted;
-        private ArgumentValue<Integer> offensiveRebounds;
-        private ArgumentValue<Integer> defensiveRebounds;
-        private ArgumentValue<Integer> assists;
-        private ArgumentValue<Integer> steals;
-        private ArgumentValue<Integer> blocks;
-        private ArgumentValue<Integer> turnovers;
-        private ArgumentValue<Integer> personalFouls;
+        private ArgumentValue<Integer> threePointersMade = ArgumentValue.omitted();
+        private ArgumentValue<Integer> threePointersAttempted = ArgumentValue.omitted();
+        private ArgumentValue<Integer> twoPointersMade = ArgumentValue.omitted();
+        private ArgumentValue<Integer> twoPointersAttempted = ArgumentValue.omitted();
+        private ArgumentValue<Integer> freeThrowsMade = ArgumentValue.omitted();
+        private ArgumentValue<Integer> freeThrowsAttempted = ArgumentValue.omitted();
+        private ArgumentValue<Integer> offensiveRebounds = ArgumentValue.omitted();
+        private ArgumentValue<Integer> defensiveRebounds = ArgumentValue.omitted();
+        private ArgumentValue<Integer> assists = ArgumentValue.omitted();
+        private ArgumentValue<Integer> steals = ArgumentValue.omitted();
+        private ArgumentValue<Integer> blocks = ArgumentValue.omitted();
+        private ArgumentValue<Integer> turnovers = ArgumentValue.omitted();
+        private ArgumentValue<Integer> personalFouls = ArgumentValue.omitted();
 
         private Builder() {}
 

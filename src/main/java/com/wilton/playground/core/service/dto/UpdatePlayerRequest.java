@@ -4,12 +4,12 @@ import org.springframework.graphql.data.ArgumentValue;
 
 public class UpdatePlayerRequest {
     private Long id;
-    private ArgumentValue<String> firstName;
-    private ArgumentValue<String> lastName;
-    private ArgumentValue<Integer> age;
-    private ArgumentValue<Float> height;
-    private ArgumentValue<Float> weight;
-    private ArgumentValue<String> biography;
+    private ArgumentValue<String> firstName = ArgumentValue.omitted();
+    private ArgumentValue<String> lastName = ArgumentValue.omitted();
+    private ArgumentValue<Integer> age = ArgumentValue.omitted();
+    private ArgumentValue<Float> height = ArgumentValue.omitted();
+    private ArgumentValue<Float> weight = ArgumentValue.omitted();
+    private ArgumentValue<String> biography = ArgumentValue.omitted();
 
     public UpdatePlayerRequest() {}
 

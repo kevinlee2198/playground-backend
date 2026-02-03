@@ -6,10 +6,10 @@ import org.springframework.graphql.data.ArgumentValue;
 
 public class UpdateGameRequest {
     private Long id;
-    private ArgumentValue<Instant> startDate;
-    private ArgumentValue<Instant> endDate;
-    private ArgumentValue<Location> location;
-    private ArgumentValue<GameMetadataRequest> metadata;
+    private ArgumentValue<Instant> startDate = ArgumentValue.omitted();
+    private ArgumentValue<Instant> endDate = ArgumentValue.omitted();
+    private ArgumentValue<Location> location = ArgumentValue.omitted();
+    private ArgumentValue<GameMetadataRequest> metadata = ArgumentValue.omitted();
 
     public Long getId() {
         return id;

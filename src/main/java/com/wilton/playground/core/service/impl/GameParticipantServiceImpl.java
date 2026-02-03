@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.security.SecurityUtil.filterEntities;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
+import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.SportType.ParticipationType;
@@ -219,7 +220,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private void updateTeamInstance(UpdateTeamInstanceRequest request, TeamInstance teamInstance) {
-        callIfNotOmitted(request.getName(), teamInstance::setName);
+        callIfNotOmittedRejectNull(request.getName(), teamInstance::setName, "name");
         callIfNotOmitted(request.getDescription(), teamInstance::setDescription);
         callIfNotOmitted(
                 request.getPlayerIds(),

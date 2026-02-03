@@ -5,9 +5,9 @@ import org.springframework.graphql.data.ArgumentValue;
 
 public class UpdateTeamInstanceRequest {
     private Long id;
-    private ArgumentValue<String> name;
-    private ArgumentValue<String> description;
-    private ArgumentValue<Set<Long>> playerIds;
+    private ArgumentValue<String> name = ArgumentValue.omitted();
+    private ArgumentValue<String> description = ArgumentValue.omitted();
+    private ArgumentValue<Set<Long>> playerIds = ArgumentValue.omitted();
 
     public Long getId() {
         return id;

@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformAction;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
+import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -120,8 +121,8 @@ public class PlayerServiceImpl implements PlayerService {
         canUserPerformActionStrict(
                 permissionService, principal, PLAYER_RESOURCE_NAME, existingPlayer, PlaygroundResourceAction.UPDATE);
 
-        request.getFirstName().ifPresent(existingPlayer::setFirstName);
-        request.getLastName().ifPresent(existingPlayer::setLastName);
+        callIfNotOmittedRejectNull(request.getFirstName(), existingPlayer::setFirstName, "firstName");
+        callIfNotOmittedRejectNull(request.getLastName(), existingPlayer::setLastName, "lastName");
         callIfNotOmitted(request.getAge(), existingPlayer::setAge, 0);
         callIfNotOmitted(request.getHeight(), existingPlayer::setHeight);
         callIfNotOmitted(request.getWeight(), existingPlayer::setWeight);
