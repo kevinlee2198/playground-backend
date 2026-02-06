@@ -123,7 +123,7 @@ public class PlayerServiceImpl implements PlayerService {
 
         callIfNotOmittedRejectNull(request.getFirstName(), existingPlayer::setFirstName, "firstName");
         callIfNotOmittedRejectNull(request.getLastName(), existingPlayer::setLastName, "lastName");
-        callIfNotOmitted(request.getAge(), existingPlayer::setAge, 0);
+        callIfNotOmitted(request.getAge(), existingPlayer::setAge);
         callIfNotOmitted(request.getHeight(), existingPlayer::setHeight);
         callIfNotOmitted(request.getWeight(), existingPlayer::setWeight);
         callIfNotOmitted(request.getBiography(), existingPlayer::setBiography);

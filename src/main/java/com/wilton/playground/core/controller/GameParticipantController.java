@@ -1,6 +1,7 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.AddGameParticipantInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantResponseGraphQLDto;
@@ -26,10 +27,24 @@ import com.wilton.playground.core.controller.dto.UpdateGameParticipantInputGraph
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.BasketballParticipantMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.FootballParticipantMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.TennisParticipantMetadataGraphQLDto;
+import com.wilton.playground.core.domain.BasketballIndividualMetadata;
+import com.wilton.playground.core.domain.BasketballTeamMetadata;
+import com.wilton.playground.core.domain.FootballIndividualMetadata;
+import com.wilton.playground.core.domain.FootballTeamMetadata;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.IndividualParticipantMetadataEntity;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.TeamParticipantMetadataEntity;
+import com.wilton.playground.core.domain.TennisIndividualMetadata;
+import com.wilton.playground.core.domain.TennisTeamMetadata;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
@@ -65,16 +80,22 @@ public class GameParticipantController {
     private static final Logger log = LoggerFactory.getLogger(GameParticipantController.class);
 
     private final GameParticipantService gameParticipantService;
+    private final GameService gameService;
     private final PlayerService playerService;
+    private final ParticipantMetadataService participantMetadataService;
     private final ConversionService conversionService;
 
     @Autowired
     public GameParticipantController(
             GameParticipantService gameParticipantService,
+            GameService gameService,
             PlayerService playerService,
+            ParticipantMetadataService participantMetadataService,
             ConversionService conversionService) {
         this.gameParticipantService = gameParticipantService;
+        this.gameService = gameService;
         this.playerService = playerService;
+        this.participantMetadataService = participantMetadataService;
         this.conversionService = conversionService;
     }
 
@@ -89,12 +110,17 @@ public class GameParticipantController {
                     conversionService.convert(input.individual(), CreateIndividualParticipantRequest.class);
             IndividualParticipant individualParticipant =
                     gameParticipantService.createIndividualParticipant(request, principal);
-            participant = conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
+            IndividualParticipantGraphQLDto dto =
+                    conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
+            dto.setSportType(getSportType(input.individual().gameId()));
+            participant = dto;
         } else {
             CreateTeamInstanceRequest request =
                     conversionService.convert(input.teamInstance(), CreateTeamInstanceRequest.class);
             TeamInstance teamInstance = gameParticipantService.createTeamInstance(request, principal);
-            participant = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(getSportType(input.teamInstance().gameId()));
+            participant = dto;
         }
         AddGameParticipantResponseGraphQLDto response = new AddGameParticipantResponseGraphQLDto();
         response.setParticipant(participant);
@@ -110,16 +136,22 @@ public class GameParticipantController {
         List<GameParticipantGraphQLDto> participants = new ArrayList<>();
 
         if (input.teamInstances() != null) {
+            SportType sportType = getSportType(input.teamInstances().gameId());
             List<CreateTeamInstanceRequest> requests = input.teamInstances().teamInstances().stream()
                     .map(dto -> conversionService.convert(dto, CreateTeamInstanceRequest.class))
                     .peek(req -> req.setGameId(input.teamInstances().gameId()))
                     .toList();
             List<TeamInstance> teamInstances = gameParticipantService.createTeamInstances(requests, principal);
             teamInstances.stream()
-                    .map(savedTeamInstance ->
-                            conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class))
+                    .map(savedTeamInstance -> {
+                        TeamInstanceGraphQLDto dto =
+                                conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class);
+                        dto.setSportType(sportType);
+                        return (GameParticipantGraphQLDto) dto;
+                    })
                     .forEach(participants::add);
         } else {
+            SportType sportType = getSportType(input.individuals().gameId());
             List<CreateIndividualParticipantRequest> requests = input.individuals().playerIds().stream()
                     .map(playerId -> {
                         CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -131,8 +163,10 @@ public class GameParticipantController {
             for (CreateIndividualParticipantRequest request : requests) {
                 IndividualParticipant individualParticipant =
                         gameParticipantService.createIndividualParticipant(request, principal);
-                participants.add(
-                        conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class));
+                IndividualParticipantGraphQLDto dto =
+                        conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
+                dto.setSportType(sportType);
+                participants.add(dto);
             }
         }
         AddGameParticipantsResponseGraphQLDto response = new AddGameParticipantsResponseGraphQLDto();
@@ -151,7 +185,9 @@ public class GameParticipantController {
             UpdateTeamInstanceRequest request =
                     conversionService.convert(input.teamInstance(), UpdateTeamInstanceRequest.class);
             TeamInstance teamInstance = gameParticipantService.updateTeamInstance(request, principal);
-            participant = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(getSportType(teamInstance.getGame().getId()));
+            participant = dto;
         }
         UpdateGameParticipantResponseGraphQLDto response = new UpdateGameParticipantResponseGraphQLDto();
         response.setParticipant(participant);
@@ -170,10 +206,17 @@ public class GameParticipantController {
                     .map(dto -> conversionService.convert(dto, UpdateTeamInstanceRequest.class))
                     .toList();
             List<TeamInstance> savedTeamInstances = gameParticipantService.updateTeamInstances(requests, principal);
+            Set<Long> gameIds =
+                    savedTeamInstances.stream().map(ti -> ti.getGame().getId()).collect(Collectors.toSet());
+            Map<Long, SportType> sportTypes = getSportTypes(gameIds);
             savedTeamInstances.stream()
-                    .map(savedTeamInstance ->
-                            conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class))
-                    .map(dto -> (GameParticipantGraphQLDto) dto)
+                    .map(savedTeamInstance -> {
+                        TeamInstanceGraphQLDto dto =
+                                conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class);
+                        dto.setSportType(
+                                sportTypes.get(savedTeamInstance.getGame().getId()));
+                        return (GameParticipantGraphQLDto) dto;
+                    })
                     .forEach(participants::add);
         }
         UpdateGameParticipantsResponseGraphQLDto response = new UpdateGameParticipantsResponseGraphQLDto();
@@ -188,8 +231,10 @@ public class GameParticipantController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         TeamInstance teamInstance =
                 gameParticipantService.addPlayerToTeamInstance(input.teamInstanceId(), input.playerId(), principal);
+        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+        dto.setSportType(getSportType(teamInstance.getGame().getId()));
         AddPlayerToTeamInstanceResponseGraphQLDto response = new AddPlayerToTeamInstanceResponseGraphQLDto();
-        response.setTeamInstance(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class));
+        response.setTeamInstance(dto);
         return response;
     }
 
@@ -200,8 +245,10 @@ public class GameParticipantController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         TeamInstance teamInstance =
                 gameParticipantService.addPlayersToTeamInstance(input.teamInstanceId(), input.playerIds(), principal);
+        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+        dto.setSportType(getSportType(teamInstance.getGame().getId()));
         AddPlayersToTeamInstanceResponseGraphQLDto response = new AddPlayersToTeamInstanceResponseGraphQLDto();
-        response.setTeamInstance(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class));
+        response.setTeamInstance(dto);
         return response;
     }
 
@@ -212,8 +259,10 @@ public class GameParticipantController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         TeamInstance teamInstance = gameParticipantService.removePlayerFromTeamInstance(
                 input.teamInstanceId(), input.playerId(), principal);
+        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+        dto.setSportType(getSportType(teamInstance.getGame().getId()));
         RemovePlayerFromTeamInstanceResponseGraphQLDto response = new RemovePlayerFromTeamInstanceResponseGraphQLDto();
-        response.setTeamInstance(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class));
+        response.setTeamInstance(dto);
         return response;
     }
 
@@ -224,9 +273,11 @@ public class GameParticipantController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         TeamInstance teamInstance = gameParticipantService.removePlayersFromTeamInstance(
                 input.teamInstanceId(), input.playerIds(), principal);
+        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+        dto.setSportType(getSportType(teamInstance.getGame().getId()));
         RemovePlayersFromTeamInstanceResponseGraphQLDto response =
                 new RemovePlayersFromTeamInstanceResponseGraphQLDto();
-        response.setTeamInstance(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class));
+        response.setTeamInstance(dto);
         return response;
     }
 
@@ -277,6 +328,16 @@ public class GameParticipantController {
         return response;
     }
 
+    private Map<Long, SportType> getSportTypes(Set<Long> gameIds) {
+        Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(gameIds.size()), Sort.by("id"));
+        Window<Game> games = gameService.getGames(gameIds, scrollable);
+        return games.getContent().stream().collect(Collectors.toMap(Game::getId, Game::getSportType));
+    }
+
+    private SportType getSportType(Long gameId) {
+        return getSportTypes(Set.of(gameId)).get(gameId);
+    }
+
     @BatchMapping(typeName = "IndividualParticipant")
     public Map<IndividualParticipantGraphQLDto, PlayerGraphQLDto> player(
             List<IndividualParticipantGraphQLDto> individualParticipants,
@@ -307,6 +368,75 @@ public class GameParticipantController {
         } while (hasNext);
 
         return response;
+    }
+
+    @BatchMapping(typeName = "TeamInstance", field = "metadata")
+    public Map<TeamInstanceGraphQLDto, Object> teamInstanceMetadata(List<TeamInstanceGraphQLDto> teamInstances) {
+        Map<TeamInstanceGraphQLDto, Object> result = new HashMap<>();
+        teamInstances.stream()
+                .collect(Collectors.groupingBy(TeamInstanceGraphQLDto::getSportType))
+                .forEach((sportType, instancesForSport) -> {
+                    List<Long> ids = instancesForSport.stream()
+                            .map(TeamInstanceGraphQLDto::getId)
+                            .toList();
+                    Scrollable scrollable =
+                            new Scrollable(ScrollPosition.offset(), Limit.of(ids.size()), Sort.by("id"));
+                    Map<Long, TeamParticipantMetadataEntity> metadataById =
+                            participantMetadataService.getTeamMetadata(ids, sportType, scrollable).getContent().stream()
+                                    .collect(Collectors.toMap(
+                                            TeamParticipantMetadataEntity::getId, Function.identity()));
+                    for (TeamInstanceGraphQLDto ti : instancesForSport) {
+                        TeamParticipantMetadataEntity metadata = metadataById.get(ti.getId());
+                        result.put(ti, metadata != null ? convertTeamMetadata(metadata) : null);
+                    }
+                });
+        return result;
+    }
+
+    @BatchMapping(typeName = "IndividualParticipant", field = "metadata")
+    public Map<IndividualParticipantGraphQLDto, Object> individualParticipantMetadata(
+            List<IndividualParticipantGraphQLDto> individualParticipants) {
+        Map<IndividualParticipantGraphQLDto, Object> result = new HashMap<>();
+        individualParticipants.stream()
+                .collect(Collectors.groupingBy(IndividualParticipantGraphQLDto::getSportType))
+                .forEach((sportType, participantsForSport) -> {
+                    List<Long> ids = participantsForSport.stream()
+                            .map(IndividualParticipantGraphQLDto::getId)
+                            .toList();
+                    Scrollable scrollable =
+                            new Scrollable(ScrollPosition.offset(), Limit.of(ids.size()), Sort.by("id"));
+                    Map<Long, IndividualParticipantMetadataEntity> metadataById =
+                            participantMetadataService
+                                    .getIndividualMetadata(ids, sportType, scrollable)
+                                    .getContent()
+                                    .stream()
+                                    .collect(Collectors.toMap(
+                                            IndividualParticipantMetadataEntity::getId, Function.identity()));
+                    for (IndividualParticipantGraphQLDto ip : participantsForSport) {
+                        IndividualParticipantMetadataEntity metadata = metadataById.get(ip.getId());
+                        result.put(ip, metadata != null ? convertIndividualMetadata(metadata) : null);
+                    }
+                });
+        return result;
+    }
+
+    private Object convertTeamMetadata(TeamParticipantMetadataEntity metadata) {
+        return switch (metadata) {
+            case BasketballTeamMetadata m ->
+                conversionService.convert(m, BasketballParticipantMetadataGraphQLDto.class);
+            case TennisTeamMetadata m -> conversionService.convert(m, TennisParticipantMetadataGraphQLDto.class);
+            case FootballTeamMetadata m -> conversionService.convert(m, FootballParticipantMetadataGraphQLDto.class);
+        };
+    }
+
+    private Object convertIndividualMetadata(IndividualParticipantMetadataEntity metadata) {
+        return switch (metadata) {
+            case BasketballIndividualMetadata m ->
+                conversionService.convert(m, BasketballParticipantMetadataGraphQLDto.class);
+            case TennisIndividualMetadata m -> conversionService.convert(m, TennisParticipantMetadataGraphQLDto.class);
+            case FootballIndividualMetadata m ->
+                conversionService.convert(m, FootballParticipantMetadataGraphQLDto.class);
+        };
     }
 
     @BatchMapping(typeName = "TeamInstance")

@@ -4,7 +4,7 @@ public class PlayerGraphQLDto {
     private Long id;
     private String firstName;
     private String lastName;
-    private int age;
+    private Integer age;
     private Float height;
     private Float weight;
     private String biography;
@@ -33,11 +33,11 @@ public class PlayerGraphQLDto {
         this.lastName = lastName;
     }
 
-    public int getAge() {
+    public Integer getAge() {
         return age;
     }
 
-    public void setAge(int age) {
+    public void setAge(Integer age) {
         this.age = age;
     }
 

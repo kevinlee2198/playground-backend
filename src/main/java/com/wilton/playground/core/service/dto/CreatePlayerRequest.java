@@ -3,7 +3,7 @@ package com.wilton.playground.core.service.dto;
 public class CreatePlayerRequest {
     private String firstName;
     private String lastName;
-    private int age;
+    private Integer age;
     private Float height;
     private Float weight;
     private String biography;
@@ -24,11 +24,11 @@ public class CreatePlayerRequest {
         this.lastName = lastName;
     }
 
-    public int getAge() {
+    public Integer getAge() {
         return age;
     }
 
-    public void setAge(int age) {
+    public void setAge(Integer age) {
         this.age = age;
     }
 
