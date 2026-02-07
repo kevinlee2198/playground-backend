@@ -60,6 +60,16 @@ public class ChatRoomController {
 
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
+    public ChatRoomGraphQLDto directMessageChatRoom(
+            @Argument String userId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return chatRoomService
+                .getDirectMessageChatRoom(userId, principal)
+                .map(chatRoom -> conversionService.convert(chatRoom, ChatRoomGraphQLDto.class))
+                .orElse(null);
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @QueryMapping
     public Window<ChatRoomGraphQLDto> chatRooms(
             ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
@@ -69,7 +79,7 @@ public class ChatRoomController {
         Sort sort = Sort.by("lastModifiedDate").ascending().and(Sort.by("id").ascending());
 
         Window<ChatRoom> chatRooms = chatRoomService.getChatRooms(new Scrollable(position, limit, sort), principal);
-        return chatRooms.map(chatRoom -> conversionService.convert(chatRooms, ChatRoomGraphQLDto.class));
+        return chatRooms.map(chatRoom -> conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
     }
 
     @SchemaMapping(typeName = "ChatRoom", field = "members")

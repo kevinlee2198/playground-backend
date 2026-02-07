@@ -6,6 +6,7 @@ public class ChatRoomGraphQLDto {
     private Long id;
     private String name;
     private Instant createdDate;
+    private boolean directMessage;
 
     public Long getId() {
         return id;
@@ -29,5 +30,13 @@ public class ChatRoomGraphQLDto {
 
     public void setCreatedDate(Instant createdDate) {
         this.createdDate = createdDate;
+    }
+
+    public boolean isDirectMessage() {
+        return directMessage;
+    }
+
+    public void setDirectMessage(boolean directMessage) {
+        this.directMessage = directMessage;
     }
 }

@@ -12,6 +12,7 @@ public class CreateChatRoomInputGraphQLDtoToCreateChatRoomRequest
         CreateChatRoomRequest destination = new CreateChatRoomRequest();
         destination.setName(source.name());
         destination.setMembers(source.userIds());
+        destination.setDirectMessage(source.isDirectMessage());
         return destination;
     }
 }

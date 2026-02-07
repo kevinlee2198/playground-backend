@@ -99,7 +99,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     }
 
     private ChatMessage removeDeletedContent(ChatMessage chatMessage) {
-        if (chatMessage instanceof TextChatMessage) {
+        if (chatMessage.getDeletedDate() != null && chatMessage instanceof TextChatMessage) {
             ((TextChatMessage) chatMessage).setContent(null);
         }
         return chatMessage;

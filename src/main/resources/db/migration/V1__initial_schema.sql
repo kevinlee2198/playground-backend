@@ -39,7 +39,7 @@ CREATE TABLE playground_user
 -- Create GIN index on playground_user for trigram similarity search
 -- This index will speed up similarity searches across multiple text columns
 CREATE INDEX playground_user_search_idx ON playground_user
-    USING gin ((first_name || ' ' || last_name || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(email, '')) gin_trgm_ops);
+    USING gin ((first_name || ' ' || last_name || ' ' || COALESCE (display_name, '') || ' ' || COALESCE (email, '')) gin_trgm_ops);
 
 CREATE TABLE player
 (
@@ -131,13 +131,14 @@ CREATE INDEX basketball_box_score_player_id_idx ON basketball_box_score (player_
 CREATE TABLE chat_room
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_room_seq'),
-    name               TEXT NOT NULL,
+    name               TEXT    NOT NULL,
+    direct_message     BOOLEAN NOT NULL   DEFAULT FALSE,
     created_by         TEXT,
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ
 );
-
+CREATE INDEX chat_room_direct_message_idx ON chat_room (direct_message) WHERE direct_message = TRUE;
 
 CREATE TABLE chat_message
 (

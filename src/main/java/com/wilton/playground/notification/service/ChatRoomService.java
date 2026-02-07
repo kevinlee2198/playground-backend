@@ -26,4 +26,6 @@ public interface ChatRoomService {
     ChatRoomMember addChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal);
 
     Optional<ChatRoomMember> removeChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal);
+
+    Optional<ChatRoom> getDirectMessageChatRoom(String otherUserId, PlaygroundPrincipal principal);
 }

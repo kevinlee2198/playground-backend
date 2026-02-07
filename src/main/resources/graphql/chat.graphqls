@@ -104,6 +104,7 @@ type ChatRoom implements Node {
     id: ID!
     name: String!
     createdDate: DateTime!
+    isDirectMessage: Boolean!
 
     """
     Members of the room
@@ -140,6 +141,7 @@ type ChatRoomConnection implements Connection {
 input CreateChatRoomInput {
     name: String!
     userIds: [ID!]!
+    isDirectMessage: Boolean!
 }
 
 type CreateChatRoomResponse {

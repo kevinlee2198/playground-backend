@@ -27,6 +27,9 @@ public class ChatRoom extends AbstractAuditingEntity<Long> {
     @Column(name = "name")
     private String name;
 
+    @Column(name = "direct_message")
+    private boolean directMessage = false;
+
     @OneToMany(mappedBy = "chatRoom", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<ChatRoomMember> members = new HashSet<>();
 
@@ -47,6 +50,14 @@ public class ChatRoom extends AbstractAuditingEntity<Long> {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public boolean isDirectMessage() {
+        return directMessage;
+    }
+
+    public void setDirectMessage(boolean directMessage) {
+        this.directMessage = directMessage;
     }
 
     public Set<ChatRoomMember> getMembers() {

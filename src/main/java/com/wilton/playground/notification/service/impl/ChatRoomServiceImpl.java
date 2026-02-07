@@ -94,15 +94,25 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             throw new IllegalArgumentException("Cannot create empty chat room");
         }
 
+        if (request.isDirectMessage()) {
+            if (usersToAdd.size() != 1) {
+                throw new IllegalArgumentException("Direct message chat rooms must have exactly 2 members");
+            }
+            String otherUserId = usersToAdd.iterator().next();
+            Optional<ChatRoom> existingDm = findDirectMessageBetweenUsers(principal.id(), otherUserId);
+            if (existingDm.isPresent()) {
+                throw new IllegalStateException("A direct message chat room already exists between these users");
+            }
+        }
+
         // 1. Create the chat room
         ChatRoom chatRoom = new ChatRoom();
         chatRoom.setName(request.getName());
+        chatRoom.setDirectMessage(request.isDirectMessage());
         ChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
 
         // 2. Add the current user as the Admin
         ChatRoomMember creatorAdmin = createChatRoomMember(chatRoom, ChatRoomRole.OWNER, principal.id());
-
-        // Check if we can add the requested users
 
         // Add the users as chat room members
         usersToAdd.forEach(member -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, member));
@@ -181,6 +191,10 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     public ChatRoomMember addChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
+        if (chatRoom.isDirectMessage()) {
+            throw new IllegalArgumentException("Cannot add members to a direct message chat room");
+        }
+
         Optional<ChatRoomMember> chatRoomMemberOpt =
                 chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
         if (chatRoomMemberOpt.isPresent()) {
@@ -207,6 +221,10 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             Long chatRoomId, String userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
+        if (chatRoom.isDirectMessage()) {
+            throw new IllegalArgumentException("Cannot remove members from a direct message chat room");
+        }
+
         Optional<ChatRoomMember> chatRoomMemberOpt =
                 chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
         if (chatRoomMemberOpt.isPresent()) {
@@ -220,6 +238,19 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         event.setUserId(userId);
         broadcastChatMessageEvent(event);
         return chatRoomMemberOpt;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ChatRoom> getDirectMessageChatRoom(String otherUserId, PlaygroundPrincipal principal) {
+        return findDirectMessageBetweenUsers(principal.id(), otherUserId);
+    }
+
+    private Optional<ChatRoom> findDirectMessageBetweenUsers(String userId1, String userId2) {
+        return chatRoomRepository.findByDirectMessageTrueAndMembers_UserId(userId1).stream()
+                .filter(chatRoom -> chatRoom.getMembers().stream()
+                        .anyMatch(member -> member.getUser().getId().equals(userId2)))
+                .findFirst();
     }
 
     private void broadcastChatMessageEvent(ChatEvent event) {

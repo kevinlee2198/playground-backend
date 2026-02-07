@@ -163,6 +163,11 @@ type Query {
     before: String
   ): ChatRoomConnection!
   """
+  Find the direct message chat room between the current user and another user.
+  Returns null if no DM exists.
+  """
+  directMessageChatRoom(userId: ID!): ChatRoom
+  """
   Query and filter basketball box scores
   """
   basketballBoxScores(
