@@ -37,7 +37,11 @@ public final class TennisIndividualMetadata extends AbstractAuditingEntity<Long>
     @Column(name = "sets_won", nullable = false)
     private int setsWon = 0;
 
-    @OneToMany(mappedBy = "tennisIndividualMetadata", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(
+            mappedBy = "tennisIndividualMetadata",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true,
+            fetch = FetchType.EAGER)
     @OrderBy("setNumber ASC")
     private List<TennisSetScore> sets = new ArrayList<>();
 

@@ -2,10 +2,12 @@ package com.wilton.playground.user.domain;
 
 import com.wilton.playground.common.domain.AbstractTimestampEntity;
 import com.wilton.playground.common.domain.LocaleAttributeConverter;
+import com.wilton.playground.core.domain.Player;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
@@ -31,6 +33,9 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
 
     @Column(name = "display_name")
     private String displayName;
+
+    @OneToOne(mappedBy = "playgroundUser")
+    private Player player;
 
     @NotNull
     @Column(name = "locale")
@@ -83,6 +88,14 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
 
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
+    }
+
+    public Player getPlayer() {
+        return player;
+    }
+
+    public void setPlayer(Player player) {
+        this.player = player;
     }
 
     public Locale getLocale() {

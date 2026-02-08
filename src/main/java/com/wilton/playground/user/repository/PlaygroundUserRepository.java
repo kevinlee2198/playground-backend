@@ -13,4 +13,7 @@ public interface PlaygroundUserRepository extends JpaRepository<PlaygroundUser, 
     Optional<PlaygroundUser> findByUsername(String username);
 
     Window<PlaygroundUser> findByIdIn(Collection<String> ids, ScrollPosition position, Limit limit, Sort sort);
+
+    Window<PlaygroundUser> findByPlayer_IdIn(
+            Collection<Long> playerIds, ScrollPosition position, Limit limit, Sort sort);
 }

@@ -116,6 +116,12 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     }
 
     @Override
+    public Window<PlaygroundUser> getUsersFromPlayerIds(Collection<Long> playerIds, Scrollable scrollable) {
+        return playgroundUserRepository.findByPlayer_IdIn(
+                playerIds, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Window<PlaygroundUser> searchUsers(String query, Scrollable scrollable, PlaygroundPrincipal principal) {
         // Exclude the current user from search results

@@ -1,24 +1,123 @@
 package com.wilton.playground.core.listener;
 
+import com.wilton.playground.common.core.SportType.SportSubtype;
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.notification.NotificationTemplate;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.listener.dto.GameFinishedEvent;
 import com.wilton.playground.core.listener.dto.GameStartedEvent;
+import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.notification.service.NotificationService;
+import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 
 @Component
 public class GameNotificationListener {
     private static final Logger log = LoggerFactory.getLogger(GameNotificationListener.class);
 
-    @Async // Run in background thread so user doesn't wait
+    private final GameService gameService;
+    private final GameMetadataService gameMetadataService;
+    private final GameParticipantService gameParticipantService;
+    private final NotificationService notificationService;
+    private final PlaygroundUserService playgroundUserService;
+
+    @Autowired
+    public GameNotificationListener(
+            GameService gameService,
+            GameMetadataService gameMetadataService,
+            GameParticipantService gameParticipantService,
+            NotificationService notificationService,
+            PlaygroundUserService playgroundUserService) {
+        this.gameService = gameService;
+        this.gameMetadataService = gameMetadataService;
+        this.gameParticipantService = gameParticipantService;
+        this.notificationService = notificationService;
+        this.playgroundUserService = playgroundUserService;
+    }
+
+    @Async
     @EventListener
+    @Transactional
     public void onGameStart(GameStartedEvent event) {
-        // todo - let's move this to a factory method
-        //
-        // Safe to read from DB here because transaction is committed
-        log.info("Game started: " + event.id());
+        Game game = gameService.getGameStrict(event.id());
+        SportSubtype sportSubtype = gameMetadataService.getSubtype(game);
+
+        switch (sportSubtype.getParticipationType()) {
+            case TEAM -> sendNotificationsToTeamInstances(game);
+            case INDIVIDUAL -> sendNotificationsToIndividuals(game);
+        }
+    }
+
+    private void sendNotificationsToTeamInstances(Game game) {
+        Set<Long> teamInstanceIds =
+                game.getTeamInstances().stream().map(TeamInstance::getId).collect(Collectors.toSet());
+        if (CollectionUtils.isEmpty(teamInstanceIds)) {
+            return;
+        }
+
+        Map<Long, List<Player>> playersInTeamInstances =
+                gameParticipantService.getPlayersInTeamInstances(teamInstanceIds);
+
+        if (CollectionUtils.isEmpty(playersInTeamInstances)) {
+            return;
+        }
+
+        Set<Long> playerIds = playersInTeamInstances.values().stream()
+                .flatMap(Collection::stream)
+                .map(Player::getId)
+                .collect(Collectors.toSet());
+
+        Window<PlaygroundUser> playgroundUsers = playgroundUserService.getUsersFromPlayerIds(
+                playerIds, new Scrollable(ScrollPosition.offset(), Limit.of(playerIds.size()), Sort.unsorted()));
+
+        sendNotificationsToUsers(game, playgroundUsers);
+    }
+
+    private void sendNotificationsToIndividuals(Game game) {
+        Set<Long> playerIds = game.getIndividualParticipants().stream()
+                .map(IndividualParticipant::getPlayer)
+                .map(Player::getId)
+                .collect(Collectors.toSet());
+
+        Window<PlaygroundUser> playgroundUsers = playgroundUserService.getUsersFromPlayerIds(
+                playerIds, new Scrollable(ScrollPosition.offset(), Limit.of(playerIds.size()), Sort.unsorted()));
+
+        sendNotificationsToUsers(game, playgroundUsers);
+    }
+
+    private void sendNotificationsToUsers(Game game, Window<PlaygroundUser> playgroundUsers) {
+        List<CreateNotificationRequest> requests = playgroundUsers.stream()
+                .map(user -> CreateNotificationRequest.builder()
+                        .recipientId(user.getId())
+                        .template(NotificationTemplate.GAME_START)
+                        .tokenMap(Map.of("sportType", game.getSportType()))
+                        .build())
+                .toList();
+
+        notificationService.createNotification(requests);
     }
 
     @Async // Run in background thread so user doesn't wait

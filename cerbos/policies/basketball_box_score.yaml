@@ -8,6 +8,7 @@ resourcePolicy:
   rules:
     - actions:
         - create
+        - update
         - read
       effect: EFFECT_ALLOW
       roles:

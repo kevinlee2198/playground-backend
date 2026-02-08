@@ -37,6 +37,13 @@ public interface PlaygroundUserService {
     Window<PlaygroundUser> getUsers(Collection<String> ids, Scrollable scrollable);
 
     /**
+     *
+     * @param playerIds player IDs
+     * @return users
+     */
+    Window<PlaygroundUser> getUsersFromPlayerIds(Collection<Long> playerIds, Scrollable scrollable);
+
+    /**
      * Search for users with a similar name / email to the query string
      * @param query
      * @param scrollable
