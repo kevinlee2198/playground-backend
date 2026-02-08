@@ -164,17 +164,17 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     @Transactional
     public Optional<ChatMessage> deleteMessage(Long id, PlaygroundPrincipal principal) {
-        ChatRoom chatRoom =
-                chatRoomRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", id));
-        boolean isChatRoomMember = chatRoomMemberRepository
-                .findByChatRoomIdAndUserId(chatRoom.getId(), principal.id())
-                .isPresent();
         Optional<ChatMessage> chatMessageOptional = chatMessageRepository.findById(id);
         if (chatMessageOptional.isEmpty()) {
             return chatMessageOptional;
         }
-
         ChatMessage chatMessage = chatMessageOptional.get();
+
+        ChatRoom chatRoom = chatMessage.getRoom();
+        boolean isChatRoomMember = chatRoomMemberRepository
+                .findByChatRoomIdAndUserId(chatRoom.getId(), principal.id())
+                .isPresent();
+
         chatMessage.setDeletedDate(Instant.now());
 
         ChatMessage savedMessage = chatMessageRepository.save(chatMessage);
