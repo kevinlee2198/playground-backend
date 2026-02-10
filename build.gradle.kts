@@ -48,6 +48,10 @@ dependencies {
 //		exclude(group = "org.geolatte", module = "geom")
 //	}
 
+	// AWS
+	implementation(platform("software.amazon.awssdk:bom:2.41.23"))
+	implementation("software.amazon.awssdk:s3")
+
 	developmentOnly("org.springframework.boot:spring-boot-devtools")
 	developmentOnly("org.springframework.boot:spring-boot-docker-compose")
 //	runtimeOnly("com.h2database:h2")
