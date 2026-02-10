@@ -24,6 +24,7 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
+import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
@@ -47,6 +48,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private static final Logger log = LoggerFactory.getLogger(GameParticipantServiceImpl.class);
 
     private static final String TEAM_INSTANCE_RESOURCE_NAME = "team-instance";
+    private static final String INDIVIDUAL_PARTICIPANT_RESOURCE_NAME = "individual-participant";
 
     private final TeamInstanceRepository teamInstanceRepository;
     private final IndividualParticipantRepository individualParticipantRepository;
@@ -170,6 +172,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 teamInstance,
                 PlaygroundResourceAction.UPDATE);
         updateTeamInstance(request, teamInstance);
+        callIfNotOmitted(request.getMetadata(), metadataInput -> {
+            participantMetadataService.updateTeamMetadata(
+                    teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
+        });
         return teamInstanceRepository.save(teamInstance);
     }
 
@@ -193,6 +199,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
             if (teamInstance != null) {
                 updateTeamInstance(request, teamInstance);
+                callIfNotOmitted(request.getMetadata(), metadataInput -> {
+                    participantMetadataService.updateTeamMetadata(
+                            teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
+                });
             }
         }
 
@@ -228,6 +238,59 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         .map(playerRepository::getReferenceById)
                         .collect(Collectors.toSet())),
                 Set.of());
+    }
+
+    @Override
+    @Transactional
+    public IndividualParticipant updateIndividualParticipant(
+            UpdateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
+        IndividualParticipant individualParticipant = individualParticipantRepository
+                .findById(request.getId())
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(INDIVIDUAL_PARTICIPANT_RESOURCE_NAME, "id", request.getId()));
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
+                individualParticipant,
+                PlaygroundResourceAction.UPDATE);
+        callIfNotOmitted(request.getMetadata(), metadataInput -> {
+            participantMetadataService.updateIndividualMetadata(
+                    individualParticipant.getId(),
+                    individualParticipant.getGame().getSportType(),
+                    metadataInput);
+        });
+        return individualParticipant;
+    }
+
+    @Override
+    @Transactional
+    public List<IndividualParticipant> updateIndividualParticipants(
+            List<UpdateIndividualParticipantRequest> requests, PlaygroundPrincipal principal) {
+        Set<Long> ids =
+                requests.stream().map(UpdateIndividualParticipantRequest::getId).collect(Collectors.toSet());
+        List<IndividualParticipant> individualParticipants = individualParticipantRepository.findAllById(ids);
+        individualParticipants = filterEntities(
+                permissionService,
+                principal,
+                INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
+                individualParticipants,
+                PlaygroundResourceAction.UPDATE);
+
+        Map<Long, IndividualParticipant> participantMap = individualParticipants.stream()
+                .collect(Collectors.toMap(IndividualParticipant::getId, Function.identity()));
+
+        for (UpdateIndividualParticipantRequest request : requests) {
+            IndividualParticipant participant = participantMap.get(request.getId());
+            if (participant != null) {
+                callIfNotOmitted(request.getMetadata(), metadataInput -> {
+                    participantMetadataService.updateIndividualMetadata(
+                            participant.getId(), participant.getGame().getSportType(), metadataInput);
+                });
+            }
+        }
+
+        return new ArrayList<>(participantMap.values());
     }
 
     @Override

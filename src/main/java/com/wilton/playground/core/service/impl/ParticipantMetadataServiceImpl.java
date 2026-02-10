@@ -2,6 +2,9 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.TennisSetScoreInputGraphQLDto;
 import com.wilton.playground.core.domain.BasketballIndividualMetadata;
 import com.wilton.playground.core.domain.BasketballTeamMetadata;
 import com.wilton.playground.core.domain.FootballIndividualMetadata;
@@ -11,6 +14,7 @@ import com.wilton.playground.core.domain.IndividualParticipantMetadataEntity;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.TeamParticipantMetadataEntity;
 import com.wilton.playground.core.domain.TennisIndividualMetadata;
+import com.wilton.playground.core.domain.TennisSetScore;
 import com.wilton.playground.core.domain.TennisTeamMetadata;
 import com.wilton.playground.core.repository.BasketballIndividualMetadataRepository;
 import com.wilton.playground.core.repository.BasketballTeamMetadataRepository;
@@ -188,6 +192,126 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                                 individualParticipantIds, scrollable.position(), scrollable.limit(), scrollable.sort())
                         .map(m -> m);
             default -> Window.from(List.of(), i -> ScrollPosition.offset());
+        };
+    }
+
+    @Override
+    @Transactional
+    public TeamParticipantMetadataEntity updateTeamMetadata(
+            Long teamInstanceId, SportType sportType, ParticipantMetadataInputGraphQLDto metadataInput) {
+        return switch (sportType) {
+            case BASKETBALL -> {
+                if (metadataInput.basketball() == null) {
+                    throw new IllegalArgumentException(
+                            "Basketball metadata expected for sport type BASKETBALL but got: " + metadataInput);
+                }
+                BasketballTeamMetadata metadata = basketballTeamMetadataRepository
+                        .findByTeamInstanceId(teamInstanceId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "basketball-team-metadata", "teamInstanceId", teamInstanceId));
+                metadata.setScore(metadataInput.basketball().score());
+                yield basketballTeamMetadataRepository.save(metadata);
+            }
+            case TENNIS -> {
+                if (metadataInput.tennis() == null) {
+                    throw new IllegalArgumentException(
+                            "Tennis metadata expected for sport type TENNIS but got: " + metadataInput);
+                }
+                TennisTeamMetadata metadata = tennisTeamMetadataRepository
+                        .findByTeamInstanceId(teamInstanceId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "tennis-team-metadata", "teamInstanceId", teamInstanceId));
+                metadata.setSetsWon(metadataInput.tennis().setsWon());
+
+                // Replace sets: clear existing and add new ones
+                metadata.getSets().clear();
+                int setNumber = 1;
+                for (TennisSetScoreInputGraphQLDto setInput :
+                        metadataInput.tennis().sets()) {
+                    TennisSetScore setScore = new TennisSetScore();
+                    setScore.setSetNumber(setNumber++);
+                    setScore.setGamesWon(setInput.gamesWon());
+                    setScore.setTiebreakPoints(setInput.tiebreakPoints());
+                    setScore.setTennisTeamMetadata(metadata);
+                    metadata.getSets().add(setScore);
+                }
+                yield tennisTeamMetadataRepository.save(metadata);
+            }
+            case FOOTBALL -> {
+                if (metadataInput.football() == null) {
+                    throw new IllegalArgumentException(
+                            "Football metadata expected for sport type FOOTBALL but got: " + metadataInput);
+                }
+                FootballTeamMetadata metadata = footballTeamMetadataRepository
+                        .findByTeamInstanceId(teamInstanceId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "football-team-metadata", "teamInstanceId", teamInstanceId));
+                metadata.setScore(metadataInput.football().score());
+                yield footballTeamMetadataRepository.save(metadata);
+            }
+            default ->
+                throw new UnsupportedOperationException(
+                        "Team metadata update not supported for sport type: " + sportType);
+        };
+    }
+
+    @Override
+    @Transactional
+    public IndividualParticipantMetadataEntity updateIndividualMetadata(
+            Long individualParticipantId, SportType sportType, ParticipantMetadataInputGraphQLDto metadataInput) {
+        return switch (sportType) {
+            case BASKETBALL -> {
+                if (metadataInput.basketball() == null) {
+                    throw new IllegalArgumentException(
+                            "Basketball metadata expected for sport type BASKETBALL but got: " + metadataInput);
+                }
+                BasketballIndividualMetadata metadata = basketballIndividualMetadataRepository
+                        .findByIndividualParticipantId(individualParticipantId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "basketball-individual-metadata", "individualParticipantId", individualParticipantId));
+                metadata.setScore(metadataInput.basketball().score());
+                yield basketballIndividualMetadataRepository.save(metadata);
+            }
+            case TENNIS -> {
+                if (metadataInput.tennis() == null) {
+                    throw new IllegalArgumentException(
+                            "Tennis metadata expected for sport type TENNIS but got: " + metadataInput);
+                }
+                TennisIndividualMetadata metadata = tennisIndividualMetadataRepository
+                        .findByIndividualParticipantId(individualParticipantId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "tennis-individual-metadata", "individualParticipantId", individualParticipantId));
+                metadata.setSetsWon(metadataInput.tennis().setsWon());
+
+                // Replace sets: clear existing and add new ones
+                metadata.getSets().clear();
+                int setNumber = 1;
+                for (TennisSetScoreInputGraphQLDto setInput :
+                        metadataInput.tennis().sets()) {
+                    TennisSetScore setScore = new TennisSetScore();
+                    setScore.setSetNumber(setNumber++);
+                    setScore.setGamesWon(setInput.gamesWon());
+                    setScore.setTiebreakPoints(setInput.tiebreakPoints());
+                    setScore.setTennisIndividualMetadata(metadata);
+                    metadata.getSets().add(setScore);
+                }
+                yield tennisIndividualMetadataRepository.save(metadata);
+            }
+            case FOOTBALL -> {
+                if (metadataInput.football() == null) {
+                    throw new IllegalArgumentException(
+                            "Football metadata expected for sport type FOOTBALL but got: " + metadataInput);
+                }
+                FootballIndividualMetadata metadata = footballIndividualMetadataRepository
+                        .findByIndividualParticipantId(individualParticipantId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "football-individual-metadata", "individualParticipantId", individualParticipantId));
+                metadata.setScore(metadataInput.football().score());
+                yield footballIndividualMetadataRepository.save(metadata);
+            }
+            default ->
+                throw new UnsupportedOperationException(
+                        "Individual metadata update not supported for sport type: " + sportType);
         };
     }
 }

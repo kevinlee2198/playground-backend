@@ -2,6 +2,7 @@ package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.IndividualParticipantMetadataEntity;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -71,4 +72,26 @@ public interface ParticipantMetadataService {
      */
     Window<IndividualParticipantMetadataEntity> getIndividualMetadata(
             Collection<Long> individualParticipantIds, SportType sportType, Scrollable scrollable);
+
+    /**
+     * Update team participant metadata.
+     *
+     * @param teamInstanceId the team instance ID
+     * @param sportType the sport type
+     * @param metadataInput the metadata input
+     * @return the updated team metadata entity
+     */
+    TeamParticipantMetadataEntity updateTeamMetadata(
+            Long teamInstanceId, SportType sportType, ParticipantMetadataInputGraphQLDto metadataInput);
+
+    /**
+     * Update individual participant metadata.
+     *
+     * @param individualParticipantId the individual participant ID
+     * @param sportType the sport type
+     * @param metadataInput the metadata input
+     * @return the updated individual metadata entity
+     */
+    IndividualParticipantMetadataEntity updateIndividualMetadata(
+            Long individualParticipantId, SportType sportType, ParticipantMetadataInputGraphQLDto metadataInput);
 }

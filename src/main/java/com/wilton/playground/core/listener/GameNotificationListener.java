@@ -90,6 +90,10 @@ public class GameNotificationListener {
                 .map(Player::getId)
                 .collect(Collectors.toSet());
 
+        if (CollectionUtils.isEmpty(playerIds)) {
+            return;
+        }
+
         Window<PlaygroundUser> playgroundUsers = playgroundUserService.getUsersFromPlayerIds(
                 playerIds, new Scrollable(ScrollPosition.offset(), Limit.of(playerIds.size()), Sort.unsorted()));
 

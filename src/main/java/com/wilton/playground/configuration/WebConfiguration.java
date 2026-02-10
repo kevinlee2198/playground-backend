@@ -24,6 +24,7 @@ import com.wilton.playground.core.controller.converter.TennisIndividualMetadataT
 import com.wilton.playground.core.controller.converter.TennisSetScoreToTennisSetScoreGraphQLDto;
 import com.wilton.playground.core.controller.converter.TennisTeamMetadataToTennisParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.UpdateGameInputGraphQLDtoToUpdateGameRequest;
+import com.wilton.playground.core.controller.converter.UpdateIndividualParticipantInputGraphQLDtoToUpdateIndividualParticipantRequest;
 import com.wilton.playground.core.controller.converter.UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest;
 import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest;
 import com.wilton.playground.notification.controller.converter.AbstractChatEventToChatEventGraphQLDto;
@@ -101,6 +102,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new TennisSetScoreToTennisSetScoreGraphQLDto());
         registry.addConverter(new TennisTeamMetadataToTennisParticipantMetadataGraphQLDto());
         registry.addConverter(new UpdateGameInputGraphQLDtoToUpdateGameRequest());
+        registry.addConverter(new UpdateIndividualParticipantInputGraphQLDtoToUpdateIndividualParticipantRequest());
         registry.addConverter(new UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest());
         registry.addConverter(new UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest());
         registry.addConverter(new UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest());
