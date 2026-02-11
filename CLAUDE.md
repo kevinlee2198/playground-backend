@@ -48,6 +48,7 @@ Each module follows: `controller → service → repository → domain`
 - **Base entity**: All JPA entities extend `AbstractAuditingEntity<ID>` for audit fields
 - **Authorization**: Cerbos ABAC policies in `cerbos/policies/` directory
 - **Authentication**: Keycloak OAuth2 with JWT Bearer tokens
+- **Logging**: Use `org.slf4j.Logger` via `LoggerFactory.getLogger(ClassName.class)`
 
 ## GraphQL
 
