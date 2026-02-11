@@ -1,5 +1,6 @@
 package com.wilton.playground.common.file.service.impl;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.file.domain.ResourceKeyGenerator;
 import com.wilton.playground.common.file.domain.ResourceMetadata;
@@ -23,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -136,10 +138,48 @@ public class ResourceServiceImpl implements ResourceService {
     }
 
     @Override
+    @Transactional
+    public ResourceMetadata confirmAndLinkResource(
+            Long resourceId, String ownerEntityId, PlaygroundPrincipal principal) {
+        ResourceMetadata resourceMetadata = resourceMetadataRepository
+                .findByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
+                .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+
+        SecurityUtil.canUserPerformActionStrict(
+                permissionService, principal, RESOURCE_NAME, resourceMetadata, PlaygroundResourceAction.CONFIRM);
+
+        if (resourceMetadata.getStorageType() == ResourceStorageType.REMOTE) {
+            s3StorageClient.objectExists(resourceMetadata.getKey());
+        } else {
+            Path filePath = Path.of(storageProperties.getLocal().getPath(), resourceMetadata.getKey());
+            if (!Files.exists(filePath)) {
+                throw new ResourceNotFoundException(RESOURCE_NAME, "key", resourceMetadata.getKey());
+            }
+        }
+
+        resourceMetadata.setResourceStatus(ResourceStatus.PERMANENT);
+        resourceMetadata.setOwnerEntityId(ownerEntityId);
+        return resourceMetadataRepository.save(resourceMetadata);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<ResourceMetadata> getResourcesByOwner(ResourceOwnerType ownerType, String ownerEntityId) {
         return resourceMetadataRepository.findByOwnerTypeAndOwnerEntityIdAndResourceStatus(
                 ownerType, ownerEntityId, ResourceStatus.PERMANENT);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<ResourceMetadata> getResourcesByOwners(
+            ResourceOwnerType ownerType, Collection<String> ownerEntityIds, Scrollable scrollable) {
+        return resourceMetadataRepository.findByOwnerTypeAndOwnerEntityIdInAndResourceStatus(
+                ownerType,
+                ownerEntityIds,
+                ResourceStatus.PERMANENT,
+                scrollable.position(),
+                scrollable.limit(),
+                scrollable.sort());
     }
 
     @Override

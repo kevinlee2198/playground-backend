@@ -4,6 +4,7 @@ import com.wilton.playground.common.file.domain.ResourceMetadata;
 import com.wilton.playground.common.file.domain.ResourceOwnerType;
 import com.wilton.playground.common.file.domain.ResourceStatus;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
@@ -15,6 +16,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ResourceMetadataRepository extends JpaRepository<ResourceMetadata, Long> {
     List<ResourceMetadata> findByOwnerTypeAndOwnerEntityIdAndResourceStatus(
             ResourceOwnerType ownerType, String ownerEntityId, ResourceStatus resourceStatus);
+
+    Window<ResourceMetadata> findByOwnerTypeAndOwnerEntityIdInAndResourceStatus(
+            ResourceOwnerType ownerType,
+            Collection<String> ownerEntityIds,
+            ResourceStatus resourceStatus,
+            ScrollPosition position,
+            Limit limit,
+            Sort sort);
 
     Optional<ResourceMetadata> findByIdAndResourceStatus(Long id, ResourceStatus resourceStatus);
 

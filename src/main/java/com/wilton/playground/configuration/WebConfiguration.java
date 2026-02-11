@@ -1,5 +1,6 @@
 package com.wilton.playground.configuration;
 
+import com.wilton.playground.common.file.controller.converter.ResourceMetadataToResourceGraphQLDto;
 import com.wilton.playground.core.controller.converter.AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest;
 import com.wilton.playground.core.controller.converter.AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest;
 import com.wilton.playground.core.controller.converter.AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest;
@@ -92,6 +93,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new NotificationEventToNotificationEventGraphQLDto());
         registry.addConverter(new RenderedNotificationToNotificationGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
+        registry.addConverter(new ResourceMetadataToResourceGraphQLDto());
         registry.addConverter(new PlaygroundUserToUserGraphQLDto());
         registry.addConverter(new SaveBasketballBoxScoreInputGraphQLDtoToBasketballBoxScoreSaveRequest());
         registry.addConverter(new SendChatMessageInputGraphQLDtoToSendChatMessageRequest());

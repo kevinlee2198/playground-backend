@@ -1,18 +1,29 @@
 package com.wilton.playground.notification.controller.converter;
 
 import com.wilton.playground.notification.controller.dto.SendChatMessageInputGraphQLDto;
+import com.wilton.playground.notification.controller.dto.SendMediaChatMessageInputGraphQLDto;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
+import com.wilton.playground.notification.service.dto.SendMediaChatMessageRequest;
 import org.springframework.core.convert.converter.Converter;
 
 public class SendChatMessageInputGraphQLDtoToSendChatMessageRequest
         implements Converter<SendChatMessageInputGraphQLDto, SendChatMessageRequest> {
     @Override
     public SendChatMessageRequest convert(SendChatMessageInputGraphQLDto source) {
-        SendChatMessageRequest destination = null;
         if (source.textMessage() != null) {
-            destination =
-                    new SendTextChatMessageInputGraphQLDtoToSendTextChatMessageRequest().convert(source.textMessage());
+            return new SendTextChatMessageInputGraphQLDtoToSendTextChatMessageRequest().convert(source.textMessage());
+        } else if (source.mediaMessage() != null) {
+            return convertMediaMessage(source.mediaMessage());
         }
-        return destination;
+        return null;
+    }
+
+    private SendMediaChatMessageRequest convertMediaMessage(SendMediaChatMessageInputGraphQLDto source) {
+        SendMediaChatMessageRequest request = new SendMediaChatMessageRequest();
+        request.setChatRoomId(source.chatRoomId());
+        request.setReplyToId(source.replyToId());
+        request.setResourceId(source.resourceId());
+        request.setCaption(source.caption());
+        return request;
     }
 }

@@ -1,5 +1,7 @@
 package com.wilton.playground.configuration.graphql;
 
+import com.wilton.playground.common.file.controller.dto.FileResourceGraphQLDto;
+import com.wilton.playground.common.file.controller.dto.ImageResourceGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.BasketballGameMetadataGraphQLDto;
@@ -8,8 +10,7 @@ import com.wilton.playground.core.controller.dto.sport.FootballGameMetadataGraph
 import com.wilton.playground.core.controller.dto.sport.FootballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisParticipantMetadataGraphQLDto;
-import com.wilton.playground.notification.controller.dto.FileChatMessageGraphQLDto;
-import com.wilton.playground.notification.controller.dto.ImageChatMessageGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
 import graphql.schema.GraphQLScalarType;
 import org.springframework.context.annotation.Bean;
@@ -30,6 +31,11 @@ public class GraphQLConfig {
                         .name("DateTime")
                         .description("Custom DateTime scalar type")
                         .coercing(new DateTimeScalar())
+                        .build())
+                .scalar(GraphQLScalarType.newScalar()
+                        .name("Long")
+                        .description("Custom Long scalar type for 64-bit integers")
+                        .coercing(new LongScalar())
                         .build())
                 .type(
                         "GameParticipant",
@@ -78,10 +84,20 @@ public class GraphQLConfig {
                             return switch (javaObject) {
                                 case TextChatMessageGraphQLDto ignored ->
                                     env.getSchema().getObjectType("TextChatMessage");
-                                case FileChatMessageGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("FileChatMessage");
-                                case ImageChatMessageGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("ImageChatMessage");
+                                case MediaChatMessageGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("MediaChatMessage");
+                                case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "Resource",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            return switch (javaObject) {
+                                case ImageResourceGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("ImageResource");
+                                case FileResourceGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("FileResource");
                                 case null, default -> null;
                             };
                         }));

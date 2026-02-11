@@ -1,0 +1,161 @@
+# ============================================================================
+# Resource / File Management (v2)
+#
+# Resources are files (images, documents, videos) stored in S3.
+# Clients interact with resources through fields on parent types
+# (User.profilePicture, Game.media, MediaChatMessage.resource)
+# rather than through generic polymorphic queries.
+#
+# Backend-only concerns (ownerType, storageType, resourceStatus) are not
+# exposed in the public schema.
+# ============================================================================
+
+# ============================================================================
+# Resource Types
+# ============================================================================
+
+"""
+A stored file. Concrete types carry format-specific metadata.
+"""
+interface Resource implements Node {
+  id: ID!
+  filename: String!
+  """
+  File size in bytes.
+  """
+  size: Long!
+  mimeType: String!
+  """
+  Presigned download URL. Ephemeral — generated on demand by the resolver.
+  """
+  downloadUrl: String!
+  createdDate: DateTime!
+}
+
+"""
+An image resource with dimension and thumbnail metadata.
+Dimensions and thumbnail are extracted server-side after upload and may
+not be immediately available (null until processing completes).
+"""
+type ImageResource implements Resource & Node {
+  id: ID!
+  filename: String!
+  size: Long!
+  mimeType: String!
+  downloadUrl: String!
+  createdDate: DateTime!
+  width: Int
+  height: Int
+  """
+  Presigned URL for a smaller thumbnail variant.
+  Null if no thumbnail has been generated yet.
+  """
+  thumbnailUrl: String
+}
+
+"""
+A generic file resource (documents, etc.).
+"""
+type FileResource implements Resource & Node {
+  id: ID!
+  filename: String!
+  size: Long!
+  mimeType: String!
+  downloadUrl: String!
+  createdDate: DateTime!
+}
+
+# ============================================================================
+# Upload Flow — Phase 1: Request Upload
+#
+# Client calls requestUpload with file metadata and an upload context
+# that identifies what entity the resource will be attached to.
+# Server returns a presigned PUT URL for the client to upload directly to S3.
+# ============================================================================
+
+"""
+Identifies what entity the resource will be attached to.
+Enables per-context server-side validation (e.g., profile pictures must be images).
+"""
+input UploadContextInput @oneOf {
+  """
+  Upload a profile picture for the current user.
+  """
+  userProfilePicture: UserProfilePictureUploadContext
+  """
+  Upload media (photo/video) to a game.
+  """
+  gameMedia: GameMediaUploadContext
+  """
+  Upload a file/image to a chat room. The resource is linked to the
+  chat message when sendChatMessage is called with the resourceId.
+  For chat media, sendChatMessage is the confirmation step — do NOT
+  call confirmUpload separately.
+  """
+  chatMedia: ChatMediaUploadContext
+}
+
+input UserProfilePictureUploadContext {
+  """
+  If true, this is a placeholder upload (no resize support yet).
+  """
+  placeholder: Boolean
+}
+
+input GameMediaUploadContext {
+  gameId: ID!
+}
+
+input ChatMediaUploadContext {
+  chatRoomId: ID!
+}
+
+input RequestUploadInput {
+  filename: String!
+  mimeType: String!
+  size: Long!
+  context: UploadContextInput!
+}
+
+type RequestUploadResponse {
+  """
+  Presigned PUT URL. Client uploads file bytes directly to this URL.
+  Null when using LOCAL storage (dev environments only).
+  """
+  uploadUrl: String
+  """
+  Resource ID. Use this to confirm the upload (phase 2) or to
+  reference the resource when sending a chat message.
+  """
+  resourceId: ID!
+}
+
+# ============================================================================
+# Upload Flow — Phase 2: Confirm Upload
+#
+# After the client uploads the file to S3, it calls confirmUpload
+# to transition the resource from REQUESTED to PERMANENT.
+#
+# Exception: chat media resources are confirmed automatically when
+# sendChatMessage is called — no separate confirmUpload needed.
+# ============================================================================
+
+input ConfirmUploadInput {
+  resourceId: ID!
+}
+
+type ConfirmUploadResponse {
+  resource: Resource!
+}
+
+# ============================================================================
+# Delete Resource
+# ============================================================================
+
+input DeleteResourceInput {
+  resourceId: ID!
+}
+
+type DeleteResourceResponse implements DeleteResponse {
+  id: ID
+}

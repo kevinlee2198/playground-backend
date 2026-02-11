@@ -2,10 +2,12 @@ package com.wilton.playground.notification.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
+import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
@@ -13,6 +15,7 @@ import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
+import com.wilton.playground.notification.service.dto.SendMediaChatMessageRequest;
 import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
@@ -42,6 +45,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
+    private final ResourceService resourceService;
 
     @Autowired
     public ChatMessageServiceImpl(
@@ -50,13 +54,15 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             ChatRoomMemberRepository chatRoomMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
             ChatEventPublisher chatEventPublisher,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            ResourceService resourceService) {
         this.chatMessageRepository = chatMessageRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
+        this.resourceService = resourceService;
     }
 
     @Override
@@ -117,6 +123,12 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         ChatMessage chatMessageToSave = convertSendMessageRequestToChatMessage(request, principal);
         ChatMessage savedMessage = chatMessageRepository.save(chatMessageToSave);
+
+        // For media messages, confirm the resource and link it to the saved message
+        if (request instanceof SendMediaChatMessageRequest mediaRequest) {
+            resourceService.confirmAndLinkResource(
+                    mediaRequest.getResourceId(), savedMessage.getId().toString(), principal);
+        }
 
         // Update the chat room modified date
         chatRoom.setLastModifiedDate(Instant.now());
@@ -192,8 +204,10 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     private ChatMessage convertSendMessageRequestToChatMessage(
             SendChatMessageRequest request, PlaygroundPrincipal principal) {
-        if (request instanceof SendTextChatMessageRequest) {
-            return convertToTextChatMessage((SendTextChatMessageRequest) request, principal);
+        if (request instanceof SendTextChatMessageRequest textRequest) {
+            return convertToTextChatMessage(textRequest, principal);
+        } else if (request instanceof SendMediaChatMessageRequest mediaRequest) {
+            return convertToMediaChatMessage(mediaRequest, principal);
         }
         return null;
     }
@@ -201,12 +215,20 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private TextChatMessage convertToTextChatMessage(
             SendTextChatMessageRequest request, PlaygroundPrincipal principal) {
         TextChatMessage message = new TextChatMessage();
-        addCommonTextAttributes(request, message, principal);
+        addCommonAttributes(request, message, principal);
         message.setContent(request.getMessage());
         return message;
     }
 
-    private void addCommonTextAttributes(
+    private MediaChatMessage convertToMediaChatMessage(
+            SendMediaChatMessageRequest request, PlaygroundPrincipal principal) {
+        MediaChatMessage message = new MediaChatMessage();
+        addCommonAttributes(request, message, principal);
+        message.setCaption(request.getCaption());
+        return message;
+    }
+
+    private void addCommonAttributes(
             SendChatMessageRequest request, ChatMessage chatMessage, PlaygroundPrincipal principal) {
         chatMessage.setRoom(chatRoomRepository.getReferenceById(request.getChatRoomId()));
         chatMessage.setSender(playgroundUserRepository.getReferenceById(principal.id()));

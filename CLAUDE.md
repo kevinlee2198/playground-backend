@@ -55,7 +55,7 @@ Each module follows: `controller → service → repository → domain`
 - Endpoint: `POST /graphql`
 - GraphiQL UI: `GET /graphiql` (local/dev only)
 - WebSocket: `ws://localhost:8080/graphql` (subscriptions)
-- Custom scalars: `DateTime`, `JSON`
+- Custom scalars: `DateTime`, `JSON`, `Long` - new scalars should follow https://github.com/graphql-java/graphql-java-extended-scalars if they are present there
 - **IDs are unique per-type, not globally unique.** Types implement the `Node` interface for the `id: ID!` contract, but IDs come from separate database tables. Do not implement a generic `node(id: ID!)` query. When an operation needs to identify an entity that could be one of multiple types (e.g., removing a game participant), use `@oneOf` input to explicitly specify the type.
 - **ID types:** `User` and `CurrentUser` IDs are strings (JWT `sub` claim from Keycloak). All other types use BIGINT PostgreSQL primary keys.
 

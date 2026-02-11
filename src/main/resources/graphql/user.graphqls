@@ -8,6 +8,10 @@ type User implements Node {
     lastName: String!
     player: Player
     friendship: Friendship
+    """
+    The user's profile picture. Null if no profile picture has been set.
+    """
+    profilePicture: Resource
 }
 
 """
@@ -20,6 +24,10 @@ type CurrentUser implements Node {
     lastName: String!
     email: String!
     player: Player
+    """
+    The user's profile picture. Null if no profile picture has been set.
+    """
+    profilePicture: Resource
 }
 
 """

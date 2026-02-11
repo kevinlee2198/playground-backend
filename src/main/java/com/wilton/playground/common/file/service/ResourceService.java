@@ -1,12 +1,15 @@
 package com.wilton.playground.common.file.service;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.file.domain.ResourceMetadata;
 import com.wilton.playground.common.file.domain.ResourceOwnerType;
 import com.wilton.playground.common.file.service.dto.PresignedUrlResponse;
 import com.wilton.playground.common.file.service.dto.RequestUploadRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import org.springframework.data.domain.Window;
 
 /**
  * Manages resource (file) metadata and coordinates with storage for persistence.
@@ -85,6 +88,31 @@ public interface ResourceService {
      * @return list of confirmed resources; empty if none found
      */
     List<ResourceMetadata> getResourcesByOwner(ResourceOwnerType ownerType, String ownerEntityId);
+
+    /**
+     * Return PERMANENT resources belonging to the given owners.
+     *
+     * @param ownerType      the type of owner (USER, GAME, CHAT_MESSAGE)
+     * @param ownerEntityIds the owner IDs to look up
+     * @param scrollable     pagination parameters
+     * @return window of confirmed resources
+     */
+    Window<ResourceMetadata> getResourcesByOwners(
+            ResourceOwnerType ownerType, Collection<String> ownerEntityIds, Scrollable scrollable);
+
+    /**
+     * Confirm a resource and update its owner entity ID in a single operation.
+     *
+     * <p>Used by the chat message flow: the resource is initially created with
+     * {@code ownerEntityId = chatRoomId}. When the message is sent, this method
+     * confirms the resource and links it to the new message ID.
+     *
+     * @param resourceId    the ID of the resource metadata created in phase 1
+     * @param ownerEntityId the new owner entity ID (e.g., the saved message ID)
+     * @param principal     the authenticated user confirming the upload
+     * @return the updated resource metadata
+     */
+    ResourceMetadata confirmAndLinkResource(Long resourceId, String ownerEntityId, PlaygroundPrincipal principal);
 
     /**
      * Delete REQUESTED resources whose {@code createdDate} is before the given threshold.
