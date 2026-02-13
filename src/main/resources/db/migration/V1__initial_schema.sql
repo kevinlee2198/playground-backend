@@ -333,3 +333,214 @@ CREATE TABLE event_publication
 CREATE INDEX event_publication_status_idx ON event_publication (status);
 CREATE INDEX event_publication_listener_id_idx ON event_publication (listener_id);
 CREATE INDEX event_publication_event_type_idx ON event_publication (event_type);
+
+
+CREATE SEQUENCE resource_metadata_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+
+CREATE TABLE resource_metadata
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('resource_metadata_seq'),
+    owner_type         TEXT        NOT NULL,
+    owner_entity_id    TEXT        NOT NULL,
+    user_id            TEXT        NOT NULL REFERENCES playground_user (id),
+    filename           TEXT        NOT NULL,
+    key                TEXT        NOT NULL,
+    size               BIGINT      NOT NULL DEFAULT 0,
+    mime_type          TEXT        NOT NULL,
+    storage_type       TEXT        NOT NULL,
+    resource_status    TEXT        NOT NULL,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    created_by         TEXT,
+    last_modified_by   TEXT
+);
+
+CREATE INDEX resource_metadata_owner_idx ON resource_metadata (owner_type, owner_entity_id);
+CREATE INDEX resource_metadata_cleanup_idx ON resource_metadata (resource_status, created_date);
+CREATE INDEX resource_metadata_key_idx ON resource_metadata (key);
+
+
+-- ===============================
+-- Quartz Scheduler Tables
+-- https://github.com/quartz-scheduler/quartz/blob/main/quartz/src/main/resources/org/quartz/impl/jdbcjobstore/tables_postgres.sql
+-- ===============================
+CREATE TABLE qrtz_job_details
+(
+    sched_name        TEXT    NOT NULL,
+    job_name          TEXT    NOT NULL,
+    job_group         TEXT    NOT NULL,
+    description       TEXT,
+    job_class_name    TEXT    NOT NULL,
+    is_durable        BOOLEAN NOT NULL,
+    is_nonconcurrent  BOOLEAN NOT NULL,
+    is_update_data    BOOLEAN NOT NULL,
+    requests_recovery BOOLEAN NOT NULL,
+    job_data          BYTEA,
+
+    PRIMARY KEY (sched_name, job_name, job_group)
+);
+
+CREATE TABLE qrtz_triggers
+(
+    sched_name     TEXT    NOT NULL,
+    trigger_name   TEXT    NOT NULL,
+    trigger_group  TEXT    NOT NULL,
+    job_name       TEXT    NOT NULL,
+    job_group      TEXT    NOT NULL,
+    description    TEXT,
+    next_fire_time BIGINT,
+    prev_fire_time BIGINT,
+    priority       INTEGER,
+    trigger_state  TEXT    NOT NULL,
+    trigger_type   TEXT    NOT NULL,
+    start_time     BIGINT  NOT NULL,
+    end_time       BIGINT,
+    calendar_name  TEXT,
+    misfire_instr  SMALLINT,
+    job_data       BYTEA,
+
+    PRIMARY KEY (sched_name, trigger_name, trigger_group),
+    CONSTRAINT fk_qrtz_triggers_job_details
+        FOREIGN KEY (sched_name, job_name, job_group)
+            REFERENCES qrtz_job_details (sched_name, job_name, job_group)
+);
+
+CREATE TABLE qrtz_simple_triggers
+(
+    sched_name      TEXT   NOT NULL,
+    trigger_name    TEXT   NOT NULL,
+    trigger_group   TEXT   NOT NULL,
+    repeat_count    BIGINT NOT NULL,
+    repeat_interval BIGINT NOT NULL,
+    times_triggered BIGINT NOT NULL,
+
+    PRIMARY KEY (sched_name, trigger_name, trigger_group),
+    CONSTRAINT fk_qrtz_simple_triggers
+        FOREIGN KEY (sched_name, trigger_name, trigger_group)
+            REFERENCES qrtz_triggers (sched_name, trigger_name, trigger_group)
+);
+
+CREATE TABLE qrtz_cron_triggers
+(
+    sched_name      TEXT NOT NULL,
+    trigger_name    TEXT NOT NULL,
+    trigger_group   TEXT NOT NULL,
+    cron_expression TEXT NOT NULL,
+    time_zone_id    TEXT,
+
+    PRIMARY KEY (sched_name, trigger_name, trigger_group),
+    CONSTRAINT fk_qrtz_cron_triggers
+        FOREIGN KEY (sched_name, trigger_name, trigger_group)
+            REFERENCES qrtz_triggers (sched_name, trigger_name, trigger_group)
+);
+
+CREATE TABLE qrtz_simprop_triggers
+(
+    sched_name    TEXT NOT NULL,
+    trigger_name  TEXT NOT NULL,
+    trigger_group TEXT NOT NULL,
+    str_prop_1    TEXT,
+    str_prop_2    TEXT,
+    str_prop_3    TEXT,
+    int_prop_1    INTEGER,
+    int_prop_2    INTEGER,
+    long_prop_1   BIGINT,
+    long_prop_2   BIGINT,
+    dec_prop_1    NUMERIC(13, 4),
+    dec_prop_2    NUMERIC(13, 4),
+    bool_prop_1   BOOLEAN,
+    bool_prop_2   BOOLEAN,
+
+    PRIMARY KEY (sched_name, trigger_name, trigger_group),
+    CONSTRAINT fk_qrtz_simprop_triggers
+        FOREIGN KEY (sched_name, trigger_name, trigger_group)
+            REFERENCES qrtz_triggers (sched_name, trigger_name, trigger_group)
+);
+
+CREATE TABLE qrtz_blob_triggers
+(
+    sched_name    TEXT NOT NULL,
+    trigger_name  TEXT NOT NULL,
+    trigger_group TEXT NOT NULL,
+    blob_data     BYTEA,
+
+    PRIMARY KEY (sched_name, trigger_name, trigger_group),
+    CONSTRAINT fk_qrtz_blob_triggers
+        FOREIGN KEY (sched_name, trigger_name, trigger_group)
+            REFERENCES qrtz_triggers (sched_name, trigger_name, trigger_group)
+);
+
+CREATE TABLE qrtz_calendars
+(
+    sched_name    TEXT  NOT NULL,
+    calendar_name TEXT  NOT NULL,
+    calendar      BYTEA NOT NULL,
+
+    PRIMARY KEY (sched_name, calendar_name)
+);
+
+CREATE TABLE qrtz_paused_trigger_grps
+(
+    sched_name    TEXT NOT NULL,
+    trigger_group TEXT NOT NULL,
+
+    PRIMARY KEY (sched_name, trigger_group)
+);
+
+CREATE TABLE qrtz_fired_triggers
+(
+    sched_name        TEXT    NOT NULL,
+    entry_id          TEXT    NOT NULL,
+    trigger_name      TEXT    NOT NULL,
+    trigger_group     TEXT    NOT NULL,
+    instance_name     TEXT    NOT NULL,
+    fired_time        BIGINT  NOT NULL,
+    sched_time        BIGINT  NOT NULL,
+    priority          INTEGER NOT NULL,
+    state             TEXT    NOT NULL,
+    job_name          TEXT,
+    job_group         TEXT,
+    is_nonconcurrent  BOOLEAN,
+    requests_recovery BOOLEAN,
+
+    PRIMARY KEY (sched_name, entry_id)
+);
+
+CREATE TABLE qrtz_scheduler_state
+(
+    sched_name        TEXT   NOT NULL,
+    instance_name     TEXT   NOT NULL,
+    last_checkin_time BIGINT NOT NULL,
+    checkin_interval  BIGINT NOT NULL,
+
+    PRIMARY KEY (sched_name, instance_name)
+);
+
+CREATE TABLE qrtz_locks
+(
+    sched_name TEXT NOT NULL,
+    lock_name  TEXT NOT NULL,
+
+    PRIMARY KEY (sched_name, lock_name)
+);
+
+CREATE INDEX idx_qrtz_j_req_recovery ON qrtz_job_details (sched_name, requests_recovery);
+CREATE INDEX idx_qrtz_j_grp ON qrtz_job_details (sched_name, job_group);
+CREATE INDEX idx_qrtz_t_j ON qrtz_triggers (sched_name, job_name, job_group);
+CREATE INDEX idx_qrtz_t_jg ON qrtz_triggers (sched_name, job_group);
+CREATE INDEX idx_qrtz_t_c ON qrtz_triggers (sched_name, calendar_name);
+CREATE INDEX idx_qrtz_t_g ON qrtz_triggers (sched_name, trigger_group);
+CREATE INDEX idx_qrtz_t_state ON qrtz_triggers (sched_name, trigger_state);
+CREATE INDEX idx_qrtz_t_n_state ON qrtz_triggers (sched_name, trigger_name, trigger_group, trigger_state);
+CREATE INDEX idx_qrtz_t_n_g_state ON qrtz_triggers (sched_name, trigger_group, trigger_state);
+CREATE INDEX idx_qrtz_t_next_fire_time ON qrtz_triggers (sched_name, next_fire_time);
+CREATE INDEX idx_qrtz_t_nft_st ON qrtz_triggers (sched_name, trigger_state, next_fire_time);
+CREATE INDEX idx_qrtz_t_nft_misfire ON qrtz_triggers (sched_name, misfire_instr, next_fire_time);
+CREATE INDEX idx_qrtz_t_nft_st_misfire ON qrtz_triggers (sched_name, misfire_instr, next_fire_time, trigger_state);
+CREATE INDEX idx_qrtz_t_nft_st_misfire_grp ON qrtz_triggers (sched_name, misfire_instr, next_fire_time, trigger_group, trigger_state);
+CREATE INDEX idx_qrtz_ft_trig_inst_name ON qrtz_fired_triggers (sched_name, instance_name);
+CREATE INDEX idx_qrtz_ft_inst_job_req_rcvry ON qrtz_fired_triggers (sched_name, instance_name, requests_recovery);
+CREATE INDEX idx_qrtz_ft_j_g ON qrtz_fired_triggers (sched_name, job_name, job_group);
+CREATE INDEX idx_qrtz_ft_jg ON qrtz_fired_triggers (sched_name, job_group);
+CREATE INDEX idx_qrtz_ft_t_g ON qrtz_fired_triggers (sched_name, trigger_name, trigger_group);
+CREATE INDEX idx_qrtz_ft_tg ON qrtz_fired_triggers (sched_name, trigger_group);

@@ -17,6 +17,10 @@ spring:
     websocket:
       path: '/graphql'
 
+  quartz:
+    jdbc:
+      initialize-schema: never
+
 playground:
   cerbos:
     server:

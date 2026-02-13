@@ -19,6 +19,19 @@ spring:
     compose:
       file: compose-local.yaml
 
+  quartz:
+    job-store-type: jdbc
+    jdbc:
+      initialize-schema: always
+    properties:
+      org:
+        quartz:
+          jobStore:
+            driverDelegateClass: org.quartz.impl.jdbcjobstore.PostgreSQLDelegate
+            isClustered: false   # true if running multiple instances
+          scheduler:
+            instanceId: AUTO
+
 playground:
   # CORS should only be enabled by default with the "dev" profile
   cors:
