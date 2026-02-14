@@ -9,11 +9,15 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
+import com.wilton.playground.notification.domain.DirectMessageChatRoom;
+import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.repository.DirectMessageChatRoomRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatRoomService;
-import com.wilton.playground.notification.service.dto.CreateChatRoomRequest;
+import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
+import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
@@ -41,6 +45,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class ChatRoomServiceImpl implements ChatRoomService {
     private final ChatRoomRepository chatRoomRepository;
+    private final DirectMessageChatRoomRepository directMessageChatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final FriendshipService friendshipService;
@@ -52,12 +57,14 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     @Autowired
     public ChatRoomServiceImpl(
             ChatRoomRepository chatRoomRepository,
+            DirectMessageChatRoomRepository directMessageChatRoomRepository,
             ChatRoomMemberRepository chatRoomMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
             FriendshipService friendshipService,
             ChatEventPublisher chatEventPublisher,
             PermissionService permissionService) {
         this.chatRoomRepository = chatRoomRepository;
+        this.directMessageChatRoomRepository = directMessageChatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.friendshipService = friendshipService;
@@ -72,6 +79,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Window<ChatRoom> getChatRooms(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
         return chatRoomRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
@@ -85,7 +93,36 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional
-    public ChatRoom createChatRoom(CreateChatRoomRequest request, PlaygroundPrincipal principal) {
+    public DirectMessageChatRoom createDirectMessage(
+            CreateDirectMessageRequest request, PlaygroundPrincipal principal) {
+        canUserPerformActionStrict(
+                permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
+
+        String otherUserId = request.getUserId();
+
+        // Validate friendship
+        Set<String> usersToAdd = filterUsersFromCreateChatRoomRequest(Set.of(otherUserId), principal);
+        if (usersToAdd.isEmpty()) {
+            throw new IllegalArgumentException("Cannot create direct message with this user");
+        }
+
+        // Idempotent: return existing DM if one exists
+        Optional<DirectMessageChatRoom> existingDm = findDirectMessageBetweenUsers(principal.id(), otherUserId);
+        if (existingDm.isPresent()) {
+            return existingDm.get();
+        }
+
+        DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
+        DirectMessageChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
+
+        createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
+        createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, otherUserId);
+        return savedChatRoom;
+    }
+
+    @Override
+    @Transactional
+    public GroupChatRoom createGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
 
@@ -94,27 +131,11 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             throw new IllegalArgumentException("Cannot create empty chat room");
         }
 
-        if (request.isDirectMessage()) {
-            if (usersToAdd.size() != 1) {
-                throw new IllegalArgumentException("Direct message chat rooms must have exactly 2 members");
-            }
-            String otherUserId = usersToAdd.iterator().next();
-            Optional<ChatRoom> existingDm = findDirectMessageBetweenUsers(principal.id(), otherUserId);
-            if (existingDm.isPresent()) {
-                throw new IllegalStateException("A direct message chat room already exists between these users");
-            }
-        }
-
-        // 1. Create the chat room
-        ChatRoom chatRoom = new ChatRoom();
+        GroupChatRoom chatRoom = new GroupChatRoom();
         chatRoom.setName(request.getName());
-        chatRoom.setDirectMessage(request.isDirectMessage());
-        ChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
+        GroupChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
 
-        // 2. Add the current user as the Admin
-        ChatRoomMember creatorAdmin = createChatRoomMember(chatRoom, ChatRoomRole.OWNER, principal.id());
-
-        // Add the users as chat room members
+        createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
         usersToAdd.forEach(member -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, member));
         return savedChatRoom;
     }
@@ -191,7 +212,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     public ChatRoomMember addChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
-        if (chatRoom.isDirectMessage()) {
+        if (chatRoom instanceof DirectMessageChatRoom) {
             throw new IllegalArgumentException("Cannot add members to a direct message chat room");
         }
 
@@ -221,7 +242,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             Long chatRoomId, String userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
-        if (chatRoom.isDirectMessage()) {
+        if (chatRoom instanceof DirectMessageChatRoom) {
             throw new IllegalArgumentException("Cannot remove members from a direct message chat room");
         }
 
@@ -242,12 +263,12 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<ChatRoom> getDirectMessageChatRoom(String otherUserId, PlaygroundPrincipal principal) {
+    public Optional<DirectMessageChatRoom> getDirectMessageChatRoom(String otherUserId, PlaygroundPrincipal principal) {
         return findDirectMessageBetweenUsers(principal.id(), otherUserId);
     }
 
-    private Optional<ChatRoom> findDirectMessageBetweenUsers(String userId1, String userId2) {
-        return chatRoomRepository.findByDirectMessageTrueAndMembers_UserId(userId1).stream()
+    private Optional<DirectMessageChatRoom> findDirectMessageBetweenUsers(String userId1, String userId2) {
+        return directMessageChatRoomRepository.findByMembersUserId(userId1).stream()
                 .filter(chatRoom -> chatRoom.getMembers().stream()
                         .anyMatch(member -> member.getUser().getId().equals(userId2)))
                 .findFirst();

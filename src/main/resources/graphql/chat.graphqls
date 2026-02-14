@@ -104,12 +104,9 @@ type ChatRoomMemberConnection implements Connection {
     pageInfo: PageInfo!
 }
 
-type ChatRoom implements Node {
+interface ChatRoom implements Node {
     id: ID!
-    name: String!
     createdDate: DateTime!
-    isDirectMessage: Boolean!
-
     """
     Members of the room
     """
@@ -132,6 +129,41 @@ type ChatRoom implements Node {
     ): ChatMessageConnection!
 }
 
+type DirectMessageChatRoom implements ChatRoom & Node {
+    id: ID!
+    createdDate: DateTime!
+    members(
+        first: Int
+        after: String
+        last: Int
+        before: String
+    ): ChatRoomMemberConnection!
+    chatMessages(
+        first: Int
+        after: String
+        last: Int
+        before: String
+    ): ChatMessageConnection!
+}
+
+type GroupChatRoom implements ChatRoom & Node {
+    id: ID!
+    name: String!
+    createdDate: DateTime!
+    members(
+        first: Int
+        after: String
+        last: Int
+        before: String
+    ): ChatRoomMemberConnection!
+    chatMessages(
+        first: Int
+        after: String
+        last: Int
+        before: String
+    ): ChatMessageConnection!
+}
+
 type ChatRoomEdge implements Edge {
     cursor: String!
     node: ChatRoom!
@@ -142,13 +174,20 @@ type ChatRoomConnection implements Connection {
     pageInfo: PageInfo!
 }
 
-input CreateChatRoomInput {
-    name: String!
-    userIds: [ID!]!
-    isDirectMessage: Boolean!
+input CreateDirectMessageInput {
+    userId: ID!
 }
 
-type CreateChatRoomResponse {
+type CreateDirectMessageResponse {
+    chatRoom: ChatRoom!
+}
+
+input CreateGroupChatInput {
+    name: String!
+    userIds: [ID!]!
+}
+
+type CreateGroupChatResponse {
     chatRoom: ChatRoom!
 }
 

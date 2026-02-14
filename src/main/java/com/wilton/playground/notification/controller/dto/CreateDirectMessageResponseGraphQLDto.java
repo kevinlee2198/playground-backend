@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.controller.dto;
 
-public class CreateChatRoomResponseGraphQLDto {
+public class CreateDirectMessageResponseGraphQLDto {
     private ChatRoomGraphQLDto chatRoom;
 
     public ChatRoomGraphQLDto getChatRoom() {

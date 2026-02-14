@@ -7,14 +7,17 @@ import com.wilton.playground.notification.controller.dto.AddChatRoomMemberRespon
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
-import com.wilton.playground.notification.controller.dto.CreateChatRoomInputGraphQLDto;
-import com.wilton.playground.notification.controller.dto.CreateChatRoomResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.CreateDirectMessageInputGraphQLDto;
+import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.CreateGroupChatInputGraphQLDto;
+import com.wilton.playground.notification.controller.dto.CreateGroupChatResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.RemoveChatRoomMemberInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.RemoveChatRoomMemberResponseGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.service.ChatRoomService;
-import com.wilton.playground.notification.service.dto.CreateChatRoomRequest;
+import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
+import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -147,11 +150,23 @@ public class ChatRoomController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public CreateChatRoomResponseGraphQLDto createChatRoom(
-            @Argument CreateChatRoomInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ChatRoom chatRoom = chatRoomService.createChatRoom(
-                conversionService.convert(input, CreateChatRoomRequest.class), principal);
-        CreateChatRoomResponseGraphQLDto response = new CreateChatRoomResponseGraphQLDto();
+    public CreateDirectMessageResponseGraphQLDto createDirectMessage(
+            @Argument CreateDirectMessageInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        ChatRoom chatRoom = chatRoomService.createDirectMessage(
+                conversionService.convert(input, CreateDirectMessageRequest.class), principal);
+        CreateDirectMessageResponseGraphQLDto response = new CreateDirectMessageResponseGraphQLDto();
+        response.setChatRoom(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public CreateGroupChatResponseGraphQLDto createGroupChat(
+            @Argument CreateGroupChatInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        ChatRoom chatRoom = chatRoomService.createGroupChat(
+                conversionService.convert(input, CreateGroupChatRequest.class), principal);
+        CreateGroupChatResponseGraphQLDto response = new CreateGroupChatResponseGraphQLDto();
         response.setChatRoom(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
         return response;
     }

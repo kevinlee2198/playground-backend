@@ -10,6 +10,8 @@ import com.wilton.playground.core.controller.dto.sport.FootballGameMetadataGraph
 import com.wilton.playground.core.controller.dto.sport.FootballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisParticipantMetadataGraphQLDto;
+import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GroupChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
 import graphql.schema.GraphQLScalarType;
@@ -74,6 +76,18 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("FootballGameMetadata");
                                 case TennisGameMetadataGraphQLDto ignored ->
                                     env.getSchema().getObjectType("TennisGameMetadata");
+                                case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "ChatRoom",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            return switch (javaObject) {
+                                case DirectMessageChatRoomGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("DirectMessageChatRoom");
+                                case GroupChatRoomGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GroupChatRoom");
                                 case null, default -> null;
                             };
                         }))

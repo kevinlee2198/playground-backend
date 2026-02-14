@@ -131,14 +131,15 @@ CREATE INDEX basketball_box_score_player_id_idx ON basketball_box_score (player_
 CREATE TABLE chat_room
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_room_seq'),
-    name               TEXT    NOT NULL,
-    direct_message     BOOLEAN NOT NULL   DEFAULT FALSE,
+    name               TEXT,
+    room_type          TEXT    NOT NULL   DEFAULT 'GROUP',
     created_by         TEXT,
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ
+    last_modified_date TIMESTAMPTZ,
+    CONSTRAINT chk_group_chat_has_name CHECK (room_type = 'DIRECT_MESSAGE' OR name IS NOT NULL)
 );
-CREATE INDEX chat_room_direct_message_idx ON chat_room (direct_message) WHERE direct_message = TRUE;
+CREATE INDEX chat_room_type_idx ON chat_room (room_type) WHERE room_type = 'DIRECT_MESSAGE';
 
 CREATE TABLE chat_message
 (

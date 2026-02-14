@@ -153,7 +153,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
         playgroundUser.setEmail(SecurityUtil.getPrincipalEmail(jwt));
         playgroundUser.setFirstName(SecurityUtil.getPrincipalFirstName(jwt));
         playgroundUser.setLastName(SecurityUtil.getPrincipalLastName(jwt));
-        playgroundUser.setDisplayName(playgroundUser.getEmail());
+        playgroundUser.setDisplayName(playgroundUser.getUsername());
 
         return playgroundUserRepository.save(playgroundUser);
     }

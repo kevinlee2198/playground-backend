@@ -294,9 +294,14 @@ type Mutation {
   """
   readNotifications(input: ReadNotificationsInput!): ReadNotificationsResponse!
   """
-  Create a chat room
+  Create a direct message conversation with another user.
+  Idempotent: returns the existing DM if one already exists.
   """
-  createChatRoom(input: CreateChatRoomInput!): CreateChatRoomResponse!
+  createDirectMessage(input: CreateDirectMessageInput!): CreateDirectMessageResponse!
+  """
+  Create a group chat with multiple users.
+  """
+  createGroupChat(input: CreateGroupChatInput!): CreateGroupChatResponse!
   """
   Add a user to the chat room
   """
