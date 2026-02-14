@@ -17,7 +17,18 @@ spring:
     websocket:
       path: '/graphql'
 
+  quartz:
+    jdbc:
+      initialize-schema: never
+
 playground:
   cerbos:
     server:
       url: 'localhost:3593'
+  storage:
+    s3:
+      bucket-name: playground-uploads
+      region: us-east-1
+      presign-duration: 15m
+    local:
+      path: /tmp/playground/uploads

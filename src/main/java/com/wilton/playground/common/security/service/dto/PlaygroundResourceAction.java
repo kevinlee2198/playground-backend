@@ -10,7 +10,8 @@ public enum PlaygroundResourceAction {
     START,
     END,
     ADD,
-    REMOVE;
+    REMOVE,
+    CONFIRM;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

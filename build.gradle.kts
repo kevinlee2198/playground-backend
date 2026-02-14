@@ -30,7 +30,7 @@ dependencies {
 //	implementation("org.springframework.boot:spring-boot-starter-flyway")
 	implementation("org.springframework.boot:spring-boot-starter-graphql")
 //	implementation("org.springframework.boot:spring-boot-starter-mail")
-//	implementation("org.springframework.boot:spring-boot-starter-quartz")
+	implementation("org.springframework.boot:spring-boot-starter-quartz")
 	implementation("org.springframework.boot:spring-boot-starter-security")
 	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 	implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
@@ -48,6 +48,10 @@ dependencies {
 //		exclude(group = "org.geolatte", module = "geom")
 //	}
 
+	// AWS
+	implementation(platform("software.amazon.awssdk:bom:2.41.23"))
+	implementation("software.amazon.awssdk:s3")
+
 	developmentOnly("org.springframework.boot:spring-boot-devtools")
 	developmentOnly("org.springframework.boot:spring-boot-docker-compose")
 //	runtimeOnly("com.h2database:h2")
@@ -62,7 +66,7 @@ dependencies {
 //	testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-graphql-test")
 //	testImplementation("org.springframework.boot:spring-boot-starter-mail-test")
-//	testImplementation("org.springframework.boot:spring-boot-starter-quartz-test")
+	testImplementation("org.springframework.boot:spring-boot-starter-quartz-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-security-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-thymeleaf-test")

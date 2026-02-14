@@ -1,0 +1,6 @@
+package com.wilton.playground.common.file.domain;
+
+public enum ResourceStorageType {
+    LOCAL,
+    REMOTE
+}

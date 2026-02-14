@@ -36,22 +36,23 @@ type TextChatMessage implements ChatMessage & Node & HasUser {
     isSystemMessage: Boolean!
 }
 
-type FileChatMessage implements ChatMessage & Node & HasUser {
-    id: ID!
-    chatRoom: ChatRoom!
-    user: User!
-    createdDate: DateTime!
-    updatedDate: DateTime
-    deletedDate: DateTime
-    replyTo: ChatMessage
-    isSystemMessage: Boolean!
-    fileName: String!
-    fileUrl: String!
-    fileSize: Int!
-    mimeType: String!
-}
+"""
+A chat message with an attached file or image.
+The resource's concrete type (ImageResource vs FileResource) indicates
+the kind of media. Use inline fragments on the resource field:
 
-type ImageChatMessage implements ChatMessage & Node & HasUser {
+```graphql
+... on MediaChatMessage {
+  caption
+  resource {
+    filename
+    downloadUrl
+    ... on ImageResource { width height thumbnailUrl }
+  }
+}
+```
+"""
+type MediaChatMessage implements ChatMessage & Node & HasUser {
     id: ID!
     chatRoom: ChatRoom!
     user: User!
@@ -60,10 +61,13 @@ type ImageChatMessage implements ChatMessage & Node & HasUser {
     deletedDate: DateTime
     replyTo: ChatMessage
     isSystemMessage: Boolean!
-    imageUrl: String!
-    thumbnailUrl: String
-    width: Int
-    height: Int
+    """
+    The attached file or image resource.
+    """
+    resource: Resource!
+    """
+    Optional caption for the media.
+    """
     caption: String
 }
 
@@ -178,11 +182,28 @@ input SendTextChatMessageInput {
 }
 
 """
+Send a media message. The resourceId must reference a resource that was
+uploaded via requestUpload with a chatMedia context.
+Sending the message also confirms the resource (transitions it to PERMANENT) —
+do NOT call confirmUpload separately for chat media.
+"""
+input SendMediaChatMessageInput {
+    chatRoomId: ID!
+    """
+    The resource ID returned from requestUpload.
+    """
+    resourceId: ID!
+    caption: String
+    replyToId: ID
+}
+
+"""
 Polymorphic input for sending different types of chat messages.
 Exactly one field must be provided.
 """
 input SendChatMessageInput @oneOf {
     textMessage: SendTextChatMessageInput
+    mediaMessage: SendMediaChatMessageInput
 }
 
 input UpdateTextChatMessageInput {

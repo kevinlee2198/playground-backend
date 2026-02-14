@@ -158,6 +158,10 @@ type Game implements Node & HasLocation {
     last: Int
     before: String
   ): LivestreamConnection!
+  """
+  Media (photos, videos) attached to this game.
+  """
+  media: [Resource!]!
 }
 
 type GameEdge implements Edge {
