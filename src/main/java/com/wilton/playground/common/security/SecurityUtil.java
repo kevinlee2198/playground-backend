@@ -6,21 +6,34 @@ import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.*;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.util.StringUtils;
 
 /**
  * Utility class for Spring Security.
  */
 public final class SecurityUtil {
+    private static final Logger log = LoggerFactory.getLogger(SecurityUtil.class);
+
+    private static final String BEARER_PREFIX = "Bearer ";
     private static final String USERNAME_CLAIM = "preferred_username";
     private static final String EMAIL_CLAIM = "email";
     private static final String FIRST_NAME_CLAIM = "given_name";
@@ -39,6 +52,27 @@ public final class SecurityUtil {
             if (principal instanceof PlaygroundPrincipal) {
                 return Optional.of((PlaygroundPrincipal) principal);
             }
+        }
+
+        return Optional.empty();
+    }
+
+    public static Optional<PlaygroundPrincipal> extractPrincipalFromToken(
+            String token, JwtDecoder jwtDecoder, PlaygroundPrincipalJwtAuthenticationConverter converter) {
+        if (!StringUtils.hasText(token)) {
+            return Optional.empty();
+        }
+
+        String rawToken = token.startsWith(BEARER_PREFIX) ? token.substring(BEARER_PREFIX.length()) : token;
+
+        try {
+            Jwt jwt = jwtDecoder.decode(rawToken);
+            Authentication authentication = converter.convert(jwt);
+            if (authentication != null && authentication.getPrincipal() instanceof PlaygroundPrincipal principal) {
+                return Optional.of(principal);
+            }
+        } catch (JwtException e) {
+            log.warn("Failed to decode JWT from WebSocket connection_init: {}", e.getMessage());
         }
 
         return Optional.empty();

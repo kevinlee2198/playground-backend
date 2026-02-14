@@ -49,6 +49,7 @@ Each module follows: `controller → service → repository → domain`
 - **Authorization**: Cerbos ABAC policies in `cerbos/policies/` directory
 - **Authentication**: Keycloak OAuth2 with JWT Bearer tokens
 - **Logging**: Use `org.slf4j.Logger` via `LoggerFactory.getLogger(ClassName.class)`
+- **Imports**: Never import `*`
 
 ## GraphQL
 
