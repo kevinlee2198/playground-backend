@@ -6,6 +6,7 @@ type User implements Node {
     username: String!
     firstName: String!
     lastName: String!
+    displayName: String!
     player: Player
     friendship: Friendship
     """
@@ -22,6 +23,7 @@ type CurrentUser implements Node {
     username: String!
     firstName: String!
     lastName: String!
+    displayName: String!
     email: String!
     player: Player
     """

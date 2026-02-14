@@ -59,6 +59,8 @@ Each module follows: `controller → service → repository → domain`
 - Custom scalars: `DateTime`, `JSON`, `Long` - new scalars should follow https://github.com/graphql-java/graphql-java-extended-scalars if they are present there
 - **IDs are unique per-type, not globally unique.** Types implement the `Node` interface for the `id: ID!` contract, but IDs come from separate database tables. Do not implement a generic `node(id: ID!)` query. When an operation needs to identify an entity that could be one of multiple types (e.g., removing a game participant), use `@oneOf` input to explicitly specify the type.
 - **ID types:** `User` and `CurrentUser` IDs are strings (JWT `sub` claim from Keycloak). All other types use BIGINT PostgreSQL primary keys.
+- **Pagination**: Cursor-based window pagination (Relay connections) for infinite scroll. Do not add `totalCount` to Connection types — it adds unnecessary `COUNT(*)` overhead and the frontend does not need it.
+- **Design**: Currently nothing is consuming this API so it's design can change dynamically. Do not worry about breaking changes. Always aim for the most correct graphql design.
 
 ## External Services (Docker Compose)
 

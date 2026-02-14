@@ -38,6 +38,7 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -105,18 +106,16 @@ public class ResourceController {
         return response;
     }
 
-    @BatchMapping(typeName = "Game", field = "media")
-    public Map<GameGraphQLDto, List<ResourceGraphQLDto>> gameMedia(List<GameGraphQLDto> games) {
-        Set<String> ownerIds = games.stream().map(g -> g.getId().toString()).collect(Collectors.toSet());
+    @SchemaMapping(typeName = "Game", field = "media")
+    public Window<ResourceGraphQLDto> gameMedia(GameGraphQLDto game, ScrollSubrange subrange) {
+        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+        Sort sort = Sort.by("id").ascending();
 
-        Map<String, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
-        fetchResourcesByOwners(ResourceOwnerType.GAME, ownerIds, resourcesByOwner);
-
-        Map<GameGraphQLDto, List<ResourceGraphQLDto>> result = new HashMap<>();
-        for (GameGraphQLDto game : games) {
-            result.put(game, resourcesByOwner.getOrDefault(game.getId().toString(), List.of()));
-        }
-        return result;
+        Scrollable scrollable = new Scrollable(position, limit, sort);
+        Window<ResourceMetadata> window = resourceService.getResourcesByOwner(
+                ResourceOwnerType.GAME, game.getId().toString(), scrollable);
+        return window.map(resource -> conversionService.convert(resource, ResourceGraphQLDto.class));
     }
 
     @BatchMapping(typeName = "User", field = "profilePicture")

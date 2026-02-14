@@ -1,6 +1,8 @@
 package com.wilton.playground.common.util;
 
-import static com.wilton.playground.common.util.FunctionalUtil.*;
+import static com.wilton.playground.common.util.FunctionalUtil.invokeSafely;
+import static com.wilton.playground.common.util.FunctionalUtil.safeConsumer;
+import static com.wilton.playground.common.util.FunctionalUtil.safeFunction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 

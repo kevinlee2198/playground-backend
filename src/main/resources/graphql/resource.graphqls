@@ -65,6 +65,16 @@ type FileResource implements Resource & Node {
   createdDate: DateTime!
 }
 
+type ResourceEdge implements Edge {
+  cursor: String!
+  node: Resource!
+}
+
+type ResourceConnection implements Connection {
+  edges: [ResourceEdge!]!
+  pageInfo: PageInfo!
+}
+
 # ============================================================================
 # Upload Flow — Phase 1: Request Upload
 #
@@ -157,5 +167,5 @@ input DeleteResourceInput {
 }
 
 type DeleteResourceResponse implements DeleteResponse {
-  id: ID
+  id: ID!
 }

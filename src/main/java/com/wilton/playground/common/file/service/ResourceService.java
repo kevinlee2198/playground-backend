@@ -8,7 +8,6 @@ import com.wilton.playground.common.file.service.dto.RequestUploadRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.List;
 import org.springframework.data.domain.Window;
 
 /**
@@ -81,13 +80,15 @@ public interface ResourceService {
     void deleteResource(Long resourceId, PlaygroundPrincipal principal);
 
     /**
-     * Return all PERMANENT resources belonging to the given owner.
+     * Return PERMANENT resources belonging to the given owner with pagination.
      *
      * @param ownerType     the type of owner (USER, GAME, CHAT_MESSAGE)
      * @param ownerEntityId the owner's ID (user sub or entity ID as string)
-     * @return list of confirmed resources; empty if none found
+     * @param scrollable    pagination parameters
+     * @return window of confirmed resources
      */
-    List<ResourceMetadata> getResourcesByOwner(ResourceOwnerType ownerType, String ownerEntityId);
+    Window<ResourceMetadata> getResourcesByOwner(
+            ResourceOwnerType ownerType, String ownerEntityId, Scrollable scrollable);
 
     /**
      * Return PERMANENT resources belonging to the given owners.

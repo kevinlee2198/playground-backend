@@ -1,5 +1,6 @@
 """
-Identifies a resource unique to a player in a game
+Filter for box scores by game and/or player.
+At least one of gameIds or playerIds must be provided.
 """
 input GameIdsAndPlayerIdsInput {
     gameIds: [ID!]

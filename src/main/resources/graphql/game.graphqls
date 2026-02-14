@@ -161,7 +161,12 @@ type Game implements Node & HasLocation {
   """
   Media (photos, videos) attached to this game.
   """
-  media: [Resource!]!
+  media(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): ResourceConnection!
 }
 
 type GameEdge implements Edge {
@@ -175,7 +180,8 @@ type GameConnection implements Connection {
 }
 
 """
-Fields to filter games by
+Fields to filter games by.
+At least one filter must be provided — querying all games without any filter is not allowed.
 """
 input GameFilterInput {
   """
@@ -654,7 +660,7 @@ type UpdateGameResponse {
 }
 
 type DeleteGameResponse implements DeleteResponse {
-  id: ID
+  id: ID!
 }
 
 """

@@ -3,7 +3,6 @@ package com.wilton.playground.configuration.graphql;
 import com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import com.wilton.playground.common.security.SecurityUtil;
 import java.util.Map;
-
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.server.WebGraphQlInterceptor;
 import org.springframework.graphql.server.WebGraphQlRequest;

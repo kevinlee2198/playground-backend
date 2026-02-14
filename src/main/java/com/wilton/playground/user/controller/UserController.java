@@ -68,6 +68,7 @@ public class UserController {
         response.setUsername(principal.username());
         response.setFirstName(principal.firstName());
         response.setLastName(principal.lastName());
+        response.setDisplayName(principal.displayName());
         response.setEmail(principal.email());
         return response;
     }

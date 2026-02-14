@@ -228,7 +228,7 @@ input DeleteChatMessageInput {
 }
 
 type DeleteChatMessageResponse implements DeleteResponse {
-    id: ID
+    id: ID!
 }
 
 interface ChatEvent {

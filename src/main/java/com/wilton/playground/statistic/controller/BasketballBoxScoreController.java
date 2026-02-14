@@ -56,6 +56,11 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
             @Argument List<BasketballBoxScoreSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        if ((input.gameIds() == null || input.gameIds().isEmpty())
+                && (input.playerIds() == null || input.playerIds().isEmpty())) {
+            throw new IllegalArgumentException("At least one of gameIds or playerIds must be provided");
+        }
+
         // 1. Build the Sort Object
         Sort sortObj = buildSort(sort);
 

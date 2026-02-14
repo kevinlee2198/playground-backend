@@ -164,9 +164,15 @@ public class ResourceServiceImpl implements ResourceService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ResourceMetadata> getResourcesByOwner(ResourceOwnerType ownerType, String ownerEntityId) {
+    public Window<ResourceMetadata> getResourcesByOwner(
+            ResourceOwnerType ownerType, String ownerEntityId, Scrollable scrollable) {
         return resourceMetadataRepository.findByOwnerTypeAndOwnerEntityIdAndResourceStatus(
-                ownerType, ownerEntityId, ResourceStatus.PERMANENT);
+                ownerType,
+                ownerEntityId,
+                ResourceStatus.PERMANENT,
+                scrollable.position(),
+                scrollable.limit(),
+                scrollable.sort());
     }
 
     @Override
