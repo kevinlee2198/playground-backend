@@ -12,7 +12,7 @@ public class ChatRoomMemberAddedEventToChatRoomMemberAddedEventGraphQLDto
         ChatRoomMemberAddedEventGraphQLDto destination = new ChatRoomMemberAddedEventGraphQLDto();
         destination.setChatRoomId(source.getChatRoomId());
         destination.setCreatedDate(source.getCreatedDate());
-        destination.setChatRoomMemberId(destination.getChatRoomMemberId());
+        destination.setChatRoomMemberId(source.getChatRoomMember().getId());
         return destination;
     }
 }

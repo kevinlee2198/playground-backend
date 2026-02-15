@@ -14,6 +14,11 @@ import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGr
 import com.wilton.playground.notification.controller.dto.GroupChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
+import com.wilton.playground.notification.controller.dto.event.ChatMessageDeletedEventGraphQLDto;
+import com.wilton.playground.notification.controller.dto.event.ChatMessageSentEventGraphQLDto;
+import com.wilton.playground.notification.controller.dto.event.ChatMessageUpdatedEventGraphQLDto;
+import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberAddedEventGraphQLDto;
+import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberRemovedEventGraphQLDto;
 import graphql.schema.GraphQLScalarType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -100,6 +105,38 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("TextChatMessage");
                                 case MediaChatMessageGraphQLDto ignored ->
                                     env.getSchema().getObjectType("MediaChatMessage");
+                                case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "ChatEvent",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            return switch (javaObject) {
+                                case ChatMessageSentEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("ChatMessageSentEvent");
+                                case ChatMessageUpdatedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("ChatMessageUpdatedEvent");
+                                case ChatMessageDeletedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("ChatMessageDeletedEvent");
+                                case ChatRoomMemberAddedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("ChatRoomMemberAddedEvent");
+                                case ChatRoomMemberRemovedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("ChatRoomMemberRemovedEvent");
+                                case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "ChatMessageEvent",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            return switch (javaObject) {
+                                case ChatMessageSentEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("ChatMessageSentEvent");
+                                case ChatMessageUpdatedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("ChatMessageUpdatedEvent");
+                                case ChatMessageDeletedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("ChatMessageDeletedEvent");
                                 case null, default -> null;
                             };
                         }))

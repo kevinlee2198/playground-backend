@@ -51,7 +51,7 @@ public class NotificationSubscriptionController {
     public Flux<NotificationEventGraphQLDto> notificationEvents(
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return eventPublisher
-                .events(principal.id())
+                .events(principal)
                 .ofType(NotificationEvent.class)
                 .map(event -> conversionService.convert(event, NotificationEventGraphQLDto.class));
     }

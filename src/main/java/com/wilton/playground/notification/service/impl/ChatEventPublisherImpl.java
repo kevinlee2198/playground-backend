@@ -1,35 +1,51 @@
 package com.wilton.playground.notification.service.impl;
 
+import com.wilton.playground.notification.domain.ChatRoom;
+import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
 @Service
 public class ChatEventPublisherImpl implements ChatEventPublisher {
-    private final Map<Long, Sinks.Many<ChatEvent>> SINKS = new ConcurrentHashMap<>();
+    private final Map<String, Sinks.Many<ChatEvent>> SINKS = new ConcurrentHashMap<>();
 
-    @Override
-    public Flux<ChatEvent> events(Long chatRoomId) {
-        return sink(chatRoomId).asFlux().doFinally(signal -> cleanupIfEmpty(chatRoomId));
+    private final ChatRoomRepository chatRoomRepository;
+
+    @Autowired
+    public ChatEventPublisherImpl(ChatRoomRepository chatRoomRepository) {
+        this.chatRoomRepository = chatRoomRepository;
     }
 
     @Override
+    public Flux<ChatEvent> events(PlaygroundPrincipal principal) {
+        return sink(principal.id()).asFlux().doFinally(signal -> cleanupIfEmpty(principal.id()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public void publish(ChatEvent event) {
-        sink(event.getChatRoomId()).tryEmitNext(event);
+        Optional<ChatRoom> chatRoomOptional = chatRoomRepository.findById(event.getChatRoomId());
+        chatRoomOptional.ifPresent(chatRoom -> chatRoom.getMembers()
+                .forEach(member -> sink(member.getUser().getId()).tryEmitNext(event)));
     }
 
-    private Sinks.Many<ChatEvent> sink(Long chatRoomId) {
-        return SINKS.computeIfAbsent(chatRoomId, id -> Sinks.many().multicast().onBackpressureBuffer());
+    private Sinks.Many<ChatEvent> sink(String userId) {
+        return SINKS.computeIfAbsent(userId, id -> Sinks.many().multicast().onBackpressureBuffer());
     }
 
-    private void cleanupIfEmpty(Long chatRoomId) {
-        Sinks.Many<ChatEvent> sink = SINKS.get(chatRoomId);
+    private void cleanupIfEmpty(String userId) {
+        Sinks.Many<ChatEvent> sink = SINKS.get(userId);
         if (sink != null && sink.currentSubscriberCount() == 0) {
-            SINKS.remove(chatRoomId);
+            SINKS.remove(userId);
         }
     }
 }

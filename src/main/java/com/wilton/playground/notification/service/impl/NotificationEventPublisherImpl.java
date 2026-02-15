@@ -2,6 +2,7 @@ package com.wilton.playground.notification.service.impl;
 
 import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
@@ -13,8 +14,8 @@ public class NotificationEventPublisherImpl implements NotificationEventPublishe
     private final Map<String, Sinks.Many<NotificationEvent>> SINKS = new ConcurrentHashMap<>();
 
     @Override
-    public Flux<NotificationEvent> events(String userId) {
-        return sink(userId).asFlux().doFinally(signal -> cleanupIfEmpty(userId));
+    public Flux<NotificationEvent> events(PlaygroundPrincipal principal) {
+        return sink(principal.id()).asFlux().doFinally(signal -> cleanupIfEmpty(principal.id()));
     }
 
     @Override

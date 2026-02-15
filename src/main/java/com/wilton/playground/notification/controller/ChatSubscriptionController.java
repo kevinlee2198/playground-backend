@@ -30,7 +30,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
@@ -60,10 +59,9 @@ public class ChatSubscriptionController {
 
     @PreAuthorize("isAuthenticated()")
     @SubscriptionMapping
-    public Flux<ChatEventGraphQLDto> chatEvents(
-            @Argument Long chatRoomId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public Flux<ChatEventGraphQLDto> chatEvents(@AuthenticationPrincipal PlaygroundPrincipal principal) {
         return eventPublisher
-                .events(chatRoomId)
+                .events(principal)
                 .ofType(ChatMessageEvent.class)
                 .map(event -> conversionService.convert(event, ChatEventGraphQLDto.class));
     }
