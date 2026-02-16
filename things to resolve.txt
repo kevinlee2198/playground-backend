@@ -1,0 +1,17 @@
+● Both documents are drafted. Here's a summary of the key differences between the two that you should resolve:
+
+  Return type divergence:
+  - requirements.md proposes a FriendsActivityFeedConnection with a FeedItem node type that includes game: Game! and friends: [User!]! (showing which friends are in each game)
+  - design.md proposes reusing the existing GameConnection and deferring the "which friends" feature, arguing that Game.participants already exposes who's in each game
+
+  SQL query divergence:
+  - design.md includes LEFT JOIN individual_participant for individual sports, but there's no individual_participant table in your schema — players participate in games only through team_player → team_instance
+  - requirements.md has the cleaner join path: friendship → player → team_player → team_instance → game
+
+  Self-exclusion:
+  - requirements.md includes a NOT EXISTS subquery to exclude the current user's own games
+  - design.md omits this
+
+  I'd recommend reviewing both and deciding on:
+  1. FeedItem with friends field vs plain GameConnection — do you want to show "Kevin and Sarah played in this game" on each feed card?
+  2. The self-exclusion requirement — should your own games appear in the feed?
