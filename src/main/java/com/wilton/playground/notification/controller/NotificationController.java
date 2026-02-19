@@ -38,7 +38,7 @@ public class NotificationController {
     @QueryMapping
     public Window<NotificationGraphQLDto> notifications(
             ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Sort sort = Sort.by("createdDate").ascending();
+        Sort sort = Sort.by("createdDate").descending();
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 

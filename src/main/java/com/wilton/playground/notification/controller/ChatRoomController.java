@@ -79,7 +79,7 @@ public class ChatRoomController {
 
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
-        Sort sort = Sort.by("lastModifiedDate").ascending().and(Sort.by("id").ascending());
+        Sort sort = Sort.by("lastModifiedDate").descending().and(Sort.by("id").descending());
 
         Window<ChatRoom> chatRooms = chatRoomService.getChatRooms(new Scrollable(position, limit, sort), principal);
         return chatRooms.map(chatRoom -> conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));

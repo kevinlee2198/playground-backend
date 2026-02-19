@@ -142,8 +142,9 @@ type Query {
     last: Int
     before: String): GameConnection!
   """
-  Query for notifications for the current user
-  Notifications are sorted by created date
+  Query for notifications for the current user.
+  Ordered by createdDate DESC (most recent first).
+  Use `first` to fetch the most recent notifications; `after` to load older notifications.
   User must be authenticated.
   """
   notifications(
@@ -159,8 +160,8 @@ type Query {
   chatRoom(id: ID!): ChatRoom
   """
   Query for chat rooms for the current user.
-  Ordered by lastModifiedDate ASC.
-  Use `last` to fetch the most recently active rooms; `before` to load older rooms.
+  Ordered by lastModifiedDate DESC (most recently active first).
+  Use `first` to fetch the most recently active rooms; `after` to load older rooms.
   User must be authenticated.
   """
   chatRooms(
