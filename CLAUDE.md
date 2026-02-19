@@ -75,3 +75,4 @@ Profiles:
 ## Database
 
 PostgreSQL with Spring Data JPA. Migrations in `src/main/resources/db/migration/`. Connection defaults: `localhost:5432/playground`, user `myuser`, password `secret`.
+Always prioritize correct database design. Breaking changes are encouraged if it makes it more correct. Nothing is using this DB right not so always add changes to the V1 flyway

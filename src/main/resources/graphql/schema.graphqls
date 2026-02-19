@@ -158,7 +158,9 @@ type Query {
   """
   chatRoom(id: ID!): ChatRoom
   """
-  Query for chat rooms for the current user
+  Query for chat rooms for the current user.
+  Ordered by lastModifiedDate ASC.
+  Use `last` to fetch the most recently active rooms; `before` to load older rooms.
   User must be authenticated.
   """
   chatRooms(
@@ -172,6 +174,18 @@ type Query {
   Returns null if no DM exists.
   """
   directMessageChatRoom(userId: ID!): ChatRoom
+  """
+  Activity feed showing games that the current user and their friends participate in.
+  Ordered by start date DESC (most recent first).
+  Use `first` to fetch the most recent games; `after` to load older games.
+  User must be authenticated.
+  """
+  friendsActivityFeed(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): GameConnection!
   """
   Query and filter basketball box scores
   """

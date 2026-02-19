@@ -16,6 +16,7 @@ CREATE SEQUENCE chat_message_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_room_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE friendship_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE team_instance_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE individual_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE livestream_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -50,7 +51,7 @@ CREATE TABLE player
     height             REAL,
     weight             REAL,
     biography          TEXT,
-    user_id            TEXT,
+    user_id            TEXT NOT NULL,
     created_by         TEXT,
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,
@@ -248,6 +249,25 @@ CREATE TABLE team_player
     CONSTRAINT fk_team_player_team FOREIGN KEY (team_id) REFERENCES team_instance (id) ON DELETE CASCADE,
     CONSTRAINT fk_team_player_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
 );
+
+CREATE TABLE individual_participant
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('individual_participant_seq'),
+    game_id            BIGINT NOT NULL,
+    player_id          BIGINT NOT NULL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT player_game_ux UNIQUE (game_id, player_id),
+    CONSTRAINT fk_individual_participant_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_individual_participant_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX individual_participant_game_id_idx ON individual_participant (game_id);
+CREATE INDEX individual_participant_player_id_idx ON individual_participant (player_id);
+
 
 CREATE TABLE livestream
 (

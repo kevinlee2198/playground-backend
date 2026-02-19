@@ -12,6 +12,7 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 @Entity
 @Table(name = "player")
@@ -22,6 +23,7 @@ public class Player extends AbstractAuditingEntity<Long> {
     @Column(name = "id")
     private Long id;
 
+    @NotNull
     @OneToOne
     @JoinColumn(name = "user_id")
     private PlaygroundUser playgroundUser;
