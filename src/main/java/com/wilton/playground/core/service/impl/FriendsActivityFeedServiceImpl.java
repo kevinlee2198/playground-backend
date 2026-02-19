@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,11 +62,12 @@ public class FriendsActivityFeedServiceImpl implements FriendsActivityFeedServic
 
     private static final KeysetConfig<FeedGameResult> FEED_KEYSET = KeysetConfig.builder(FeedGameResult.class)
             .column("start_date", Instant.class)
-            .sqlColumn("startDate")
+            .sqlColumn("g.start_date")
             .extractor(FeedGameResult::startDate)
             .descending()
             .done()
             .column("id", Long.class)
+            .sqlColumn("g.id")
             .extractor(FeedGameResult::id)
             .descending()
             .done()
@@ -73,7 +75,6 @@ public class FriendsActivityFeedServiceImpl implements FriendsActivityFeedServic
 
     private static final KeysetConfig<Game> FEED_KEYSET_GAME = KeysetConfig.builder(Game.class)
             .column("start_date", Instant.class)
-            .sqlColumn("startDate")
             .extractor(Game::getStartDate)
             .descending()
             .done()
@@ -139,7 +140,17 @@ public class FriendsActivityFeedServiceImpl implements FriendsActivityFeedServic
                 .filter(Objects::nonNull)
                 .toList();
 
-        return KeysetWindows.buildWindow(orderedGames, scrollable, FEED_KEYSET_GAME);
+        // Preserve hasNext from the original keyset window (buildWindow would recompute it
+        // against the already-trimmed list, always yielding false)
+        boolean hasNext = feedWindow.hasNext();
+        return Window.from(
+                orderedGames,
+                index -> {
+                    Game game = orderedGames.get(index);
+                    Map<String, Object> cursor = FEED_KEYSET_GAME.extractCursor(game);
+                    return ScrollPosition.forward(cursor);
+                },
+                hasNext);
     }
 
     @Override

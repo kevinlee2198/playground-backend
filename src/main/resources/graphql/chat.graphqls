@@ -138,6 +138,10 @@ type DirectMessageChatRoom implements ChatRoom & Node {
         last: Int
         before: String
     ): ChatRoomMemberConnection!
+    """
+    Messages ordered by createdDate ASC.
+    Use `last` to fetch the most recent messages; `before` to load older messages.
+    """
     chatMessages(
         first: Int
         after: String
@@ -156,6 +160,10 @@ type GroupChatRoom implements ChatRoom & Node {
         last: Int
         before: String
     ): ChatRoomMemberConnection!
+    """
+    Messages ordered by createdDate ASC.
+    Use `last` to fetch the most recent messages; `before` to load older messages.
+    """
     chatMessages(
         first: Int
         after: String
