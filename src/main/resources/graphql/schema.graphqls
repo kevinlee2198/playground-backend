@@ -173,6 +173,17 @@ type Query {
   """
   directMessageChatRoom(userId: ID!): ChatRoom
   """
+  Activity feed showing games that the current user and their friends participate in.
+  Ordered by game start date descending (most recent first).
+  User must be authenticated.
+  """
+  friendsActivityFeed(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): GameConnection!
+  """
   Query and filter basketball box scores
   """
   basketballBoxScores(

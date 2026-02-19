@@ -167,6 +167,20 @@ type Game implements Node & HasLocation {
     last: Int
     before: String
   ): ResourceConnection!
+  """
+  The current user's friends who are players in this game.
+  Returns an empty wrapper if the viewer is unauthenticated or has no friends in the game.
+  Nodes are server-capped at 10 players; totalCount reflects the true number
+  so the UI can render "Sarah, Kevin, and 3 others played basketball".
+  """
+  viewerFriendPlayers: ViewerFriendPlayers!
+}
+
+type ViewerFriendPlayers {
+  """First up to 10 friend players in this game."""
+  nodes: [Player!]!
+  """Total number of the viewer's friends who are players in this game."""
+  totalCount: Int!
 }
 
 type GameEdge implements Edge {
