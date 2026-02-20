@@ -1,7 +1,7 @@
 """
 A player in a game. Persists across games
 """
-type Player implements Node {
+type Player implements Node & HasUser {
     id: ID!
     firstName: String!
     lastName: String!
@@ -9,6 +9,7 @@ type Player implements Node {
     height: Float
     weight: Float
     biography: String
+    user: User!
 }
 
 """

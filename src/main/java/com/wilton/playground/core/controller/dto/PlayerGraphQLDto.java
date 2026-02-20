@@ -1,6 +1,8 @@
 package com.wilton.playground.core.controller.dto;
 
-public class PlayerGraphQLDto {
+import com.wilton.playground.common.api.HasUserGraphQLDto;
+
+public class PlayerGraphQLDto implements HasUserGraphQLDto {
     private Long id;
     private String firstName;
     private String lastName;
@@ -8,6 +10,7 @@ public class PlayerGraphQLDto {
     private Float height;
     private Float weight;
     private String biography;
+    private String userId;
 
     public Long getId() {
         return id;
@@ -63,5 +66,13 @@ public class PlayerGraphQLDto {
 
     public void setBiography(String biography) {
         this.biography = biography;
+    }
+
+    public String getUserId() {
+        return userId;
+    }
+
+    public void setUserId(String userId) {
+        this.userId = userId;
     }
 }

@@ -15,6 +15,7 @@ public class PlayerToPlayerGraphQLDto implements Converter<Player, PlayerGraphQL
         destination.setHeight(source.getHeight());
         destination.setWeight(source.getWeight());
         destination.setBiography(source.getBiography());
+        destination.setUserId(source.getPlaygroundUser().getId());
         return destination;
     }
 }
