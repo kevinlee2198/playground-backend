@@ -68,7 +68,16 @@ public class FriendshipServiceImpl implements FriendshipService {
             return updateFriendshipSentToPrincipal(friendshipAddressedToPrincipal.get(), principal);
         }
 
-        return createAndSaveFriendship(principal.id(), addresseeId, FriendshipStatus.PENDING, new Friendship());
+        Friendship friendship =
+                createAndSaveFriendship(principal.id(), addresseeId, FriendshipStatus.PENDING, new Friendship());
+        Map<String, Object> tokenMap = Map.of("requesterDisplayName", principal.displayName());
+
+        notificationService.createNotification(CreateNotificationRequest.builder()
+                .template(NotificationTemplate.PENDING_FRIEND_REQUEST)
+                .recipientId(friendship.getAddressee().getId())
+                .tokenMap(tokenMap)
+                .build());
+        return friendship;
     }
 
     /**
@@ -86,11 +95,14 @@ public class FriendshipServiceImpl implements FriendshipService {
             case DECLINED -> {
                 friendship.setFriendshipStatus(FriendshipStatus.PENDING);
                 friendship = friendshipRepository.save(friendship);
-                sendNotification(
-                        principal.id(),
-                        friendship.getAddressee().getId(),
-                        friendship.getAddressee().getUsername(),
-                        NotificationTemplate.PENDING_FRIEND_REQUEST);
+
+                Map<String, Object> tokenMap = Map.of("requesterDisplayName", principal.displayName());
+
+                notificationService.createNotification(CreateNotificationRequest.builder()
+                        .template(NotificationTemplate.PENDING_FRIEND_REQUEST)
+                        .recipientId(friendship.getAddressee().getId())
+                        .tokenMap(tokenMap)
+                        .build());
                 return friendship;
             }
             case BLOCKED ->
@@ -117,11 +129,17 @@ public class FriendshipServiceImpl implements FriendshipService {
             case PENDING -> {
                 friendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
                 friendship = friendshipRepository.save(friendship);
-                sendNotification(
-                        principal.id(),
-                        friendship.getAddressee().getId(),
-                        friendship.getAddressee().getUsername(),
-                        NotificationTemplate.ACCEPTED_FRIEND_REQUEST);
+
+                // Send the notification to the original requester
+                String requesterId = friendship.getRequester().getId();
+                Map<String, Object> tokenMap =
+                        Map.of("requesterId", requesterId, "addresseeDisplayName", principal.displayName());
+
+                notificationService.createNotification(CreateNotificationRequest.builder()
+                        .template(NotificationTemplate.ACCEPTED_FRIEND_REQUEST)
+                        .recipientId(requesterId)
+                        .tokenMap(tokenMap)
+                        .build());
                 return friendship;
             }
             case BLOCKED ->
@@ -151,11 +169,16 @@ public class FriendshipServiceImpl implements FriendshipService {
             case PENDING -> {
                 existingFriendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
                 updatedFriendship = friendshipRepository.save(existingFriendship);
-                sendNotification(
-                        requesterId,
-                        principal.id(),
-                        principal.username(),
-                        NotificationTemplate.ACCEPTED_FRIEND_REQUEST);
+
+                // Send the notification to the original requester
+                Map<String, Object> tokenMap =
+                        Map.of("requesterId", requesterId, "addresseeDisplayName", principal.displayName());
+
+                notificationService.createNotification(CreateNotificationRequest.builder()
+                        .template(NotificationTemplate.ACCEPTED_FRIEND_REQUEST)
+                        .recipientId(requesterId)
+                        .tokenMap(tokenMap)
+                        .build());
             }
             case DECLINED ->
                 throw new IllegalStateException(
@@ -264,16 +287,5 @@ public class FriendshipServiceImpl implements FriendshipService {
         friendship.setAddressee(playgroundUserService.getUserStrict(addresseeId));
         friendship.setFriendshipStatus(status);
         return friendshipRepository.save(friendship);
-    }
-
-    private void sendNotification(
-            String requesterId, String addresseeId, String addresseeUsername, NotificationTemplate template) {
-        Map<String, Object> tokenMap = Map.of("requesterId", requesterId, "addresseeUsername", addresseeUsername);
-
-        notificationService.createNotification(CreateNotificationRequest.builder()
-                .template(template)
-                .recipientId(addresseeId)
-                .tokenMap(tokenMap)
-                .build());
     }
 }
