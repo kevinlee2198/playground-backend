@@ -59,6 +59,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
@@ -193,7 +194,8 @@ public class GameController {
     }
 
     @BatchMapping(typeName = "Game", field = "metadata")
-    public Map<GameGraphQLDto, Object> gameMetadata(List<GameGraphQLDto> games) {
+    public Map<GameGraphQLDto, Object> gameMetadata(
+            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Map<GameGraphQLDto, Object> result = new HashMap<>();
         games.stream()
                 .collect(Collectors.groupingBy(GameGraphQLDto::getSportType))
@@ -215,7 +217,7 @@ public class GameController {
 
     @BatchMapping(typeName = "Game", field = "viewerFriendPlayers")
     public Map<GameGraphQLDto, ViewerFriendPlayersGraphQLDto> viewerFriendPlayers(
-            List<GameGraphQLDto> games, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            List<GameGraphQLDto> games, @ContextValue PlaygroundPrincipal principal) {
         if (principal == null) {
             ViewerFriendPlayersGraphQLDto empty = new ViewerFriendPlayersGraphQLDto(List.of(), 0);
             return games.stream().collect(Collectors.toMap(Function.identity(), g -> empty));
