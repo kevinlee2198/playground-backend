@@ -70,10 +70,10 @@ public class FriendshipServiceImpl implements FriendshipService {
 
         Friendship friendship =
                 createAndSaveFriendship(principal.id(), addresseeId, FriendshipStatus.PENDING, new Friendship());
-        Map<String, Object> tokenMap = Map.of("requesterDisplayName", principal.displayName());
+        Map<String, Object> tokenMap = Map.of("senderId", principal.id());
 
         notificationService.createNotification(CreateNotificationRequest.builder()
-                .template(NotificationTemplate.PENDING_FRIEND_REQUEST)
+                .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
                 .recipientId(friendship.getAddressee().getId())
                 .tokenMap(tokenMap)
                 .build());
@@ -96,10 +96,10 @@ public class FriendshipServiceImpl implements FriendshipService {
                 friendship.setFriendshipStatus(FriendshipStatus.PENDING);
                 friendship = friendshipRepository.save(friendship);
 
-                Map<String, Object> tokenMap = Map.of("requesterDisplayName", principal.displayName());
+                Map<String, Object> tokenMap = Map.of("senderId", principal.id());
 
                 notificationService.createNotification(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.PENDING_FRIEND_REQUEST)
+                        .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
                         .recipientId(friendship.getAddressee().getId())
                         .tokenMap(tokenMap)
                         .build());
@@ -132,11 +132,10 @@ public class FriendshipServiceImpl implements FriendshipService {
 
                 // Send the notification to the original requester
                 String requesterId = friendship.getRequester().getId();
-                Map<String, Object> tokenMap =
-                        Map.of("requesterId", requesterId, "addresseeDisplayName", principal.displayName());
+                Map<String, Object> tokenMap = Map.of("accepterId", principal.id());
 
                 notificationService.createNotification(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.ACCEPTED_FRIEND_REQUEST)
+                        .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
                         .recipientId(requesterId)
                         .tokenMap(tokenMap)
                         .build());
@@ -171,11 +170,10 @@ public class FriendshipServiceImpl implements FriendshipService {
                 updatedFriendship = friendshipRepository.save(existingFriendship);
 
                 // Send the notification to the original requester
-                Map<String, Object> tokenMap =
-                        Map.of("requesterId", requesterId, "addresseeDisplayName", principal.displayName());
+                Map<String, Object> tokenMap = Map.of("accepterId", principal.id());
 
                 notificationService.createNotification(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.ACCEPTED_FRIEND_REQUEST)
+                        .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
                         .recipientId(requesterId)
                         .tokenMap(tokenMap)
                         .build());

@@ -298,7 +298,7 @@ CREATE TABLE notification
     id                 BIGINT PRIMARY KEY DEFAULT nextval('notification_seq'),
     user_id            TEXT,
     template           TEXT    NOT NULL CHECK (template IN
-                                               ('GAME_START', 'PENDING_FRIEND_REQUEST', 'ACCEPTED_FRIEND_REQUEST')),
+                                               ('GAME_STARTED', 'FRIEND_REQUEST_RECEIVED', 'FRIEND_REQUEST_ACCEPTED')),
     token_map          TEXT,
     is_read            BOOLEAN NOT NULL,
     created_by         TEXT,

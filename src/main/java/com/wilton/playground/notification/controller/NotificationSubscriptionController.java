@@ -4,9 +4,9 @@ import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.NotificationEventGraphQLDto;
+import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.NotificationService;
-import com.wilton.playground.notification.service.dto.RenderedNotification;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.HashMap;
@@ -75,14 +75,14 @@ public class NotificationSubscriptionController {
 
         boolean hasNext;
         do {
-            Window<RenderedNotification> window = notificationService.getNotifications(
+            Window<Notification> window = notificationService.getNotifications(
                     notificationIds, new Scrollable(position, limit, sort), principal);
 
-            for (RenderedNotification renderedNotification : window) {
+            for (Notification notification : window) {
                 NotificationGraphQLDto notificationGraphQLDto =
-                        conversionService.convert(renderedNotification, NotificationGraphQLDto.class);
+                        conversionService.convert(notification, NotificationGraphQLDto.class);
                 NotificationEventGraphQLDto eventGraphQLDto =
-                        notificationEventByNotificationId.get(renderedNotification.getId());
+                        notificationEventByNotificationId.get(notification.getId());
                 response.put(eventGraphQLDto, notificationGraphQLDto);
             }
 

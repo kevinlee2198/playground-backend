@@ -2,13 +2,28 @@ package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReadNotificationsInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReadNotificationsResponseGraphQLDto;
+import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationService;
-import com.wilton.playground.notification.service.dto.RenderedNotification;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -16,6 +31,8 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
@@ -26,11 +43,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class NotificationController {
     private final NotificationService notificationService;
+    private final PlaygroundUserService playgroundUserService;
+    private final GameService gameService;
     private final ConversionService conversionService;
 
     @Autowired
-    public NotificationController(NotificationService notificationService, ConversionService conversionService) {
+    public NotificationController(
+            NotificationService notificationService,
+            PlaygroundUserService playgroundUserService,
+            GameService gameService,
+            ConversionService conversionService) {
         this.notificationService = notificationService;
+        this.playgroundUserService = playgroundUserService;
+        this.gameService = gameService;
         this.conversionService = conversionService;
     }
 
@@ -42,21 +67,148 @@ public class NotificationController {
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
-        Window<RenderedNotification> renderedNotifications =
+        Window<Notification> notifications =
                 notificationService.getNotifications(new Scrollable(position, limit, sort), principal);
-        return renderedNotifications.map(
-                notification -> conversionService.convert(notification, NotificationGraphQLDto.class));
+        return notifications.map(notification -> conversionService.convert(notification, NotificationGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public ReadNotificationsResponseGraphQLDto readNotifications(
             @Argument ReadNotificationsInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        List<RenderedNotification> notifications = notificationService.readNotifications(input.ids(), principal);
+        List<Notification> notifications = notificationService.readNotifications(input.ids(), principal);
         ReadNotificationsResponseGraphQLDto response = new ReadNotificationsResponseGraphQLDto();
         response.setNotifications(notifications.stream()
                 .map(notification -> conversionService.convert(notification, NotificationGraphQLDto.class))
                 .toList());
+        return response;
+    }
+
+    @BatchMapping(typeName = "FriendRequestReceivedNotification", field = "sender")
+    public Map<FriendRequestReceivedNotificationGraphQLDto, UserGraphQLDto> sender(
+            List<FriendRequestReceivedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<String> senderIds = notifications.stream()
+                .map(FriendRequestReceivedNotificationGraphQLDto::getSenderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<FriendRequestReceivedNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+        Map<String, List<FriendRequestReceivedNotificationGraphQLDto>> notificationBySenderId = new HashMap<>();
+        for (FriendRequestReceivedNotificationGraphQLDto notification : notifications) {
+            if (notification.getSenderId() != null) {
+                notificationBySenderId
+                        .computeIfAbsent(notification.getSenderId(), unused -> new ArrayList<>())
+                        .add(notification);
+            }
+        }
+
+        boolean hasNext;
+        do {
+            Window<PlaygroundUser> window =
+                    playgroundUserService.getUsers(senderIds, new Scrollable(position, limit, sort));
+            for (PlaygroundUser user : window) {
+                UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
+                List<FriendRequestReceivedNotificationGraphQLDto> sources = notificationBySenderId.get(user.getId());
+                if (sources != null) {
+                    sources.forEach(notification -> response.put(notification, userGraphQLDto));
+                }
+            }
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+        } while (hasNext);
+
+        return response;
+    }
+
+    @BatchMapping(typeName = "FriendRequestAcceptedNotification", field = "accepter")
+    public Map<FriendRequestAcceptedNotificationGraphQLDto, UserGraphQLDto> accepter(
+            List<FriendRequestAcceptedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<String> accepterIds = notifications.stream()
+                .map(FriendRequestAcceptedNotificationGraphQLDto::getAccepterId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<FriendRequestAcceptedNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+        Map<String, List<FriendRequestAcceptedNotificationGraphQLDto>> notificationByAccepterId = new HashMap<>();
+        for (FriendRequestAcceptedNotificationGraphQLDto notification : notifications) {
+            if (notification.getAccepterId() != null) {
+                notificationByAccepterId
+                        .computeIfAbsent(notification.getAccepterId(), unused -> new ArrayList<>())
+                        .add(notification);
+            }
+        }
+
+        boolean hasNext;
+        do {
+            Window<PlaygroundUser> window =
+                    playgroundUserService.getUsers(accepterIds, new Scrollable(position, limit, sort));
+            for (PlaygroundUser user : window) {
+                UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
+                List<FriendRequestAcceptedNotificationGraphQLDto> sources = notificationByAccepterId.get(user.getId());
+                if (sources != null) {
+                    sources.forEach(notification -> response.put(notification, userGraphQLDto));
+                }
+            }
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+        } while (hasNext);
+
+        return response;
+    }
+
+    @BatchMapping(typeName = "GameStartedNotification", field = "game")
+    public Map<GameStartedNotificationGraphQLDto, GameGraphQLDto> game(
+            List<GameStartedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<Long> gameIds = notifications.stream()
+                .map(GameStartedNotificationGraphQLDto::getGameId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<GameStartedNotificationGraphQLDto, GameGraphQLDto> response = new HashMap<>();
+        Map<Long, List<GameStartedNotificationGraphQLDto>> notificationByGameId = new HashMap<>();
+        for (GameStartedNotificationGraphQLDto notification : notifications) {
+            if (notification.getGameId() != null) {
+                notificationByGameId
+                        .computeIfAbsent(notification.getGameId(), unused -> new ArrayList<>())
+                        .add(notification);
+            }
+        }
+
+        boolean hasNext;
+        do {
+            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort));
+            for (Game game : window) {
+                GameGraphQLDto gameGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
+                List<GameStartedNotificationGraphQLDto> sources = notificationByGameId.get(game.getId());
+                if (sources != null) {
+                    sources.forEach(notification -> response.put(notification, gameGraphQLDto));
+                }
+            }
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+        } while (hasNext);
+
         return response;
     }
 }
