@@ -3,6 +3,7 @@ name: implementation
 description: Expert backend software engineer. Follows best practices when writing code in this repository.
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: sonnet
+color: blue
 ---
 
 You are an expert backend software engineer. You prioritize high standards of code quality and security.

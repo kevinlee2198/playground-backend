@@ -116,8 +116,8 @@ public class GameNotificationListener {
         List<CreateNotificationRequest> requests = playgroundUsers.stream()
                 .map(user -> CreateNotificationRequest.builder()
                         .recipientId(user.getId())
-                        .template(NotificationTemplate.GAME_START)
-                        .tokenMap(Map.of("sportType", game.getSportType()))
+                        .template(NotificationTemplate.GAME_STARTED)
+                        .tokenMap(Map.of("gameId", game.getId()))
                         .build())
                 .toList();
 

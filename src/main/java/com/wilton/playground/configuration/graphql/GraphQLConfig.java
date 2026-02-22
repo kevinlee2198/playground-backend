@@ -11,6 +11,9 @@ import com.wilton.playground.core.controller.dto.sport.FootballParticipantMetada
 import com.wilton.playground.core.controller.dto.sport.TennisGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisParticipantMetadataGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
+import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
@@ -149,6 +152,20 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("ImageResource");
                                 case FileResourceGraphQLDto ignored ->
                                     env.getSchema().getObjectType("FileResource");
+                                case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "Notification",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            return switch (javaObject) {
+                                case FriendRequestReceivedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("FriendRequestReceivedNotification");
+                                case FriendRequestAcceptedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("FriendRequestAcceptedNotification");
+                                case GameStartedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameStartedNotification");
                                 case null, default -> null;
                             };
                         }));

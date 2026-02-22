@@ -2,9 +2,8 @@ package com.wilton.playground.notification.controller.dto;
 
 import java.time.Instant;
 
-public class NotificationGraphQLDto {
+public abstract class NotificationGraphQLDto {
     private Long id;
-    private String body;
     private boolean isRead;
     private Instant createdDate;
 
@@ -14,14 +13,6 @@ public class NotificationGraphQLDto {
 
     public void setId(Long id) {
         this.id = id;
-    }
-
-    public String getBody() {
-        return body;
-    }
-
-    public void setBody(String body) {
-        this.body = body;
     }
 
     public boolean isRead() {
