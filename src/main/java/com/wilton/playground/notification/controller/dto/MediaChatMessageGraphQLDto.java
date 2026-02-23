@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.controller.dto;
 
-public class MediaChatMessageGraphQLDto extends ChatMessageGraphQLDto {
+public class MediaChatMessageGraphQLDto extends UserChatMessageGraphQLDto {
     private String caption;
 
     public String getCaption() {

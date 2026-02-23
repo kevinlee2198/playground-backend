@@ -16,6 +16,8 @@ import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNo
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MemberJoinedChatMessageGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MemberLeftChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageDeletedEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageSentEventGraphQLDto;
@@ -108,6 +110,34 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("TextChatMessage");
                                 case MediaChatMessageGraphQLDto ignored ->
                                     env.getSchema().getObjectType("MediaChatMessage");
+                                case MemberJoinedChatMessageGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("MemberJoinedChatMessage");
+                                case MemberLeftChatMessageGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("MemberLeftChatMessage");
+                                case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "UserChatMessage",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            return switch (javaObject) {
+                                case TextChatMessageGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("TextChatMessage");
+                                case MediaChatMessageGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("MediaChatMessage");
+                                case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "SystemChatMessage",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            return switch (javaObject) {
+                                case MemberJoinedChatMessageGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("MemberJoinedChatMessage");
+                                case MemberLeftChatMessageGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("MemberLeftChatMessage");
                                 case null, default -> null;
                             };
                         }))
