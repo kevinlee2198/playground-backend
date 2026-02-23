@@ -6,7 +6,7 @@ import jakarta.persistence.Entity;
 
 @Entity
 @DiscriminatorValue("MEDIA")
-public class MediaChatMessage extends ChatMessage {
+public class MediaChatMessage extends UserChatMessage {
     @Column(name = "caption")
     private String caption;
 
