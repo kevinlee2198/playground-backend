@@ -9,6 +9,7 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
+import com.wilton.playground.notification.domain.UserChatMessage;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
@@ -105,8 +106,10 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     }
 
     private ChatMessage removeDeletedContent(ChatMessage chatMessage) {
-        if (chatMessage.getDeletedDate() != null && chatMessage instanceof TextChatMessage) {
-            ((TextChatMessage) chatMessage).setContent(null);
+        if (chatMessage instanceof UserChatMessage userChatMessage
+                && userChatMessage.getDeletedDate() != null
+                && userChatMessage instanceof TextChatMessage textChatMessage) {
+            textChatMessage.setContent(null);
         }
         return chatMessage;
     }
@@ -182,12 +185,16 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         }
         ChatMessage chatMessage = chatMessageOptional.get();
 
+        if (!(chatMessage instanceof UserChatMessage userChatMessage)) {
+            return Optional.empty();
+        }
+
         ChatRoom chatRoom = chatMessage.getRoom();
         boolean isChatRoomMember = chatRoomMemberRepository
                 .findByChatRoomIdAndUserId(chatRoom.getId(), principal.id())
                 .isPresent();
 
-        chatMessage.setDeletedDate(Instant.now());
+        userChatMessage.setDeletedDate(Instant.now());
 
         ChatMessage savedMessage = chatMessageRepository.save(chatMessage);
         chatRoom.setLastModifiedDate(Instant.now());
@@ -229,13 +236,12 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     }
 
     private void addCommonAttributes(
-            SendChatMessageRequest request, ChatMessage chatMessage, PlaygroundPrincipal principal) {
+            SendChatMessageRequest request, UserChatMessage chatMessage, PlaygroundPrincipal principal) {
         chatMessage.setRoom(chatRoomRepository.getReferenceById(request.getChatRoomId()));
         chatMessage.setSender(playgroundUserRepository.getReferenceById(principal.id()));
         if (request.getReplyToId() != null) {
             chatMessage.setReplyTo(chatMessageRepository.getReferenceById(request.getReplyToId()));
         }
-        chatMessage.setSystemMessage(request.isSystemMessage());
     }
 
     private void broadcastChatMessageEvent(ChatEvent event) {
