@@ -269,23 +269,23 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         if (chatRoomMemberOpt.isPresent()) {
             // todo - check permissions
             chatRoomMemberRepository.deleteById(chatRoomMemberOpt.get().getId());
+
+            SystemChatMessage systemMessage =
+                    createMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT);
+            SystemChatMessage savedSystemMessage = chatMessageRepository.save(systemMessage);
+
+            ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
+            memberEvent.setChatRoomId(chatRoomId);
+            memberEvent.setCreatedDate(Instant.now());
+            memberEvent.setUserId(userId);
+            broadcastChatMessageEvent(memberEvent);
+
+            ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
+            messageEvent.setChatRoomId(chatRoomId);
+            messageEvent.setChatMessageId(savedSystemMessage.getId());
+            messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
+            broadcastChatMessageEvent(messageEvent);
         }
-
-        SystemChatMessage systemMessage =
-                createMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT);
-        SystemChatMessage savedSystemMessage = chatMessageRepository.save(systemMessage);
-
-        ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
-        memberEvent.setChatRoomId(chatRoomId);
-        memberEvent.setCreatedDate(Instant.now());
-        memberEvent.setUserId(userId);
-        broadcastChatMessageEvent(memberEvent);
-
-        ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
-        messageEvent.setChatRoomId(chatRoomId);
-        messageEvent.setChatMessageId(savedSystemMessage.getId());
-        messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
-        broadcastChatMessageEvent(messageEvent);
 
         return chatRoomMemberOpt;
     }
@@ -307,7 +307,9 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         SystemChatMessage systemMessage = new SystemChatMessage();
         systemMessage.setRoom(chatRoomRepository.getReferenceById(chatRoomId));
         systemMessage.setSystemMessageType(type);
-        systemMessage.setMetadata(Map.of("memberId", userId));
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("memberId", userId);
+        systemMessage.setMetadata(metadata);
         return systemMessage;
     }
 

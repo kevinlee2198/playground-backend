@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.domain;
 
-import com.wilton.playground.common.domain.EntityAttributeConverter;
+import com.wilton.playground.common.domain.JsonbAttributeConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.DiscriminatorValue;
@@ -19,7 +19,7 @@ public class SystemChatMessage extends ChatMessage {
     @Enumerated(value = EnumType.STRING)
     private SystemChatMessageType systemMessageType;
 
-    @Convert(converter = EntityAttributeConverter.class)
+    @Convert(converter = JsonbAttributeConverter.class)
     @Column(name = "metadata", columnDefinition = "jsonb")
     private Map<String, Object> metadata = new HashMap<>();
 

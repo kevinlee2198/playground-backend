@@ -6,8 +6,10 @@ import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DeleteChatMessageInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DeleteChatMessageResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SendChatMessageInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SendChatMessageResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.UpdateChatMessageInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.UpdateChatMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.UserChatMessageGraphQLDto;
@@ -72,9 +74,20 @@ public class ChatMessageController {
         return messages.map(message -> conversionService.convert(message, ChatMessageGraphQLDto.class));
     }
 
-    @BatchMapping(typeName = "UserChatMessage")
-    public Map<UserChatMessageGraphQLDto, UserChatMessageGraphQLDto> replyTo(
-            List<UserChatMessageGraphQLDto> chatMessages, @ContextValue PlaygroundPrincipal principal) {
+    @BatchMapping(typeName = "TextChatMessage")
+    public Map<TextChatMessageGraphQLDto, UserChatMessageGraphQLDto> textReplyTo(
+            List<TextChatMessageGraphQLDto> chatMessages, @ContextValue PlaygroundPrincipal principal) {
+        return resolveReplyTo(chatMessages, principal);
+    }
+
+    @BatchMapping(typeName = "MediaChatMessage")
+    public Map<MediaChatMessageGraphQLDto, UserChatMessageGraphQLDto> mediaReplyTo(
+            List<MediaChatMessageGraphQLDto> chatMessages, @ContextValue PlaygroundPrincipal principal) {
+        return resolveReplyTo(chatMessages, principal);
+    }
+
+    private <T extends UserChatMessageGraphQLDto> Map<T, UserChatMessageGraphQLDto> resolveReplyTo(
+            List<T> chatMessages, PlaygroundPrincipal principal) {
         Set<Long> replyToIds = chatMessages.stream()
                 .map(UserChatMessageGraphQLDto::getReplyToId)
                 .filter(Objects::nonNull)
@@ -85,9 +98,9 @@ public class ChatMessageController {
         Sort sort = Sort.by("id").ascending();
 
         // The key is the child msg, the value is the parent
-        Map<UserChatMessageGraphQLDto, UserChatMessageGraphQLDto> response = new HashMap<>();
-        Map<Long, List<UserChatMessageGraphQLDto>> chatMessageByReplyToId = new HashMap<>();
-        for (UserChatMessageGraphQLDto chatMessageGraphQLDto : chatMessages) {
+        Map<T, UserChatMessageGraphQLDto> response = new HashMap<>();
+        Map<Long, List<T>> chatMessageByReplyToId = new HashMap<>();
+        for (T chatMessageGraphQLDto : chatMessages) {
             if (chatMessageGraphQLDto.getReplyToId() != null) {
                 chatMessageByReplyToId
                         .computeIfAbsent(chatMessageGraphQLDto.getReplyToId(), chatRoomId -> new ArrayList<>())
@@ -104,7 +117,7 @@ public class ChatMessageController {
                 ChatMessageGraphQLDto converted =
                         conversionService.convert(replyChatMessage, ChatMessageGraphQLDto.class);
                 if (converted instanceof UserChatMessageGraphQLDto parentMessage) {
-                    List<UserChatMessageGraphQLDto> children = chatMessageByReplyToId.get(replyChatMessage.getId());
+                    List<T> children = chatMessageByReplyToId.get(replyChatMessage.getId());
                     if (children != null) {
                         children.forEach(child -> response.put(child, parentMessage));
                     }

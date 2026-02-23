@@ -5,9 +5,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MappedSuperclass;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 
+@MappedSuperclass
 public abstract class UserChatMessage extends ChatMessage {
     @NotNull
     @ManyToOne(fetch = FetchType.LAZY)

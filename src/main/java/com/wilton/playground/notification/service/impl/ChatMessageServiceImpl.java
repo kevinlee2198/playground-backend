@@ -150,13 +150,18 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Transactional
     public ChatMessage updateChatMessage(UpdateChatMessageRequest request, PlaygroundPrincipal principal) {
         ChatMessage chatMessage = getChatMessageStrict(request.getId(), principal);
+
+        if (!(chatMessage instanceof TextChatMessage textChatMessage)
+                || !(request instanceof UpdateTextChatMessageRequest textRequest)) {
+            throw new IllegalArgumentException("Only text messages can be updated");
+        }
+
         ChatRoom chatRoom = chatMessage.getRoom();
         boolean isChatRoomMember = chatRoomMemberRepository
                 .findByChatRoomIdAndUserId(chatRoom.getId(), principal.id())
                 .isPresent();
 
-        TextChatMessage savedMessage =
-                updateTextMessage((TextChatMessage) chatMessage, (UpdateTextChatMessageRequest) request);
+        TextChatMessage savedMessage = updateTextMessage(textChatMessage, textRequest);
 
         // Update the chat room modified date
         chatRoom.setLastModifiedDate(Instant.now());

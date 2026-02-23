@@ -291,7 +291,7 @@ CREATE TABLE notification
     user_id            TEXT,
     template           TEXT    NOT NULL CHECK (template IN
                                                ('GAME_STARTED', 'FRIEND_REQUEST_RECEIVED', 'FRIEND_REQUEST_ACCEPTED')),
-    token_map          TEXT,
+    token_map          JSONB,
     is_read            BOOLEAN NOT NULL,
     created_by         TEXT,
     last_modified_by   TEXT,
