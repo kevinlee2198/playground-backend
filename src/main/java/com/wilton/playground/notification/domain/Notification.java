@@ -1,7 +1,7 @@
 package com.wilton.playground.notification.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.common.domain.EntityAttributeConverter;
+import com.wilton.playground.common.domain.JsonbAttributeConverter;
 import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
@@ -38,8 +38,8 @@ public class Notification extends AbstractAuditingEntity<Long> {
     @Enumerated(value = EnumType.STRING)
     private NotificationTemplate template;
 
-    @Convert(converter = EntityAttributeConverter.class)
-    @Column(name = "token_map")
+    @Convert(converter = JsonbAttributeConverter.class)
+    @Column(name = "token_map", columnDefinition = "jsonb")
     private Map<String, Object> tokenMap;
 
     @Column(name = "is_read")

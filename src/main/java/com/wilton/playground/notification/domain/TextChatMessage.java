@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotEmpty;
 
 @Entity
 @DiscriminatorValue("TEXT")
-public class TextChatMessage extends ChatMessage {
+public class TextChatMessage extends UserChatMessage {
     @NotEmpty
     @Column(name = "content", columnDefinition = "TEXT")
     private String content;

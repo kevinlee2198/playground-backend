@@ -11,6 +11,9 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
+import com.wilton.playground.notification.domain.SystemChatMessage;
+import com.wilton.playground.notification.domain.SystemChatMessageType;
+import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.repository.DirectMessageChatRoomRepository;
@@ -19,6 +22,7 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
+import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
@@ -47,6 +51,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     private final ChatRoomRepository chatRoomRepository;
     private final DirectMessageChatRoomRepository directMessageChatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
+    private final ChatMessageRepository chatMessageRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final FriendshipService friendshipService;
     private final ChatEventPublisher chatEventPublisher;
@@ -59,6 +64,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             ChatRoomRepository chatRoomRepository,
             DirectMessageChatRoomRepository directMessageChatRoomRepository,
             ChatRoomMemberRepository chatRoomMemberRepository,
+            ChatMessageRepository chatMessageRepository,
             PlaygroundUserRepository playgroundUserRepository,
             FriendshipService friendshipService,
             ChatEventPublisher chatEventPublisher,
@@ -66,6 +72,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         this.chatRoomRepository = chatRoomRepository;
         this.directMessageChatRoomRepository = directMessageChatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
+        this.chatMessageRepository = chatMessageRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.friendshipService = friendshipService;
         this.chatEventPublisher = chatEventPublisher;
@@ -229,15 +236,26 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
         chatRoomMember = chatRoomMemberRepository.save(chatRoomMember);
 
-        ChatRoomMemberAddedEvent event = new ChatRoomMemberAddedEvent();
-        event.setChatRoomId(chatRoomId);
-        event.setCreatedDate(chatRoomMember.getCreatedDate());
-        broadcastChatMessageEvent(event);
+        SystemChatMessage systemMessage =
+                createMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_JOINED);
+        SystemChatMessage savedSystemMessage = chatMessageRepository.save(systemMessage);
+
+        ChatRoomMemberAddedEvent memberEvent = new ChatRoomMemberAddedEvent();
+        memberEvent.setChatRoomId(chatRoomId);
+        memberEvent.setCreatedDate(chatRoomMember.getCreatedDate());
+        broadcastChatMessageEvent(memberEvent);
+
+        ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
+        messageEvent.setChatRoomId(chatRoomId);
+        messageEvent.setChatMessageId(savedSystemMessage.getId());
+        messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
+        broadcastChatMessageEvent(messageEvent);
 
         return chatRoomMember;
     }
 
     @Override
+    @Transactional
     public Optional<ChatRoomMember> removeChatRoomMember(
             Long chatRoomId, String userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
@@ -251,13 +269,24 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         if (chatRoomMemberOpt.isPresent()) {
             // todo - check permissions
             chatRoomMemberRepository.deleteById(chatRoomMemberOpt.get().getId());
+
+            SystemChatMessage systemMessage =
+                    createMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT);
+            SystemChatMessage savedSystemMessage = chatMessageRepository.save(systemMessage);
+
+            ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
+            memberEvent.setChatRoomId(chatRoomId);
+            memberEvent.setCreatedDate(Instant.now());
+            memberEvent.setUserId(userId);
+            broadcastChatMessageEvent(memberEvent);
+
+            ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
+            messageEvent.setChatRoomId(chatRoomId);
+            messageEvent.setChatMessageId(savedSystemMessage.getId());
+            messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
+            broadcastChatMessageEvent(messageEvent);
         }
 
-        ChatRoomMemberRemovedEvent event = new ChatRoomMemberRemovedEvent();
-        event.setChatRoomId(chatRoomId);
-        event.setCreatedDate(Instant.now());
-        event.setUserId(userId);
-        broadcastChatMessageEvent(event);
         return chatRoomMemberOpt;
     }
 
@@ -272,6 +301,16 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                 .filter(chatRoom -> chatRoom.getMembers().stream()
                         .anyMatch(member -> member.getUser().getId().equals(userId2)))
                 .findFirst();
+    }
+
+    private SystemChatMessage createMemberSystemMessage(Long chatRoomId, String userId, SystemChatMessageType type) {
+        SystemChatMessage systemMessage = new SystemChatMessage();
+        systemMessage.setRoom(chatRoomRepository.getReferenceById(chatRoomId));
+        systemMessage.setSystemMessageType(type);
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("memberId", userId);
+        systemMessage.setMetadata(metadata);
+        return systemMessage;
     }
 
     private void broadcastChatMessageEvent(ChatEvent event) {

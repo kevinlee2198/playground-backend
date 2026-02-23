@@ -146,24 +146,15 @@ CREATE TABLE chat_message
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_message_seq'),
     room_id            BIGINT NOT NULL,
-    sender_id          TEXT   NOT NULL,
+    sender_id          TEXT,
     reply_to_id        BIGINT,
 
-    message_type       TEXT   NOT NULL CHECK (message_type IN ('FILE', 'IMAGE', 'TEXT')),
-    system_message     BOOLEAN,
+    message_type       TEXT   NOT NULL CHECK (message_type IN ('TEXT', 'MEDIA', 'SYSTEM')),
+    system_message_type TEXT,
+    metadata           JSONB,
 
     content            TEXT,
     caption            TEXT,
-
-    file_name          TEXT,
-    file_url           TEXT,
-    mime_type          TEXT,
-    file_size          INTEGER,
-
-    image_url          TEXT,
-    thumbnail_url      TEXT,
-    width              INTEGER,
-    height             INTEGER,
 
     created_by         TEXT,
     last_modified_by   TEXT,
@@ -174,9 +165,10 @@ CREATE TABLE chat_message
     CONSTRAINT fk_chat_message_room FOREIGN KEY (room_id) REFERENCES chat_room (id) ON DELETE CASCADE,
     CONSTRAINT fk_chat_message_sender FOREIGN KEY (sender_id) REFERENCES playground_user (id),
     CONSTRAINT fk_chat_message_reply FOREIGN KEY (reply_to_id) REFERENCES chat_message (id),
-    CONSTRAINT chk_chat_message_system_msg_file CHECK (message_type <> 'FILE' OR system_message IS NOT NULL),
-    CONSTRAINT chk_chat_message_system_msg_image CHECK (message_type <> 'IMAGE' OR system_message IS NOT NULL),
-    CONSTRAINT chk_chat_message_system_msg_text CHECK (message_type <> 'TEXT' OR system_message IS NOT NULL)
+    CONSTRAINT chk_chat_message_user_msg_sender CHECK (message_type NOT IN ('TEXT', 'MEDIA') OR sender_id IS NOT NULL),
+    CONSTRAINT chk_chat_message_system_msg_type CHECK (message_type <> 'SYSTEM' OR system_message_type IN ('MEMBER_JOINED', 'MEMBER_LEFT')),
+    CONSTRAINT chk_chat_message_system_msg_no_reply CHECK (message_type <> 'SYSTEM' OR reply_to_id IS NULL),
+    CONSTRAINT chk_chat_message_system_msg_no_delete CHECK (message_type <> 'SYSTEM' OR deleted_date IS NULL)
 );
 
 CREATE INDEX chat_message_room_created_date_idx ON chat_message (room_id, created_date);
@@ -299,7 +291,7 @@ CREATE TABLE notification
     user_id            TEXT,
     template           TEXT    NOT NULL CHECK (template IN
                                                ('GAME_STARTED', 'FRIEND_REQUEST_RECEIVED', 'FRIEND_REQUEST_ACCEPTED')),
-    token_map          TEXT,
+    token_map          JSONB,
     is_read            BOOLEAN NOT NULL,
     created_by         TEXT,
     last_modified_by   TEXT,

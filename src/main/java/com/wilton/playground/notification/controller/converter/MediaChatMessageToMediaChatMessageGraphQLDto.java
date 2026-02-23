@@ -18,7 +18,6 @@ public class MediaChatMessageToMediaChatMessageGraphQLDto
         if (source.getReplyTo() != null) {
             destination.setReplyToId(source.getReplyTo().getId());
         }
-        destination.setSystemMessage(source.isSystemMessage());
         destination.setCreatedDate(source.getCreatedDate());
 
         if (source.getDeletedDate() != null) {
