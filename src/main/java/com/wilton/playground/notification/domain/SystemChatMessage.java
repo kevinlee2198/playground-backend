@@ -1,8 +1,6 @@
 package com.wilton.playground.notification.domain;
 
-import com.wilton.playground.common.domain.JsonbAttributeConverter;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,6 +8,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.validation.constraints.NotNull;
 import java.util.HashMap;
 import java.util.Map;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @DiscriminatorValue("SYSTEM")
@@ -19,7 +19,7 @@ public class SystemChatMessage extends ChatMessage {
     @Enumerated(value = EnumType.STRING)
     private SystemChatMessageType systemMessageType;
 
-    @Convert(converter = JsonbAttributeConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "metadata", columnDefinition = "jsonb")
     private Map<String, Object> metadata = new HashMap<>();
 

@@ -13,6 +13,6 @@ public class SpringSecurityAuditorAware implements AuditorAware<String> {
 
     @Override
     public Optional<String> getCurrentAuditor() {
-        return Optional.of(SecurityUtil.getPrincipalSubject().orElse("System"));
+        return SecurityUtil.getPrincipalSubject();
     }
 }

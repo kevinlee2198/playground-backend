@@ -1,11 +1,9 @@
 package com.wilton.playground.notification.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.common.domain.JsonbAttributeConverter;
 import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -19,6 +17,8 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.util.Map;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "notification")
@@ -38,7 +38,7 @@ public class Notification extends AbstractAuditingEntity<Long> {
     @Enumerated(value = EnumType.STRING)
     private NotificationTemplate template;
 
-    @Convert(converter = JsonbAttributeConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "token_map", columnDefinition = "jsonb")
     private Map<String, Object> tokenMap;
 
