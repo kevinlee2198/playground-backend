@@ -18,8 +18,10 @@ CREATE SEQUENCE friendship_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE team_instance_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE individual_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE livestream_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE location_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE tennis_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 
 -- ===============================
@@ -32,9 +34,11 @@ CREATE TABLE playground_user
     last_name          TEXT,
     display_name       TEXT,
     email              TEXT,
+    username           TEXT,
     locale             TEXT NOT NULL,
     created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ
+    last_modified_date TIMESTAMPTZ,
+    CONSTRAINT playground_user_username_uq UNIQUE (username)
 );
 
 -- Create GIN index on playground_user for trigram similarity search
@@ -62,25 +66,41 @@ CREATE TABLE player
 );
 
 
+CREATE TABLE location
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('location_seq'),
+    name               TEXT,
+    street             TEXT,
+    city               TEXT,
+    state              TEXT,
+    postal_code        TEXT,
+    country            TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT location_address_uq UNIQUE (street, city, state, postal_code, country)
+);
+
+
 CREATE TABLE game
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_seq'),
-    sport_type         TEXT        NOT NULL CHECK (sport_type IN
-                                                   ('BASEBALL', 'BASKETBALL', 'FOOTBALL', 'TENNIS', 'PICKLEBALL',
-                                                    'SOFTBALL', 'SWIM')),
-    sport_subtype      TEXT        NOT NULL CHECK (sport_subtype IN ('FIVE_ON_FIVE', 'THREE_ON_THREE', 'FLAG_FOOTBALL',
-                                                                     'AMERICAN_FOOTBALL', 'SINGLES', 'DOUBLES')),
-    game_status        TEXT        NOT NULL CHECK (game_status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE')),
+    sport_type         TEXT        NOT NULL,
+    game_status        TEXT        NOT NULL,
     start_date         TIMESTAMPTZ NOT NULL,
     end_date           TIMESTAMPTZ,
+    location_id        BIGINT,
     created_by         TEXT,
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_game_location FOREIGN KEY (location_id) REFERENCES location (id)
 );
 
 CREATE INDEX game_status_start_date_idx ON game (game_status, start_date);
 CREATE INDEX game_sport_start_date_idx ON game (sport_type, start_date);
+CREATE INDEX created_by_idx ON game (created_by);
 
 
 CREATE TABLE basketball_box_score
@@ -149,7 +169,7 @@ CREATE TABLE chat_message
     sender_id          TEXT,
     reply_to_id        BIGINT,
 
-    message_type       TEXT   NOT NULL CHECK (message_type IN ('TEXT', 'MEDIA', 'SYSTEM')),
+    message_type       TEXT   NOT NULL,
     system_message_type TEXT,
     metadata           JSONB,
 
@@ -180,7 +200,7 @@ CREATE TABLE chat_room_member
     id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_room_member_seq'),
     chat_room_id       BIGINT NOT NULL,
     user_id            TEXT   NOT NULL,
-    role               TEXT   NOT NULL CHECK (role IN ('OWNER', 'ADMIN', 'MEMBER')),
+    role               TEXT   NOT NULL,
     created_by         TEXT,
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,
@@ -199,7 +219,7 @@ CREATE TABLE friendship
     id                 BIGINT PRIMARY KEY DEFAULT nextval('friendship_seq'),
     requester_id       TEXT NOT NULL,
     addressee_id       TEXT NOT NULL,
-    friendship_status  TEXT NOT NULL CHECK (friendship_status IN ('PENDING', 'ACCEPTED', 'DECLINED', 'BLOCKED')),
+    friendship_status  TEXT NOT NULL,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -220,7 +240,6 @@ CREATE TABLE team_instance
     game_id            BIGINT NOT NULL,
     name               TEXT   NOT NULL,
     description        TEXT,
-    attributes         TEXT,
     created_by         TEXT,
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,
@@ -237,7 +256,7 @@ CREATE TABLE team_player
     team_id   BIGINT NOT NULL,
     player_id BIGINT NOT NULL,
 
-    CONSTRAINT team_player_pkey PRIMARY KEY (team_id, player_id),
+    CONSTRAINT team_player_pkey PRIMARY KEY (player_id, team_id),
     CONSTRAINT fk_team_player_team FOREIGN KEY (team_id) REFERENCES team_instance (id) ON DELETE CASCADE,
     CONSTRAINT fk_team_player_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
 );
@@ -268,8 +287,8 @@ CREATE TABLE livestream
     user_id            TEXT   NOT NULL,
     title              TEXT   NOT NULL,
     description        TEXT,
-    provider           TEXT   NOT NULL CHECK (provider IN ('YOUTUBE', 'TWITCH')),
-    status             TEXT   NOT NULL CHECK (status IN ('LIVE', 'COMPLETE')),
+    provider           TEXT   NOT NULL,
+    status             TEXT   NOT NULL,
     stream_url         BYTEA  NOT NULL,
     created_by         TEXT,
     last_modified_by   TEXT,
@@ -289,8 +308,7 @@ CREATE TABLE notification
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('notification_seq'),
     user_id            TEXT,
-    template           TEXT    NOT NULL CHECK (template IN
-                                               ('GAME_STARTED', 'FRIEND_REQUEST_RECEIVED', 'FRIEND_REQUEST_ACCEPTED')),
+    template           TEXT    NOT NULL,
     token_map          JSONB,
     is_read            BOOLEAN NOT NULL,
     created_by         TEXT,
@@ -330,13 +348,150 @@ CREATE INDEX pickleball_game_id_idx ON pickleball_statistics (game_id);
 CREATE INDEX pickleball_player_id_idx ON pickleball_statistics (player_id);
 
 
+-- ===============================
+-- Sport-Specific Metadata Tables
+-- ===============================
+
+-- Basketball
+CREATE TABLE basketball_game_metadata
+(
+    game_id            BIGINT PRIMARY KEY,
+    subtype            TEXT NOT NULL,
+    periods            INTEGER,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_basketball_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);
+
+CREATE TABLE basketball_team_metadata
+(
+    team_instance_id   BIGINT PRIMARY KEY,
+    score              INTEGER NOT NULL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_basketball_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
+);
+
+CREATE TABLE basketball_individual_metadata
+(
+    individual_participant_id BIGINT PRIMARY KEY,
+    score                    INTEGER NOT NULL,
+    created_by               TEXT,
+    last_modified_by         TEXT,
+    created_date             TIMESTAMPTZ,
+    last_modified_date       TIMESTAMPTZ,
+
+    CONSTRAINT fk_basketball_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
+);
+
+-- Football
+CREATE TABLE football_game_metadata
+(
+    game_id            BIGINT PRIMARY KEY,
+    subtype            TEXT NOT NULL,
+    periods            INTEGER,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_football_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);
+
+CREATE TABLE football_team_metadata
+(
+    team_instance_id   BIGINT PRIMARY KEY,
+    score              INTEGER NOT NULL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_football_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
+);
+
+CREATE TABLE football_individual_metadata
+(
+    individual_participant_id BIGINT PRIMARY KEY,
+    score                    INTEGER NOT NULL,
+    created_by               TEXT,
+    last_modified_by         TEXT,
+    created_date             TIMESTAMPTZ,
+    last_modified_date       TIMESTAMPTZ,
+
+    CONSTRAINT fk_football_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
+);
+
+-- Tennis
+CREATE TABLE tennis_game_metadata
+(
+    game_id            BIGINT PRIMARY KEY,
+    subtype            TEXT NOT NULL,
+    best_of            INTEGER,
+    tiebreak_final_set BOOLEAN,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_tennis_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);
+
+CREATE TABLE tennis_team_metadata
+(
+    team_instance_id   BIGINT PRIMARY KEY,
+    sets_won           INTEGER NOT NULL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_tennis_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
+);
+
+CREATE TABLE tennis_individual_metadata
+(
+    individual_participant_id BIGINT PRIMARY KEY,
+    sets_won                 INTEGER NOT NULL,
+    created_by               TEXT,
+    last_modified_by         TEXT,
+    created_date             TIMESTAMPTZ,
+    last_modified_date       TIMESTAMPTZ,
+
+    CONSTRAINT fk_tennis_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
+);
+
+CREATE TABLE tennis_set_score
+(
+    id                           BIGINT PRIMARY KEY DEFAULT nextval('tennis_set_score_seq'),
+    set_number                   INTEGER NOT NULL,
+    games_won                    INTEGER NOT NULL,
+    tiebreak_points              INTEGER,
+    tennis_individual_metadata_id BIGINT,
+    tennis_team_metadata_id      BIGINT,
+    created_by                   TEXT,
+    last_modified_by             TEXT,
+    created_date                 TIMESTAMPTZ,
+    last_modified_date           TIMESTAMPTZ,
+
+    CONSTRAINT fk_tennis_set_score_individual FOREIGN KEY (tennis_individual_metadata_id) REFERENCES tennis_individual_metadata (individual_participant_id),
+    CONSTRAINT fk_tennis_set_score_team FOREIGN KEY (tennis_team_metadata_id) REFERENCES tennis_team_metadata (team_instance_id)
+);
+
+
 CREATE TABLE event_publication
 (
     id                     UUID PRIMARY KEY,
     event_type             TEXT,
     listener_id            TEXT,
     serialized_event       TEXT,
-    status                 TEXT CHECK (status IN ('PUBLISHED', 'PROCESSING', 'COMPLETED', 'FAILED', 'RESUBMITTED')),
+    status                 TEXT,
     publication_date       TIMESTAMPTZ,
     completion_date        TIMESTAMPTZ,
     last_resubmission_date TIMESTAMPTZ,
