@@ -11,6 +11,11 @@ spring:
     password: secret
     driver-class-name: org.postgresql.Driver
 
+  flyway:
+    url: jdbc:postgresql://localhost:5432/playground
+    user: myuser
+    password: secret
+
   graphql:
     graphiql:
       enabled: true
@@ -18,19 +23,6 @@ spring:
   docker:
     compose:
       file: compose-local.yaml
-
-  quartz:
-    job-store-type: jdbc
-    jdbc:
-      initialize-schema: always
-    properties:
-      org:
-        quartz:
-          jobStore:
-            driverDelegateClass: org.quartz.impl.jdbcjobstore.PostgreSQLDelegate
-            isClustered: false   # true if running multiple instances
-          scheduler:
-            instanceId: AUTO
 
 playground:
   # CORS should only be enabled by default with the "dev" profile

@@ -7,7 +7,7 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: create
+      ddl-auto: validate
 
   threads:
     virtual:
@@ -18,8 +18,17 @@ spring:
       path: '/graphql'
 
   quartz:
+    job-store-type: jdbc
     jdbc:
       initialize-schema: never
+    properties:
+      org:
+        quartz:
+          jobStore:
+            driverDelegateClass: org.quartz.impl.jdbcjobstore.PostgreSQLDelegate
+            isClustered: false   # true if running multiple instances
+          scheduler:
+            instanceId: AUTO
 
 playground:
   cerbos:
