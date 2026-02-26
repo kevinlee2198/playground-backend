@@ -11,7 +11,7 @@ services:
 
   # --- 1. APP DATABASE (Standard Port 5432) ---
   postgres:
-    image: postgres:18.1
+    image: postgis/postgis:18-3.6
     container_name: playground-server-postgres
     environment:
       POSTGRES_DB: playground
@@ -32,6 +32,8 @@ services:
   keycloak-postgres:
     image: postgres:18.1
     container_name: keycloak-postgres
+    labels:
+      org.springframework.boot.ignore: true
     environment:
       POSTGRES_DB: keycloak
       POSTGRES_USER: keycloak

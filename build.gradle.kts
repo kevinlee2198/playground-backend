@@ -44,9 +44,9 @@ dependencies {
 
     implementation("dev.cerbos:cerbos-sdk-java:0.16.0")
     implementation("org.apache.commons:commons-collections4:4.5.0")
-//	implementation("org.hibernate.orm:hibernate-spatial") {
-//		exclude(group = "org.geolatte", module = "geom")
-//	}
+	implementation("org.hibernate.orm:hibernate-spatial") {
+		exclude(group = "org.geolatte", module = "geom")
+	}
 
 	// AWS
 	implementation(platform("software.amazon.awssdk:bom:2.41.23"))

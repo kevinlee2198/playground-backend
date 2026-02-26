@@ -70,16 +70,19 @@ CREATE TABLE location
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('location_seq'),
     name               TEXT,
-    street             TEXT,
-    city               TEXT,
-    state              TEXT,
-    postal_code        TEXT,
-    country            TEXT,
+    street             TEXT NOT NULL DEFAULT '',
+    city               TEXT NOT NULL DEFAULT '',
+    state              TEXT NOT NULL DEFAULT '',
+    postal_code        TEXT NOT NULL DEFAULT '',
+    country            TEXT NOT NULL DEFAULT '',
+    geo                geography(Point, 4326),
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
     CONSTRAINT location_address_uq UNIQUE (street, city, state, postal_code, country)
 );
+
+CREATE INDEX location_geo_idx ON location USING GIST (geo);
 
 
 CREATE TABLE game

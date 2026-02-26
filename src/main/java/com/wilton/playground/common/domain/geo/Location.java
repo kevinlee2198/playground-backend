@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.locationtech.jts.geom.Point;
 
 @Entity
 @Table(
@@ -29,17 +30,16 @@ public class Location extends AbstractTimestampEntity<Long> {
 
     @Embedded
     @AttributeOverrides({
-        @AttributeOverride(name = "street", column = @Column(name = "street")),
-        @AttributeOverride(name = "city", column = @Column(name = "city")),
-        @AttributeOverride(name = "state", column = @Column(name = "state")),
-        @AttributeOverride(name = "postalCode", column = @Column(name = "postal_code")),
-        @AttributeOverride(name = "country", column = @Column(name = "country"))
+        @AttributeOverride(name = "street", column = @Column(name = "street", nullable = false)),
+        @AttributeOverride(name = "city", column = @Column(name = "city", nullable = false)),
+        @AttributeOverride(name = "state", column = @Column(name = "state", nullable = false)),
+        @AttributeOverride(name = "postalCode", column = @Column(name = "postal_code", nullable = false)),
+        @AttributeOverride(name = "country", column = @Column(name = "country", nullable = false))
     })
     private Address address;
 
-    // todo - uncomment when db is stable enough to use add-ons
-    //    @Column(columnDefinition = "geography(Point, 4326)")
-    //    private Point geo;
+    @Column(columnDefinition = "geography(Point, 4326)")
+    private Point geo;
 
     public Long getId() {
         return id;
@@ -65,11 +65,11 @@ public class Location extends AbstractTimestampEntity<Long> {
         this.address = address;
     }
 
-    //    public Point getGeo() {
-    //        return geo;
-    //    }
-    //
-    //    public void setGeo(Point geo) {
-    //        this.geo = geo;
-    //    }
+    public Point getGeo() {
+        return geo;
+    }
+
+    public void setGeo(Point geo) {
+        this.geo = geo;
+    }
 }

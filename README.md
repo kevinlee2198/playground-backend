@@ -50,6 +50,8 @@ A Java 21 Spring Boot application serving a GraphQL API, secured by Keycloak.
     --data-urlencode 'client_secret={my-secret}'
     ```
 
+Note that the DB will change. You will need to run `docker compose -f compose-local.yaml rm -sf postgres && docker volume rm playground-backend_playground_server_postgres_data` before running the server to reset the data
+
 ## API Endpoints
 ### GraphQL
 The application uses Spring for GraphQL.

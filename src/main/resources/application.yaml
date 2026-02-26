@@ -5,6 +5,10 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE
 
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: "0"
+
   jpa:
     hibernate:
       ddl-auto: validate

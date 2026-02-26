@@ -11,7 +11,7 @@ services:
 
   # --- 1. APP DATABASE (Standard Port 5432) ---
   postgres:
-    image: postgres:18.1
+    image: postgis/postgis:18-3.6
     container_name: playground-server-postgres
     environment:
       POSTGRES_DB: playground

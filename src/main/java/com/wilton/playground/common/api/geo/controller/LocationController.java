@@ -31,7 +31,7 @@ public class LocationController {
         this.conversionService = conversionService;
     }
 
-    @BatchMapping
+    @BatchMapping(typeName = "HasLocation")
     public Map<HasLocationGraphQLDto, LocationGraphQLDto> location(List<HasLocationGraphQLDto> dtos) {
         ScrollPosition position = ScrollPosition.offset();
         Limit limit = GraphQLScrollUtil.defaultLimit();

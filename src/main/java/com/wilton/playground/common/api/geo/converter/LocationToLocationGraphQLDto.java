@@ -1,6 +1,7 @@
 package com.wilton.playground.common.api.geo.converter;
 
 import com.wilton.playground.common.api.geo.dto.AddressGraphQLDto;
+import com.wilton.playground.common.api.geo.dto.CoordinatesGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.LocationGraphQLDto;
 import com.wilton.playground.common.domain.geo.Location;
 import org.springframework.core.convert.converter.Converter;
@@ -19,6 +20,13 @@ public class LocationToLocationGraphQLDto implements Converter<Location, Locatio
         address.setCountry(source.getAddress().getCountry());
         address.setPostalCode(source.getAddress().getPostalCode());
         destination.setAddress(address);
+
+        if (source.getGeo() != null) {
+            CoordinatesGraphQLDto coordinates = new CoordinatesGraphQLDto();
+            coordinates.setLongitude(source.getGeo().getX());
+            coordinates.setLatitude(source.getGeo().getY());
+            destination.setCoordinates(coordinates);
+        }
 
         return destination;
     }
