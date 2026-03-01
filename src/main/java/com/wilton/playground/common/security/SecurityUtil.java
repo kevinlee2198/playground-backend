@@ -4,7 +4,11 @@ import static com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthen
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.*;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.Collections;
 import java.util.List;
@@ -139,6 +143,13 @@ public final class SecurityUtil {
                 Locale.US);
     }
 
+    /**
+     * @deprecated Use {@link #buildPermissionActionsOnResource(String, AbstractAuditingEntity,
+     *     PlaygroundResourceAction, ResourceAttributeEnricher)} instead. This overload auto-sets the
+     *     {@code owner} attribute from {@code entity.getCreatedBy()}, which conflates record creation
+     *     with business authority. New code should supply an explicit enricher.
+     */
+    @Deprecated
     public static PermissionActionsOnResource buildPermissionActionsOnResource(
             String resourceName, AbstractAuditingEntity<?> entity, PlaygroundResourceAction resourceAction) {
         PermissionResource.Builder builder = PermissionResource.builder().kind(resourceName);
@@ -152,6 +163,38 @@ public final class SecurityUtil {
         return new PermissionActionsOnResource(builder.build(), resourceAction);
     }
 
+    /**
+     * Builds a {@link PermissionActionsOnResource} where all resource attributes are supplied by the
+     * given enricher. Unlike the deprecated overload, this method does NOT automatically set an
+     * {@code owner} attribute — the enricher is the single source of truth for all Cerbos attributes.
+     *
+     * @param resourceName   the Cerbos resource kind
+     * @param entity         the entity being acted upon; may be null for CREATE checks
+     * @param resourceAction the action being checked
+     * @param enricher       supplies the complete set of resource attributes for the Cerbos check
+     * @return the constructed {@link PermissionActionsOnResource}
+     */
+    public static PermissionActionsOnResource buildPermissionActionsOnResource(
+            String resourceName,
+            AbstractAuditingEntity<?> entity,
+            PlaygroundResourceAction resourceAction,
+            ResourceAttributeEnricher enricher) {
+        PermissionResource.Builder builder = PermissionResource.builder().kind(resourceName);
+        if (entity != null && entity.getId() != null) {
+            builder.id(entity.getId().toString());
+        }
+        builder.attributes(enricher.enrich());
+        return new PermissionActionsOnResource(builder.build(), resourceAction);
+    }
+
+    /**
+     * @deprecated Use {@link #canUserPerformActionStrict(PermissionService, PlaygroundPrincipal,
+     *     String, AbstractAuditingEntity, PlaygroundResourceAction, ResourceAttributeEnricher)}
+     *     instead. This overload auto-sets the {@code owner} attribute from
+     *     {@code entity.getCreatedBy()}, which conflates record creation with business authority.
+     *     New code should supply an explicit enricher.
+     */
+    @Deprecated
     public static <T extends AbstractAuditingEntity<?>> void canUserPerformActionStrict(
             PermissionService permissionService,
             PlaygroundPrincipal playgroundPrincipal,
@@ -164,6 +207,41 @@ public final class SecurityUtil {
         }
     }
 
+    /**
+     * Checks whether the given principal may perform the action on the given entity. All resource
+     * attributes are supplied by the enricher. Throws {@link AccessDeniedException} if the action is
+     * not allowed.
+     *
+     * @param permissionService    the service used to invoke the Cerbos authorization check
+     * @param playgroundPrincipal  the authenticated user
+     * @param resourceName         the Cerbos resource kind
+     * @param entity               the entity being acted upon; may be null for CREATE checks
+     * @param resourceAction       the action being checked
+     * @param enricher             supplies the complete set of resource attributes for the Cerbos check
+     * @throws AccessDeniedException if the action is denied
+     */
+    public static <T extends AbstractAuditingEntity<?>> void canUserPerformActionStrict(
+            PermissionService permissionService,
+            PlaygroundPrincipal playgroundPrincipal,
+            String resourceName,
+            T entity,
+            PlaygroundResourceAction resourceAction,
+            ResourceAttributeEnricher enricher)
+            throws AccessDeniedException {
+        if (!canUserPerformAction(
+                permissionService, playgroundPrincipal, resourceName, entity, resourceAction, enricher)) {
+            throw new AccessDeniedException("User cannot " + resourceAction + " on " + resourceName);
+        }
+    }
+
+    /**
+     * @deprecated Use {@link #canUserPerformAction(PermissionService, PlaygroundPrincipal, String,
+     *     AbstractAuditingEntity, PlaygroundResourceAction, ResourceAttributeEnricher)} instead. This
+     *     overload auto-sets the {@code owner} attribute from {@code entity.getCreatedBy()}, which
+     *     conflates record creation with business authority. New code should supply an explicit
+     *     enricher.
+     */
+    @Deprecated
     public static <T extends AbstractAuditingEntity<?>> boolean canUserPerformAction(
             PermissionService permissionService,
             PlaygroundPrincipal playgroundPrincipal,
@@ -174,6 +252,33 @@ public final class SecurityUtil {
                 .hasPermission(
                         convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal),
                         buildPermissionActionsOnResource(resourceName, entity, resourceAction))
+                .get(resourceAction);
+    }
+
+    /**
+     * Checks whether the given principal may perform the action on the given entity. All resource
+     * attributes are supplied by the enricher. Returns {@code false} instead of throwing if the
+     * action is denied.
+     *
+     * @param permissionService    the service used to invoke the Cerbos authorization check
+     * @param playgroundPrincipal  the authenticated user
+     * @param resourceName         the Cerbos resource kind
+     * @param entity               the entity being acted upon; may be null for CREATE checks
+     * @param resourceAction       the action being checked
+     * @param enricher             supplies the complete set of resource attributes for the Cerbos check
+     * @return {@code true} if the action is allowed, {@code false} otherwise
+     */
+    public static <T extends AbstractAuditingEntity<?>> boolean canUserPerformAction(
+            PermissionService permissionService,
+            PlaygroundPrincipal playgroundPrincipal,
+            String resourceName,
+            T entity,
+            PlaygroundResourceAction resourceAction,
+            ResourceAttributeEnricher enricher) {
+        return permissionService
+                .hasPermission(
+                        convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal),
+                        buildPermissionActionsOnResource(resourceName, entity, resourceAction, enricher))
                 .get(resourceAction);
     }
 
@@ -203,16 +308,19 @@ public final class SecurityUtil {
 
     public static PermissionPrincipal convertPlaygroundUserToPermissionPrincipal(
             PlaygroundPrincipal playgroundPrincipal) {
+        if (playgroundPrincipal == null) {
+            return PermissionPrincipal.builder()
+                    .id("")
+                    .roles(Collections.emptySet())
+                    .build();
+        }
         return PermissionPrincipal.builder()
                 .id(Objects.requireNonNullElse(playgroundPrincipal.id(), ""))
-                .roles(
-                        playgroundPrincipal == null
-                                ? Collections.emptySet()
-                                : playgroundPrincipal.authorities().stream()
-                                        .map(GrantedAuthority::getAuthority)
-                                        .map(authority -> authority.replaceFirst(ROLE_PREFIX, ""))
-                                        .map(String::toLowerCase)
-                                        .collect(Collectors.toSet()))
+                .roles(playgroundPrincipal.authorities().stream()
+                        .map(GrantedAuthority::getAuthority)
+                        .map(authority -> authority.replaceFirst(ROLE_PREFIX, ""))
+                        .map(String::toLowerCase)
+                        .collect(Collectors.toSet()))
                 .build();
     }
 }

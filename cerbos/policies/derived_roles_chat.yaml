@@ -1,0 +1,22 @@
+---
+apiVersion: "api.cerbos.dev/v1"
+derivedRoles:
+  name: chat_roles
+  definitions:
+    - name: chat_room_owner
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.principal.id in request.resource.attr.chat_room_owner_ids
+
+    - name: chat_room_admin
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.principal.id in request.resource.attr.chat_room_admin_ids
+
+    - name: chat_room_member
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.principal.id in request.resource.attr.chat_room_member_ids
