@@ -1,0 +1,22 @@
+---
+apiVersion: "api.cerbos.dev/v1"
+derivedRoles:
+  name: game_roles
+  definitions:
+    - name: game_organizer
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.resource.attr.game_organizer_id == request.principal.id
+
+    - name: game_participant
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.principal.id in request.resource.attr.game_participant_ids
+
+    - name: team_member
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.principal.id in request.resource.attr.team_member_ids

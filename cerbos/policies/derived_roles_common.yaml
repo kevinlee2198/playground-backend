@@ -3,8 +3,28 @@ apiVersion: "api.cerbos.dev/v1"
 derivedRoles:
   name: common_roles
   definitions:
+    # Retained for backward compatibility — existing resource policies still reference this role.
+    # Will be removed once all policies are migrated to semantic roles in PRs 2-5.
     - name: owner
       parentRoles: ["user"]
       condition:
         match:
           expr: request.resource.attr.owner == request.principal.id
+
+    - name: self
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.resource.attr.subject_user_id == request.principal.id
+
+    - name: message_author
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.resource.attr.message_author_id == request.principal.id
+
+    - name: livestream_creator
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.resource.attr.livestream_creator_id == request.principal.id
