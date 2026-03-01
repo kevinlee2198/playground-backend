@@ -50,6 +50,7 @@ Each module follows: `controller → service → repository → domain`
 - **Authentication**: Keycloak OAuth2 with JWT Bearer tokens
 - **Logging**: Use `org.slf4j.Logger` via `LoggerFactory.getLogger(ClassName.class)`
 - **Imports**: Never import `*`
+- **Repository queries**: Prefer Spring Data JPA auto-generated queries from method names over `@Query` annotations. Only use `@Query` when the derived query cannot express the logic (e.g., native SQL, complex joins, aggregations).
 
 ## GraphQL
 

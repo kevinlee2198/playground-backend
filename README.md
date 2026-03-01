@@ -141,3 +141,4 @@ Copy and paste skills from:
 - https://github.com/anthropics/skills/tree/main/skills
 - https://github.com/VoltAgent/voltagent
 - https://github.com/OthmanAdi/planning-with-files
+- https://github.com/affaan-m/everything-claude-code

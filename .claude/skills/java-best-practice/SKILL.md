@@ -1,39 +1,140 @@
 ---
-name: java-best-practice
-description: Use when building enterprise Java applications with Spring Boot 4.x, Spring Framework 7, microservices, or reactive programming. Invoke for WebFlux, JPA optimization, Spring Security 7, cloud-native patterns, JUnit 6 testing.
+name: java-coding-standards
+description: "Java 21 coding standards for this Spring Boot 4 project: naming, immutability, records, sealed classes, pattern matching, Optional, streams, exceptions, and Spring Modulith package layout. Formatted with Palantir Java Format."
 ---
 
-# Java Best Practice
+# Java Coding Standards
 
-Best practices for enterprise Java development with Spring Boot 4.x and Java 21.
+Standards for readable, maintainable Java 21 code in this Spring Boot 4 project.
 
-## Core Workflow
+## Core Principles
 
-1. **Architecture analysis** - Review project structure, dependencies, Spring config
-2. **Domain design** - Create models following DDD and Clean Architecture
-3. **Implementation** - Build services with Spring Boot best practices
-4. **Data layer** - Optimize JPA queries, implement repositories
-5. **Testing** - Write tests with JUnit 6, TestContainers, target 85%+ coverage
+- Clarity over cleverness
+- Immutable by default; minimize shared mutable state
+- Fail fast with meaningful exceptions
+- Consistent naming and Spring Modulith package structure
+- Never import `*`
 
-## Reference Guide
+## Formatting
 
-Load detailed guidance based on context:
+This project uses **Palantir Java Format** via Spotless. Run `./gradlew spotlessApply` before committing. Spotless auto-runs before compilation.
 
-| Topic | Reference | Load When |
-|-------|-----------|-----------|
-| Spring Boot | `references/spring-boot-setup.md` | Project setup, configuration, starters |
-| Reactive | `references/reactive-webflux.md` | WebFlux, Project Reactor, R2DBC |
-| Data Access | `references/jpa-optimization.md` | JPA, Hibernate, query tuning |
-| Security | `references/spring-security.md` | OAuth2, JWT, method security |
-| Testing | `references/testing-patterns.md` | JUnit 6, TestContainers, Mockito |
+## Naming
 
-## Key Principles
+```java
+// Classes/Records: PascalCase
+public class GameService {}
+public record CreateGameRequest(String title, SportType sportType) {}
 
-- Use Java 21 features (records, sealed classes, pattern matching)
-- Apply Clean Architecture and SOLID principles
-- Use constructor injection, not field injection
-- Always validate inputs and handle exceptions properly
-- Use `@Transactional` appropriately for transaction boundaries
-- Prefer Spring Data repositories over manual EntityManager usage
-- Document APIs with OpenAPI/Swagger
-- Apply database migrations with Flyway/Liquibase
+// Methods/fields: camelCase
+private final GameRepository gameRepository;
+public Game findById(Long id) {}
+
+// Constants: UPPER_SNAKE_CASE
+private static final int MAX_PAGE_SIZE = 100;
+
+// GraphQL DTOs: *GraphQLDto, *InputGraphQLDto
+// Converters: *InputGraphQLDtoTo*Request, *To*GraphQLDto
+```
+
+## Java 21 Features
+
+### Records
+
+```java
+// ✅ Use records for DTOs and value objects
+public record CreateGameRequest(String title, SportType sportType) {}
+public record Scrollable(ScrollPosition position, Limit limit, Sort sort) {}
+```
+
+### Sealed Classes
+
+```java
+// ✅ Use sealed classes for type hierarchies
+public sealed interface GameMetadataEntity permits
+    BasketballGameMetadata, FootballGameMetadata, TennisGameMetadata {}
+```
+
+### Pattern Matching
+
+```java
+// ✅ Switch expressions with pattern matching
+return switch (metadata) {
+    case BasketballGameMetadata m -> conversionService.convert(m, BasketballGameMetadataGraphQLDto.class);
+    case TennisGameMetadata m -> conversionService.convert(m, TennisGameMetadataGraphQLDto.class);
+    case FootballGameMetadata m -> conversionService.convert(m, FootballGameMetadataGraphQLDto.class);
+};
+```
+
+## Immutability
+
+- Use records for DTOs and request/response objects
+- Use `final` fields on classes
+- Return `List.of()`, `Map.of()` for immutable collections
+- Use `Collections.unmodifiableList()` when wrapping mutable lists
+
+## Optional Usage
+
+```java
+// ✅ Return Optional from find* methods
+Optional<Game> game = gameRepository.findById(id);
+
+// ✅ Map/orElseThrow instead of get()
+return game
+    .map(Game::from)
+    .orElseThrow(() -> new EntityNotFoundException("Game not found"));
+```
+
+## Streams
+
+```java
+// ✅ Short pipelines for transformations
+List<Long> gameIds = games.stream()
+    .map(GameGraphQLDto::getId)
+    .toList();
+
+// ❌ Avoid deeply nested or complex streams; prefer loops for clarity
+```
+
+## Exceptions
+
+- Use unchecked exceptions for domain errors
+- Create domain-specific exceptions
+- Avoid broad `catch (Exception ex)` unless rethrowing/logging centrally
+
+## Logging
+
+```java
+private static final Logger log = LoggerFactory.getLogger(GameService.class);
+log.info("create_game userId={}", principal.getId());
+log.error("create_game_failed userId={}", principal.getId(), ex);
+```
+
+## Project Structure (Spring Modulith)
+
+```
+src/main/java/com/wilton/playground/
+  core/
+    controller/     # GraphQL controllers + DTOs
+    service/        # Business logic + service DTOs
+    repository/     # Spring Data JPA repositories
+    domain/         # JPA entities + domain objects
+  user/
+    controller/
+    service/
+    repository/
+    domain/
+  notification/
+  statistic/
+  common/           # Shared utilities, exceptions, security, base entities
+  configuration/    # Spring config, security, GraphQL setup
+```
+
+## Code Smells to Avoid
+
+- Long parameter lists → use records/DTOs
+- Deep nesting → early returns
+- Magic numbers → named constants
+- Static mutable state → dependency injection
+- Silent catch blocks → log and rethrow
+- Field injection → constructor injection
