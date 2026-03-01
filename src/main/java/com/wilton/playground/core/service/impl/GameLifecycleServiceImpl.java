@@ -6,6 +6,7 @@ import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOU
 import com.wilton.playground.common.core.GameEvent;
 import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
@@ -43,7 +44,12 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
         canUserPerformActionStrict(
-                permissionService, principal, GAME_RESOURCE_NAME, game, PlaygroundResourceAction.START);
+                permissionService,
+                principal,
+                GAME_RESOURCE_NAME,
+                game,
+                PlaygroundResourceAction.START,
+                ResourceAttributeEnrichers.gameOrganizer(game.getCreatedBy()));
 
         GameStatus nextState = game.getGameStatus().next(GameEvent.START);
         game.setGameStatus(nextState);
@@ -69,7 +75,12 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
         canUserPerformActionStrict(
-                permissionService, principal, GAME_RESOURCE_NAME, game, PlaygroundResourceAction.END);
+                permissionService,
+                principal,
+                GAME_RESOURCE_NAME,
+                game,
+                PlaygroundResourceAction.END,
+                ResourceAttributeEnrichers.gameOrganizer(game.getCreatedBy()));
 
         GameStatus nextState = game.getGameStatus().next(GameEvent.FINISH);
         game.setGameStatus(nextState);

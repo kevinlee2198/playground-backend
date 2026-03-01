@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,68 @@ public class ResourceAttributeEnrichersTest {
         Map<String, PermissionAttribute> second = enricher.enrich();
 
         assertEquals(first.keySet(), second.keySet());
+    }
+
+    @Test
+    void participantGameContext_returnsOrganizerAndVisibilityKeys() {
+        ResourceAttributeEnricher enricher =
+                ResourceAttributeEnrichers.participantGameContext("user-org", GameVisibility.PUBLIC);
+
+        Map<String, PermissionAttribute> attrs = enricher.enrich();
+
+        assertEquals(2, attrs.size());
+        assertTrue(attrs.containsKey("game_organizer_id"));
+        assertTrue(attrs.containsKey("game_visibility"));
+    }
+
+    @Test
+    void individualParticipantContext_returnsAllThreeKeysWhenUserIdPresent() {
+        ResourceAttributeEnricher enricher =
+                ResourceAttributeEnrichers.individualParticipantContext("user-org", GameVisibility.PRIVATE, "user-p");
+
+        Map<String, PermissionAttribute> attrs = enricher.enrich();
+
+        assertEquals(3, attrs.size());
+        assertTrue(attrs.containsKey("game_organizer_id"));
+        assertTrue(attrs.containsKey("game_visibility"));
+        assertTrue(attrs.containsKey("participant_user_id"));
+    }
+
+    @Test
+    void individualParticipantContext_omitsParticipantUserIdWhenNull() {
+        ResourceAttributeEnricher enricher =
+                ResourceAttributeEnrichers.individualParticipantContext("user-org", GameVisibility.PUBLIC, null);
+
+        Map<String, PermissionAttribute> attrs = enricher.enrich();
+
+        assertEquals(2, attrs.size());
+        assertTrue(attrs.containsKey("game_organizer_id"));
+        assertTrue(attrs.containsKey("game_visibility"));
+    }
+
+    @Test
+    void teamInstanceContext_returnsAllThreeKeysWhenMemberIdsPresent() {
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamInstanceContext(
+                "user-org", GameVisibility.PUBLIC, List.of("user-a", "user-b"));
+
+        Map<String, PermissionAttribute> attrs = enricher.enrich();
+
+        assertEquals(3, attrs.size());
+        assertTrue(attrs.containsKey("game_organizer_id"));
+        assertTrue(attrs.containsKey("game_visibility"));
+        assertTrue(attrs.containsKey("team_member_ids"));
+    }
+
+    @Test
+    void teamInstanceContext_omitsTeamMemberIdsWhenNull() {
+        ResourceAttributeEnricher enricher =
+                ResourceAttributeEnrichers.teamInstanceContext("user-org", GameVisibility.PRIVATE, null);
+
+        Map<String, PermissionAttribute> attrs = enricher.enrich();
+
+        assertEquals(2, attrs.size());
+        assertTrue(attrs.containsKey("game_organizer_id"));
+        assertTrue(attrs.containsKey("game_visibility"));
     }
 
     @Test

@@ -1,7 +1,9 @@
 package com.wilton.playground.core.domain;
 
 import com.wilton.playground.common.core.GameStatus;
+import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.domain.geo.Location;
 import jakarta.persistence.CascadeType;
@@ -58,6 +60,20 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "game_status")
     @Enumerated(value = EnumType.STRING)
     private GameStatus gameStatus = GameStatus.SCHEDULED;
+
+    @NotNull
+    @Column(name = "visibility")
+    @Enumerated(value = EnumType.STRING)
+    private GameVisibility visibility = GameVisibility.PUBLIC;
+
+    @NotNull
+    @Column(name = "results_finalized")
+    private boolean resultsFinalized = false;
+
+    @NotNull
+    @Column(name = "stat_entry_mode")
+    @Enumerated(value = EnumType.STRING)
+    private StatEntryMode statEntryMode = StatEntryMode.OPEN;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "location_id")
@@ -157,5 +173,29 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setLivestreams(Set<Livestream> livestreams) {
         this.livestreams = livestreams;
+    }
+
+    public GameVisibility getVisibility() {
+        return visibility;
+    }
+
+    public void setVisibility(GameVisibility visibility) {
+        this.visibility = visibility;
+    }
+
+    public boolean isResultsFinalized() {
+        return resultsFinalized;
+    }
+
+    public void setResultsFinalized(boolean resultsFinalized) {
+        this.resultsFinalized = resultsFinalized;
+    }
+
+    public StatEntryMode getStatEntryMode() {
+        return statEntryMode;
+    }
+
+    public void setStatEntryMode(StatEntryMode statEntryMode) {
+        this.statEntryMode = statEntryMode;
     }
 }

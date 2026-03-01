@@ -11,7 +11,9 @@ public enum PlaygroundResourceAction {
     END,
     ADD,
     REMOVE,
-    CONFIRM;
+    CONFIRM,
+    ADD_PLAYER,
+    REMOVE_PLAYER;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

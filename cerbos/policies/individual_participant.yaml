@@ -1,0 +1,71 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - game_roles
+  resource: "individual-participant"
+  rules:
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+        - anonymous
+
+    - actions:
+        - create
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      derivedRoles:
+        - game_organizer
+
+    - actions:
+        - create
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: request.resource.attr.game_visibility == "PUBLIC"
+
+    - actions:
+        - update
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      derivedRoles:
+        - game_organizer
+
+    - actions:
+        - update
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: request.resource.attr.participant_user_id == request.principal.id
+
+    - actions:
+        - delete
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      derivedRoles:
+        - game_organizer
+
+    - actions:
+        - delete
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: request.resource.attr.participant_user_id == request.principal.id
+
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system

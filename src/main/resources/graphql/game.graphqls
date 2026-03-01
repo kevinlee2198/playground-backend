@@ -8,6 +8,22 @@ enum GameStatus {
 }
 
 """
+Whether a game is open for self-joining or invite-only.
+"""
+enum GameVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+"""
+Who can enter statistics for a game.
+"""
+enum StatEntryMode {
+  OPEN
+  SELF_REPORT
+}
+
+"""
 Different sport types supported by Playground
 """
 enum SportType {
@@ -143,6 +159,18 @@ type Game implements Node & HasLocation {
   gameStatus: GameStatus!
   metadata: GameMetadata!
   location: Location
+  """
+  Whether this game is open for anyone with a player profile to join, or invite-only.
+  """
+  visibility: GameVisibility!
+  """
+  Whether the game organizer has locked scores and statistics from further edits by participants.
+  """
+  resultsFinalized: Boolean!
+  """
+  Who can enter statistics for this game.
+  """
+  statEntryMode: StatEntryMode!
   """
   Participants in a game. Relay / Connection pagination. Will either be teams or individuals
   """
@@ -620,6 +648,14 @@ input CreateBasketballGameInput {
   startDate: DateTime!
   location: LocationInput
   metadata: CreateBasketballGameMetadataInput!
+  """
+  Defaults to PUBLIC if not provided.
+  """
+  visibility: GameVisibility
+  """
+  Defaults to OPEN if not provided.
+  """
+  statEntryMode: StatEntryMode
 }
 
 """
@@ -629,6 +665,8 @@ input CreateFootballGameInput {
   startDate: DateTime!
   location: LocationInput
   metadata: CreateFootballGameMetadataInput!
+  visibility: GameVisibility
+  statEntryMode: StatEntryMode
 }
 
 """
@@ -638,6 +676,8 @@ input CreateTennisGameInput {
   startDate: DateTime!
   location: LocationInput
   metadata: CreateTennisGameMetadataInput!
+  visibility: GameVisibility
+  statEntryMode: StatEntryMode
 }
 
 input UpdateGameInput {
@@ -649,6 +689,14 @@ input UpdateGameInput {
   If null will not be updated.
   """
   metadata: GameMetadataInput
+  """
+  If null will not be updated.
+  """
+  visibility: GameVisibility
+  """
+  If null will not be updated.
+  """
+  statEntryMode: StatEntryMode
 }
 
 """
