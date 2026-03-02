@@ -9,6 +9,8 @@ import com.wilton.playground.core.controller.dto.DeleteGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.DeleteGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.EndGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.EndGameResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.FinalizeGameResultsInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.FinalizeGameResultsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameParticipantGraphQLDto;
@@ -19,6 +21,8 @@ import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.ViewerFriendPlayersGraphQLDto;
@@ -289,6 +293,28 @@ public class GameController {
         Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
         Game game = gameLifecycleService.endGame(input.id(), endDate, principal);
         EndGameResponseGraphQLDto response = new EndGameResponseGraphQLDto();
+        response.setGame(toGameGraphQLDto(game));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public FinalizeGameResultsResponseGraphQLDto finalizeGameResults(
+            @Argument FinalizeGameResultsInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        Game game = gameLifecycleService.finalizeGameResults(input.id(), playgroundPrincipal);
+        FinalizeGameResultsResponseGraphQLDto response = new FinalizeGameResultsResponseGraphQLDto();
+        response.setGame(toGameGraphQLDto(game));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public UnfinalizeGameResultsResponseGraphQLDto unfinalizeGameResults(
+            @Argument UnfinalizeGameResultsInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        Game game = gameLifecycleService.unfinalizeGameResults(input.id(), playgroundPrincipal);
+        UnfinalizeGameResultsResponseGraphQLDto response = new UnfinalizeGameResultsResponseGraphQLDto();
         response.setGame(toGameGraphQLDto(game));
         return response;
     }

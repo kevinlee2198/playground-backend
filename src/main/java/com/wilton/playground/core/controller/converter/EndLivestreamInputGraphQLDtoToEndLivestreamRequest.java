@@ -10,7 +10,7 @@ public class EndLivestreamInputGraphQLDtoToEndLivestreamRequest
     @Override
     public @Nullable EndLivestreamRequest convert(EndLivestreamInputGraphQLDto source) {
         EndLivestreamRequest destination = new EndLivestreamRequest();
-        destination.setGameId(source.gameId());
+        destination.setId(source.id());
         return destination;
     }
 }

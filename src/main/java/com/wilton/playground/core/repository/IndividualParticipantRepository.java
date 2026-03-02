@@ -10,6 +10,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface IndividualParticipantRepository extends JpaRepository<IndividualParticipant, Long> {
     Optional<IndividualParticipant> findByGame_IdAndPlayer_Id(Long gameId, Long playerId);
@@ -26,4 +28,21 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
     Window<IndividualParticipant> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
     void deleteByGame_IdAndPlayer_Id(Long gameId, Long playerId);
+
+    @Query(
+            """
+            SELECT p.playgroundUser.id FROM IndividualParticipant ip
+            JOIN ip.player p
+            WHERE ip.game.id = :gameId
+            """)
+    Set<String> findUserIdsByGameId(@Param("gameId") Long gameId);
+
+    @Query(
+            """
+            SELECT DISTINCT ip.player.id
+            FROM IndividualParticipant ip
+            WHERE ip.game.id = :gameId
+              AND ip.player.id IN :playerIds
+            """)
+    Set<Long> findPlayerIdsInGame(@Param("gameId") Long gameId, @Param("playerIds") Set<Long> playerIds);
 }

@@ -1,13 +1,13 @@
 package com.wilton.playground.core.service.dto;
 
 public class EndLivestreamRequest {
-    private Long gameId;
+    private Long id;
 
-    public Long getGameId() {
-        return gameId;
+    public Long getId() {
+        return id;
     }
 
-    public void setGameId(Long gameId) {
-        this.gameId = gameId;
+    public void setId(Long id) {
+        this.id = id;
     }
 }

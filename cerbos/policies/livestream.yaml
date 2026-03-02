@@ -4,25 +4,38 @@ resourcePolicy:
   version: "default"
   importDerivedRoles:
     - common_roles
+    - game_roles
   resource: "livestream"
   rules:
-    - actions:
-        - start
-        - read
-      effect: EFFECT_ALLOW
-      roles:
-        - user
-
     - actions:
         - read
       effect: EFFECT_ALLOW
       roles:
         - anonymous
+        - user
+
+    - actions:
+        - start
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_organizer
+        - game_participant
+
+    - actions:
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - livestream_creator
+
+    - actions:
+        - end
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - livestream_creator
+        - game_organizer
 
     - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
         - system
-      derivedRoles:
-        - owner

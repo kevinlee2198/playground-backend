@@ -281,6 +281,14 @@ type Mutation {
   """
   endGame(input: EndGameInput!): EndGameResponse!
   """
+  Finalize game results. After finalization, only the organizer can modify scores and statistics.
+  """
+  finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResponse!
+  """
+  Reverse finalization, allowing participants to edit scores and statistics again.
+  """
+  unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResponse!
+  """
   Start a livestream on a game
   """
   startLivestream(input: StartLivestreamInput!): StartLivestreamResponse!
@@ -288,6 +296,10 @@ type Mutation {
   End a livestream on a game
   """
   endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
+  """
+  Update a livestream's title or description. Only the streamer can do this.
+  """
+  updateLivestream(input: UpdateLivestreamInput!): UpdateLivestreamResponse!
   """
   Add a friend.
   """

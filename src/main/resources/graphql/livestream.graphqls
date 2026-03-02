@@ -40,10 +40,26 @@ type StartLivestreamResponse {
     livestream: Livestream!
 }
 
+"""
+End a specific livestream. The caller must be the streamer or the game organizer.
+"""
 input EndLivestreamInput {
-    gameId: ID!
+    id: ID!
 }
 
 type EndLivestreamResponse {
+    livestream: Livestream!
+}
+
+"""
+Update a livestream's title or description. Only the streamer can do this.
+"""
+input UpdateLivestreamInput {
+    id: ID!
+    title: String
+    description: String
+}
+
+type UpdateLivestreamResponse {
     livestream: Livestream!
 }

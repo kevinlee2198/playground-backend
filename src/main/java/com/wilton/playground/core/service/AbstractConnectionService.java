@@ -79,12 +79,23 @@ public abstract class AbstractConnectionService<
         return Window.from(accumulator, index -> cursorMap.get(accumulator.get(index)), dbHasMore);
     }
 
+    /**
+     * Builds the permission check for a single entity. Subclasses may override this to inject
+     * additional resource attributes (e.g. game-level context for statistics).
+     *
+     * @param entity the entity being checked
+     * @param action the action being performed
+     * @return the permission check descriptor
+     */
+    protected PermissionActionsOnResource buildPermissionCheck(T entity, PlaygroundResourceAction action) {
+        return buildPermissionActionsOnResource(resourceName, entity, action);
+    }
+
     protected Map<String, Boolean> checkBatchPermissions(
             List<T> entities, PermissionPrincipal permissionPrincipal, PlaygroundResourceAction action) {
 
-        List<PermissionActionsOnResource> checks = entities.stream()
-                .map(e -> buildPermissionActionsOnResource(resourceName, e, action))
-                .toList();
+        List<PermissionActionsOnResource> checks =
+                entities.stream().map(e -> buildPermissionCheck(e, action)).toList();
 
         return permissionService.hasPermission(permissionPrincipal, checks).entrySet().stream()
                 .collect(Collectors.toMap(

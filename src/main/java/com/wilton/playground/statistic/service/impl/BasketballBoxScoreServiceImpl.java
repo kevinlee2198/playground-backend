@@ -9,6 +9,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.domain.basketball.GenericShotGroup;
@@ -51,14 +52,16 @@ public class BasketballBoxScoreServiceImpl
             GameParticipantService gameParticipantService,
             PlayerRepository playerRepository,
             ApplicationEventPublisher publisher,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            GameParticipantUserIdResolver gameParticipantUserIdResolver) {
         super(
                 BASKETBALL_BOX_SCORE_RESOURCE_NAME,
                 SportType.BASKETBALL,
                 gameService,
                 gameParticipantService,
                 playerRepository,
-                permissionService);
+                permissionService,
+                gameParticipantUserIdResolver);
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
         this.publisher = publisher;
     }

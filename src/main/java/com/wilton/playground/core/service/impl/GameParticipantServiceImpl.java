@@ -23,6 +23,7 @@ import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
@@ -30,6 +31,7 @@ import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +61,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final PermissionService permissionService;
     private final GameMetadataService gameMetadataService;
     private final ParticipantMetadataService participantMetadataService;
+    private final LivestreamService livestreamService;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -68,7 +71,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             PlayerRepository playerRepository,
             PermissionService permissionService,
             GameMetadataService gameMetadataService,
-            ParticipantMetadataService participantMetadataService) {
+            ParticipantMetadataService participantMetadataService,
+            LivestreamService livestreamService) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -76,6 +80,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.permissionService = permissionService;
         this.gameMetadataService = gameMetadataService;
         this.participantMetadataService = participantMetadataService;
+        this.livestreamService = livestreamService;
     }
 
     @Override
@@ -110,7 +115,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, Boolean> arePlayersInGame(Set<Long> playerIds, Long gameId) {
-        Set<Long> presentPlayerIds = teamInstanceRepository.findPlayerIdsInGame(gameId, playerIds);
+        Set<Long> teamPlayerIds = teamInstanceRepository.findPlayerIdsInGame(gameId, playerIds);
+        Set<Long> individualPlayerIds = individualParticipantRepository.findPlayerIdsInGame(gameId, playerIds);
+
+        Set<Long> presentPlayerIds = new HashSet<>(teamPlayerIds);
+        presentPlayerIds.addAll(individualPlayerIds);
 
         return playerIds.stream().collect(Collectors.toMap(Function.identity(), presentPlayerIds::contains));
     }
@@ -364,17 +373,23 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 individualParticipantEnricher(game, player));
 
         individualParticipantRepository.delete(participant);
+
+        if (player.getPlaygroundUser() != null) {
+            livestreamService.endLivestreamByUserAndGame(
+                    player.getPlaygroundUser().getId(), game.getId());
+        }
+
         return participantOptional;
     }
 
     @Override
     @Transactional
     public Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal) {
-        Optional<TeamInstance> teamInstanceOptional = getTeamInstance(id);
-        if (teamInstanceOptional.isEmpty()) {
-            return teamInstanceOptional;
+        List<TeamInstance> teamInstances = teamInstanceRepository.findWithPlayersAndUsersByIdIn(Set.of(id));
+        if (teamInstances.isEmpty()) {
+            return Optional.empty();
         }
-        TeamInstance teamInstance = teamInstanceOptional.get();
+        TeamInstance teamInstance = teamInstances.getFirst();
         Game game = teamInstance.getGame();
 
         canUserPerformActionStrict(
@@ -384,14 +399,22 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 teamInstance,
                 PlaygroundResourceAction.DELETE,
                 teamInstanceEnricher(game, null));
+
+        teamInstance.getPlayers().forEach(player -> {
+            if (player.getPlaygroundUser() != null) {
+                livestreamService.endLivestreamByUserAndGame(
+                        player.getPlaygroundUser().getId(), game.getId());
+            }
+        });
+
         teamInstanceRepository.deleteById(id);
-        return teamInstanceOptional;
+        return Optional.of(teamInstance);
     }
 
     @Override
     @Transactional
     public List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
-        List<TeamInstance> teamInstances = teamInstanceRepository.findWithGameByIdIn(ids);
+        List<TeamInstance> teamInstances = teamInstanceRepository.findWithGameAndPlayersAndUsersByIdIn(ids);
 
         assertBatchPermitted(
                 permissionService,
@@ -401,6 +424,16 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 PlaygroundResourceAction.DELETE,
                 ti -> teamInstanceEnricher(ti.getGame(), null),
                 "User cannot delete all requested team instances. Batch operations require authorization for every item.");
+
+        teamInstances.forEach(teamInstance -> {
+            Long gameId = teamInstance.getGame().getId();
+            teamInstance.getPlayers().forEach(player -> {
+                if (player.getPlaygroundUser() != null) {
+                    livestreamService.endLivestreamByUserAndGame(
+                            player.getPlaygroundUser().getId(), gameId);
+                }
+            });
+        });
 
         teamInstanceRepository.deleteAllById(
                 teamInstances.stream().map(TeamInstance::getId).collect(Collectors.toSet()));
@@ -475,9 +508,16 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public TeamInstance removePlayerFromTeamInstance(
             Long teamInstanceId, Long playerId, PlaygroundPrincipal principal) {
-        lockTeamInstanceForPlayerAction(teamInstanceId, principal, PlaygroundResourceAction.REMOVE_PLAYER);
+        TeamInstance teamInstance =
+                lockTeamInstanceForPlayerAction(teamInstanceId, principal, PlaygroundResourceAction.REMOVE_PLAYER);
+        Long gameId = teamInstance.getGame().getId();
 
         teamInstanceRepository.removePlayerFromTeamInstance(teamInstanceId, playerId);
+
+        playerRepository.findUserIdByPlayerId(playerId).ifPresent(userId -> {
+            livestreamService.endLivestreamByUserAndGame(userId, gameId);
+        });
+
         return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
     }
 
@@ -489,9 +529,19 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
         }
 
-        lockTeamInstanceForPlayerAction(teamInstanceId, principal, PlaygroundResourceAction.REMOVE_PLAYER);
+        TeamInstance teamInstance =
+                lockTeamInstanceForPlayerAction(teamInstanceId, principal, PlaygroundResourceAction.REMOVE_PLAYER);
+        Long gameId = teamInstance.getGame().getId();
 
         teamInstanceRepository.removePlayersFromTeamInstance(teamInstanceId, playerIds);
+
+        playerRepository.findWithUserByIdIn(playerIds).forEach(player -> {
+            if (player.getPlaygroundUser() != null) {
+                livestreamService.endLivestreamByUserAndGame(
+                        player.getPlaygroundUser().getId(), gameId);
+            }
+        });
+
         return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
     }
 
