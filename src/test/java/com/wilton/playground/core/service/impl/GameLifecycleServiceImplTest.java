@@ -206,6 +206,80 @@ public class GameLifecycleServiceImplTest {
         }
     }
 
+    @Nested
+    class FinalizeGameResults {
+
+        @Test
+        void organizer_canFinalizeResults() {
+            Game game = createGame(1L, "organizer1", GameStatus.COMPLETE);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Game result = lifecycleService.finalizeGameResults(1L, createPrincipal("organizer1"));
+
+            assertTrue(result.isResultsFinalized());
+        }
+
+        @Test
+        void nonOrganizer_cannotFinalizeResults() {
+            Game game = createGame(1L, "organizer1", GameStatus.COMPLETE);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> lifecycleService.finalizeGameResults(1L, createPrincipal("non-organizer")));
+        }
+
+        @Test
+        void gameNotFound_throwsResourceNotFound() {
+            when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> lifecycleService.finalizeGameResults(999L, createPrincipal("organizer1")));
+        }
+    }
+
+    @Nested
+    class UnfinalizeGameResults {
+
+        @Test
+        void organizer_canUnfinalizeResults() {
+            Game game = createGame(1L, "organizer1", GameStatus.COMPLETE);
+            game.setResultsFinalized(true);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Game result = lifecycleService.unfinalizeGameResults(1L, createPrincipal("organizer1"));
+
+            org.junit.jupiter.api.Assertions.assertFalse(result.isResultsFinalized());
+        }
+
+        @Test
+        void nonOrganizer_cannotUnfinalizeResults() {
+            Game game = createGame(1L, "organizer1", GameStatus.COMPLETE);
+            game.setResultsFinalized(true);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> lifecycleService.unfinalizeGameResults(1L, createPrincipal("non-organizer")));
+        }
+
+        @Test
+        void gameNotFound_throwsResourceNotFound() {
+            when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> lifecycleService.unfinalizeGameResults(999L, createPrincipal("organizer1")));
+        }
+    }
+
     private PlaygroundPrincipal createPrincipal(String userId) {
         return new PlaygroundPrincipal(
                 userId,
