@@ -104,4 +104,38 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
 
         return game;
     }
+
+    @Override
+    @Transactional
+    public Game finalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
+        Game game = gameRepository
+                .findById(gameId)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                GAME_RESOURCE_NAME,
+                game,
+                PlaygroundResourceAction.UPDATE,
+                ResourceAttributeEnrichers.gameOrganizer(game.getCreatedBy()));
+        game.setResultsFinalized(true);
+        return gameRepository.save(game);
+    }
+
+    @Override
+    @Transactional
+    public Game unfinalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
+        Game game = gameRepository
+                .findById(gameId)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                GAME_RESOURCE_NAME,
+                game,
+                PlaygroundResourceAction.UPDATE,
+                ResourceAttributeEnrichers.gameOrganizer(game.getCreatedBy()));
+        game.setResultsFinalized(false);
+        return gameRepository.save(game);
+    }
 }

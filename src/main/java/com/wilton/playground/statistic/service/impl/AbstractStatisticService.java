@@ -1,22 +1,25 @@
 package com.wilton.playground.statistic.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.buildPermissionActionsOnResource;
+import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.security.SecurityUtil.convertPlaygroundUserToPermissionPrincipal;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.AbstractConnectionService;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.service.dto.AbstractStatisticSaveRequest;
@@ -46,6 +49,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected final GameService gameService;
     protected final PlayerRepository playerRepository;
     protected final GameParticipantService gameParticipantService;
+    protected final GameParticipantUserIdResolver gameParticipantUserIdResolver;
 
     protected AbstractStatisticService(
             String resourceName,
@@ -53,12 +57,14 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             GameService gameService,
             GameParticipantService gameParticipantService,
             PlayerRepository playerRepository,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            GameParticipantUserIdResolver gameParticipantUserIdResolver) {
         super(resourceName, permissionService);
         this.sportType = sportType;
         this.gameService = gameService;
         this.playerRepository = playerRepository;
         this.gameParticipantService = gameParticipantService;
+        this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
     }
 
     protected Window<T> getStatistics(StatisticFetchQuery fetchQuery, PlaygroundPrincipal principal) {
@@ -92,84 +98,49 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                                 entity.getPlayer().getId(), entity.getGame().getId()),
                         Function.identity()));
 
-        // 2. Build Permission Requests
-        List<PermissionActionsOnResource> permissionChecks = new ArrayList<>();
-
-        // We use this map to link the Permission Result back to the Save Request
-        // Key: Resource ID (String), Value: The SaveRequest object
-        Map<String, S> resourceIdToRequestMap = new java.util.HashMap<>();
-
-        for (S req : saveRequests) {
-            StatisticEntityId id = new StatisticEntityId(req.getPlayerId(), req.getGameId());
-            T existing = existingEntities.get(id);
-
-            PermissionActionsOnResource action;
-            if (existing != null) {
-                // UPDATE case: Check against the specific existing entity
-                action = buildPermissionActionsOnResource(resourceName, existing, PlaygroundResourceAction.UPDATE);
-            } else {
-                // CREATE case: Check against the Game (Parent) or Null (Global) depending on your policy
-                // Using 'null' entity typically implies checking "Create" on the Resource Type generally
-                action = buildPermissionActionsOnResource(resourceName, null, PlaygroundResourceAction.CREATE);
-            }
-            permissionChecks.add(action);
-            resourceIdToRequestMap.put(action.getResource().getId(), req);
+        // Resolve participant user IDs per game (one query per unique game, cached in map)
+        Map<Long, Set<String>> gameIdToParticipantUserIds = new HashMap<>();
+        for (Long gameId : gameIds) {
+            gameIdToParticipantUserIds.put(gameId, gameParticipantUserIdResolver.resolveParticipantUserIds(gameId));
         }
 
-        // 3. Execute Batch Check
-        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> permissionsResult =
-                permissionService.hasPermission(
-                        convertPlaygroundUserToPermissionPrincipal(principal), permissionChecks);
+        // Resolve player -> user ID mapping for target_player_user_id
+        Set<Long> allPlayerIds = saveRequests.stream().map(S::getPlayerId).collect(Collectors.toSet());
+        Map<Long, String> playerIdToUserId = playerRepository.findWithUserByIdIn(allPlayerIds).stream()
+                .filter(p -> p.getPlaygroundUser() != null)
+                .collect(Collectors.toMap(
+                        Player::getId, p -> p.getPlaygroundUser().getId()));
 
-        boolean createPermission = false;
-        Map<String, Map<PlaygroundResourceAction, Boolean>> permissions = new HashMap<>();
-        for (Map.Entry<PermissionResource, Map<PlaygroundResourceAction, Boolean>> result :
-                permissionsResult.entrySet()) {
-            if (result.getKey().getId() == null) {
-                createPermission = result.getValue().get(PlaygroundResourceAction.CREATE);
-            } else {
-                permissions.put(result.getKey().getId(), result.getValue());
-            }
-        }
-
-        // 4. Validate that all players are actually in the games
+        // 2. Validate that all players are actually in the games
         for (Map.Entry<Long, Set<Long>> entry : gameIdToPlayerIds.entrySet()) {
             Map<Long, Boolean> arePlayersInGame =
                     gameParticipantService.arePlayersInGame(entry.getValue(), entry.getKey());
             for (Map.Entry<Long, Boolean> isPlayerPresent : arePlayersInGame.entrySet()) {
                 if (!isPlayerPresent.getValue()) {
                     throw new IllegalArgumentException(
-                            "Player " + isPlayerPresent.getKey() + " is not in Game " + isPlayerPresent.getKey());
+                            "Player " + isPlayerPresent.getKey() + " is not in Game " + entry.getKey());
                 }
             }
         }
 
-        // 5. Validate & Prepare Saves
+        // 3. Validate & Prepare Saves — perform individual Cerbos checks with full enricher
         List<T> toSave = new ArrayList<>();
 
-        for (Map.Entry<String, S> entry : resourceIdToRequestMap.entrySet()) {
-            String resourceKey = entry.getKey();
-            S req = entry.getValue();
+        for (S req : saveRequests) {
             StatisticEntityId id = new StatisticEntityId(req.getPlayerId(), req.getGameId());
             T existingEntity = existingEntities.get(id);
             boolean isUpdate = existingEntity != null;
-            PlaygroundResourceAction requiredAction;
+            PlaygroundResourceAction requiredAction =
+                    isUpdate ? PlaygroundResourceAction.UPDATE : PlaygroundResourceAction.CREATE;
 
-            boolean canPerformAction;
-            if (isUpdate) {
-                requiredAction = PlaygroundResourceAction.UPDATE;
-                Map<PlaygroundResourceAction, Boolean> perms = permissions.get(resourceKey);
-                canPerformAction = perms == null || !perms.getOrDefault(PlaygroundResourceAction.UPDATE, false);
-            } else {
-                canPerformAction = createPermission;
-                requiredAction = PlaygroundResourceAction.CREATE;
-            }
+            Game game = gameMap.get(req.getGameId());
+            Set<String> participantUserIds = gameIdToParticipantUserIds.get(req.getGameId());
+            String targetPlayerUserId = playerIdToUserId.get(req.getPlayerId());
 
-            if (!canPerformAction) {
-                throw new AccessDeniedException(String.format(
-                        "User cannot %s box score [Player: %d, Game: %d]",
-                        requiredAction, req.getPlayerId(), req.getGameId()));
-            }
+            ResourceAttributeEnricher enricher = statisticEnricher(game, participantUserIds, targetPlayerUserId);
+
+            canUserPerformActionStrict(
+                    permissionService, principal, resourceName, existingEntity, requiredAction, enricher);
 
             T entity = isUpdate
                     ? updateStatisticEntity(existingEntity, req)
@@ -220,6 +191,49 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         }
 
         return deletedEntities;
+    }
+
+    /**
+     * Builds a ResourceAttributeEnricher with all attributes needed for statistic authorization.
+     * All conditions — finalization guard, self-report mode, target player check — are evaluated
+     * by Cerbos using these attributes.
+     */
+    private ResourceAttributeEnricher statisticEnricher(
+            Game game, Set<String> participantUserIds, String targetPlayerUserId) {
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>();
+            attrs.put("game_organizer_id", PermissionAttribute.stringValue(game.getCreatedBy()));
+            attrs.put(
+                    "game_participant_ids",
+                    PermissionAttribute.listValue(participantUserIds.stream()
+                            .map(PermissionAttribute::stringValue)
+                            .toList()));
+            attrs.put("results_finalized", PermissionAttribute.boolValue(game.isResultsFinalized()));
+            attrs.put(
+                    "stat_entry_mode",
+                    PermissionAttribute.stringValue(game.getStatEntryMode().name()));
+            if (targetPlayerUserId != null) {
+                attrs.put("target_player_user_id", PermissionAttribute.stringValue(targetPlayerUserId));
+            }
+            return attrs;
+        };
+    }
+
+    /**
+     * Overrides the base buildPermissionCheck to inject game-level authorization attributes
+     * required by the basketball-box-score Cerbos policy (game_organizer_id, game_participant_ids).
+     * The game context is populated using the entity's game relationship.
+     */
+    @Override
+    protected PermissionActionsOnResource buildPermissionCheck(T entity, PlaygroundResourceAction action) {
+        Game game = entity.getGame();
+        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+        Player player = entity.getPlayer();
+        String targetPlayerUserId = (player != null && player.getPlaygroundUser() != null)
+                ? player.getPlaygroundUser().getId()
+                : null;
+        ResourceAttributeEnricher enricher = statisticEnricher(game, participantUserIds, targetPlayerUserId);
+        return buildPermissionActionsOnResource(resourceName, entity, action, enricher);
     }
 
     private Map<Long, Game> getGamesAndValidateType(Set<Long> gameIds, SportType sportType) {

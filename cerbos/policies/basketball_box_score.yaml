@@ -4,26 +4,62 @@ resourcePolicy:
   version: "default"
   importDerivedRoles:
     - common_roles
+    - game_roles
   resource: "basketball-box-score"
   rules:
-    - actions:
-        - create
-        - update
-        - read
-      effect: EFFECT_ALLOW
-      roles:
-        - user
-
     - actions:
         - read
       effect: EFFECT_ALLOW
       roles:
         - anonymous
+        - user
+
+    # Game organizer can always create/update stats regardless of mode or finalization
+    - actions:
+        - create
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_organizer
+
+    # Participants can create/update in OPEN mode when not finalized
+    - actions:
+        - create
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_participant
+      condition:
+        match:
+          all:
+            of:
+              - expr: request.resource.attr.results_finalized == false
+              - expr: request.resource.attr.stat_entry_mode == "OPEN"
+
+    # Participants can create/update in SELF_REPORT mode when not finalized AND targeting their own stats
+    - actions:
+        - create
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_participant
+      condition:
+        match:
+          all:
+            of:
+              - expr: request.resource.attr.results_finalized == false
+              - expr: request.resource.attr.stat_entry_mode == "SELF_REPORT"
+              - expr: request.resource.attr.target_player_user_id == request.principal.id
+
+    # Only the game organizer can delete stats
+    - actions:
+        - delete
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_organizer
 
     - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
         - system
-      derivedRoles:
-        - owner

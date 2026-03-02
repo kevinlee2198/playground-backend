@@ -8,4 +8,8 @@ public interface GameLifecycleService {
     Game startGame(Long id, Instant eventTime, PlaygroundPrincipal principal);
 
     Game endGame(Long id, Instant eventTime, PlaygroundPrincipal principal);
+
+    Game finalizeGameResults(Long gameId, PlaygroundPrincipal principal);
+
+    Game unfinalizeGameResults(Long gameId, PlaygroundPrincipal principal);
 }

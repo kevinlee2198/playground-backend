@@ -748,3 +748,26 @@ input EndGameInput {
 type EndGameResponse {
   game: Game!
 }
+
+"""
+Finalize game results. After finalization, only the organizer can modify scores and statistics.
+The organizer can undo this with unfinalizeGameResults.
+"""
+input FinalizeGameResultsInput {
+  id: ID!
+}
+
+type FinalizeGameResultsResponse {
+  game: Game!
+}
+
+"""
+Reverse finalization, allowing participants to edit scores and statistics again.
+"""
+input UnfinalizeGameResultsInput {
+  id: ID!
+}
+
+type UnfinalizeGameResultsResponse {
+  game: Game!
+}

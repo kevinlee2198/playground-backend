@@ -5,10 +5,13 @@ import com.wilton.playground.core.controller.dto.EndLivestreamResponseGraphQLDto
 import com.wilton.playground.core.controller.dto.LivestreamGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartLivestreamInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartLivestreamResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.UpdateLivestreamInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.UpdateLivestreamResponseGraphQLDto;
 import com.wilton.playground.core.domain.Livestream;
 import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.dto.EndLivestreamRequest;
 import com.wilton.playground.core.service.dto.StartLivestreamRequest;
+import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -49,6 +52,18 @@ public class LivestreamController {
         Livestream livestream = livestreamService.endLivestream(
                 conversionService.convert(input, EndLivestreamRequest.class), playgroundPrincipal);
         EndLivestreamResponseGraphQLDto response = new EndLivestreamResponseGraphQLDto();
+        response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public UpdateLivestreamResponseGraphQLDto updateLivestream(
+            @Argument UpdateLivestreamInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+        Livestream livestream = livestreamService.updateLivestream(
+                conversionService.convert(input, UpdateLivestreamRequest.class), playgroundPrincipal);
+        UpdateLivestreamResponseGraphQLDto response = new UpdateLivestreamResponseGraphQLDto();
         response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
         return response;
     }

@@ -25,6 +25,9 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @EntityGraph(attributePaths = {"players", "players.playgroundUser"})
     List<TeamInstance> findWithPlayersAndUsersByIdIn(Set<Long> ids);
 
+    @EntityGraph(attributePaths = {"game", "players", "players.playgroundUser"})
+    List<TeamInstance> findWithGameAndPlayersAndUsersByIdIn(Set<Long> ids);
+
     boolean existsByGame_IdAndPlayers_Id(Long gameId, Long playerId);
 
     @Query(
@@ -92,4 +95,13 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @Modifying
     @Query(value = "DELETE FROM team_player WHERE team_id = :teamId AND player_id IN :playerIds", nativeQuery = true)
     int removePlayersFromTeamInstance(@Param("teamId") Long teamId, @Param("playerIds") Set<Long> playerIds);
+
+    @Query(
+            """
+            SELECT u.id FROM TeamInstance ti
+            JOIN ti.players p
+            JOIN p.playgroundUser u
+            WHERE ti.game.id = :gameId
+            """)
+    Set<String> findUserIdsByGameId(@Param("gameId") Long gameId);
 }

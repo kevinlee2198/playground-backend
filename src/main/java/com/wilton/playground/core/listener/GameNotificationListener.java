@@ -12,6 +12,7 @@ import com.wilton.playground.core.listener.dto.GameStartedEvent;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -43,6 +44,7 @@ public class GameNotificationListener {
     private final GameParticipantService gameParticipantService;
     private final NotificationService notificationService;
     private final PlaygroundUserService playgroundUserService;
+    private final LivestreamService livestreamService;
 
     @Autowired
     public GameNotificationListener(
@@ -50,12 +52,14 @@ public class GameNotificationListener {
             GameMetadataService gameMetadataService,
             GameParticipantService gameParticipantService,
             NotificationService notificationService,
-            PlaygroundUserService playgroundUserService) {
+            PlaygroundUserService playgroundUserService,
+            LivestreamService livestreamService) {
         this.gameService = gameService;
         this.gameMetadataService = gameMetadataService;
         this.gameParticipantService = gameParticipantService;
         this.notificationService = notificationService;
         this.playgroundUserService = playgroundUserService;
+        this.livestreamService = livestreamService;
     }
 
     @Async
@@ -124,10 +128,11 @@ public class GameNotificationListener {
         notificationService.createNotification(requests);
     }
 
-    @Async // Run in background thread so user doesn't wait
+    @Async
     @EventListener
+    @Transactional
     public void onGameEnd(GameFinishedEvent event) {
-        // Safe to read from DB here because transaction is committed
-        log.info("Game finished: " + event.id());
+        log.info("Game finished: {}", event.id());
+        livestreamService.endLivestreamsByGame(event.id());
     }
 }
