@@ -26,6 +26,8 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         destination.setStartDate(source.startDate());
         destination.setEndDate(ArgumentValue.omitted());
         destination.setLocation(convertLocation(source.location()));
+        destination.setVisibility(source.visibility());
+        destination.setStatEntryMode(source.statEntryMode());
 
         if (source.metadata() != null && source.metadata().isPresent()) {
             GameMetadataInputGraphQLDto metadataInput = source.metadata().value();

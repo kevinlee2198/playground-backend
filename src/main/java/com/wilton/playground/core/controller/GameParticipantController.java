@@ -319,7 +319,7 @@ public class GameParticipantController {
             Optional<IndividualParticipant> deleted = gameParticipantService.deleteIndividualParticipant(
                     input.individual().gameId(), input.individual().playerId(), principal);
             if (deleted.isPresent()) {
-                id = deleted.get().getId();
+                id = input.individual().playerId();
             }
         } else {
             Optional<TeamInstance> deleted = gameParticipantService.deleteTeamInstance(

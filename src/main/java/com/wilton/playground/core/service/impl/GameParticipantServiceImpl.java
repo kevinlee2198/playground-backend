@@ -1,7 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.common.security.SecurityUtil.assertBatchPermitted;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
-import static com.wilton.playground.common.security.SecurityUtil.filterEntities;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
@@ -9,6 +9,8 @@ import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.SportType.ParticipationType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.ResourceAttributeEnricher;
+import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
@@ -126,8 +128,20 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     "Sport " + game.getSportType() + " " + subtype + " does not support individual participants");
         }
 
+        Player player = playerRepository
+                .findWithUserById(request.getPlayerId())
+                .orElseThrow(() -> new ResourceNotFoundException("player", "id", request.getPlayerId()));
+
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
+                null,
+                PlaygroundResourceAction.CREATE,
+                individualParticipantEnricher(game, player));
+
         IndividualParticipant individualParticipant = new IndividualParticipant();
-        individualParticipant.setPlayer(playerRepository.getReferenceById(request.getPlayerId()));
+        individualParticipant.setPlayer(player);
         individualParticipant.setGame(game);
 
         IndividualParticipant saved = individualParticipantRepository.save(individualParticipant);
@@ -138,10 +152,19 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
-        canUserPerformActionStrict(
-                permissionService, principal, TEAM_INSTANCE_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
+        Game game = gameRepository
+                .findById(request.getGameId())
+                .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
 
-        TeamInstance teamInstanceToSave = createTeamInstance(request);
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                TEAM_INSTANCE_RESOURCE_NAME,
+                null,
+                PlaygroundResourceAction.CREATE,
+                teamInstanceEnricher(game, null));
+
+        TeamInstance teamInstanceToSave = createTeamInstanceFromRequest(request, game);
         TeamInstance saved = teamInstanceRepository.save(teamInstanceToSave);
         participantMetadataService.createTeamMetadata(saved);
         return saved;
@@ -151,11 +174,28 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public List<TeamInstance> createTeamInstances(
             List<CreateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
-        canUserPerformActionStrict(
-                permissionService, principal, TEAM_INSTANCE_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
+        if (requests.isEmpty()) {
+            return List.of();
+        }
+        Long gameId = requests.getFirst().getGameId();
+        boolean allSameGame = requests.stream().allMatch(r -> gameId.equals(r.getGameId()));
+        if (!allSameGame) {
+            throw new IllegalArgumentException("All team instance requests in a batch must target the same game");
+        }
+        Game game =
+                gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
 
-        List<TeamInstance> teamInstancesToSave =
-                requests.stream().map(this::createTeamInstance).toList();
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                TEAM_INSTANCE_RESOURCE_NAME,
+                null,
+                PlaygroundResourceAction.CREATE,
+                teamInstanceEnricher(game, null));
+
+        List<TeamInstance> teamInstancesToSave = requests.stream()
+                .map(r -> createTeamInstanceFromRequest(r, game))
+                .toList();
         List<TeamInstance> savedTeamInstances = teamInstanceRepository.saveAll(teamInstancesToSave);
         savedTeamInstances.forEach(participantMetadataService::createTeamMetadata);
         return savedTeamInstances;
@@ -165,13 +205,17 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         TeamInstance teamInstance = getTeamInstanceStrict(request.getId());
+        Game game = teamInstance.getGame();
+
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
-                PlaygroundResourceAction.UPDATE);
-        updateTeamInstance(request, teamInstance);
+                PlaygroundResourceAction.UPDATE,
+                teamInstanceEnricher(game, null));
+
+        updateTeamInstanceFields(request, teamInstance);
         callIfNotOmitted(request.getMetadata(), metadataInput -> {
             participantMetadataService.updateTeamMetadata(
                     teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
@@ -184,13 +228,16 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public List<TeamInstance> updateTeamInstances(
             List<UpdateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
         Set<Long> ids = requests.stream().map(UpdateTeamInstanceRequest::getId).collect(Collectors.toSet());
-        List<TeamInstance> teamInstances = teamInstanceRepository.findAllById(ids);
-        teamInstances = filterEntities(
+        List<TeamInstance> teamInstances = teamInstanceRepository.findWithGameByIdIn(ids);
+
+        assertBatchPermitted(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstances,
-                PlaygroundResourceAction.UPDATE);
+                PlaygroundResourceAction.UPDATE,
+                ti -> teamInstanceEnricher(ti.getGame(), null),
+                "User cannot update all requested team instances. Batch operations require authorization for every item.");
 
         Map<Long, TeamInstance> teamInstanceMap =
                 teamInstances.stream().collect(Collectors.toMap(TeamInstance::getId, Function.identity()));
@@ -198,7 +245,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         for (UpdateTeamInstanceRequest request : requests) {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
             if (teamInstance != null) {
-                updateTeamInstance(request, teamInstance);
+                updateTeamInstanceFields(request, teamInstance);
                 callIfNotOmitted(request.getMetadata(), metadataInput -> {
                     participantMetadataService.updateTeamMetadata(
                             teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
@@ -209,10 +256,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return teamInstanceRepository.saveAll(teamInstanceMap.values());
     }
 
-    private TeamInstance createTeamInstance(CreateTeamInstanceRequest request) {
-        Game game = gameRepository
-                .findById(request.getGameId())
-                .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
+    private TeamInstance createTeamInstanceFromRequest(CreateTeamInstanceRequest request, Game game) {
         SportType.SportSubtype subtype = gameMetadataService.getSubtype(game);
         if (ParticipationType.TEAM != subtype.getParticipationType()) {
             throw new IllegalArgumentException(
@@ -229,7 +273,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return teamInstance;
     }
 
-    private void updateTeamInstance(UpdateTeamInstanceRequest request, TeamInstance teamInstance) {
+    private void updateTeamInstanceFields(UpdateTeamInstanceRequest request, TeamInstance teamInstance) {
         callIfNotOmittedRejectNull(request.getName(), teamInstance::setName, "name");
         callIfNotOmitted(request.getDescription(), teamInstance::setDescription);
         callIfNotOmitted(
@@ -245,7 +289,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public IndividualParticipant updateIndividualParticipant(
             UpdateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
         IndividualParticipant individualParticipant = individualParticipantRepository
-                .findById(request.getId())
+                .findWithPlayerAndGameById(request.getId())
                 .orElseThrow(() ->
                         new ResourceNotFoundException(INDIVIDUAL_PARTICIPANT_RESOURCE_NAME, "id", request.getId()));
         canUserPerformActionStrict(
@@ -253,7 +297,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 principal,
                 INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
                 individualParticipant,
-                PlaygroundResourceAction.UPDATE);
+                PlaygroundResourceAction.UPDATE,
+                individualParticipantEnricher(individualParticipant.getGame(), individualParticipant.getPlayer()));
         callIfNotOmitted(request.getMetadata(), metadataInput -> {
             participantMetadataService.updateIndividualMetadata(
                     individualParticipant.getId(),
@@ -269,13 +314,17 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             List<UpdateIndividualParticipantRequest> requests, PlaygroundPrincipal principal) {
         Set<Long> ids =
                 requests.stream().map(UpdateIndividualParticipantRequest::getId).collect(Collectors.toSet());
-        List<IndividualParticipant> individualParticipants = individualParticipantRepository.findAllById(ids);
-        individualParticipants = filterEntities(
+        List<IndividualParticipant> individualParticipants =
+                individualParticipantRepository.findWithPlayerAndGameByIdIn(ids);
+
+        assertBatchPermitted(
                 permissionService,
                 principal,
                 INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
                 individualParticipants,
-                PlaygroundResourceAction.UPDATE);
+                PlaygroundResourceAction.UPDATE,
+                ip -> individualParticipantEnricher(ip.getGame(), ip.getPlayer()),
+                "User cannot update all requested individual participants. Batch operations require authorization for every item.");
 
         Map<Long, IndividualParticipant> participantMap = individualParticipants.stream()
                 .collect(Collectors.toMap(IndividualParticipant::getId, Function.identity()));
@@ -298,11 +347,23 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public Optional<IndividualParticipant> deleteIndividualParticipant(
             Long gameId, Long playerId, PlaygroundPrincipal principal) {
         Optional<IndividualParticipant> participantOptional =
-                individualParticipantRepository.findByGame_IdAndPlayer_Id(gameId, playerId);
+                individualParticipantRepository.findWithPlayerAndGameByGame_IdAndPlayer_Id(gameId, playerId);
         if (participantOptional.isEmpty()) {
             return participantOptional;
         }
-        individualParticipantRepository.delete(participantOptional.get());
+        IndividualParticipant participant = participantOptional.get();
+        Game game = participant.getGame();
+        Player player = participant.getPlayer();
+
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
+                participant,
+                PlaygroundResourceAction.DELETE,
+                individualParticipantEnricher(game, player));
+
+        individualParticipantRepository.delete(participant);
         return participantOptional;
     }
 
@@ -314,13 +375,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             return teamInstanceOptional;
         }
         TeamInstance teamInstance = teamInstanceOptional.get();
+        Game game = teamInstance.getGame();
 
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
-                PlaygroundResourceAction.DELETE);
+                PlaygroundResourceAction.DELETE,
+                teamInstanceEnricher(game, null));
         teamInstanceRepository.deleteById(id);
         return teamInstanceOptional;
     }
@@ -328,13 +391,17 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
-        List<TeamInstance> teamInstances = teamInstanceRepository.findAllById(ids);
-        teamInstances = filterEntities(
+        List<TeamInstance> teamInstances = teamInstanceRepository.findWithGameByIdIn(ids);
+
+        assertBatchPermitted(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstances,
-                PlaygroundResourceAction.DELETE);
+                PlaygroundResourceAction.DELETE,
+                ti -> teamInstanceEnricher(ti.getGame(), null),
+                "User cannot delete all requested team instances. Batch operations require authorization for every item.");
+
         teamInstanceRepository.deleteAllById(
                 teamInstances.stream().map(TeamInstance::getId).collect(Collectors.toSet()));
         return teamInstances;
@@ -365,7 +432,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance addPlayerToTeamInstance(Long teamInstanceId, Long playerId, PlaygroundPrincipal principal) {
-        TeamInstance teamInstance = lockTeamInstanceForPlayerUpdate(teamInstanceId, principal);
+        TeamInstance teamInstance =
+                lockTeamInstanceForPlayerAction(teamInstanceId, principal, PlaygroundResourceAction.ADD_PLAYER);
         validatePlayerExists(playerId);
 
         SportType.SportSubtype subtype = gameMetadataService.getSubtype(teamInstance.getGame());
@@ -384,7 +452,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public TeamInstance addPlayersToTeamInstance(
             Long teamInstanceId, Set<Long> playerIds, PlaygroundPrincipal principal) {
-        TeamInstance teamInstance = lockTeamInstanceForPlayerUpdate(teamInstanceId, principal);
+        TeamInstance teamInstance =
+                lockTeamInstanceForPlayerAction(teamInstanceId, principal, PlaygroundResourceAction.ADD_PLAYER);
         validatePlayersExist(playerIds);
 
         SportType.SportSubtype subtype = gameMetadataService.getSubtype(teamInstance.getGame());
@@ -406,7 +475,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public TeamInstance removePlayerFromTeamInstance(
             Long teamInstanceId, Long playerId, PlaygroundPrincipal principal) {
-        lockTeamInstanceForPlayerUpdate(teamInstanceId, principal);
+        lockTeamInstanceForPlayerAction(teamInstanceId, principal, PlaygroundResourceAction.REMOVE_PLAYER);
 
         teamInstanceRepository.removePlayerFromTeamInstance(teamInstanceId, playerId);
         return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
@@ -420,7 +489,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
         }
 
-        lockTeamInstanceForPlayerUpdate(teamInstanceId, principal);
+        lockTeamInstanceForPlayerAction(teamInstanceId, principal, PlaygroundResourceAction.REMOVE_PLAYER);
 
         teamInstanceRepository.removePlayersFromTeamInstance(teamInstanceId, playerIds);
         return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
@@ -442,16 +511,40 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         }
     }
 
-    private TeamInstance lockTeamInstanceForPlayerUpdate(Long teamInstanceId, PlaygroundPrincipal principal) {
+    private TeamInstance lockTeamInstanceForPlayerAction(
+            Long teamInstanceId, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
         TeamInstance teamInstance = teamInstanceRepository
-                .findWithLockById(teamInstanceId)
+                .findWithLockAndPlayersAndUsersById(teamInstanceId)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
+        Game game = teamInstance.getGame();
+
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
-                PlaygroundResourceAction.UPDATE);
+                action,
+                teamInstanceEnricher(game, teamInstance));
         return teamInstance;
+    }
+
+    private ResourceAttributeEnricher teamInstanceEnricher(Game game, TeamInstance teamInstance) {
+        List<String> memberUserIds = null;
+        if (teamInstance != null) {
+            memberUserIds = teamInstance.getPlayers().stream()
+                    .filter(p -> p.getPlaygroundUser() != null)
+                    .map(p -> p.getPlaygroundUser().getId())
+                    .toList();
+        }
+        return ResourceAttributeEnrichers.teamInstanceContext(game.getCreatedBy(), game.getVisibility(), memberUserIds);
+    }
+
+    private ResourceAttributeEnricher individualParticipantEnricher(Game game, Player participantPlayer) {
+        String participantUserId = null;
+        if (participantPlayer != null && participantPlayer.getPlaygroundUser() != null) {
+            participantUserId = participantPlayer.getPlaygroundUser().getId();
+        }
+        return ResourceAttributeEnrichers.individualParticipantContext(
+                game.getCreatedBy(), game.getVisibility(), participantUserId);
     }
 }

@@ -22,6 +22,9 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @EntityGraph(attributePaths = "players")
     List<TeamInstance> findAllByIdIn(Set<Long> ids);
 
+    @EntityGraph(attributePaths = {"players", "players.playgroundUser"})
+    List<TeamInstance> findWithPlayersAndUsersByIdIn(Set<Long> ids);
+
     boolean existsByGame_IdAndPlayers_Id(Long gameId, Long playerId);
 
     @Query(
@@ -34,8 +37,15 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
                     """)
     Set<Long> findPlayerIdsInGame(@Param("gameId") Long gameId, @Param("playerIds") Set<Long> playerIds);
 
+    @EntityGraph(attributePaths = "game")
+    List<TeamInstance> findWithGameByIdIn(Set<Long> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<TeamInstance> findWithLockById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"players", "players.playgroundUser"})
+    Optional<TeamInstance> findWithLockAndPlayersAndUsersById(Long id);
 
     @Query(value = "SELECT COUNT(*) FROM team_player WHERE team_id = :teamId", nativeQuery = true)
     int countPlayersByTeamInstanceId(@Param("teamId") Long teamId);

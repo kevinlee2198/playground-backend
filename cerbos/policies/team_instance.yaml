@@ -3,27 +3,62 @@ apiVersion: api.cerbos.dev/v1
 resourcePolicy:
   version: "default"
   importDerivedRoles:
-    - common_roles
+    - game_roles
   resource: "team-instance"
   rules:
     - actions:
-        - create
         - read
-        - update
       effect: EFFECT_ALLOW
       roles:
         - user
+        - anonymous
 
     - actions:
-        - read
+        - create
+        - update
+        - delete
       effect: EFFECT_ALLOW
       roles:
-        - anonymous
+        - user
+      derivedRoles:
+        - game_organizer
+
+    - actions:
+        - add_player
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      derivedRoles:
+        - game_organizer
+
+    - actions:
+        - add_player
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: request.resource.attr.game_visibility == "PUBLIC"
+
+    - actions:
+        - remove_player
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      derivedRoles:
+        - game_organizer
+
+    - actions:
+        - remove_player
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: request.principal.id in request.resource.attr.team_member_ids
 
     - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
         - system
-      derivedRoles:
-        - owner

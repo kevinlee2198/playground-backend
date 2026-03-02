@@ -3,14 +3,11 @@ apiVersion: api.cerbos.dev/v1
 resourcePolicy:
   version: "default"
   importDerivedRoles:
-    - common_roles
+    - game_roles
   resource: "game"
   rules:
     - actions:
         - create
-        - update
-        - start
-        - end
         - read
       effect: EFFECT_ALLOW
       roles:
@@ -23,9 +20,18 @@ resourcePolicy:
         - anonymous
 
     - actions:
+        - update
+        - start
+        - end
+        - delete
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      derivedRoles:
+        - game_organizer
+
+    - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
         - system
-      derivedRoles:
-        - owner

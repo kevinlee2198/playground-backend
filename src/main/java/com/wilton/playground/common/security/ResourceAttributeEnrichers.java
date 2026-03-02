@@ -1,5 +1,6 @@
 package com.wilton.playground.common.security;
 
+import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import java.util.HashMap;
 import java.util.List;
@@ -28,6 +29,11 @@ public final class ResourceAttributeEnrichers {
                 userIds.stream().map(PermissionAttribute::stringValue).toList());
     }
 
+    static final String GAME_ORGANIZER_ID = "game_organizer_id";
+    static final String GAME_VISIBILITY = "game_visibility";
+    static final String PARTICIPANT_USER_ID = "participant_user_id";
+    static final String TEAM_MEMBER_IDS = "team_member_ids";
+
     /**
      * Enricher that sets the game_organizer_id attribute.
      * Use this on child resources (Livestream, TeamInstance, BasketballBoxScore, etc.)
@@ -36,7 +42,66 @@ public final class ResourceAttributeEnrichers {
      * @param gameOrganizerUserId the createdBy user ID of the Game entity
      */
     public static ResourceAttributeEnricher gameOrganizer(String gameOrganizerUserId) {
-        return singleString("game_organizer_id", gameOrganizerUserId);
+        return singleString(GAME_ORGANIZER_ID, gameOrganizerUserId);
+    }
+
+    /**
+     * Enricher that sets game_organizer_id and game_visibility attributes.
+     * Used for participant resources (IndividualParticipant, TeamInstance) where
+     * authorization depends on who organized the game and its visibility setting.
+     *
+     * @param gameOrganizerUserId createdBy user ID of the Game entity
+     * @param visibility          the game's visibility setting
+     */
+    public static ResourceAttributeEnricher participantGameContext(
+            String gameOrganizerUserId, GameVisibility visibility) {
+        return () -> Map.of(
+                GAME_ORGANIZER_ID, PermissionAttribute.stringValue(gameOrganizerUserId),
+                GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
+    }
+
+    /**
+     * Enricher that sets game_organizer_id, game_visibility, and participant_user_id attributes.
+     * Used for individual participant resources where authorization may depend on whether
+     * the acting user is the participant themselves.
+     *
+     * @param gameOrganizerUserId  createdBy user ID of the Game entity
+     * @param visibility           the game's visibility setting
+     * @param participantUserId    the Keycloak subject ID of the participant's user, or null
+     */
+    public static ResourceAttributeEnricher individualParticipantContext(
+            String gameOrganizerUserId, GameVisibility visibility, String participantUserId) {
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>();
+            attrs.put(GAME_ORGANIZER_ID, PermissionAttribute.stringValue(gameOrganizerUserId));
+            attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
+            if (participantUserId != null) {
+                attrs.put(PARTICIPANT_USER_ID, PermissionAttribute.stringValue(participantUserId));
+            }
+            return attrs;
+        };
+    }
+
+    /**
+     * Enricher that sets game_organizer_id, game_visibility, and team_member_ids attributes.
+     * Used for team instance resources where authorization may depend on whether
+     * the acting user is a member of the team.
+     *
+     * @param gameOrganizerUserId createdBy user ID of the Game entity
+     * @param visibility          the game's visibility setting
+     * @param memberUserIds       Keycloak subject IDs of all players on the team, or null
+     */
+    public static ResourceAttributeEnricher teamInstanceContext(
+            String gameOrganizerUserId, GameVisibility visibility, List<String> memberUserIds) {
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>();
+            attrs.put(GAME_ORGANIZER_ID, PermissionAttribute.stringValue(gameOrganizerUserId));
+            attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
+            if (memberUserIds != null) {
+                attrs.put(TEAM_MEMBER_IDS, toUserIdList(memberUserIds));
+            }
+            return attrs;
+        };
     }
 
     /**
@@ -60,7 +125,7 @@ public final class ResourceAttributeEnrichers {
         PermissionAttribute participantList = toUserIdList(participantUserIds);
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put("game_organizer_id", PermissionAttribute.stringValue(gameOrganizerUserId));
+            attrs.put(GAME_ORGANIZER_ID, PermissionAttribute.stringValue(gameOrganizerUserId));
             attrs.put("game_participant_ids", participantList);
             return attrs;
         };
@@ -73,7 +138,7 @@ public final class ResourceAttributeEnrichers {
      * @param userIds user IDs of players on a specific TeamInstance
      */
     public static ResourceAttributeEnricher teamMembers(List<String> userIds) {
-        return singleList("team_member_ids", userIds);
+        return singleList(TEAM_MEMBER_IDS, userIds);
     }
 
     /**

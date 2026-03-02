@@ -1,7 +1,9 @@
 package com.wilton.playground.core.controller.converter;
 
 import com.wilton.playground.common.api.geo.converter.LocationInputGraphQlDtoToLocation;
+import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
@@ -26,6 +28,10 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
                 destination.setLocation(
                         locationConverter.convert(source.basketball().location()));
             }
+            applyGameSettings(
+                    destination,
+                    source.basketball().visibility(),
+                    source.basketball().statEntryMode());
         } else if (source.football() != null) {
             destination.setSportType(SportType.FOOTBALL);
             destination.setStartDate(source.football().startDate());
@@ -36,6 +42,10 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
                 destination.setLocation(
                         locationConverter.convert(source.football().location()));
             }
+            applyGameSettings(
+                    destination,
+                    source.football().visibility(),
+                    source.football().statEntryMode());
         } else if (source.tennis() != null) {
             destination.setSportType(SportType.TENNIS);
             destination.setStartDate(source.tennis().startDate());
@@ -47,7 +57,19 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
                 destination.setLocation(
                         locationConverter.convert(source.tennis().location()));
             }
+            applyGameSettings(
+                    destination, source.tennis().visibility(), source.tennis().statEntryMode());
         }
         return destination;
+    }
+
+    private void applyGameSettings(
+            CreateGameRequest destination, @Nullable GameVisibility visibility, @Nullable StatEntryMode statEntryMode) {
+        if (visibility != null) {
+            destination.setVisibility(visibility);
+        }
+        if (statEntryMode != null) {
+            destination.setStatEntryMode(statEntryMode);
+        }
     }
 }

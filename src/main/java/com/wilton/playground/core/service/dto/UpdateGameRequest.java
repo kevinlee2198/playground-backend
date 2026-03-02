@@ -1,5 +1,7 @@
 package com.wilton.playground.core.service.dto;
 
+import com.wilton.playground.common.core.GameVisibility;
+import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.common.domain.geo.Location;
 import java.time.Instant;
 import org.springframework.graphql.data.ArgumentValue;
@@ -10,6 +12,8 @@ public class UpdateGameRequest {
     private ArgumentValue<Instant> endDate = ArgumentValue.omitted();
     private ArgumentValue<Location> location = ArgumentValue.omitted();
     private ArgumentValue<GameMetadataRequest> metadata = ArgumentValue.omitted();
+    private ArgumentValue<GameVisibility> visibility = ArgumentValue.omitted();
+    private ArgumentValue<StatEntryMode> statEntryMode = ArgumentValue.omitted();
 
     public Long getId() {
         return id;
@@ -49,5 +53,21 @@ public class UpdateGameRequest {
 
     public void setMetadata(ArgumentValue<GameMetadataRequest> metadata) {
         this.metadata = metadata;
+    }
+
+    public ArgumentValue<GameVisibility> getVisibility() {
+        return visibility;
+    }
+
+    public void setVisibility(ArgumentValue<GameVisibility> visibility) {
+        this.visibility = visibility;
+    }
+
+    public ArgumentValue<StatEntryMode> getStatEntryMode() {
+        return statEntryMode;
+    }
+
+    public void setStatEntryMode(ArgumentValue<StatEntryMode> statEntryMode) {
+        this.statEntryMode = statEntryMode;
     }
 }

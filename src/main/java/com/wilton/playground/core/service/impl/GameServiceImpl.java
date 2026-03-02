@@ -7,6 +7,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -103,6 +104,8 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
         gameToSave.setStartDate(request.getStartDate());
         gameToSave.setSportType(request.getSportType());
         validateSportSubtype(gameToSave.getSportType(), request.getMetadata().getSubtype());
+        gameToSave.setVisibility(request.getVisibility());
+        gameToSave.setStatEntryMode(request.getStatEntryMode());
 
         if (request.getLocation() != null) {
             gameToSave.setLocation(locationService.saveLocation(request.getLocation()));
@@ -127,7 +130,12 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
     public Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal) {
         Game game = getGameStrict(request.getId());
         canUserPerformActionStrict(
-                permissionService, principal, GAME_RESOURCE_NAME, game, PlaygroundResourceAction.UPDATE);
+                permissionService,
+                principal,
+                GAME_RESOURCE_NAME,
+                game,
+                PlaygroundResourceAction.UPDATE,
+                ResourceAttributeEnrichers.gameOrganizer(game.getCreatedBy()));
 
         callIfNotOmittedRejectNull(
                 request.getStartDate(),
@@ -141,7 +149,7 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
 
         callIfNotOmitted(request.getEndDate(), endDate -> {
             if (game.getStartDate() != null && endDate != null && endDate.isBefore(game.getStartDate())) {
-                throw new IllegalStateException("end date cannot be after end date");
+                throw new IllegalStateException("end date cannot be before start date");
             }
             game.setEndDate(endDate);
         });
@@ -152,6 +160,9 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
             gameMetadataService.updateGameMetadata(game, metadata);
         });
 
+        callIfNotOmitted(request.getVisibility(), game::setVisibility);
+        callIfNotOmitted(request.getStatEntryMode(), game::setStatEntryMode);
+
         return gameRepository.save(game);
     }
 
@@ -161,7 +172,12 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
         Optional<Game> game = getGame(id);
         game.ifPresent(foundGame -> {
             canUserPerformActionStrict(
-                    permissionService, principal, GAME_RESOURCE_NAME, foundGame, PlaygroundResourceAction.DELETE);
+                    permissionService,
+                    principal,
+                    GAME_RESOURCE_NAME,
+                    foundGame,
+                    PlaygroundResourceAction.DELETE,
+                    ResourceAttributeEnrichers.gameOrganizer(foundGame.getCreatedBy()));
             gameRepository.deleteById(id);
         });
         return game;

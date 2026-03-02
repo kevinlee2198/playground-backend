@@ -1,0 +1,834 @@
+package com.wilton.playground.core.service.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.core.GameStatus;
+import com.wilton.playground.common.core.GameVisibility;
+import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.StatEntryMode;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.IndividualParticipantRepository;
+import com.wilton.playground.core.repository.PlayerRepository;
+import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.ParticipantMetadataService;
+import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
+import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
+import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
+import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
+import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.graphql.data.ArgumentValue;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
+public class GameParticipantServiceImplTest {
+
+    private GameParticipantService service;
+
+    @Mock
+    private TeamInstanceRepository teamInstanceRepository;
+
+    @Mock
+    private IndividualParticipantRepository individualParticipantRepository;
+
+    @Mock
+    private GameRepository gameRepository;
+
+    @Mock
+    private PlayerRepository playerRepository;
+
+    @Mock
+    private PermissionService permissionService;
+
+    @Mock
+    private GameMetadataService gameMetadataService;
+
+    @Mock
+    private ParticipantMetadataService participantMetadataService;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        service = new GameParticipantServiceImpl(
+                teamInstanceRepository,
+                individualParticipantRepository,
+                gameRepository,
+                playerRepository,
+                permissionService,
+                gameMetadataService,
+                participantMetadataService);
+    }
+
+    @Nested
+    class CreateIndividualParticipant {
+
+        @Test
+        void createsParticipant() {
+            Game game = createGame(1L, "organizer1");
+            Player player = createPlayer(10L, "player-user-1");
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
+            when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+            when(individualParticipantRepository.save(any(IndividualParticipant.class)))
+                    .thenAnswer(inv -> {
+                        IndividualParticipant ip = inv.getArgument(0);
+                        ip.setId(100L);
+                        return ip;
+                    });
+
+            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
+            request.setGameId(1L);
+            request.setPlayerId(10L);
+
+            IndividualParticipant result = service.createIndividualParticipant(request, createPrincipal("user1"));
+
+            assertNotNull(result);
+            assertEquals(game, result.getGame());
+            assertEquals(player, result.getPlayer());
+            verify(participantMetadataService).createIndividualMetadata(result);
+        }
+
+        @Test
+        void authorizationCheck_passesIndividualParticipantEnricher() {
+            Game game = createGame(1L, "organizer1");
+            Player player = createPlayer(10L, "player-user-1");
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
+            when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
+
+            ArgumentCaptor<PermissionActionsOnResource> captor =
+                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
+                    .thenReturn(Map.of(PlaygroundResourceAction.CREATE, true));
+            when(individualParticipantRepository.save(any(IndividualParticipant.class)))
+                    .thenAnswer(inv -> {
+                        IndividualParticipant ip = inv.getArgument(0);
+                        ip.setId(100L);
+                        return ip;
+                    });
+
+            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
+            request.setGameId(1L);
+            request.setPlayerId(10L);
+
+            service.createIndividualParticipant(request, createPrincipal("user1"));
+
+            Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
+            assertTrue(attrs.containsKey("game_organizer_id"));
+            assertTrue(attrs.containsKey("game_visibility"));
+            assertTrue(attrs.containsKey("participant_user_id"));
+        }
+
+        @Test
+        void denied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            Player player = createPlayer(10L, "player-user-1");
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
+            when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
+            stubPermissionDenied(PlaygroundResourceAction.CREATE);
+
+            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
+            request.setGameId(1L);
+            request.setPlayerId(10L);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.createIndividualParticipant(request, createPrincipal("user1")));
+        }
+
+        @Test
+        void gameNotFound_throwsResourceNotFound() {
+            when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+
+            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
+            request.setGameId(999L);
+            request.setPlayerId(10L);
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> service.createIndividualParticipant(request, createPrincipal("user1")));
+        }
+
+        @Test
+        void playerNotFound_throwsResourceNotFound() {
+            Game game = createGame(1L, "organizer1");
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
+            when(playerRepository.findWithUserById(999L)).thenReturn(Optional.empty());
+
+            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
+            request.setGameId(1L);
+            request.setPlayerId(999L);
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> service.createIndividualParticipant(request, createPrincipal("user1")));
+        }
+
+        @Test
+        void teamSport_throwsIllegalArgument() {
+            Game game = createGame(1L, "organizer1");
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+
+            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
+            request.setGameId(1L);
+            request.setPlayerId(10L);
+
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> service.createIndividualParticipant(request, createPrincipal("user1")));
+        }
+    }
+
+    @Nested
+    class CreateTeamInstance {
+
+        @Test
+        void createsTeam() {
+            Game game = createGame(1L, "organizer1");
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> {
+                TeamInstance ti = inv.getArgument(0);
+                ti.setId(100L);
+                return ti;
+            });
+
+            CreateTeamInstanceRequest request = new CreateTeamInstanceRequest();
+            request.setGameId(1L);
+            request.setName("Team A");
+
+            TeamInstance result = service.createTeamInstance(request, createPrincipal("user1"));
+
+            assertNotNull(result);
+            assertEquals("Team A", result.getName());
+            verify(participantMetadataService).createTeamMetadata(result);
+        }
+
+        @Test
+        void authorizationCheck_passesTeamInstanceEnricher() {
+            Game game = createGame(1L, "organizer1");
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+
+            ArgumentCaptor<PermissionActionsOnResource> captor =
+                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
+                    .thenReturn(Map.of(PlaygroundResourceAction.CREATE, true));
+            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> {
+                TeamInstance ti = inv.getArgument(0);
+                ti.setId(100L);
+                return ti;
+            });
+
+            CreateTeamInstanceRequest request = new CreateTeamInstanceRequest();
+            request.setGameId(1L);
+            request.setName("Team A");
+
+            service.createTeamInstance(request, createPrincipal("user1"));
+
+            Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
+            assertTrue(attrs.containsKey("game_organizer_id"));
+            assertTrue(attrs.containsKey("game_visibility"));
+        }
+
+        @Test
+        void denied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubPermissionDenied(PlaygroundResourceAction.CREATE);
+
+            CreateTeamInstanceRequest request = new CreateTeamInstanceRequest();
+            request.setGameId(1L);
+            request.setName("Team A");
+
+            assertThrows(
+                    AccessDeniedException.class, () -> service.createTeamInstance(request, createPrincipal("user1")));
+        }
+    }
+
+    @Nested
+    class CreateTeamInstances {
+
+        @Test
+        void emptyList_returnsEmpty() {
+            List<TeamInstance> result = service.createTeamInstances(List.of(), createPrincipal("user1"));
+
+            assertTrue(result.isEmpty());
+        }
+
+        @Test
+        void createsAll() {
+            Game game = createGame(1L, "organizer1");
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+
+            CreateTeamInstanceRequest req1 = new CreateTeamInstanceRequest();
+            req1.setGameId(1L);
+            req1.setName("Team A");
+            CreateTeamInstanceRequest req2 = new CreateTeamInstanceRequest();
+            req2.setGameId(1L);
+            req2.setName("Team B");
+
+            when(teamInstanceRepository.saveAll(anyList())).thenAnswer(inv -> {
+                List<TeamInstance> list = inv.getArgument(0);
+                for (int i = 0; i < list.size(); i++) {
+                    list.get(i).setId((long) (i + 100));
+                }
+                return list;
+            });
+
+            List<TeamInstance> result = service.createTeamInstances(List.of(req1, req2), createPrincipal("user1"));
+
+            assertEquals(2, result.size());
+        }
+
+        @Test
+        void mixedGames_throwsIllegalArgument() {
+            CreateTeamInstanceRequest req1 = new CreateTeamInstanceRequest();
+            req1.setGameId(1L);
+            req1.setName("Team A");
+            CreateTeamInstanceRequest req2 = new CreateTeamInstanceRequest();
+            req2.setGameId(2L);
+            req2.setName("Team B");
+
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> service.createTeamInstances(List.of(req1, req2), createPrincipal("user1")));
+        }
+
+        @Test
+        void denied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubPermissionDenied(PlaygroundResourceAction.CREATE);
+
+            CreateTeamInstanceRequest req = new CreateTeamInstanceRequest();
+            req.setGameId(1L);
+            req.setName("Team A");
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.createTeamInstances(List.of(req), createPrincipal("user1")));
+        }
+    }
+
+    @Nested
+    class UpdateTeamInstances {
+
+        @Test
+        void updatesAll() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti1 = createTeamInstance(10L, game);
+            TeamInstance ti2 = createTeamInstance(11L, game);
+            when(teamInstanceRepository.findWithGameByIdIn(Set.of(10L, 11L))).thenReturn(List.of(ti1, ti2));
+            stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(teamInstanceRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
+
+            UpdateTeamInstanceRequest req1 = new UpdateTeamInstanceRequest();
+            req1.setId(10L);
+            req1.setName(ArgumentValue.ofNullable("New Name 1"));
+            req1.setDescription(ArgumentValue.omitted());
+            req1.setPlayerIds(ArgumentValue.omitted());
+            req1.setMetadata(ArgumentValue.omitted());
+            UpdateTeamInstanceRequest req2 = new UpdateTeamInstanceRequest();
+            req2.setId(11L);
+            req2.setName(ArgumentValue.ofNullable("New Name 2"));
+            req2.setDescription(ArgumentValue.omitted());
+            req2.setPlayerIds(ArgumentValue.omitted());
+            req2.setMetadata(ArgumentValue.omitted());
+
+            List<TeamInstance> result = service.updateTeamInstances(List.of(req1, req2), createPrincipal("organizer1"));
+
+            assertEquals(2, result.size());
+        }
+
+        @Test
+        void batchDenied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti1 = createTeamInstance(10L, game);
+            when(teamInstanceRepository.findWithGameByIdIn(Set.of(10L))).thenReturn(List.of(ti1));
+            stubBatchPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            UpdateTeamInstanceRequest req = new UpdateTeamInstanceRequest();
+            req.setId(10L);
+            req.setName(ArgumentValue.omitted());
+            req.setDescription(ArgumentValue.omitted());
+            req.setPlayerIds(ArgumentValue.omitted());
+            req.setMetadata(ArgumentValue.omitted());
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.updateTeamInstances(List.of(req), createPrincipal("user1")));
+        }
+    }
+
+    @Nested
+    class UpdateIndividualParticipant {
+
+        @Test
+        void updates() {
+            Game game = createGame(1L, "organizer1");
+            Player player = createPlayer(10L, "player-user-1");
+            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
+            when(individualParticipantRepository.findWithPlayerAndGameById(100L))
+                    .thenReturn(Optional.of(ip));
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            UpdateIndividualParticipantRequest request = new UpdateIndividualParticipantRequest();
+            request.setId(100L);
+            request.setMetadata(ArgumentValue.omitted());
+
+            IndividualParticipant result = service.updateIndividualParticipant(request, createPrincipal("user1"));
+
+            assertNotNull(result);
+            assertEquals(100L, result.getId());
+        }
+
+        @Test
+        void authorizationCheck_passesEnricher() {
+            Game game = createGame(1L, "organizer1");
+            Player player = createPlayer(10L, "player-user-1");
+            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
+            when(individualParticipantRepository.findWithPlayerAndGameById(100L))
+                    .thenReturn(Optional.of(ip));
+
+            ArgumentCaptor<PermissionActionsOnResource> captor =
+                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
+                    .thenReturn(Map.of(PlaygroundResourceAction.UPDATE, true));
+
+            UpdateIndividualParticipantRequest request = new UpdateIndividualParticipantRequest();
+            request.setId(100L);
+            request.setMetadata(ArgumentValue.omitted());
+
+            service.updateIndividualParticipant(request, createPrincipal("user1"));
+
+            Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
+            assertTrue(attrs.containsKey("game_organizer_id"));
+            assertTrue(attrs.containsKey("game_visibility"));
+            assertTrue(attrs.containsKey("participant_user_id"));
+        }
+
+        @Test
+        void denied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            Player player = createPlayer(10L, "player-user-1");
+            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
+            when(individualParticipantRepository.findWithPlayerAndGameById(100L))
+                    .thenReturn(Optional.of(ip));
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            UpdateIndividualParticipantRequest request = new UpdateIndividualParticipantRequest();
+            request.setId(100L);
+            request.setMetadata(ArgumentValue.omitted());
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.updateIndividualParticipant(request, createPrincipal("user1")));
+        }
+
+        @Test
+        void notFound_throwsResourceNotFound() {
+            when(individualParticipantRepository.findWithPlayerAndGameById(999L))
+                    .thenReturn(Optional.empty());
+
+            UpdateIndividualParticipantRequest request = new UpdateIndividualParticipantRequest();
+            request.setId(999L);
+            request.setMetadata(ArgumentValue.omitted());
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> service.updateIndividualParticipant(request, createPrincipal("user1")));
+        }
+    }
+
+    @Nested
+    class UpdateIndividualParticipants {
+
+        @Test
+        void updatesAll() {
+            Game game = createGame(1L, "organizer1");
+            Player player1 = createPlayer(10L, "player-user-1");
+            Player player2 = createPlayer(11L, "player-user-2");
+            IndividualParticipant ip1 = createIndividualParticipant(100L, game, player1);
+            IndividualParticipant ip2 = createIndividualParticipant(101L, game, player2);
+            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(Set.of(100L, 101L)))
+                    .thenReturn(List.of(ip1, ip2));
+            stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            UpdateIndividualParticipantRequest req1 = new UpdateIndividualParticipantRequest();
+            req1.setId(100L);
+            req1.setMetadata(ArgumentValue.omitted());
+            UpdateIndividualParticipantRequest req2 = new UpdateIndividualParticipantRequest();
+            req2.setId(101L);
+            req2.setMetadata(ArgumentValue.omitted());
+
+            List<IndividualParticipant> result =
+                    service.updateIndividualParticipants(List.of(req1, req2), createPrincipal("user1"));
+
+            assertEquals(2, result.size());
+        }
+
+        @Test
+        void batchDenied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            Player player = createPlayer(10L, "player-user-1");
+            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
+            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(Set.of(100L)))
+                    .thenReturn(List.of(ip));
+            stubBatchPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            UpdateIndividualParticipantRequest req = new UpdateIndividualParticipantRequest();
+            req.setId(100L);
+            req.setMetadata(ArgumentValue.omitted());
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.updateIndividualParticipants(List.of(req), createPrincipal("user1")));
+        }
+    }
+
+    @Nested
+    class DeleteIndividualParticipant {
+
+        @Test
+        void deletes() {
+            Game game = createGame(1L, "organizer1");
+            Player player = createPlayer(10L, "player-user-1");
+            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
+            when(individualParticipantRepository.findWithPlayerAndGameByGame_IdAndPlayer_Id(1L, 10L))
+                    .thenReturn(Optional.of(ip));
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            Optional<IndividualParticipant> result =
+                    service.deleteIndividualParticipant(1L, 10L, createPrincipal("user1"));
+
+            assertTrue(result.isPresent());
+            verify(individualParticipantRepository).delete(ip);
+        }
+
+        @Test
+        void denied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            Player player = createPlayer(10L, "player-user-1");
+            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
+            when(individualParticipantRepository.findWithPlayerAndGameByGame_IdAndPlayer_Id(1L, 10L))
+                    .thenReturn(Optional.of(ip));
+            stubPermissionDenied(PlaygroundResourceAction.DELETE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.deleteIndividualParticipant(1L, 10L, createPrincipal("user1")));
+        }
+
+        @Test
+        void notFound_returnsEmpty() {
+            when(individualParticipantRepository.findWithPlayerAndGameByGame_IdAndPlayer_Id(1L, 999L))
+                    .thenReturn(Optional.empty());
+
+            Optional<IndividualParticipant> result =
+                    service.deleteIndividualParticipant(1L, 999L, createPrincipal("user1"));
+
+            assertTrue(result.isEmpty());
+            verify(individualParticipantRepository, never()).delete(any());
+        }
+    }
+
+    @Nested
+    class DeleteTeamInstance {
+
+        @Test
+        void deletes() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti = createTeamInstance(10L, game);
+            when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            Optional<TeamInstance> result = service.deleteTeamInstance(10L, createPrincipal("user1"));
+
+            assertTrue(result.isPresent());
+            verify(teamInstanceRepository).deleteById(10L);
+        }
+
+        @Test
+        void denied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti = createTeamInstance(10L, game);
+            when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
+            stubPermissionDenied(PlaygroundResourceAction.DELETE);
+
+            assertThrows(AccessDeniedException.class, () -> service.deleteTeamInstance(10L, createPrincipal("user1")));
+        }
+
+        @Test
+        void notFound_returnsEmpty() {
+            when(teamInstanceRepository.findById(999L)).thenReturn(Optional.empty());
+
+            Optional<TeamInstance> result = service.deleteTeamInstance(999L, createPrincipal("user1"));
+
+            assertTrue(result.isEmpty());
+            verify(teamInstanceRepository, never()).deleteById(any());
+        }
+    }
+
+    @Nested
+    class DeleteTeamInstances {
+
+        @Test
+        void deletesAll() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti1 = createTeamInstance(10L, game);
+            TeamInstance ti2 = createTeamInstance(11L, game);
+            when(teamInstanceRepository.findWithGameByIdIn(Set.of(10L, 11L))).thenReturn(List.of(ti1, ti2));
+            stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            List<TeamInstance> result = service.deleteTeamInstances(Set.of(10L, 11L), createPrincipal("user1"));
+
+            assertEquals(2, result.size());
+            verify(teamInstanceRepository).deleteAllById(Set.of(10L, 11L));
+        }
+
+        @Test
+        void batchDenied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti = createTeamInstance(10L, game);
+            when(teamInstanceRepository.findWithGameByIdIn(Set.of(10L))).thenReturn(List.of(ti));
+            stubBatchPermissionDenied(PlaygroundResourceAction.DELETE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.deleteTeamInstances(Set.of(10L), createPrincipal("user1")));
+        }
+    }
+
+    @Nested
+    class AddPlayerToTeamInstance {
+
+        @Test
+        void addsPlayer() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti = createTeamInstance(10L, game);
+            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubPermissionAllowed(PlaygroundResourceAction.ADD_PLAYER);
+            when(playerRepository.existsById(20L)).thenReturn(true);
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            when(teamInstanceRepository.addPlayerToTeamInstance(eq(10L), eq(20L), anyInt()))
+                    .thenReturn(1);
+            when(teamInstanceRepository.findAllByIdIn(Set.of(10L))).thenReturn(List.of(ti));
+
+            TeamInstance result = service.addPlayerToTeamInstance(10L, 20L, createPrincipal("user1"));
+
+            assertNotNull(result);
+        }
+
+        @Test
+        void authorizationCheck_passesAddPlayerAction() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti = createTeamInstance(10L, game);
+            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+
+            ArgumentCaptor<PermissionActionsOnResource> captor =
+                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
+                    .thenReturn(Map.of(PlaygroundResourceAction.ADD_PLAYER, true));
+            when(playerRepository.existsById(20L)).thenReturn(true);
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            when(teamInstanceRepository.addPlayerToTeamInstance(eq(10L), eq(20L), anyInt()))
+                    .thenReturn(1);
+            when(teamInstanceRepository.findAllByIdIn(Set.of(10L))).thenReturn(List.of(ti));
+
+            service.addPlayerToTeamInstance(10L, 20L, createPrincipal("user1"));
+
+            assertTrue(captor.getValue().getResourceActions().contains(PlaygroundResourceAction.ADD_PLAYER));
+            Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
+            assertTrue(attrs.containsKey("game_organizer_id"));
+        }
+
+        @Test
+        void denied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti = createTeamInstance(10L, game);
+            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubPermissionDenied(PlaygroundResourceAction.ADD_PLAYER);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.addPlayerToTeamInstance(10L, 20L, createPrincipal("user1")));
+        }
+
+        @Test
+        void teamFull_throwsIllegalState() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti = createTeamInstance(10L, game);
+            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubPermissionAllowed(PlaygroundResourceAction.ADD_PLAYER);
+            when(playerRepository.existsById(20L)).thenReturn(true);
+            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            when(teamInstanceRepository.addPlayerToTeamInstance(eq(10L), eq(20L), anyInt()))
+                    .thenReturn(0);
+            when(teamInstanceRepository.existsByIdAndPlayers_Id(10L, 20L)).thenReturn(false);
+
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> service.addPlayerToTeamInstance(10L, 20L, createPrincipal("user1")));
+        }
+    }
+
+    @Nested
+    class RemovePlayerFromTeamInstance {
+
+        @Test
+        void removesPlayer() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti = createTeamInstance(10L, game);
+            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_PLAYER);
+            when(teamInstanceRepository.findAllByIdIn(Set.of(10L))).thenReturn(List.of(ti));
+
+            TeamInstance result = service.removePlayerFromTeamInstance(10L, 20L, createPrincipal("user1"));
+
+            assertNotNull(result);
+            verify(teamInstanceRepository).removePlayerFromTeamInstance(10L, 20L);
+        }
+
+        @Test
+        void denied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            TeamInstance ti = createTeamInstance(10L, game);
+            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubPermissionDenied(PlaygroundResourceAction.REMOVE_PLAYER);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.removePlayerFromTeamInstance(10L, 20L, createPrincipal("user1")));
+        }
+    }
+
+    private PlaygroundPrincipal createPrincipal(String userId) {
+        return new PlaygroundPrincipal(
+                userId,
+                "testuser",
+                "test@example.com",
+                "Test",
+                "User",
+                "Test User",
+                Set.of(new SimpleGrantedAuthority("ROLE-user")),
+                Locale.US);
+    }
+
+    private Game createGame(Long id, String createdBy) {
+        Game game = new Game();
+        game.setId(id);
+        game.setSportType(SportType.BASKETBALL);
+        game.setGameStatus(GameStatus.SCHEDULED);
+        game.setVisibility(GameVisibility.PUBLIC);
+        game.setStatEntryMode(StatEntryMode.OPEN);
+        game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
+        game.setCreatedBy(createdBy);
+        return game;
+    }
+
+    private Player createPlayer(Long id, String userId) {
+        Player player = new Player();
+        player.setId(id);
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(userId);
+        player.setPlaygroundUser(user);
+        player.setFirstName("Test");
+        player.setLastName("Player");
+        return player;
+    }
+
+    private TeamInstance createTeamInstance(Long id, Game game) {
+        TeamInstance ti = new TeamInstance();
+        ti.setId(id);
+        ti.setGame(game);
+        ti.setName("Team " + id);
+        ti.setPlayers(new HashSet<>());
+        return ti;
+    }
+
+    private IndividualParticipant createIndividualParticipant(Long id, Game game, Player player) {
+        IndividualParticipant ip = new IndividualParticipant();
+        ip.setId(id);
+        ip.setGame(game);
+        ip.setPlayer(player);
+        return ip;
+    }
+
+    private void stubPermissionAllowed(PlaygroundResourceAction action) {
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
+                .thenReturn(Map.of(action, true));
+    }
+
+    private void stubPermissionDenied(PlaygroundResourceAction action) {
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
+                .thenReturn(Map.of(action, false));
+    }
+
+    private void stubBatchPermissionAllowed(PlaygroundResourceAction action) {
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
+                .thenAnswer(invocation -> {
+                    List<PermissionActionsOnResource> checks = invocation.getArgument(1);
+                    Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> result = new HashMap<>();
+                    for (PermissionActionsOnResource check : checks) {
+                        result.put(check.getResource(), Map.of(action, true));
+                    }
+                    return result;
+                });
+    }
+
+    private void stubBatchPermissionDenied(PlaygroundResourceAction action) {
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
+                .thenAnswer(invocation -> {
+                    List<PermissionActionsOnResource> checks = invocation.getArgument(1);
+                    Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> result = new HashMap<>();
+                    for (PermissionActionsOnResource check : checks) {
+                        result.put(check.getResource(), Map.of(action, false));
+                    }
+                    return result;
+                });
+    }
+}

@@ -282,6 +282,44 @@ public final class SecurityUtil {
                 .get(resourceAction);
     }
 
+    /**
+     * Checks that the given principal is authorized to perform the action on every entity in the
+     * list. All entities are checked in a single batched Cerbos call. Throws
+     * {@link AccessDeniedException} if any entity is denied.
+     *
+     * @param permissionService   the service used to invoke the Cerbos authorization check
+     * @param principal           the authenticated user
+     * @param resourceName        the Cerbos resource kind
+     * @param entities            the entities being acted upon
+     * @param action              the action being checked
+     * @param enricherFn          produces the enricher for each entity
+     * @param denyMessage         the message for the AccessDeniedException if any entity is denied
+     * @throws AccessDeniedException if any entity is denied
+     */
+    public static <T extends AbstractAuditingEntity<?>> void assertBatchPermitted(
+            PermissionService permissionService,
+            PlaygroundPrincipal principal,
+            String resourceName,
+            List<T> entities,
+            PlaygroundResourceAction action,
+            Function<T, ResourceAttributeEnricher> enricherFn,
+            String denyMessage) {
+
+        List<PermissionActionsOnResource> checks = entities.stream()
+                .map(e -> buildPermissionActionsOnResource(resourceName, e, action, enricherFn.apply(e)))
+                .toList();
+
+        PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> results =
+                permissionService.hasPermission(permPrincipal, checks);
+
+        boolean anyDenied =
+                results.values().stream().anyMatch(actionMap -> !Boolean.TRUE.equals(actionMap.get(action)));
+        if (anyDenied) {
+            throw new AccessDeniedException(denyMessage);
+        }
+    }
+
     public static <T, E extends AbstractAuditingEntity<T>> List<E> filterEntities(
             PermissionService permissionService,
             PlaygroundPrincipal playgroundPrincipal,
