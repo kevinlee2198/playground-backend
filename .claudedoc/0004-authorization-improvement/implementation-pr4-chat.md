@@ -206,7 +206,7 @@ File: `/home/kevinlee/workspace/playground/playground-backend/src/main/resources
 
 File: `/home/kevinlee/workspace/playground/playground-backend/src/main/resources/graphql/schema.graphqls`
 
-Add the following four mutations to the `Mutation` type, after `removeChatRoomMember`:
+Add the following three mutations to the `Mutation` type, after `removeChatRoomMember`:
 
 ```graphql
 """
@@ -215,21 +215,11 @@ Rename a group chat room. Only the Owner or Admin may rename.
 renameChatRoom(input: RenameChatRoomInput!): RenameChatRoomResponse!
 
 """
-Promote a Member to Admin. Owner only.
+Update a chat room member's role. Covers promote (MEMBER→ADMIN), demote (ADMIN→MEMBER),
+and ownership transfer (X→OWNER, which also demotes the current Owner to MEMBER).
+Only the Owner can change roles. Not applicable to direct message chat rooms.
 """
-promoteChatRoomMember(input: PromoteChatRoomMemberInput!): PromoteChatRoomMemberResponse!
-
-"""
-Demote an Admin to Member. Owner only.
-"""
-demoteChatRoomMember(input: DemoteChatRoomMemberInput!): DemoteChatRoomMemberResponse!
-
-"""
-Transfer ownership to another member. The current Owner becomes a Member.
-The Owner must transfer ownership before they can leave the group chat.
-Not applicable to direct message chat rooms.
-"""
-transferChatRoomOwnership(input: TransferChatRoomOwnershipInput!): TransferChatRoomOwnershipResponse!
+updateChatRoomMemberRole(input: UpdateChatRoomMemberRoleInput!): UpdateChatRoomMemberRoleResponse!
 ```
 
 ### 3b. New input/response types to add to `chat.graphqls`
@@ -246,44 +236,21 @@ type RenameChatRoomResponse {
     chatRoom: ChatRoom!
 }
 
-input PromoteChatRoomMemberInput {
+input UpdateChatRoomMemberRoleInput {
     chatRoomId: ID!
     userId: ID!
+    role: ChatRoomRole!
 }
 
-type PromoteChatRoomMemberResponse {
+type UpdateChatRoomMemberRoleResponse {
+    """The updated ChatRoomMember record."""
     member: ChatRoomMember!
-}
-
-input DemoteChatRoomMemberInput {
-    chatRoomId: ID!
-    userId: ID!
-}
-
-type DemoteChatRoomMemberResponse {
-    member: ChatRoomMember!
-}
-
-input TransferChatRoomOwnershipInput {
-    chatRoomId: ID!
-    """
-    The user ID of the member who will become the new Owner.
-    Must be an existing member of the chat room.
-    """
-    newOwnerUserId: ID!
-}
-
-type TransferChatRoomOwnershipResponse {
-    """
-    The updated ChatRoomMember record for the new Owner.
-    """
-    newOwner: ChatRoomMember!
-    """
-    The updated ChatRoomMember record for the previous Owner (now a Member).
-    """
-    previousOwner: ChatRoomMember!
+    """Only populated when transferring ownership — the previous owner's updated record (now a Member)."""
+    previousOwner: ChatRoomMember
 }
 ```
+
+Note: `ChatRoomRole` must be exposed as a GraphQL enum in `chat.graphqls` if not already present. It should match the Java `ChatRoomRole` enum values: `OWNER`, `ADMIN`, `MEMBER`.
 
 ### 3c. Note on `removeChatRoomMember` and "leave" semantics
 
@@ -412,111 +379,83 @@ public ChatRoom renameChatRoom(Long chatRoomId, String name, PlaygroundPrincipal
 }
 ```
 
-### 4f. New method: `promoteChatRoomMember`
+### 4f. New method: `updateChatRoomMemberRole`
+
+This single method replaces separate promote/demote/transfer operations. It determines the appropriate Cerbos action from the role transition.
 
 Add to `ChatRoomService` interface and implement in `ChatRoomServiceImpl`:
 
 ```java
 @Transactional
-public ChatRoomMember promoteChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal) {
+public UpdateChatRoomMemberRoleResult updateChatRoomMemberRole(
+        Long chatRoomId, String userId, ChatRoomRole newRole, PlaygroundPrincipal principal) {
     ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
     if (chatRoom instanceof DirectMessageChatRoom) {
         throw new IllegalArgumentException("Role management is not applicable to direct message chat rooms");
     }
 
-    checkChatRoomPermission(chatRoom, PlaygroundResourceAction.PROMOTE, principal);
-
     ChatRoomMember target = chatRoomMemberRepository
         .findByChatRoomIdAndUserId(chatRoomId, userId)
         .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", userId));
 
-    if (target.getRole() != ChatRoomRole.MEMBER) {
-        throw new IllegalArgumentException("Only Members can be promoted to Admin");
+    ChatRoomRole currentRole = target.getRole();
+    if (currentRole == newRole) {
+        throw new IllegalArgumentException("Member already has role " + newRole);
     }
 
-    target.setRole(ChatRoomRole.ADMIN);
-    return chatRoomMemberRepository.save(target);
+    // Determine the Cerbos action based on the role transition
+    PlaygroundResourceAction action = switch (newRole) {
+        case ADMIN -> {
+            if (currentRole != ChatRoomRole.MEMBER) {
+                throw new IllegalArgumentException("Only Members can be promoted to Admin");
+            }
+            yield PlaygroundResourceAction.PROMOTE;
+        }
+        case MEMBER -> {
+            if (currentRole != ChatRoomRole.ADMIN) {
+                throw new IllegalArgumentException("Only Admins can be demoted to Member");
+            }
+            yield PlaygroundResourceAction.DEMOTE;
+        }
+        case OWNER -> {
+            if (userId.equals(principal.id())) {
+                throw new IllegalArgumentException("Cannot transfer ownership to yourself");
+            }
+            yield PlaygroundResourceAction.TRANSFER;
+        }
+    };
+
+    checkChatRoomPermission(chatRoom, action, principal);
+
+    ChatRoomMember previousOwner = null;
+
+    if (newRole == ChatRoomRole.OWNER) {
+        // Transfer: demote current owner to Member
+        ChatRoomMember currentOwnerMember = chatRoomMemberRepository
+            .findByChatRoomIdAndUserId(chatRoomId, principal.id())
+            .orElseThrow(() -> new AccessDeniedException("Principal is not a member of chat-room " + chatRoomId));
+        currentOwnerMember.setRole(ChatRoomRole.MEMBER);
+        previousOwner = chatRoomMemberRepository.save(currentOwnerMember);
+    }
+
+    target.setRole(newRole);
+    ChatRoomMember savedTarget = chatRoomMemberRepository.save(target);
+
+    return new UpdateChatRoomMemberRoleResult(savedTarget, previousOwner);
 }
 ```
 
-### 4g. New method: `demoteChatRoomMember`
+`UpdateChatRoomMemberRoleResult` is a new record in the service DTO layer:
 
-Add to `ChatRoomService` interface and implement in `ChatRoomServiceImpl`:
-
-```java
-@Transactional
-public ChatRoomMember demoteChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal) {
-    ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
-
-    if (chatRoom instanceof DirectMessageChatRoom) {
-        throw new IllegalArgumentException("Role management is not applicable to direct message chat rooms");
-    }
-
-    checkChatRoomPermission(chatRoom, PlaygroundResourceAction.DEMOTE, principal);
-
-    ChatRoomMember target = chatRoomMemberRepository
-        .findByChatRoomIdAndUserId(chatRoomId, userId)
-        .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", userId));
-
-    if (target.getRole() != ChatRoomRole.ADMIN) {
-        throw new IllegalArgumentException("Only Admins can be demoted to Member");
-    }
-
-    target.setRole(ChatRoomRole.MEMBER);
-    return chatRoomMemberRepository.save(target);
-}
-```
-
-### 4h. New method: `transferChatRoomOwnership`
-
-Add to `ChatRoomService` interface and implement in `ChatRoomServiceImpl`:
-
-```java
-@Transactional
-public TransferOwnershipResult transferChatRoomOwnership(
-        Long chatRoomId, String newOwnerUserId, PlaygroundPrincipal principal) {
-    ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
-
-    if (chatRoom instanceof DirectMessageChatRoom) {
-        throw new IllegalArgumentException("Ownership transfer is not applicable to direct message chat rooms");
-    }
-
-    checkChatRoomPermission(chatRoom, PlaygroundResourceAction.TRANSFER, principal);
-
-    ChatRoomMember currentOwnerMember = chatRoomMemberRepository
-        .findByChatRoomIdAndUserId(chatRoomId, principal.id())
-        .orElseThrow(() -> new AccessDeniedException("Principal is not a member of chat-room " + chatRoomId));
-
-    ChatRoomMember newOwnerMember = chatRoomMemberRepository
-        .findByChatRoomIdAndUserId(chatRoomId, newOwnerUserId)
-        .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", newOwnerUserId));
-
-    if (newOwnerUserId.equals(principal.id())) {
-        throw new IllegalArgumentException("Cannot transfer ownership to yourself");
-    }
-
-    // Demote current owner to Member, promote target to Owner
-    currentOwnerMember.setRole(ChatRoomRole.MEMBER);
-    newOwnerMember.setRole(ChatRoomRole.OWNER);
-
-    ChatRoomMember savedCurrentOwner = chatRoomMemberRepository.save(currentOwnerMember);
-    ChatRoomMember savedNewOwner = chatRoomMemberRepository.save(newOwnerMember);
-
-    return new TransferOwnershipResult(savedNewOwner, savedCurrentOwner);
-}
-```
-
-`TransferOwnershipResult` is a new record in the service DTO layer:
-
-File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/service/dto/TransferOwnershipResult.java`
+File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/service/dto/UpdateChatRoomMemberRoleResult.java`
 
 ```java
 package com.wilton.playground.notification.service.dto;
 
 import com.wilton.playground.notification.domain.ChatRoomMember;
 
-public record TransferOwnershipResult(ChatRoomMember newOwner, ChatRoomMember previousOwner) {}
+public record UpdateChatRoomMemberRoleResult(ChatRoomMember member, ChatRoomMember previousOwner) {}
 ```
 
 ### 4i. New method: `leaveChatRoom`
@@ -578,19 +517,9 @@ File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/
 public record RenameChatRoomInputGraphQLDto(Long chatRoomId, String name) {}
 ```
 
-File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/controller/dto/PromoteChatRoomMemberInputGraphQLDto.java`
+File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/controller/dto/UpdateChatRoomMemberRoleInputGraphQLDto.java`
 ```java
-public record PromoteChatRoomMemberInputGraphQLDto(Long chatRoomId, String userId) {}
-```
-
-File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/controller/dto/DemoteChatRoomMemberInputGraphQLDto.java`
-```java
-public record DemoteChatRoomMemberInputGraphQLDto(Long chatRoomId, String userId) {}
-```
-
-File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/controller/dto/TransferChatRoomOwnershipInputGraphQLDto.java`
-```java
-public record TransferChatRoomOwnershipInputGraphQLDto(Long chatRoomId, String newOwnerUserId) {}
+public record UpdateChatRoomMemberRoleInputGraphQLDto(Long chatRoomId, String userId, ChatRoomRole role) {}
 ```
 
 File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/controller/dto/LeaveChatRoomInputGraphQLDto.java`
@@ -608,27 +537,11 @@ public class RenameChatRoomResponseGraphQLDto {
 }
 ```
 
-File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/controller/dto/PromoteChatRoomMemberResponseGraphQLDto.java`
+File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/controller/dto/UpdateChatRoomMemberRoleResponseGraphQLDto.java`
 ```java
-public class PromoteChatRoomMemberResponseGraphQLDto {
+public class UpdateChatRoomMemberRoleResponseGraphQLDto {
     private ChatRoomMemberGraphQLDto member;
-    // getter + setter
-}
-```
-
-File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/controller/dto/DemoteChatRoomMemberResponseGraphQLDto.java`
-```java
-public class DemoteChatRoomMemberResponseGraphQLDto {
-    private ChatRoomMemberGraphQLDto member;
-    // getter + setter
-}
-```
-
-File: `/home/kevinlee/workspace/playground/playground-backend/src/main/java/com/wilton/playground/notification/controller/dto/TransferChatRoomOwnershipResponseGraphQLDto.java`
-```java
-public class TransferChatRoomOwnershipResponseGraphQLDto {
-    private ChatRoomMemberGraphQLDto newOwner;
-    private ChatRoomMemberGraphQLDto previousOwner;
+    private ChatRoomMemberGraphQLDto previousOwner; // only populated for ownership transfer
     // getters + setters
 }
 ```
@@ -663,36 +576,16 @@ public RenameChatRoomResponseGraphQLDto renameChatRoom(
 
 @PreAuthorize("isAuthenticated()")
 @MutationMapping
-public PromoteChatRoomMemberResponseGraphQLDto promoteChatRoomMember(
-        @Argument PromoteChatRoomMemberInputGraphQLDto input,
+public UpdateChatRoomMemberRoleResponseGraphQLDto updateChatRoomMemberRole(
+        @Argument UpdateChatRoomMemberRoleInputGraphQLDto input,
         @AuthenticationPrincipal PlaygroundPrincipal principal) {
-    ChatRoomMember member = chatRoomService.promoteChatRoomMember(input.chatRoomId(), input.userId(), principal);
-    PromoteChatRoomMemberResponseGraphQLDto response = new PromoteChatRoomMemberResponseGraphQLDto();
-    response.setMember(conversionService.convert(member, ChatRoomMemberGraphQLDto.class));
-    return response;
-}
-
-@PreAuthorize("isAuthenticated()")
-@MutationMapping
-public DemoteChatRoomMemberResponseGraphQLDto demoteChatRoomMember(
-        @Argument DemoteChatRoomMemberInputGraphQLDto input,
-        @AuthenticationPrincipal PlaygroundPrincipal principal) {
-    ChatRoomMember member = chatRoomService.demoteChatRoomMember(input.chatRoomId(), input.userId(), principal);
-    DemoteChatRoomMemberResponseGraphQLDto response = new DemoteChatRoomMemberResponseGraphQLDto();
-    response.setMember(conversionService.convert(member, ChatRoomMemberGraphQLDto.class));
-    return response;
-}
-
-@PreAuthorize("isAuthenticated()")
-@MutationMapping
-public TransferChatRoomOwnershipResponseGraphQLDto transferChatRoomOwnership(
-        @Argument TransferChatRoomOwnershipInputGraphQLDto input,
-        @AuthenticationPrincipal PlaygroundPrincipal principal) {
-    TransferOwnershipResult result =
-        chatRoomService.transferChatRoomOwnership(input.chatRoomId(), input.newOwnerUserId(), principal);
-    TransferChatRoomOwnershipResponseGraphQLDto response = new TransferChatRoomOwnershipResponseGraphQLDto();
-    response.setNewOwner(conversionService.convert(result.newOwner(), ChatRoomMemberGraphQLDto.class));
-    response.setPreviousOwner(conversionService.convert(result.previousOwner(), ChatRoomMemberGraphQLDto.class));
+    UpdateChatRoomMemberRoleResult result =
+        chatRoomService.updateChatRoomMemberRole(input.chatRoomId(), input.userId(), input.role(), principal);
+    UpdateChatRoomMemberRoleResponseGraphQLDto response = new UpdateChatRoomMemberRoleResponseGraphQLDto();
+    response.setMember(conversionService.convert(result.member(), ChatRoomMemberGraphQLDto.class));
+    if (result.previousOwner() != null) {
+        response.setPreviousOwner(conversionService.convert(result.previousOwner(), ChatRoomMemberGraphQLDto.class));
+    }
     return response;
 }
 
@@ -893,12 +786,8 @@ Add the following method signatures:
 ```java
 ChatRoom renameChatRoom(Long chatRoomId, String name, PlaygroundPrincipal principal);
 
-ChatRoomMember promoteChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal);
-
-ChatRoomMember demoteChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal);
-
-TransferOwnershipResult transferChatRoomOwnership(
-    Long chatRoomId, String newOwnerUserId, PlaygroundPrincipal principal);
+UpdateChatRoomMemberRoleResult updateChatRoomMemberRole(
+    Long chatRoomId, String userId, ChatRoomRole newRole, PlaygroundPrincipal principal);
 
 void leaveChatRoom(Long chatRoomId, PlaygroundPrincipal principal);
 ```
@@ -914,9 +803,7 @@ Direct message chat rooms (`DirectMessageChatRoom`) have both participants assig
 | `addChatRoomMember` | Already present: throws `IllegalArgumentException` |
 | `removeChatRoomMember` | Already present: throws `IllegalArgumentException` |
 | `renameChatRoom` | New guard in `renameChatRoom` service method |
-| `promoteChatRoomMember` | New guard in `promoteChatRoomMember` service method |
-| `demoteChatRoomMember` | New guard in `demoteChatRoomMember` service method |
-| `transferChatRoomOwnership` | New guard in `transferChatRoomOwnership` service method |
+| `updateChatRoomMemberRole` | New guard in `updateChatRoomMemberRole` service method |
 | `leaveChatRoom` | New guard in `leaveChatRoom` service method |
 
 The DM guards use `instanceof DirectMessageChatRoom` checks, consistent with the existing pattern in `addChatRoomMember` and `removeChatRoomMember`.
@@ -974,25 +861,18 @@ Test scenarios:
 - Member tries to add someone: Cerbos denies, throws `AccessDeniedException`
 - Adding to a DM: throws `IllegalArgumentException`
 
-**`promoteChatRoomMember` tests:**
+**`updateChatRoomMemberRole` tests:**
 - Owner promotes a Member to Admin: succeeds
-- Owner tries to promote an Admin: throws `IllegalArgumentException`
-- Admin tries to promote: Cerbos denies, throws `AccessDeniedException`
-- Promote in a DM: throws `IllegalArgumentException`
-
-**`demoteChatRoomMember` tests:**
 - Owner demotes an Admin to Member: succeeds
-- Owner tries to demote a Member: throws `IllegalArgumentException`
-- Admin tries to demote: Cerbos denies, throws `AccessDeniedException`
-- Demote in a DM: throws `IllegalArgumentException`
-
-**`transferChatRoomOwnership` tests:**
-- Owner transfers to a Member: new Member becomes Owner, old Owner becomes Member
-- Owner transfers to an Admin: new Admin becomes Owner, old Owner becomes Member
+- Owner transfers ownership to a Member: new Member becomes Owner, old Owner becomes Member
+- Owner transfers ownership to an Admin: new Admin becomes Owner, old Owner becomes Member
+- Owner tries to promote an Admin: throws `IllegalArgumentException` (already Admin)
+- Owner tries to demote a Member: throws `IllegalArgumentException` (only Admins can be demoted)
 - Owner transfers to themselves: throws `IllegalArgumentException`
 - Owner transfers to a non-member: throws `ResourceNotFoundException`
-- Admin tries to transfer: Cerbos denies, throws `AccessDeniedException`
-- Transfer in a DM: throws `IllegalArgumentException`
+- Admin tries to promote/demote/transfer: Cerbos denies, throws `AccessDeniedException`
+- Role change in a DM: throws `IllegalArgumentException`
+- Setting same role as current: throws `IllegalArgumentException`
 
 **`leaveChatRoom` tests:**
 - A Member leaves: succeeds, system message posted, event broadcast
@@ -1050,12 +930,12 @@ Use `@ExtendWith(MockitoExtension.class)`. Mock `PermissionService` to return a 
 | `src/main/resources/graphql/chat.graphqls` | Add 5 input/response type pairs |
 | `PlaygroundResourceAction.java` | Add PROMOTE, DEMOTE, TRANSFER, LEAVE, SEND |
 | `ChatRoomMemberRepository.java` | Add `findByChatRoomId(Long)` non-paginated overload |
-| `ChatRoomService.java` | Add 5 new method signatures |
-| `ChatRoomServiceImpl.java` | Add auth checks to existing methods; add 5 new methods; add attribute-building helpers |
+| `ChatRoomService.java` | Add 3 new method signatures (renameChatRoom, updateChatRoomMemberRole, leaveChatRoom) |
+| `ChatRoomServiceImpl.java` | Add auth checks to existing methods; add 3 new methods; add attribute-building helpers |
 | `ChatMessageServiceImpl.java` | Add auth checks to all 4 operations; add attribute-building helpers |
-| `TransferOwnershipResult.java` | New service DTO record |
-| Input DTO records (5 new) | `RenameChatRoomInputGraphQLDto`, `PromoteChatRoomMemberInputGraphQLDto`, `DemoteChatRoomMemberInputGraphQLDto`, `TransferChatRoomOwnershipInputGraphQLDto`, `LeaveChatRoomInputGraphQLDto` |
-| Response DTO classes (5 new) | `RenameChatRoomResponseGraphQLDto`, `PromoteChatRoomMemberResponseGraphQLDto`, `DemoteChatRoomMemberResponseGraphQLDto`, `TransferChatRoomOwnershipResponseGraphQLDto`, `LeaveChatRoomResponseGraphQLDto` |
-| `ChatRoomController.java` | Add 5 new `@MutationMapping` methods |
+| `UpdateChatRoomMemberRoleResult.java` | New service DTO record |
+| Input DTO records (3 new) | `RenameChatRoomInputGraphQLDto`, `UpdateChatRoomMemberRoleInputGraphQLDto`, `LeaveChatRoomInputGraphQLDto` |
+| Response DTO classes (3 new) | `RenameChatRoomResponseGraphQLDto`, `UpdateChatRoomMemberRoleResponseGraphQLDto`, `LeaveChatRoomResponseGraphQLDto` |
+| `ChatRoomController.java` | Add 3 new `@MutationMapping` methods |
 | `ChatRoomServiceImplTest.java` | New test class |
 | `ChatMessageServiceImplTest.java` | New test class |
