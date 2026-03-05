@@ -1,5 +1,5 @@
 ---
-name: springboot-tdd
+name: springboot-test-driven-development
 description: Test-driven development for this Spring Boot 4 project using JUnit 5, Mockito, Spring GraphQL testing (HttpGraphQlTester), Testcontainers, and Gradle. Use when adding features, fixing bugs, or refactoring.
 ---
 

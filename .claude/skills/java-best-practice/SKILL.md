@@ -1,5 +1,5 @@
 ---
-name: java-coding-standards
+name: java-best-practice
 description: "Java 21 coding standards for this Spring Boot 4 project: naming, immutability, records, sealed classes, pattern matching, Optional, streams, exceptions, and Spring Modulith package layout. Formatted with Palantir Java Format."
 ---
 
@@ -137,4 +137,4 @@ src/main/java/com/wilton/playground/
 - Magic numbers → named constants
 - Static mutable state → dependency injection
 - Silent catch blocks → log and rethrow
-- Field injection → constructor injection
+- Field `@Autowired` → `@Autowired` constructor injection

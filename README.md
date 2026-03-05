@@ -135,6 +135,22 @@ The prod profile is only used for deployment
 Realm Settings -> Login -> Enable User Registration
 
 ## Claude
+
+### Plugins
+Recommended global plugins:
+- claude-code-setup
+- claude-md-management
+- code-review
+- context7
+- feature-dev
+- github
+- jdtls-lsp
+- pr-review-toolkit
+- security-guidance
+- skill-creator
+- superpowers
+- typescript-lsp
+
 ### Skills
 Copy and paste skills from:
 - https://github.com/obra/superpowers

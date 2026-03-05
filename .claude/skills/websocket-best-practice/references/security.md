@@ -1,474 +1,159 @@
-# WebSocket Security Reference
+# WebSocket Security — Spring GraphQL
 
-## Authentication
+> Reference for: WebSocket authentication and authorization patterns
+> Load when: Implementing WebSocket auth, debugging auth failures, configuring interceptors
 
-### JWT Authentication
+## Authentication Architecture
 
-```javascript
-const io = require('socket.io')(3000);
-const jwt = require('jsonwebtoken');
+WebSocket connections cannot send custom HTTP headers after the initial handshake. Authentication happens via the `connection_init` message in the graphql-ws protocol.
 
-// Middleware for authentication
-io.use((socket, next) => {
-  const token = socket.handshake.auth.token;
+```
+1. Client connects: ws://localhost:8080/graphql
+   └── HTTP Upgrade handshake (no auth headers needed)
 
-  if (!token) {
-    return next(new Error('Authentication error: No token provided'));
-  }
+2. Client sends connection_init:
+   { "type": "connection_init",
+     "payload": { "Authorization": "Bearer <JWT>" } }
+   └── AuthenticationGraphQlInterceptor validates JWT
 
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    socket.userId = decoded.userId;
-    socket.username = decoded.username;
-    next();
-  } catch (err) {
-    next(new Error('Authentication error: Invalid token'));
-  }
-});
+3. Server sends connection_ack:
+   { "type": "connection_ack" }
+   └── Principal stored in WebSocket session
 
-io.on('connection', (socket) => {
-  console.log(`User ${socket.username} connected`);
-
-  socket.on('message', (data) => {
-    // socket.userId is already verified
-    saveMessage(socket.userId, data);
-  });
-});
+4. All subsequent operations use the stored principal
 ```
 
-### Query Parameter Authentication (Less Secure)
+## AuthenticationGraphQlInterceptor
 
-```javascript
-// Use only for initial handshake, then upgrade to token
-io.use((socket, next) => {
-  const token = socket.handshake.query.token;
+This single class handles both HTTP and WebSocket authentication by implementing both interfaces:
 
-  if (!token) {
-    return next(new Error('Authentication required'));
-  }
+```java
+@Component
+public class AuthenticationGraphQlInterceptor
+        implements WebGraphQlInterceptor, WebSocketGraphQlInterceptor {
 
-  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
-    if (err) return next(new Error('Invalid token'));
-    socket.userId = decoded.userId;
-    next();
-  });
-});
-```
+    private final JwtDecoder jwtDecoder;
 
-### Cookie Authentication
-
-```javascript
-const cookieParser = require('cookie-parser');
-
-io.use((socket, next) => {
-  const cookies = socket.handshake.headers.cookie;
-
-  if (!cookies) {
-    return next(new Error('No cookies'));
-  }
-
-  // Parse cookies
-  cookieParser(process.env.COOKIE_SECRET)(
-    socket.request,
-    {},
-    () => {
-      const sessionId = socket.request.signedCookies.sessionId;
-
-      if (!sessionId) {
-        return next(new Error('No session'));
-      }
-
-      // Verify session in Redis/DB
-      verifySession(sessionId).then(user => {
-        socket.userId = user.id;
-        next();
-      }).catch(err => {
-        next(new Error('Invalid session'));
-      });
-    }
-  );
-});
-```
-
-## Authorization
-
-### Room-Based Authorization
-
-```javascript
-io.on('connection', (socket) => {
-  socket.on('join-room', async (roomId) => {
-    // Check if user has permission
-    const hasAccess = await checkRoomAccess(socket.userId, roomId);
-
-    if (!hasAccess) {
-      socket.emit('error', { message: 'Access denied to room' });
-      return;
+    @Autowired
+    public AuthenticationGraphQlInterceptor(JwtDecoder jwtDecoder) {
+        this.jwtDecoder = jwtDecoder;
     }
 
-    socket.join(roomId);
-    socket.emit('joined', { room: roomId });
-  });
-
-  socket.on('send-message', async ({ roomId, text }) => {
-    // Verify user is in room
-    if (!socket.rooms.has(roomId)) {
-      socket.emit('error', { message: 'Not in room' });
-      return;
+    // --- HTTP (queries/mutations) ---
+    @Override
+    public Mono<WebGraphQlResponse> intercept(WebGraphQlRequest request, Chain chain) {
+        // Extract principal from SecurityContext (already set by Spring Security filter chain)
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof PlaygroundPrincipal principal) {
+            request.configureExecutionInput((input, builder) ->
+                builder.graphQLContext(ctx -> ctx.put("principal", principal)).build()
+            );
+        }
+        return chain.next(request);
     }
 
-    // Check write permissions
-    const canWrite = await checkWritePermission(socket.userId, roomId);
-
-    if (!canWrite) {
-      socket.emit('error', { message: 'No write permission' });
-      return;
+    // --- WebSocket connection_init ---
+    @Override
+    public Mono<Object> handleConnectionInitialization(
+            WebSocketSessionInfo sessionInfo,
+            Map<String, Object> connectionInitPayload) {
+        String authHeader = (String) connectionInitPayload.get("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7);
+            try {
+                Jwt jwt = jwtDecoder.decode(token);
+                PlaygroundPrincipal principal = PlaygroundPrincipal.from(jwt);
+                sessionInfo.getAttributes().put("principal", principal);
+            } catch (JwtException e) {
+                return Mono.error(new RuntimeException("Invalid token"));
+            }
+        }
+        return Mono.just(Collections.emptyMap());
     }
 
-    io.to(roomId).emit('message', {
-      userId: socket.userId,
-      text,
-      timestamp: Date.now()
-    });
-  });
-});
-```
+    // --- WebSocket operations (each subscription/query over WS) ---
+    @Override
+    public Mono<WebGraphQlResponse> intercept(WebGraphQlRequest request, Chain chain) {
+        // Propagate session principal into SecurityContext and GraphQL context
+        // so @PreAuthorize and @AuthenticationPrincipal work
+        Map<String, Object> attributes = /* get session attributes */;
+        PlaygroundPrincipal principal = (PlaygroundPrincipal) attributes.get("principal");
+        if (principal != null) {
+            // Set SecurityContext for @PreAuthorize
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(new PreAuthenticatedAuthenticationToken(
+                principal, null, principal.getAuthorities()));
+            SecurityContextHolder.setContext(context);
 
-### Admin-Only Events
-
-```javascript
-const ADMIN_EVENTS = ['kick-user', 'ban-user', 'delete-message'];
-
-io.use((socket, next) => {
-  // Attach role to socket after auth
-  getUserRole(socket.userId).then(role => {
-    socket.role = role;
-    next();
-  });
-});
-
-io.on('connection', (socket) => {
-  ADMIN_EVENTS.forEach(event => {
-    socket.on(event, async (data) => {
-      if (socket.role !== 'admin') {
-        socket.emit('error', { message: 'Admin access required' });
-        return;
-      }
-
-      // Execute admin action
-      await handleAdminAction(event, data);
-    });
-  });
-});
-```
-
-## Rate Limiting
-
-### Per-Socket Rate Limiting
-
-```javascript
-const rateLimit = require('express-rate-limit');
-
-class SocketRateLimiter {
-  constructor(maxRequests = 100, windowMs = 60000) {
-    this.maxRequests = maxRequests;
-    this.windowMs = windowMs;
-    this.requests = new Map();
-  }
-
-  check(socketId) {
-    const now = Date.now();
-    const userRequests = this.requests.get(socketId) || [];
-
-    // Remove expired requests
-    const validRequests = userRequests.filter(
-      time => now - time < this.windowMs
-    );
-
-    if (validRequests.length >= this.maxRequests) {
-      return false; // Rate limit exceeded
+            // Set GraphQL context for @AuthenticationPrincipal
+            request.configureExecutionInput((input, builder) ->
+                builder.graphQLContext(ctx -> ctx.put("principal", principal)).build()
+            );
+        }
+        return chain.next(request);
     }
-
-    validRequests.push(now);
-    this.requests.set(socketId, validRequests);
-    return true;
-  }
-
-  reset(socketId) {
-    this.requests.delete(socketId);
-  }
-}
-
-const limiter = new SocketRateLimiter(100, 60000); // 100 req/min
-
-io.on('connection', (socket) => {
-  socket.on('message', (data) => {
-    if (!limiter.check(socket.id)) {
-      socket.emit('error', { message: 'Rate limit exceeded' });
-      return;
-    }
-
-    // Process message
-    io.to(data.roomId).emit('message', data);
-  });
-
-  socket.on('disconnect', () => {
-    limiter.reset(socket.id);
-  });
-});
-```
-
-### Redis-Based Distributed Rate Limiting
-
-```javascript
-const Redis = require('ioredis');
-const redis = new Redis();
-
-async function checkRateLimit(userId, maxRequests = 100, windowSec = 60) {
-  const key = `rate_limit:${userId}`;
-  const now = Date.now();
-  const windowStart = now - (windowSec * 1000);
-
-  const pipeline = redis.pipeline();
-
-  // Remove old entries
-  pipeline.zremrangebyscore(key, 0, windowStart);
-
-  // Count requests in window
-  pipeline.zcard(key);
-
-  // Add current request
-  pipeline.zadd(key, now, `${now}-${Math.random()}`);
-
-  // Set expiry
-  pipeline.expire(key, windowSec);
-
-  const results = await pipeline.exec();
-  const count = results[1][1];
-
-  return count < maxRequests;
-}
-
-io.on('connection', (socket) => {
-  socket.on('message', async (data) => {
-    const allowed = await checkRateLimit(socket.userId, 50, 60);
-
-    if (!allowed) {
-      socket.emit('error', { message: 'Too many requests' });
-      return;
-    }
-
-    io.to(data.roomId).emit('message', data);
-  });
-});
-```
-
-## CORS Configuration
-
-```javascript
-const io = require('socket.io')(3000, {
-  cors: {
-    origin: ['https://example.com', 'https://app.example.com'],
-    methods: ['GET', 'POST'],
-    credentials: true,
-    allowedHeaders: ['Authorization']
-  }
-});
-
-// Dynamic CORS
-io.engine.on('initial_headers', (headers, req) => {
-  headers['Access-Control-Allow-Origin'] = req.headers.origin;
-});
-```
-
-## Input Validation
-
-```javascript
-const Joi = require('joi');
-
-const messageSchema = Joi.object({
-  roomId: Joi.string().uuid().required(),
-  text: Joi.string().min(1).max(1000).required(),
-  attachments: Joi.array().items(Joi.string().uri()).max(5).optional()
-});
-
-io.on('connection', (socket) => {
-  socket.on('message', (data) => {
-    // Validate input
-    const { error, value } = messageSchema.validate(data);
-
-    if (error) {
-      socket.emit('error', {
-        message: 'Invalid message format',
-        details: error.details
-      });
-      return;
-    }
-
-    // Process validated data
-    io.to(value.roomId).emit('message', {
-      userId: socket.userId,
-      ...value,
-      timestamp: Date.now()
-    });
-  });
-});
-```
-
-## XSS Protection
-
-```javascript
-const sanitizeHtml = require('sanitize-html');
-
-function sanitizeMessage(text) {
-  return sanitizeHtml(text, {
-    allowedTags: [], // Strip all HTML
-    allowedAttributes: {},
-    disallowedTagsMode: 'escape'
-  });
-}
-
-io.on('connection', (socket) => {
-  socket.on('message', (data) => {
-    const sanitized = {
-      ...data,
-      text: sanitizeMessage(data.text)
-    };
-
-    io.to(data.roomId).emit('message', sanitized);
-  });
-});
-```
-
-## DDoS Protection
-
-### Connection Limiting
-
-```javascript
-const connectionLimits = new Map();
-const MAX_CONNECTIONS_PER_IP = 10;
-
-io.engine.on('connection', (rawSocket) => {
-  const ip = rawSocket.request.headers['x-forwarded-for'] ||
-              rawSocket.request.connection.remoteAddress;
-
-  const currentConnections = connectionLimits.get(ip) || 0;
-
-  if (currentConnections >= MAX_CONNECTIONS_PER_IP) {
-    rawSocket.close(1008, 'Too many connections from IP');
-    return;
-  }
-
-  connectionLimits.set(ip, currentConnections + 1);
-
-  rawSocket.on('close', () => {
-    const count = connectionLimits.get(ip) - 1;
-    if (count <= 0) {
-      connectionLimits.delete(ip);
-    } else {
-      connectionLimits.set(ip, count);
-    }
-  });
-});
-```
-
-### Message Size Limits
-
-```javascript
-const io = require('socket.io')(3000, {
-  maxHttpBufferSize: 1e6, // 1MB max message size
-  pingTimeout: 60000,
-  pingInterval: 25000
-});
-
-io.on('connection', (socket) => {
-  socket.on('message', (data) => {
-    if (JSON.stringify(data).length > 10000) {
-      socket.emit('error', { message: 'Message too large' });
-      return;
-    }
-
-    // Process message
-  });
-});
-```
-
-## Secure Session Management
-
-```javascript
-const sessions = new Map();
-
-io.on('connection', (socket) => {
-  const sessionId = generateSecureSessionId();
-
-  sessions.set(socket.id, {
-    sessionId,
-    userId: socket.userId,
-    createdAt: Date.now(),
-    lastActivity: Date.now()
-  });
-
-  // Timeout inactive sessions
-  const timeout = setTimeout(() => {
-    socket.disconnect(true);
-  }, 30 * 60 * 1000); // 30 minutes
-
-  socket.on('message', () => {
-    const session = sessions.get(socket.id);
-    if (session) {
-      session.lastActivity = Date.now();
-      clearTimeout(timeout);
-    }
-  });
-
-  socket.on('disconnect', () => {
-    sessions.delete(socket.id);
-    clearTimeout(timeout);
-  });
-});
-
-function generateSecureSessionId() {
-  return require('crypto').randomBytes(32).toString('hex');
 }
 ```
 
-## Audit Logging
+## Security Configuration for WebSocket
 
-```javascript
-const winston = require('winston');
+The `/graphql` endpoint must be `permitAll()` in the `SecurityFilterChain` because:
+- The WebSocket upgrade handshake is an HTTP GET to `/graphql`
+- Auth happens at the graphql-ws protocol level (connection_init), not HTTP level
+- Queries that don't require auth (public data) need to work without a token
 
-const logger = winston.createLogger({
-  level: 'info',
-  format: winston.format.json(),
-  transports: [
-    new winston.transports.File({ filename: 'websocket-audit.log' })
-  ]
-});
-
-io.on('connection', (socket) => {
-  logger.info('Connection', {
-    socketId: socket.id,
-    userId: socket.userId,
-    ip: socket.handshake.address,
-    timestamp: Date.now()
-  });
-
-  socket.on('message', (data) => {
-    logger.info('Message', {
-      socketId: socket.id,
-      userId: socket.userId,
-      roomId: data.roomId,
-      messageLength: data.text.length,
-      timestamp: Date.now()
-    });
-  });
-
-  socket.on('disconnect', (reason) => {
-    logger.info('Disconnect', {
-      socketId: socket.id,
-      userId: socket.userId,
-      reason,
-      timestamp: Date.now()
-    });
-  });
-});
+```java
+.authorizeHttpRequests(auth -> auth
+    .requestMatchers("/graphql").permitAll()
+    // ...
+)
 ```
+
+## Subscription Authorization
+
+Always require authentication on subscriptions:
+
+```java
+@PreAuthorize("isAuthenticated()")
+@SubscriptionMapping
+public Flux<ChatEventGraphQLDto> chatEvents(
+        @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    // principal is guaranteed non-null due to @PreAuthorize
+    return chatEventPublisher.subscribe(principal.getId())
+        .map(event -> conversionService.convert(event, ChatEventGraphQLDto.class));
+}
+```
+
+For resource-level authorization (e.g., only chat room members can subscribe):
+
+```java
+@PreAuthorize("isAuthenticated()")
+@SubscriptionMapping
+public Flux<GameScoreEventGraphQLDto> gameScoreEvents(
+        @Argument Long gameId,
+        @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    // Verify the user has access to this game
+    gameService.verifyAccess(gameId, principal);
+    return gameScoreEventPublisher.subscribe(gameId)
+        .map(event -> /* convert */);
+}
+```
+
+## Token Expiration
+
+JWT tokens can expire during a long-lived WebSocket connection. Options:
+
+1. **Accept it**: For short-lived sessions, the token validated at `connection_init` is sufficient
+2. **Periodic re-auth**: Client disconnects and reconnects with a fresh token
+3. **Token refresh over WS**: Client sends a new `connection_init` (not standard in graphql-ws)
+
+Currently this project validates the token once at connection_init and trusts the session for its lifetime.
+
+## Common Auth Issues
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `connection_init` rejected | JWT expired or invalid | Client should refresh token before connecting |
+| `@AuthenticationPrincipal` is null | Interceptor not propagating session principal | Check `WebSocketGraphQlInterceptor` implementation |
+| `@PreAuthorize` throws 403 | Principal not in SecurityContext | Ensure interceptor sets SecurityContext for each WS operation |
+| Connection drops silently | Server keep-alive timeout | Configure `spring.graphql.websocket.keep-alive.interval` |

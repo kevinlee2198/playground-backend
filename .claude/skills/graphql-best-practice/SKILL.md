@@ -1,19 +1,19 @@
 ---
 name: graphql-best-practice
-description: Use when designing GraphQL schemas, implementing Apollo Federation, or building real-time subscriptions. Invoke for schema design, resolvers with DataLoader, query optimization, federation directives.
+description: Spring GraphQL schema design and API patterns for this Spring Boot 4 project. Covers schema-first design with .graphqls files, Relay cursor-based connections (without totalCount), Node interface, @oneOf inputs, interfaces/unions with type resolution, custom scalars (DateTime, JSON, Long), nullability conventions, and naming. Use when designing GraphQL schemas, adding types/fields, implementing pagination, or reviewing GraphQL API design decisions.
 ---
 
-# GraphQL Best Practice
+# GraphQL Best Practice (Spring GraphQL)
 
-Best practices for GraphQL API design with Apollo Federation 2.5+ and real-time subscriptions.
+Schema design and API patterns for this project's Spring GraphQL stack.
 
-## Core Workflow
+## Core Principles
 
-1. **Domain modeling** - Map business domains to GraphQL type system
-2. **Schema design** - Create types, interfaces, unions with federation directives
-3. **Resolver implementation** - Write efficient resolvers with DataLoader patterns
-4. **Security** - Add query complexity limits, depth limiting, field-level auth
-5. **Optimization** - Performance tune with caching, persisted queries, monitoring
+- **Schema-first**: Define types in `.graphqls` files under `src/main/resources/graphql/`, not in Java code
+- **Relay connections**: Cursor-based pagination with `Edge`/`Connection`/`PageInfo` — never add `totalCount`
+- **Node interface**: All entity types implement `Node { id: ID! }` — IDs are unique per-type, not globally
+- **@oneOf for polymorphic inputs**: When a mutation accepts one of several input shapes, use `@oneOf`
+- **No breaking-change anxiety**: Nothing consumes this API yet — always aim for the most correct design
 
 ## Reference Guide
 
@@ -21,18 +21,80 @@ Load detailed guidance based on context:
 
 | Topic | Reference | Load When |
 |-------|-----------|-----------|
-| Schema Design | `references/schema-design.md` | Types, interfaces, unions, enums, input types |
-| Resolvers | `references/resolvers.md` | Resolver patterns, context, DataLoader, N+1 |
-| Subscriptions | `references/subscriptions.md` | Real-time updates, WebSocket, pub/sub patterns |
-| Security | `references/security.md` | Query depth, complexity analysis, authentication |
+| Schema Design | `references/schema-design.md` | Types, interfaces, unions, enums, input types, nullability |
+| Resolvers | `references/resolvers.md` | @QueryMapping, @SchemaMapping, @BatchMapping, type resolution, N+1 prevention |
+| Security | `references/security.md` | Authentication in GraphQL context, @PreAuthorize, query depth/complexity |
 
-## Key Principles
+## Quick Reference
 
-- Use schema-first design approach
-- Implement proper nullable field patterns
-- Use DataLoader for batching and caching to prevent N+1 queries
-- Add query complexity analysis and depth limiting
-- Document all types and fields with descriptions
-- Follow GraphQL naming conventions (camelCase)
-- Provide example queries for all operations
-- Never expose internal implementation details in schema
+### ID Conventions
+
+| Type | ID Source | GraphQL Type |
+|------|-----------|-------------|
+| User, CurrentUser | JWT `sub` claim (string) | `ID!` |
+| All other entities | PostgreSQL BIGINT | `ID!` (backed by `Long`) |
+
+### Custom Scalars
+
+- `DateTime` — `java.time.Instant` serialization (ISO 8601)
+- `JSON` — Generic JSON values (maps, arrays)
+- `Long` — 64-bit integers (safe in JSON range, string fallback)
+- New scalars should follow [graphql-java-extended-scalars](https://github.com/graphql-java/graphql-java-extended-scalars) when available
+
+### Pagination Patterns
+
+```graphql
+type GameConnection {
+  edges: [GameEdge!]!
+  pageInfo: PageInfo!
+  # No totalCount — unnecessary COUNT(*) overhead
+}
+
+type GameEdge {
+  node: Game!
+  cursor: String!
+}
+```
+
+- **Top-down (feed, notifications)**: Sort DESC, client uses `first`/`after`
+- **Bottom-up (chat)**: Sort ASC, client uses `last`/`before`
+
+### Naming Conventions
+
+- Types: `PascalCase` — `Game`, `ChatRoom`, `GameParticipant`
+- Fields: `camelCase` — `createdAt`, `sportType`, `chatRoom`
+- Enums: `UPPER_SNAKE_CASE` values — `BASKETBALL`, `IN_PROGRESS`
+- Inputs: `PascalCase` with `Input` suffix — `CreateGameInput`, `SendChatMessageInput`
+- Connections: `{Type}Connection`, `{Type}Edge`
+
+### @oneOf Pattern
+
+When an operation needs to identify entities that could be one of multiple types:
+
+```graphql
+input RemoveGameParticipantInput @oneOf {
+  teamInstance: RemoveTeamInstanceInput
+  individualParticipant: RemoveIndividualParticipantInput
+}
+```
+
+### Interface Pattern
+
+```graphql
+interface ChatMessage implements Node {
+  id: ID!
+  chatRoom: ChatRoom!
+  sender: User!
+  sentAt: DateTime!
+}
+
+type TextChatMessage implements ChatMessage & Node {
+  id: ID!
+  chatRoom: ChatRoom!
+  sender: User!
+  sentAt: DateTime!
+  content: String!
+}
+```
+
+Type resolution is configured in `GraphQLConfig` using switch expressions on Java sealed classes.

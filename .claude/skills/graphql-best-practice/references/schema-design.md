@@ -1,275 +1,55 @@
-# GraphQL Schema Design
+# Schema Design — Spring GraphQL
 
-> Reference for: GraphQL Architect
-> Load when: Creating types, interfaces, unions, enums, input types
+> Reference for: GraphQL schema design in this Spring Boot 4 project
+> Load when: Creating types, interfaces, unions, enums, input types, nullability decisions
 
-## Object Types
+## Schema File Organization
+
+Schemas live in `src/main/resources/graphql/` and are auto-discovered by Spring GraphQL:
+
+```
+src/main/resources/graphql/
+  schema.graphqls     # Root Query, Mutation, Subscription types
+  chat.graphqls       # Chat types, rooms, messages, events
+  user.graphqls       # User types, friendships, notifications
+  game.graphqls       # Game types, participants, metadata
+  player.graphqls     # Player types
+  livestream.graphqls # Livestream types
+  statistics.graphqls # Box score types
+  resource.graphqls   # Resource types (images, files)
+```
+
+Organize by domain module — one `.graphqls` file per Spring Modulith module.
+
+## Node Interface
+
+All entity types implement `Node`:
 
 ```graphql
-"""
-User account with authentication and profile information.
-All users must have a unique email address.
-"""
-type User {
-  "Unique user identifier"
+interface Node {
   id: ID!
-  "User's email address (unique)"
-  email: String!
-  "Display name (optional)"
-  username: String
-  "Account creation timestamp"
-  createdAt: DateTime!
-  "User's posts (paginated)"
-  posts(first: Int = 10, after: String): PostConnection!
-  "User's profile (nullable if not completed)"
-  profile: Profile
 }
 
-type Profile {
-  id: ID!
-  bio: String
-  avatarUrl: URL
-  website: URL
-  location: String
-}
-
-type Post {
+type Game implements Node {
   id: ID!
   title: String!
-  content: String!
-  author: User!
-  publishedAt: DateTime
-  status: PostStatus!
-  tags: [Tag!]!
-  comments(first: Int, after: String): CommentConnection!
+  sportType: SportType!
 }
 ```
 
-## Interfaces
+IDs are unique **per-type only**. Do not implement a generic `node(id: ID!)` query — there's no global ID registry.
+
+## Relay Connections
+
+Every paginated list uses the connection pattern:
 
 ```graphql
-"""
-Common interface for all content that can be timestamped
-"""
-interface Timestamped {
-  id: ID!
-  createdAt: DateTime!
-  updatedAt: DateTime!
-}
-
-"""
-Interface for searchable content
-"""
-interface Searchable {
-  id: ID!
-  title: String!
-  description: String
-}
-
-type Article implements Timestamped & Searchable {
-  id: ID!
-  title: String!
-  description: String
-  content: String!
-  createdAt: DateTime!
-  updatedAt: DateTime!
-  author: User!
-}
-
-type Video implements Timestamped & Searchable {
-  id: ID!
-  title: String!
-  description: String
-  url: URL!
-  duration: Int!
-  createdAt: DateTime!
-  updatedAt: DateTime!
-  uploader: User!
-}
-
-# Query returning interface
-type Query {
-  search(query: String!): [Searchable!]!
-}
-```
-
-## Union Types
-
-```graphql
-"""
-Result of a content search - can be Article, Video, or Podcast
-"""
-union SearchResult = Article | Video | Podcast
-
-"""
-Notification types that users can receive
-"""
-union Notification = CommentNotification | LikeNotification | FollowNotification
-
-type CommentNotification {
-  id: ID!
-  comment: Comment!
-  post: Post!
-  createdAt: DateTime!
-}
-
-type LikeNotification {
-  id: ID!
-  liker: User!
-  post: Post!
-  createdAt: DateTime!
-}
-
-type Query {
-  searchContent(query: String!): [SearchResult!]!
-  notifications(first: Int): [Notification!]!
-}
-```
-
-## Enums
-
-```graphql
-"""
-Post publication status
-"""
-enum PostStatus {
-  DRAFT
-  PUBLISHED
-  ARCHIVED
-  DELETED
-}
-
-"""
-User role for authorization
-"""
-enum UserRole {
-  ADMIN
-  MODERATOR
-  USER
-  GUEST
-}
-
-"""
-Sort direction for queries
-"""
-enum SortOrder {
-  ASC
-  DESC
-}
-
-type Query {
-  posts(
-    status: PostStatus
-    orderBy: SortOrder = DESC
-  ): [Post!]!
-}
-```
-
-## Input Types
-
-```graphql
-"""
-Input for creating a new user
-"""
-input CreateUserInput {
-  email: String!
-  password: String!
-  username: String
-  profile: ProfileInput
-}
-
-input ProfileInput {
-  bio: String
-  avatarUrl: URL
-  website: URL
-  location: String
-}
-
-"""
-Input for updating a post
-"""
-input UpdatePostInput {
-  title: String
-  content: String
-  status: PostStatus
-  tags: [ID!]
-}
-
-"""
-Pagination and filtering input
-"""
-input PostFilterInput {
-  status: PostStatus
-  authorId: ID
-  tags: [String!]
-  search: String
-  createdAfter: DateTime
-  createdBefore: DateTime
-}
-
-type Mutation {
-  createUser(input: CreateUserInput!): User!
-  updatePost(id: ID!, input: UpdatePostInput!): Post!
-}
-
-type Query {
-  posts(filter: PostFilterInput, first: Int, after: String): PostConnection!
-}
-```
-
-## Custom Scalars
-
-```graphql
-"""
-ISO 8601 date-time string
-"""
-scalar DateTime
-
-"""
-Valid URL string
-"""
-scalar URL
-
-"""
-Valid email address
-"""
-scalar Email
-
-"""
-JSON object
-"""
-scalar JSON
-
-"""
-Positive integer
-"""
-scalar PositiveInt
-
-type User {
-  id: ID!
-  email: Email!
-  createdAt: DateTime!
-  website: URL
-  metadata: JSON
-  age: PositiveInt
-}
-```
-
-## Pagination Patterns
-
-```graphql
-"""
-Cursor-based pagination (Relay specification)
-"""
-type PostConnection {
-  edges: [PostEdge!]!
-  pageInfo: PageInfo!
-  totalCount: Int!
-}
-
-type PostEdge {
-  node: Post!
+interface Edge {
   cursor: String!
+}
+
+interface Connection {
+  pageInfo: PageInfo!
 }
 
 type PageInfo {
@@ -279,118 +59,179 @@ type PageInfo {
   endCursor: String
 }
 
-type Query {
-  posts(
-    first: Int
-    after: String
-    last: Int
-    before: String
-  ): PostConnection!
+type GameEdge implements Edge {
+  node: Game!
+  cursor: String!
+}
+
+type GameConnection implements Connection {
+  edges: [GameEdge!]!
+  pageInfo: PageInfo!
 }
 ```
 
-## Nullable vs Non-Nullable Best Practices
+Never add `totalCount` to Connection types — it requires an expensive `COUNT(*)` and the frontend doesn't need it.
+
+## Interfaces and Unions
+
+Use interfaces for types that share fields and behavior:
 
 ```graphql
-type User {
+interface ChatRoom implements Node {
+  id: ID!
+  members(first: Int, after: String): ChatRoomMemberConnection!
+  messages(last: Int, before: String): ChatMessageConnection!
+}
+
+type DirectMessageChatRoom implements ChatRoom & Node {
+  id: ID!
+  members(first: Int, after: String): ChatRoomMemberConnection!
+  messages(last: Int, before: String): ChatMessageConnection!
+}
+
+type GroupChatRoom implements ChatRoom & Node {
+  id: ID!
+  name: String!
+  members(first: Int, after: String): ChatRoomMemberConnection!
+  messages(last: Int, before: String): ChatMessageConnection!
+}
+```
+
+Use unions when types don't share fields:
+
+```graphql
+union SearchResult = Game | User | ChatRoom
+```
+
+## Input Types
+
+### Standard Mutations
+
+Wrap mutation arguments in a single input type and return a response type:
+
+```graphql
+input CreateGameInput {
+  title: String!
+  sportType: SportType!
+  scheduledDate: DateTime
+}
+
+type CreateGameResponse {
+  game: Game!
+}
+
+type Mutation {
+  createGame(input: CreateGameInput!): CreateGameResponse!
+}
+```
+
+### @oneOf Inputs
+
+When exactly one variant must be provided:
+
+```graphql
+input SendChatMessageInput @oneOf {
+  textMessage: SendTextChatMessageInput
+  mediaMessage: SendMediaChatMessageInput
+}
+
+input SendTextChatMessageInput {
+  chatRoomId: ID!
+  content: String!
+  replyToMessageId: ID
+}
+```
+
+Use `@oneOf` when an operation needs to identify an entity that could be one of multiple types, instead of relying on global IDs.
+
+## Enums
+
+```graphql
+enum SportType {
+  BASKETBALL
+  FOOTBALL
+  TENNIS
+  PICKLEBALL
+}
+
+enum GameStatus {
+  CREATED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ChatRoomMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+```
+
+Map to Java enums with `@Enumerated(EnumType.STRING)` in JPA entities.
+
+## Nullability Conventions
+
+```graphql
+type Game implements Node {
   # Non-nullable: guaranteed to exist
   id: ID!
-  email: String!
+  title: String!
+  sportType: SportType!
   createdAt: DateTime!
 
   # Nullable: optional or may not exist yet
-  username: String
-  bio: String
-  avatarUrl: URL
+  scheduledDate: DateTime
+  description: String
 
-  # Non-null list of nullable items
-  # List always exists but can be empty, items can be null
-  tags: [String]!
-
-  # Non-null list of non-null items
-  # List always exists, all items guaranteed non-null
-  roles: [UserRole!]!
-
-  # Nullable list of non-null items
-  # List may be null, but if exists, all items non-null
-  posts: [Post!]
-}
-
-type Query {
-  # Non-null: query always returns result (empty list if none)
-  users: [User!]!
-
-  # Nullable: may return null if not found
-  user(id: ID!): User
-
-  # Non-null: guaranteed to return result or error
-  currentUser: User!
+  # Non-null list of non-null items (list always exists, may be empty)
+  participants(first: Int, after: String): GameParticipantConnection!
 }
 ```
 
-## Field Deprecation
+Rules of thumb:
+- `!` on fields that always exist when the parent exists
+- Nullable for optional or lazy-loaded fields
+- `[Type!]!` for lists — the list always exists (possibly empty), items are non-null
+- Connection fields are always `!` — they return an empty connection, not null
+
+## Subscriptions
 
 ```graphql
-type User {
-  id: ID!
-  email: String!
-
-  # Deprecated field with migration path
-  name: String @deprecated(reason: "Use 'username' instead")
-  username: String
-
-  # Deprecated with specific date
-  legacyId: String @deprecated(
-    reason: "Migrating to UUID. Will be removed 2025-06-01"
-  )
+type Subscription {
+  chatEvents: ChatEvent!
+  notificationEvents: NotificationEvent!
 }
 ```
 
-## Schema Documentation
+Subscription return types are typically interfaces or unions representing event streams:
 
 ```graphql
-"""
-User represents an authenticated account in the system.
-Users can create posts, comments, and interact with content.
+interface ChatEvent {
+  chatRoom: ChatRoom!
+  timestamp: DateTime!
+}
 
-Example query:
-```
-query GetUser {
-user(id: "123") {
-email
-username
-posts(first: 10) {
-edges {
-node {
-title
+type ChatMessageEvent implements ChatEvent {
+  chatRoom: ChatRoom!
+  timestamp: DateTime!
+  message: ChatMessage!
 }
-}
-}
-}
-}
-```
-"""
-type User {
-  "Unique identifier for the user"
-  id: ID!
 
-  "Email address (must be unique across all users)"
-  email: String!
-
-  "Optional display name (defaults to email if not set)"
-  username: String
+type ChatRoomMemberAddedEvent implements ChatEvent {
+  chatRoom: ChatRoom!
+  timestamp: DateTime!
+  member: ChatRoomMember!
 }
 ```
 
 ## Design Principles
 
-1. **Nullable Fields**: Make fields nullable by default unless guaranteed to exist
-2. **List Fields**: Use `[Type!]!` for lists that always exist with non-null items
-3. **Documentation**: Document all types and fields with descriptions
-4. **Naming**: Use camelCase for fields, PascalCase for types
-5. **Interfaces**: Use interfaces for shared fields across types
-6. **Unions**: Use unions for polymorphic return types
-7. **Input Types**: Create separate input types for mutations
-8. **Scalars**: Use custom scalars for domain-specific types
-9. **Deprecation**: Mark deprecated fields, provide migration path
-10. **Examples**: Include example queries in documentation
+1. **Model the domain, not the database** — GraphQL types should reflect business concepts
+2. **Connections for any list that could grow** — use Relay connections, not bare lists
+3. **Prefer interfaces over unions** when types share fields
+4. **Input types are flat** — avoid deep nesting in inputs
+5. **One input per mutation** — wrap all arguments in a single input type
+6. **Response types for mutations** — return a response wrapper, not the entity directly
+7. **Document with descriptions** — add `""" ... """` descriptions to types and fields
+8. **No internal details in schema** — don't expose database columns, internal IDs, or implementation

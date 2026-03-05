@@ -1,19 +1,19 @@
 ---
 name: websocket-best-practice
-description: Use when building real-time communication systems with WebSockets or Socket.IO. Invoke for bidirectional messaging, horizontal scaling with Redis, presence tracking, room management.
+description: Spring GraphQL WebSocket subscription patterns for this Spring Boot 4 project. Covers @SubscriptionMapping with Reactor Flux/Sinks, per-user event publishing, WebSocket authentication via connection_init JWT, WebSocketGraphQlInterceptor, backpressure handling, and the graphql-ws protocol. Use when implementing subscriptions, real-time features, event streaming, chat functionality, notification feeds, or configuring WebSocket transport.
 ---
 
-# WebSocket Best Practice
+# WebSocket & Subscription Patterns (Spring GraphQL)
 
-Best practices for real-time bidirectional communication with WebSockets and Socket.IO.
+Real-time event streaming patterns for this project's GraphQL subscriptions.
 
-## Core Workflow
+## How Subscriptions Work in This Project
 
-1. **Analyze requirements** - Identify connection scale, message volume, latency needs
-2. **Design architecture** - Plan clustering, pub/sub, state management, failover
-3. **Implement** - Build WebSocket server with authentication, rooms, events
-4. **Scale** - Configure Redis adapter, sticky sessions, load balancing
-5. **Monitor** - Track connections, latency, throughput, error rates
+1. Client connects via WebSocket to `ws://localhost:8080/graphql` using the `graphql-ws` protocol
+2. Client sends `connection_init` with JWT token for authentication
+3. Client sends a `subscribe` message with a GraphQL subscription query
+4. Server returns a `Flux<T>` — a reactive stream that pushes events to the client
+5. Events are published server-side via `Sinks.Many<T>` (one per user)
 
 ## Reference Guide
 
@@ -21,20 +21,65 @@ Load detailed guidance based on context:
 
 | Topic | Reference | Load When |
 |-------|-----------|-----------|
-| Protocol | `references/protocol.md` | WebSocket handshake, frames, ping/pong, close codes |
-| Scaling | `references/scaling.md` | Horizontal scaling, Redis pub/sub, sticky sessions |
-| Patterns | `references/patterns.md` | Rooms, namespaces, broadcasting, acknowledgments |
-| Security | `references/security.md` | Authentication, authorization, rate limiting, CORS |
-| Alternatives | `references/alternatives.md` | SSE, long polling, when to choose WebSockets |
+| Transport | `references/transport.md` | WebSocket configuration, graphql-ws protocol, connection lifecycle |
+| Patterns | `references/patterns.md` | Reactor Flux/Sinks, per-user subscriptions, event publishing, backpressure |
+| Security | `references/security.md` | WebSocket authentication, connection_init JWT, interceptors |
 
-## Key Principles
+## Key Components
 
-- Implement automatic reconnection with exponential backoff
-- Use sticky sessions for load balancing
-- Handle connection state properly (connecting, connected, disconnecting)
-- Implement heartbeat/ping-pong to detect dead connections
-- Authenticate connections before allowing events
-- Use rooms/namespaces for message scoping
-- Queue messages during disconnection
-- Log connection metrics (count, latency, errors)
-- Always load test before production deployment
+### Subscription Controller
+
+```java
+@RestController
+public class ChatSubscriptionController {
+    private final ChatEventPublisher chatEventPublisher;
+    private final ConversionService conversionService;
+
+    @Autowired
+    public ChatSubscriptionController(ChatEventPublisher chatEventPublisher,
+                                       ConversionService conversionService) {
+        this.chatEventPublisher = chatEventPublisher;
+        this.conversionService = conversionService;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @SubscriptionMapping
+    public Flux<ChatEventGraphQLDto> chatEvents(
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return chatEventPublisher.subscribe(principal.getId())
+            .map(event -> conversionService.convert(event, ChatEventGraphQLDto.class));
+    }
+}
+```
+
+### Event Publisher
+
+```java
+@Service
+public class ChatEventPublisherImpl implements ChatEventPublisher {
+    private final ConcurrentHashMap<String, Sinks.Many<ChatEvent>> sinks = new ConcurrentHashMap<>();
+
+    @Override
+    public Flux<ChatEvent> subscribe(String userId) {
+        return sinks.computeIfAbsent(userId, k ->
+            Sinks.many().multicast().onBackpressureBuffer()
+        ).asFlux();
+    }
+
+    @Override
+    public void publish(ChatEvent event, Set<String> recipientUserIds) {
+        for (String userId : recipientUserIds) {
+            Sinks.Many<ChatEvent> sink = sinks.get(userId);
+            if (sink != null) {
+                sink.tryEmitNext(event);
+            }
+        }
+    }
+}
+```
+
+## Current Limitations
+
+- **Single-instance only**: `ConcurrentHashMap<String, Sinks.Many<T>>` lives in JVM memory — subscriptions don't work across multiple app instances
+- **No persistence**: Events published while a user is disconnected are lost
+- For multi-instance scaling, would need Redis Pub/Sub or similar to bridge sinks across instances

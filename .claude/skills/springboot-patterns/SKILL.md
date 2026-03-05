@@ -112,6 +112,7 @@ Cursor-based Relay connections using `Window<T>`, `ScrollPosition`, and `Limit`:
 public class GameService {
     private final GameRepository gameRepository;
 
+    @Autowired
     public GameService(GameRepository gameRepository) {
         this.gameRepository = gameRepository;
     }
@@ -153,7 +154,7 @@ log.info("create_game userId={}", principal.getId());
 
 ## Production Defaults
 
-- Constructor injection only (no `@Autowired` on fields)
+- `@Autowired` constructor injection (never field injection)
 - `@Transactional(readOnly = true)` for read operations
 - GraphQL schemas in `src/main/resources/graphql/*.graphqls`
 - Custom scalars: `DateTime`, `JSON`, `Long`

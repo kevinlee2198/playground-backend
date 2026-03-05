@@ -41,6 +41,13 @@ Spring Boot 4.0.1 GraphQL backend for a sports app that organizes and manages ga
 
 Each module follows: `controller → service → repository → domain`
 
+**Additional technologies:**
+- **AWS S3**: Resource/file storage (presigned URLs)
+- **Quartz**: Job scheduling (JDBC job store with PostgreSQL)
+- **PostGIS + hibernate-spatial**: Geospatial data support
+- **Virtual threads**: Enabled (`spring.threads.virtual.enabled=true`)
+- **Spring Events**: Event-driven communication between modules (listeners in `core` and `statistic` modules)
+
 ## Key Patterns
 
 - **GraphQL-first**: Schemas in `src/main/resources/graphql/*.graphqls`
@@ -63,19 +70,20 @@ Each module follows: `controller → service → repository → domain`
 - **Pagination**: Cursor-based window pagination (Relay connections) for infinite scroll. Do not add `totalCount` to Connection types — it adds unnecessary `COUNT(*)` overhead and the frontend does not need it.
   - **Top-down (feed, notifications)**: Newest at top, scroll down for older → sort **DESC** + client uses `first`/`after`
   - **Bottom-up (chat)**: Oldest at top, newest at bottom, scroll up for older → sort **ASC** + client uses `last`/`before`
-- **Design**: Currently nothing is consuming this API so it's design can change dynamically. Do not worry about breaking changes. Always aim for the most correct graphql design.
+- **Design**: Currently nothing is consuming this API so its design can change dynamically. Do not worry about breaking changes. Always aim for the most correct graphql design.
 
 ## External Services (Docker Compose)
 
-- **PostgreSQL 18.1**: Database on port 5432
-- **Keycloak 26.5.0**: OAuth2/OIDC on port 9090 (local profile)
+- **PostGIS 18-3.6** (PostgreSQL 18 + PostGIS): Database on port 5432, with hibernate-spatial for geospatial queries
+- **Keycloak 26.5.0**: OAuth2/OIDC on port 8081 (local profile)
 - **Cerbos 0.50.0**: Authorization engine on port 3593
 
 Profiles:
 - `local`: All services in Docker Compose including Keycloak
 - `dev`: External Keycloak, local Postgres + Cerbos
+- `prod`: Production configuration
 
 ## Database
 
 PostgreSQL with Spring Data JPA. Migrations in `src/main/resources/db/migration/`. Connection defaults: `localhost:5432/playground`, user `myuser`, password `secret`.
-Always prioritize correct database design. Breaking changes are encouraged if it makes it more correct. Nothing is using this DB right not so always add changes to the V1 flyway
+Always prioritize correct database design. Breaking changes are encouraged if it makes it more correct. Nothing is using this DB right now so always add changes to the V1 flyway

@@ -1,428 +1,171 @@
-# GraphQL Resolvers
+# Resolvers — Spring GraphQL
 
-> Reference for: GraphQL Architect
-> Load when: Resolver patterns, context, DataLoader, N+1 prevention
+> Reference for: GraphQL resolver implementation in this Spring Boot 4 project
+> Load when: Implementing @QueryMapping, @SchemaMapping, @BatchMapping, type resolution, N+1 prevention
 
-## Basic Resolver Pattern
+## Controller Annotations
 
-```typescript
-import { GraphQLResolveInfo } from 'graphql';
+Spring GraphQL maps schema operations to Java methods via annotations on `@RestController` classes:
 
-// Resolver signature
-type Resolver<TSource, TArgs, TContext, TReturn> = (
-  parent: TSource,
-  args: TArgs,
-  context: TContext,
-  info: GraphQLResolveInfo
-) => Promise<TReturn> | TReturn;
+| Annotation | Purpose |
+|------------|---------|
+| `@QueryMapping` | Root query fields |
+| `@MutationMapping` | Root mutation fields |
+| `@SubscriptionMapping` | Root subscription fields |
+| `@SchemaMapping(typeName, field)` | Nested field resolution on a type |
+| `@BatchMapping(typeName, field)` | Batched field resolution (N+1 prevention) |
+| `@Argument` | Bind a GraphQL argument to a method parameter |
+| `@AuthenticationPrincipal` | Inject `PlaygroundPrincipal` from security context |
+| `@ContextValue` | Access values from GraphQL execution context |
 
-// User resolvers
-const resolvers = {
-  Query: {
-    user: async (
-      parent,
-      args: { id: string },
-      context: Context
-    ): Promise<User | null> => {
-      return context.dataSources.users.findById(args.id);
-    },
+## Query Resolution
 
-    users: async (
-      parent,
-      args: { first?: number; after?: string },
-      context: Context
-    ): Promise<User[]> => {
-      return context.dataSources.users.findAll(args);
-    },
-  },
+```java
+@RestController
+public class GameController {
+    private final GameService gameService;
+    private final ConversionService conversionService;
 
-  Mutation: {
-    createUser: async (
-      parent,
-      args: { input: CreateUserInput },
-      context: Context
-    ): Promise<User> => {
-      if (!context.user) {
-        throw new Error('Unauthorized');
-      }
-      return context.dataSources.users.create(args.input);
-    },
-  },
-};
-```
-
-## Context Setup
-
-```typescript
-import { Request } from 'express';
-import { User } from './models';
-import { DataSources } from './datasources';
-
-export interface Context {
-  user: User | null;
-  dataSources: DataSources;
-  loaders: Loaders;
-  req: Request;
-  authToken: string | null;
-}
-
-// Apollo Server context
-const server = new ApolloServer({
-  typeDefs,
-  resolvers,
-  context: async ({ req }): Promise<Context> => {
-    // Extract auth token
-    const authToken = req.headers.authorization?.replace('Bearer ', '') || null;
-
-    // Verify user
-    let user: User | null = null;
-    if (authToken) {
-      user = await verifyToken(authToken);
+    @Autowired
+    public GameController(GameService gameService, ConversionService conversionService) {
+        this.gameService = gameService;
+        this.conversionService = conversionService;
     }
 
-    // Create data sources
-    const dataSources = new DataSources({
-      db: prisma,
-      redis: redisClient,
-    });
-
-    // Create DataLoaders
-    const loaders = createLoaders(dataSources);
-
-    return {
-      user,
-      dataSources,
-      loaders,
-      req,
-      authToken,
-    };
-  },
-});
-```
-
-## DataLoader for N+1 Prevention
-
-```typescript
-import DataLoader from 'dataloader';
-
-// Create loaders
-export function createLoaders(dataSources: DataSources): Loaders {
-  return {
-    userLoader: new DataLoader<string, User>(
-      async (ids: readonly string[]) => {
-        const users = await dataSources.users.findByIds([...ids]);
-        // Return in same order as input ids
-        return ids.map(id => users.find(u => u.id === id) || null);
-      },
-      {
-        cache: true,
-        batchScheduleFn: (callback) => setTimeout(callback, 10),
-      }
-    ),
-
-    postsByAuthorLoader: new DataLoader<string, Post[]>(
-      async (authorIds: readonly string[]) => {
-        const posts = await dataSources.posts.findByAuthorIds([...authorIds]);
-        // Group by author
-        return authorIds.map(authorId =>
-          posts.filter(p => p.authorId === authorId)
-        );
-      }
-    ),
-  };
+    @QueryMapping
+    public GameGraphQLDto game(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Game game = gameService.getGameStrict(id, principal);
+        return conversionService.convert(game, GameGraphQLDto.class);
+    }
 }
-
-// Field resolver using DataLoader
-const resolvers = {
-  Post: {
-    author: async (
-      post: Post,
-      args,
-      context: Context
-    ): Promise<User> => {
-      // Batches multiple requests into single DB query
-      return context.loaders.userLoader.load(post.authorId);
-    },
-  },
-
-  User: {
-    posts: async (
-      user: User,
-      args,
-      context: Context
-    ): Promise<Post[]> => {
-      return context.loaders.postsByAuthorLoader.load(user.id);
-    },
-  },
-};
 ```
 
-## Field Resolvers
+## Nested Field Resolution with @SchemaMapping
 
-```typescript
-const resolvers = {
-  User: {
-    // Simple field resolver
-    fullName: (user: User): string => {
-      return `${user.firstName} ${user.lastName}`;
-    },
+For paginated child connections on a parent type:
 
-    // Async field resolver with DB query
-    postCount: async (
-      user: User,
-      args,
-      context: Context
-    ): Promise<number> => {
-      return context.dataSources.posts.countByAuthor(user.id);
-    },
-
-    // Field resolver with arguments
-    posts: async (
-      user: User,
-      args: { first?: number; status?: PostStatus },
-      context: Context
-    ): Promise<Post[]> => {
-      return context.dataSources.posts.findByAuthor(user.id, {
-        limit: args.first,
-        status: args.status,
-      });
-    },
-
-    // Nullable field with conditional logic
-    profile: async (
-      user: User,
-      args,
-      context: Context
-    ): Promise<Profile | null> => {
-      if (!user.hasProfile) return null;
-      return context.loaders.profileLoader.load(user.id);
-    },
-  },
-};
-```
-
-## Interface Resolvers
-
-```typescript
-const resolvers = {
-  // Interface type resolver
-  Searchable: {
-    __resolveType(obj: Article | Video | Podcast): string {
-      if ('content' in obj) return 'Article';
-      if ('duration' in obj) return 'Video';
-      if ('audioUrl' in obj) return 'Podcast';
-      throw new Error('Unknown Searchable type');
-    },
-  },
-
-  // Common interface fields (shared resolvers)
-  Article: {
-    id: (article: Article) => article.id,
-    title: (article: Article) => article.title,
-    description: (article: Article) => article.description,
-  },
-
-  Video: {
-    id: (video: Video) => video.id,
-    title: (video: Video) => video.title,
-    description: (video: Video) => video.description,
-  },
-};
-```
-
-## Union Resolvers
-
-```typescript
-const resolvers = {
-  // Union type resolver
-  SearchResult: {
-    __resolveType(
-      obj: Article | Video | Podcast,
-      context: Context,
-      info: GraphQLResolveInfo
-    ): string {
-      if ('content' in obj) return 'Article';
-      if ('duration' in obj && 'url' in obj) return 'Video';
-      if ('audioUrl' in obj) return 'Podcast';
-      throw new Error('Unknown SearchResult type');
-    },
-  },
-
-  Query: {
-    searchContent: async (
-      parent,
-      args: { query: string },
-      context: Context
-    ): Promise<(Article | Video | Podcast)[]> => {
-      // Return mixed array of different types
-      const [articles, videos, podcasts] = await Promise.all([
-        context.dataSources.articles.search(args.query),
-        context.dataSources.videos.search(args.query),
-        context.dataSources.podcasts.search(args.query),
-      ]);
-      return [...articles, ...videos, ...podcasts];
-    },
-  },
-};
-```
-
-## Error Handling
-
-```typescript
-import { GraphQLError } from 'graphql';
-import { ApolloServerErrorCode } from '@apollo/server/errors';
-
-const resolvers = {
-  Query: {
-    user: async (
-      parent,
-      args: { id: string },
-      context: Context
-    ): Promise<User> => {
-      const user = await context.dataSources.users.findById(args.id);
-
-      if (!user) {
-        throw new GraphQLError('User not found', {
-          extensions: {
-            code: 'USER_NOT_FOUND',
-            http: { status: 404 },
-            userId: args.id,
-          },
-        });
-      }
-
-      return user;
-    },
-  },
-
-  Mutation: {
-    updateUser: async (
-      parent,
-      args: { id: string; input: UpdateUserInput },
-      context: Context
-    ): Promise<User> => {
-      // Check authentication
-      if (!context.user) {
-        throw new GraphQLError('Unauthorized', {
-          extensions: {
-            code: ApolloServerErrorCode.UNAUTHENTICATED,
-            http: { status: 401 },
-          },
-        });
-      }
-
-      // Check authorization
-      if (context.user.id !== args.id && !context.user.isAdmin) {
-        throw new GraphQLError('Forbidden', {
-          extensions: {
-            code: ApolloServerErrorCode.FORBIDDEN,
-            http: { status: 403 },
-          },
-        });
-      }
-
-      try {
-        return await context.dataSources.users.update(args.id, args.input);
-      } catch (error) {
-        throw new GraphQLError('Failed to update user', {
-          extensions: {
-            code: 'UPDATE_FAILED',
-            originalError: error,
-          },
-        });
-      }
-    },
-  },
-};
-```
-
-## Pagination Resolvers
-
-```typescript
-import { encodeCursor, decodeCursor } from './utils/cursor';
-
-const resolvers = {
-  Query: {
-    posts: async (
-      parent,
-      args: { first?: number; after?: string },
-      context: Context
-    ): Promise<PostConnection> => {
-      const limit = Math.min(args.first || 10, 100);
-      const cursor = args.after ? decodeCursor(args.after) : null;
-
-      // Fetch one extra to determine hasNextPage
-      const posts = await context.dataSources.posts.findAll({
-        limit: limit + 1,
-        cursor,
-      });
-
-      const hasNextPage = posts.length > limit;
-      const edges = posts.slice(0, limit).map(post => ({
-        node: post,
-        cursor: encodeCursor(post.id),
-      }));
-
-      return {
-        edges,
-        pageInfo: {
-          hasNextPage,
-          hasPreviousPage: !!cursor,
-          startCursor: edges[0]?.cursor || null,
-          endCursor: edges[edges.length - 1]?.cursor || null,
-        },
-        totalCount: await context.dataSources.posts.count(),
-      };
-    },
-  },
-};
-```
-
-## Batching Patterns
-
-```typescript
-// Batch multiple queries
-class UserDataSource {
-  private db: PrismaClient;
-
-  async findByIds(ids: string[]): Promise<User[]> {
-    // Single query instead of N queries
-    return this.db.user.findMany({
-      where: { id: { in: ids } },
-    });
-  }
-
-  async findByEmails(emails: string[]): Promise<User[]> {
-    return this.db.user.findMany({
-      where: { email: { in: emails } },
-    });
-  }
+```java
+@SchemaMapping(typeName = "Game", field = "participants")
+public Window<GameParticipantGraphQLDto> participants(
+        GameGraphQLDto game, ScrollSubrange subrange) {
+    ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+    Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+    // Resolve paginated field for this specific game
+    return participantService.getParticipants(game.getId(), position, limit)
+        .map(p -> conversionService.convert(p, GameParticipantGraphQLDto.class));
 }
-
-// DataLoader with caching
-const userLoader = new DataLoader<string, User>(
-  async (ids) => {
-    console.log('Batching user queries:', ids.length);
-    const users = await dataSources.users.findByIds([...ids]);
-    return ids.map(id => users.find(u => u.id === id) || null);
-  },
-  {
-    cache: true,
-    maxBatchSize: 100,
-    batchScheduleFn: (callback) => setTimeout(callback, 10),
-  }
-);
 ```
 
-## Resolver Best Practices
+The first parameter is the parent DTO object — Spring injects the resolved parent automatically.
 
-1. **Use DataLoader**: Always batch and cache database queries
-2. **Avoid N+1**: Use DataLoader for all foreign key relationships
-3. **Type Safety**: Use TypeScript for resolver type safety
-4. **Error Handling**: Throw GraphQLError with proper codes and extensions
-5. **Authorization**: Check permissions in resolvers, not data sources
-6. **Pagination**: Implement cursor-based pagination for lists
-7. **Context**: Keep context creation lightweight
-8. **Caching**: Use DataLoader caching per request
-9. **Batching**: Batch queries with DataLoader or in data source
-10. **Testing**: Unit test resolvers with mocked context
+## N+1 Prevention with @BatchMapping
+
+When a list of parent objects each need a child resolved, `@BatchMapping` batches all lookups into one call:
+
+```java
+@BatchMapping(typeName = "Game", field = "metadata")
+public Map<GameGraphQLDto, GameMetadataGraphQLDto> gameMetadata(List<GameGraphQLDto> games) {
+    List<Long> gameIds = games.stream().map(GameGraphQLDto::getId).toList();
+    Map<Long, GameMetadata> metadataByGameId = metadataService.getMetadataForGames(gameIds);
+
+    return games.stream().collect(Collectors.toMap(
+        game -> game,
+        game -> conversionService.convert(metadataByGameId.get(game.getId()), GameMetadataGraphQLDto.class)
+    ));
+}
+```
+
+The return type is `Map<ParentDto, ChildDto>` — Spring matches each parent to its child.
+
+**When to use which:**
+- `@SchemaMapping` — for paginated child connections (each parent gets its own `Window<T>`)
+- `@BatchMapping` — for single-value or list fields where N+1 is a concern
+
+## Window Pagination in Resolvers
+
+```java
+@QueryMapping
+public Window<GameGraphQLDto> games(
+        @Argument GameFilterInputGraphQLDto input,
+        ScrollSubrange subrange,
+        @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+    Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+    Sort sort = Sort.by("id");
+    Window<Game> window = gameService.getGames(
+        conversionService.convert(input, QueryGameRequest.class),
+        new Scrollable(position, limit, sort), principal);
+    return window.map(g -> conversionService.convert(g, GameGraphQLDto.class));
+}
+```
+
+Spring GraphQL automatically maps `Window<T>` to the Relay `Connection` type in the schema.
+
+## Type Resolution for Interfaces and Unions
+
+Register type resolvers in `GraphQLConfig` using switch expressions over sealed classes:
+
+```java
+@Bean
+public RuntimeWiringConfigurer runtimeWiringConfigurer() {
+    return wiringBuilder -> wiringBuilder
+        .type("ChatMessage", builder -> builder.typeResolver(env -> {
+            Object obj = env.getObject();
+            return switch (obj) {
+                case TextChatMessageGraphQLDto ignored -> env.getSchema().getObjectType("TextChatMessage");
+                case MediaChatMessageGraphQLDto ignored -> env.getSchema().getObjectType("MediaChatMessage");
+                case MemberJoinedChatMessageGraphQLDto ignored -> env.getSchema().getObjectType("MemberJoinedChatMessage");
+                default -> throw new IllegalStateException("Unknown ChatMessage type: " + obj.getClass());
+            };
+        }));
+}
+```
+
+## Converter Pattern
+
+Controllers never construct DTOs directly — they use Spring's `ConversionService`:
+
+- **Input converters**: `*InputGraphQLDtoTo*Request` — GraphQL input DTO → service request
+- **Output converters**: `*To*GraphQLDto` — domain model → GraphQL response DTO
+
+```java
+// Register as @Component implementing Converter<S, T>
+@Component
+public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
+    @Override
+    public GameGraphQLDto convert(Game source) {
+        GameGraphQLDto dto = new GameGraphQLDto();
+        dto.setId(source.id());
+        dto.setTitle(source.title());
+        dto.setSportType(source.sportType());
+        return dto;
+    }
+}
+```
+
+## Mutation Pattern
+
+```java
+@PreAuthorize("isAuthenticated()")
+@MutationMapping
+public CreateGameResponseGraphQLDto createGame(
+        @Argument CreateGameInputGraphQLDto input,
+        @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    Game game = gameService.createGame(
+        conversionService.convert(input, CreateGameRequest.class), principal);
+    CreateGameResponseGraphQLDto response = new CreateGameResponseGraphQLDto();
+    response.setGame(conversionService.convert(game, GameGraphQLDto.class));
+    return response;
+}
+```
+
+Mutations should always be annotated with `@PreAuthorize("isAuthenticated()")`.
+
+## Best Practices
+
+1. **One controller per domain** — `GameController`, `ChatRoomController`, `ChatMessageController`
+2. **Use `@BatchMapping` for all non-paginated child fields** to prevent N+1 queries
+3. **Use `@SchemaMapping` for paginated children** — each gets its own `Window<T>`
+4. **Always use `ConversionService`** — never construct DTOs in controllers
+5. **Inject `PlaygroundPrincipal`** via `@AuthenticationPrincipal` for user context
+6. **Return domain objects from services, DTOs from controllers** — services don't know about GraphQL
