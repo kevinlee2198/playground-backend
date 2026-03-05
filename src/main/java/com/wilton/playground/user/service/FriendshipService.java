@@ -53,11 +53,41 @@ public interface FriendshipService {
 
     /**
      * Block a user for the principal
-     * @param addresseeId the user that the principal is trying to block
+     * @param userId the user that the principal is trying to block
      * @param principal the current logged in user
      * @return the friendship relationship
      */
-    Friendship blockFriend(String addresseeId, PlaygroundPrincipal principal);
+    Friendship blockUser(String userId, PlaygroundPrincipal principal);
+
+    /**
+     * Cancel a pending friend request sent by the principal to the addressee.
+     * Validates that the principal is the requester and the request is PENDING.
+     * @param addresseeId the user to whom the pending request was sent
+     * @param principal the current logged-in user (must be the requester)
+     * @return the updated friendship relationship
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no pending request exists from principal to addresseeId
+     * @throws org.springframework.security.access.AccessDeniedException if principal is not the requester
+     */
+    Friendship cancelFriendRequest(String addresseeId, PlaygroundPrincipal principal);
+
+    /**
+     * Unblock a user that the principal has previously blocked.
+     * Validates that the principal was the one who initiated the block.
+     * @param blockedUserId the user to unblock
+     * @param principal the current logged-in user (must be the blocker)
+     * @return the friendship relationship after unblocking, or empty if the record was deleted
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no BLOCKED record exists with principal as requester
+     * @throws org.springframework.security.access.AccessDeniedException if principal is not the blocker
+     */
+    Optional<Friendship> unblockUser(String blockedUserId, PlaygroundPrincipal principal);
+
+    /**
+     * Check whether either user has blocked the other.
+     * @param userId1 first user
+     * @param userId2 second user
+     * @return true if a BLOCKED record exists in either direction
+     */
+    boolean isEitherUserBlocked(String userId1, String userId2);
 
     /**
      * Get friendship relationships for the principal
