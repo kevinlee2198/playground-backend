@@ -15,6 +15,8 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
 
     List<ChatRoomMember> findByChatRoomIdInAndUserId(Set<Long> chatRoomIds, String userId);
 
+    List<ChatRoomMember> findByChatRoomId(Long chatRoomId);
+
     Window<ChatRoomMember> findByChatRoomId(Long chatRoomId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<ChatRoomMember> findAllByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);

@@ -5,6 +5,8 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.notification.ChatRoomRole;
+import com.wilton.playground.common.security.ResourceAttributeEnricher;
+import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.notification.domain.ChatRoom;
@@ -21,6 +23,7 @@ import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
+import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
@@ -31,8 +34,10 @@ import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FriendshipService;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -41,6 +46,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -79,10 +85,46 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         this.permissionService = permissionService;
     }
 
+    private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
+        return () -> {
+            List<ChatRoomMember> members = chatRoomMemberRepository.findByChatRoomId(chatRoomId);
+            List<String> ownerIds = new ArrayList<>();
+            List<String> adminIds = new ArrayList<>();
+            List<String> allMemberIds = new ArrayList<>();
+            for (ChatRoomMember m : members) {
+                String uid = m.getUser().getId();
+                allMemberIds.add(uid);
+                switch (m.getRole()) {
+                    case OWNER -> ownerIds.add(uid);
+                    case ADMIN -> adminIds.add(uid);
+                    case MEMBER -> {
+                        // already in allMemberIds
+                    }
+                }
+            }
+            return ResourceAttributeEnrichers.chatRoomMembership(ownerIds, adminIds, allMemberIds)
+                    .enrich();
+        };
+    }
+
+    private void checkChatRoomPermission(
+            ChatRoom chatRoom, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                CHAT_ROOM_RESOURCE_NAME,
+                chatRoom,
+                action,
+                chatRoomEnricher(chatRoom.getId()));
+    }
+
     @Override
     @Transactional(readOnly = true)
     public ChatRoom getChatRoomStrict(Long id, PlaygroundPrincipal principal) {
-        return chatRoomRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", id));
+        ChatRoom chatRoom =
+                chatRoomRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", id));
+        checkChatRoomPermission(chatRoom, PlaygroundResourceAction.READ, principal);
+        return chatRoom;
     }
 
     @Override
@@ -200,6 +242,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Window<ChatRoomMember> getChatRoomMembers(
             Set<Long> memberIds, Scrollable scrollable, PlaygroundPrincipal principal) {
         return chatRoomMemberRepository.findAllByIdIn(
@@ -222,6 +265,8 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         if (chatRoom instanceof DirectMessageChatRoom) {
             throw new IllegalArgumentException("Cannot add members to a direct message chat room");
         }
+
+        checkChatRoomPermission(chatRoom, PlaygroundResourceAction.ADD, principal);
 
         Optional<ChatRoomMember> chatRoomMemberOpt =
                 chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
@@ -264,30 +309,169 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             throw new IllegalArgumentException("Cannot remove members from a direct message chat room");
         }
 
-        Optional<ChatRoomMember> chatRoomMemberOpt =
-                chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
-        if (chatRoomMemberOpt.isPresent()) {
-            // todo - check permissions
-            chatRoomMemberRepository.deleteById(chatRoomMemberOpt.get().getId());
+        // Step 1: Cerbos check - is the principal an Owner or Admin of the room?
+        checkChatRoomPermission(chatRoom, PlaygroundResourceAction.REMOVE, principal);
 
-            SystemChatMessage systemMessage =
-                    createMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT);
-            SystemChatMessage savedSystemMessage = chatMessageRepository.save(systemMessage);
+        ChatRoomMember targetMember = chatRoomMemberRepository
+                .findByChatRoomIdAndUserId(chatRoomId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", userId));
 
-            ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
-            memberEvent.setChatRoomId(chatRoomId);
-            memberEvent.setCreatedDate(Instant.now());
-            memberEvent.setUserId(userId);
-            broadcastChatMessageEvent(memberEvent);
+        // Step 2: Admin-on-Admin / Admin-on-Owner guard
+        // If the principal is not the Owner, they are an Admin.
+        // Admins cannot remove other Admins or the Owner.
+        ChatRoomMember principalMember = chatRoomMemberRepository
+                .findByChatRoomIdAndUserId(chatRoomId, principal.id())
+                .orElseThrow(() -> new AccessDeniedException("User is not a member of chat-room " + chatRoomId));
 
-            ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
-            messageEvent.setChatRoomId(chatRoomId);
-            messageEvent.setChatMessageId(savedSystemMessage.getId());
-            messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
-            broadcastChatMessageEvent(messageEvent);
+        if (principalMember.getRole() == ChatRoomRole.ADMIN) {
+            if (targetMember.getRole() == ChatRoomRole.ADMIN || targetMember.getRole() == ChatRoomRole.OWNER) {
+                throw new AccessDeniedException("Admins can only remove Members, not other Admins or the Owner");
+            }
         }
 
-        return chatRoomMemberOpt;
+        // Step 3: Owner cannot be removed directly (they must transfer first or delete the room)
+        if (targetMember.getRole() == ChatRoomRole.OWNER) {
+            throw new IllegalArgumentException("The Owner cannot be removed. Transfer ownership or delete the room.");
+        }
+
+        chatRoomMemberRepository.deleteById(targetMember.getId());
+
+        SystemChatMessage systemMessage =
+                createMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT);
+        SystemChatMessage savedSystemMessage = chatMessageRepository.save(systemMessage);
+
+        ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
+        memberEvent.setChatRoomId(chatRoomId);
+        memberEvent.setCreatedDate(Instant.now());
+        memberEvent.setUserId(userId);
+        broadcastChatMessageEvent(memberEvent);
+
+        ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
+        messageEvent.setChatRoomId(chatRoomId);
+        messageEvent.setChatMessageId(savedSystemMessage.getId());
+        messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
+        broadcastChatMessageEvent(messageEvent);
+
+        return Optional.of(targetMember);
+    }
+
+    @Override
+    @Transactional
+    public ChatRoom renameChatRoom(Long chatRoomId, String name, PlaygroundPrincipal principal) {
+        ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
+
+        if (chatRoom instanceof DirectMessageChatRoom) {
+            throw new IllegalArgumentException("Cannot rename a direct message chat room");
+        }
+
+        checkChatRoomPermission(chatRoom, PlaygroundResourceAction.UPDATE, principal);
+
+        chatRoom.setName(name);
+        return chatRoomRepository.save(chatRoom);
+    }
+
+    @Override
+    @Transactional
+    public UpdateChatRoomMemberRoleResult updateChatRoomMemberRole(
+            Long chatRoomId, String userId, ChatRoomRole newRole, PlaygroundPrincipal principal) {
+        ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
+
+        if (chatRoom instanceof DirectMessageChatRoom) {
+            throw new IllegalArgumentException("Role management is not applicable to direct message chat rooms");
+        }
+
+        ChatRoomMember target = chatRoomMemberRepository
+                .findByChatRoomIdAndUserId(chatRoomId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", userId));
+
+        ChatRoomRole currentRole = target.getRole();
+        if (currentRole == newRole) {
+            throw new IllegalArgumentException("Member already has role " + newRole);
+        }
+
+        // Determine the Cerbos action based on the role transition
+        PlaygroundResourceAction action =
+                switch (newRole) {
+                    case ADMIN -> {
+                        if (currentRole != ChatRoomRole.MEMBER) {
+                            throw new IllegalArgumentException("Only Members can be promoted to Admin");
+                        }
+                        yield PlaygroundResourceAction.PROMOTE;
+                    }
+                    case MEMBER -> {
+                        if (currentRole != ChatRoomRole.ADMIN) {
+                            throw new IllegalArgumentException("Only Admins can be demoted to Member");
+                        }
+                        yield PlaygroundResourceAction.DEMOTE;
+                    }
+                    case OWNER -> {
+                        if (userId.equals(principal.id())) {
+                            throw new IllegalArgumentException("Cannot transfer ownership to yourself");
+                        }
+                        yield PlaygroundResourceAction.TRANSFER;
+                    }
+                };
+
+        checkChatRoomPermission(chatRoom, action, principal);
+
+        ChatRoomMember previousOwner = null;
+
+        if (newRole == ChatRoomRole.OWNER) {
+            // Transfer: demote current owner to Member
+            ChatRoomMember currentOwnerMember = chatRoomMemberRepository
+                    .findByChatRoomIdAndUserId(chatRoomId, principal.id())
+                    .orElseThrow(
+                            () -> new AccessDeniedException("Principal is not a member of chat-room " + chatRoomId));
+            if (currentOwnerMember.getRole() != ChatRoomRole.OWNER) {
+                throw new AccessDeniedException("Only the current Owner can transfer ownership");
+            }
+            currentOwnerMember.setRole(ChatRoomRole.MEMBER);
+            previousOwner = chatRoomMemberRepository.save(currentOwnerMember);
+        }
+
+        target.setRole(newRole);
+        ChatRoomMember savedTarget = chatRoomMemberRepository.save(target);
+
+        return new UpdateChatRoomMemberRoleResult(savedTarget, previousOwner);
+    }
+
+    @Override
+    @Transactional
+    public void leaveChatRoom(Long chatRoomId, PlaygroundPrincipal principal) {
+        ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
+
+        if (chatRoom instanceof DirectMessageChatRoom) {
+            throw new IllegalArgumentException("Cannot leave a direct message chat room");
+        }
+
+        ChatRoomMember member = chatRoomMemberRepository
+                .findByChatRoomIdAndUserId(chatRoomId, principal.id())
+                .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", principal.id()));
+
+        if (member.getRole() == ChatRoomRole.OWNER) {
+            throw new IllegalArgumentException(
+                    "The Owner cannot leave without first transferring ownership to another member");
+        }
+
+        checkChatRoomPermission(chatRoom, PlaygroundResourceAction.LEAVE, principal);
+
+        chatRoomMemberRepository.deleteById(member.getId());
+
+        SystemChatMessage systemMessage =
+                createMemberSystemMessage(chatRoomId, principal.id(), SystemChatMessageType.MEMBER_LEFT);
+        SystemChatMessage savedSystemMessage = chatMessageRepository.save(systemMessage);
+
+        ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
+        memberEvent.setChatRoomId(chatRoomId);
+        memberEvent.setCreatedDate(Instant.now());
+        memberEvent.setUserId(principal.id());
+        broadcastChatMessageEvent(memberEvent);
+
+        ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
+        messageEvent.setChatRoomId(chatRoomId);
+        messageEvent.setChatMessageId(savedSystemMessage.getId());
+        messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
+        broadcastChatMessageEvent(messageEvent);
     }
 
     @Override

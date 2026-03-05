@@ -1,9 +1,18 @@
 package com.wilton.playground.notification.service.impl;
 
+import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
+import static com.wilton.playground.common.security.SecurityUtil.convertPlaygroundUserToPermissionPrincipal;
+
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.file.service.ResourceService;
+import com.wilton.playground.common.security.ResourceAttributeEnricher;
+import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
@@ -27,7 +36,10 @@ import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEv
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -48,6 +60,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final PermissionService permissionService;
     private final ResourceService resourceService;
 
+    private static final String CHAT_MESSAGE_RESOURCE_NAME = "chat-message";
+
     @Autowired
     public ChatMessageServiceImpl(
             ChatMessageRepository chatMessageRepository,
@@ -66,6 +80,38 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         this.resourceService = resourceService;
     }
 
+    private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
+        return () -> {
+            List<ChatRoomMember> members = chatRoomMemberRepository.findByChatRoomId(chatRoomId);
+            List<String> ownerIds = new ArrayList<>();
+            List<String> adminIds = new ArrayList<>();
+            List<String> allMemberIds = new ArrayList<>();
+            for (ChatRoomMember m : members) {
+                String uid = m.getUser().getId();
+                allMemberIds.add(uid);
+                switch (m.getRole()) {
+                    case OWNER -> ownerIds.add(uid);
+                    case ADMIN -> adminIds.add(uid);
+                    case MEMBER -> {
+                        // already in allMemberIds
+                    }
+                }
+            }
+            return ResourceAttributeEnrichers.chatRoomMembership(ownerIds, adminIds, allMemberIds)
+                    .enrich();
+        };
+    }
+
+    private ResourceAttributeEnricher chatMessageEnricher(UserChatMessage message, Long chatRoomId) {
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>();
+            attrs.putAll(ResourceAttributeEnrichers.messageAuthor(message.getCreatedBy())
+                    .enrich());
+            attrs.putAll(chatRoomEnricher(chatRoomId).enrich());
+            return attrs;
+        };
+    }
+
     @Override
     @Transactional(readOnly = true)
     public ChatMessage getChatMessageStrict(Long id, PlaygroundPrincipal principal) {
@@ -80,11 +126,15 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatRoom chatRoom = chatRoomRepository
                 .findById(chatRoomId)
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", chatRoomId));
-        boolean isChatRoomMember = chatRoomMemberRepository
-                .findByChatRoomIdAndUserId(chatRoomId, principal.id())
-                .isPresent();
 
-        // todo - send to permission service
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                CHAT_MESSAGE_RESOURCE_NAME,
+                chatRoom,
+                PlaygroundResourceAction.READ,
+                chatRoomEnricher(chatRoom.getId()));
+
         return chatMessageRepository
                 .findByRoomId(chatRoom.getId(), scrollable.position(), scrollable.limit(), scrollable.sort())
                 .map(this::removeDeletedContent);
@@ -95,14 +145,35 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         Window<ChatMessage> chatMessages =
                 chatMessageRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
 
-        // todo Check if user is allowed to see those msgs
+        // Group chat room IDs
         Set<Long> chatRoomIds = chatMessages.stream()
                 .map(chatMessage -> chatMessage.getRoom().getId())
                 .collect(Collectors.toSet());
-        List<ChatRoomMember> memberShip =
-                chatRoomMemberRepository.findByChatRoomIdInAndUserId(chatRoomIds, principal.id());
-        // todo - send to cerbos
-        return chatMessages;
+
+        // Build permission check for each room (keyed by room id)
+        List<PermissionActionsOnResource> actionsOnResources = chatRoomIds.stream()
+                .map(roomId -> {
+                    PermissionResource resource = PermissionResource.builder()
+                            .kind(CHAT_MESSAGE_RESOURCE_NAME)
+                            .id(roomId.toString())
+                            .attributes(chatRoomEnricher(roomId).enrich())
+                            .build();
+                    return new PermissionActionsOnResource(resource, PlaygroundResourceAction.READ);
+                })
+                .toList();
+
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> results = permissionService.hasPermission(
+                convertPlaygroundUserToPermissionPrincipal(principal), actionsOnResources);
+
+        Set<Long> allowedRoomIds = results.entrySet().stream()
+                .filter(e -> Boolean.TRUE.equals(e.getValue().get(PlaygroundResourceAction.READ)))
+                .map(e -> Long.valueOf(e.getKey().getId()))
+                .collect(Collectors.toSet());
+
+        List<ChatMessage> filtered = chatMessages.stream()
+                .filter(msg -> allowedRoomIds.contains(msg.getRoom().getId()))
+                .toList();
+        return Window.from(filtered, i -> chatMessages.positionAt(chatMessages.size()), chatMessages.hasNext());
     }
 
     private ChatMessage removeDeletedContent(ChatMessage chatMessage) {
@@ -120,9 +191,14 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatRoom chatRoom = chatRoomRepository
                 .findById(request.getChatRoomId())
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", request.getChatRoomId()));
-        boolean isChatRoomMember = chatRoomMemberRepository
-                .findByChatRoomIdAndUserId(chatRoom.getId(), principal.id())
-                .isPresent();
+
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                CHAT_MESSAGE_RESOURCE_NAME,
+                chatRoom,
+                PlaygroundResourceAction.SEND,
+                chatRoomEnricher(chatRoom.getId()));
 
         ChatMessage chatMessageToSave = convertSendMessageRequestToChatMessage(request, principal);
         ChatMessage savedMessage = chatMessageRepository.save(chatMessageToSave);
@@ -157,9 +233,14 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         }
 
         ChatRoom chatRoom = chatMessage.getRoom();
-        boolean isChatRoomMember = chatRoomMemberRepository
-                .findByChatRoomIdAndUserId(chatRoom.getId(), principal.id())
-                .isPresent();
+
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                CHAT_MESSAGE_RESOURCE_NAME,
+                textChatMessage,
+                PlaygroundResourceAction.UPDATE,
+                chatMessageEnricher(textChatMessage, chatRoom.getId()));
 
         TextChatMessage savedMessage = updateTextMessage(textChatMessage, textRequest);
 
@@ -195,9 +276,14 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         }
 
         ChatRoom chatRoom = chatMessage.getRoom();
-        boolean isChatRoomMember = chatRoomMemberRepository
-                .findByChatRoomIdAndUserId(chatRoom.getId(), principal.id())
-                .isPresent();
+
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                CHAT_MESSAGE_RESOURCE_NAME,
+                userChatMessage,
+                PlaygroundResourceAction.DELETE,
+                chatMessageEnricher(userChatMessage, chatRoom.getId()));
 
         userChatMessage.setDeletedDate(Instant.now());
 

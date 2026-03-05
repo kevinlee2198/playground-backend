@@ -11,13 +11,20 @@ import com.wilton.playground.notification.controller.dto.CreateDirectMessageInpu
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateGroupChatInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateGroupChatResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeaveChatRoomInputGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeaveChatRoomResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.RemoveChatRoomMemberInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.RemoveChatRoomMemberResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.RenameChatRoomInputGraphQLDto;
+import com.wilton.playground.notification.controller.dto.RenameChatRoomResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.UpdateChatRoomMemberRoleInputGraphQLDto;
+import com.wilton.playground.notification.controller.dto.UpdateChatRoomMemberRoleResponseGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
+import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -192,6 +199,42 @@ public class ChatRoomController {
         RemoveChatRoomMemberResponseGraphQLDto response = new RemoveChatRoomMemberResponseGraphQLDto();
         response.setChatRoomId(input.chatRoomId());
         response.setUserId(input.userId());
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public RenameChatRoomResponseGraphQLDto renameChatRoom(
+            @Argument RenameChatRoomInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        ChatRoom chatRoom = chatRoomService.renameChatRoom(input.chatRoomId(), input.name(), principal);
+        RenameChatRoomResponseGraphQLDto response = new RenameChatRoomResponseGraphQLDto();
+        response.setChatRoom(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public LeaveChatRoomResponseGraphQLDto leaveChatRoom(
+            @Argument LeaveChatRoomInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        chatRoomService.leaveChatRoom(input.chatRoomId(), principal);
+        LeaveChatRoomResponseGraphQLDto response = new LeaveChatRoomResponseGraphQLDto();
+        response.setChatRoomId(input.chatRoomId());
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public UpdateChatRoomMemberRoleResponseGraphQLDto updateChatRoomMemberRole(
+            @Argument UpdateChatRoomMemberRoleInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        UpdateChatRoomMemberRoleResult result =
+                chatRoomService.updateChatRoomMemberRole(input.chatRoomId(), input.userId(), input.role(), principal);
+        UpdateChatRoomMemberRoleResponseGraphQLDto response = new UpdateChatRoomMemberRoleResponseGraphQLDto();
+        response.setMember(conversionService.convert(result.member(), ChatRoomMemberGraphQLDto.class));
+        if (result.previousOwner() != null) {
+            response.setPreviousOwner(
+                    conversionService.convert(result.previousOwner(), ChatRoomMemberGraphQLDto.class));
+        }
         return response;
     }
 }

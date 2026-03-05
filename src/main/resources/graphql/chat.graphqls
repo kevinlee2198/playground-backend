@@ -356,3 +356,33 @@ type ChatRoomMemberRemovedEvent implements ChatEvent {
     createdDate: DateTime!
     userId: ID!
 }
+
+input RenameChatRoomInput {
+    chatRoomId: ID!
+    name: String!
+}
+
+type RenameChatRoomResponse {
+    chatRoom: ChatRoom!
+}
+
+input LeaveChatRoomInput {
+    chatRoomId: ID!
+}
+
+type LeaveChatRoomResponse {
+    chatRoomId: ID!
+}
+
+input UpdateChatRoomMemberRoleInput {
+    chatRoomId: ID!
+    userId: ID!
+    role: ChatRoomRole!
+}
+
+type UpdateChatRoomMemberRoleResponse {
+    """The updated ChatRoomMember record."""
+    member: ChatRoomMember!
+    """Only populated when transferring ownership — the previous owner's updated record (now a Member)."""
+    previousOwner: ChatRoomMember
+}
