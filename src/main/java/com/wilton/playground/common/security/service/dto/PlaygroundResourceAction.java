@@ -13,7 +13,12 @@ public enum PlaygroundResourceAction {
     REMOVE,
     CONFIRM,
     ADD_PLAYER,
-    REMOVE_PLAYER;
+    REMOVE_PLAYER,
+    PROMOTE,
+    DEMOTE,
+    TRANSFER,
+    LEAVE,
+    SEND;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

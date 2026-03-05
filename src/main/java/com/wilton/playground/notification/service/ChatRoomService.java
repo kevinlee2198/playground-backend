@@ -1,12 +1,14 @@
 package com.wilton.playground.notification.service;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.notification.ChatRoomRole;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
+import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.Optional;
 import java.util.Set;
@@ -33,4 +35,16 @@ public interface ChatRoomService {
     Optional<ChatRoomMember> removeChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal);
 
     Optional<DirectMessageChatRoom> getDirectMessageChatRoom(String otherUserId, PlaygroundPrincipal principal);
+
+    ChatRoom renameChatRoom(Long chatRoomId, String name, PlaygroundPrincipal principal);
+
+    /**
+     * Unified role update operation. Covers promote (MEMBER→ADMIN), demote (ADMIN→MEMBER), and
+     * ownership transfer (X→OWNER, which also demotes the current Owner to MEMBER). Only the Owner
+     * can change roles. Not applicable to direct message chat rooms.
+     */
+    UpdateChatRoomMemberRoleResult updateChatRoomMemberRole(
+            Long chatRoomId, String userId, ChatRoomRole newRole, PlaygroundPrincipal principal);
+
+    void leaveChatRoom(Long chatRoomId, PlaygroundPrincipal principal);
 }

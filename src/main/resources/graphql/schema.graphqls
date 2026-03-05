@@ -338,6 +338,20 @@ type Mutation {
   """
   removeChatRoomMember(input: RemoveChatRoomMemberInput !): RemoveChatRoomMemberResponse!
   """
+  Rename a group chat room. Only the Owner or Admin may rename.
+  """
+  renameChatRoom(input: RenameChatRoomInput!): RenameChatRoomResponse!
+  """
+  Update a chat room member's role. Covers promote (MEMBER→ADMIN), demote (ADMIN→MEMBER),
+  and ownership transfer (X→OWNER, which also demotes the current Owner to MEMBER).
+  Only the Owner can change roles. Not applicable to direct message chat rooms.
+  """
+  updateChatRoomMemberRole(input: UpdateChatRoomMemberRoleInput!): UpdateChatRoomMemberRoleResponse!
+  """
+  Leave a group chat room. The Owner must transfer ownership before leaving.
+  """
+  leaveChatRoom(input: LeaveChatRoomInput!): LeaveChatRoomResponse!
+  """
   Send a chat message
   """
   sendChatMessage(input: SendChatMessageInput!): SendChatMessageResponse!

@@ -1,0 +1,39 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - common_roles
+    - chat_roles
+  resource: "chat-message"
+  rules:
+    # System role can do everything
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # Any chat room member can read messages and send messages
+    - actions:
+        - read
+        - send
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - chat_room_member
+
+    # Only the message sender (message_author) can edit (update) their own message
+    - actions:
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - message_author
+
+    # The message sender OR a chat room Owner/Admin can delete a message
+    - actions:
+        - delete
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - message_author
+        - chat_room_owner
+        - chat_room_admin
