@@ -25,6 +25,7 @@ import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.repository.DirectMessageChatRoomRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatRoomService;
+import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -712,6 +713,117 @@ public class ChatRoomServiceImplTest {
                     IllegalArgumentException.class,
                     () -> chatRoomService.updateChatRoomMemberRole(
                             1L, "admin-user", ChatRoomRole.ADMIN, createPrincipal("owner-user")));
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // createDirectMessage
+    // -------------------------------------------------------------------------
+
+    @Nested
+    class CreateDirectMessage {
+
+        @Test
+        void noBlockRelationship_createsDmSuccessfully() {
+            PlaygroundPrincipal principal = createPrincipal("user-a");
+            DirectMessageChatRoom savedRoom = createDmChatRoom(1L);
+            ChatRoomMember ownerMember = createMember(10L, "user-a", ChatRoomRole.OWNER);
+            ChatRoomMember otherMember = createMember(11L, "user-b", ChatRoomRole.MEMBER);
+
+            stubPermissionAlwaysAllowed();
+            when(friendshipService.isEitherUserBlocked("user-a", "user-b")).thenReturn(false);
+            when(directMessageChatRoomRepository.findByMembersUserId("user-a")).thenReturn(List.of());
+            when(chatRoomRepository.save(any(DirectMessageChatRoom.class))).thenReturn(savedRoom);
+            when(playgroundUserRepository.getReferenceById("user-a")).thenReturn(createUser("user-a"));
+            when(playgroundUserRepository.getReferenceById("user-b")).thenReturn(createUser("user-b"));
+            when(chatRoomMemberRepository.save(any(ChatRoomMember.class)))
+                    .thenReturn(ownerMember)
+                    .thenReturn(otherMember);
+
+            CreateDirectMessageRequest request = new CreateDirectMessageRequest();
+            request.setUserId("user-b");
+
+            DirectMessageChatRoom result = chatRoomService.createDirectMessage(request, principal);
+
+            assertNotNull(result);
+            verify(chatRoomRepository).save(any(DirectMessageChatRoom.class));
+        }
+
+        @Test
+        void principalBlockedOtherUser_throwsAccessDeniedException() {
+            PlaygroundPrincipal principal = createPrincipal("user-a");
+
+            stubPermissionAlwaysAllowed();
+            when(friendshipService.isEitherUserBlocked("user-a", "user-b")).thenReturn(true);
+
+            CreateDirectMessageRequest request = new CreateDirectMessageRequest();
+            request.setUserId("user-b");
+
+            assertThrows(AccessDeniedException.class, () -> chatRoomService.createDirectMessage(request, principal));
+
+            verify(chatRoomRepository, never()).save(any(DirectMessageChatRoom.class));
+        }
+
+        @Test
+        void otherUserBlockedPrincipal_throwsAccessDeniedException() {
+            PlaygroundPrincipal principal = createPrincipal("user-a");
+
+            stubPermissionAlwaysAllowed();
+            when(friendshipService.isEitherUserBlocked("user-a", "user-b")).thenReturn(true);
+
+            CreateDirectMessageRequest request = new CreateDirectMessageRequest();
+            request.setUserId("user-b");
+
+            assertThrows(AccessDeniedException.class, () -> chatRoomService.createDirectMessage(request, principal));
+
+            verify(chatRoomRepository, never()).save(any(DirectMessageChatRoom.class));
+        }
+
+        @Test
+        void existingDmAlreadyExists_returnsExistingDm_idempotent() {
+            PlaygroundPrincipal principal = createPrincipal("user-a");
+            DirectMessageChatRoom existingRoom = createDmChatRoom(1L);
+            ChatRoomMember memberA = createMember(10L, "user-a", ChatRoomRole.OWNER);
+            ChatRoomMember memberB = createMember(11L, "user-b", ChatRoomRole.MEMBER);
+            existingRoom.setMembers(Set.of(memberA, memberB));
+
+            stubPermissionAlwaysAllowed();
+            when(friendshipService.isEitherUserBlocked("user-a", "user-b")).thenReturn(false);
+            when(directMessageChatRoomRepository.findByMembersUserId("user-a")).thenReturn(List.of(existingRoom));
+
+            CreateDirectMessageRequest request = new CreateDirectMessageRequest();
+            request.setUserId("user-b");
+
+            DirectMessageChatRoom result = chatRoomService.createDirectMessage(request, principal);
+
+            assertNotNull(result);
+            assertEquals(1L, result.getId());
+            verify(chatRoomRepository, never()).save(any(DirectMessageChatRoom.class));
+        }
+
+        @Test
+        void acceptedFriendship_createsDmSuccessfully() {
+            PlaygroundPrincipal principal = createPrincipal("user-a");
+            DirectMessageChatRoom savedRoom = createDmChatRoom(1L);
+            ChatRoomMember ownerMember = createMember(10L, "user-a", ChatRoomRole.OWNER);
+            ChatRoomMember otherMember = createMember(11L, "user-b", ChatRoomRole.MEMBER);
+
+            stubPermissionAlwaysAllowed();
+            when(friendshipService.isEitherUserBlocked("user-a", "user-b")).thenReturn(false);
+            when(directMessageChatRoomRepository.findByMembersUserId("user-a")).thenReturn(List.of());
+            when(chatRoomRepository.save(any(DirectMessageChatRoom.class))).thenReturn(savedRoom);
+            when(playgroundUserRepository.getReferenceById("user-a")).thenReturn(createUser("user-a"));
+            when(playgroundUserRepository.getReferenceById("user-b")).thenReturn(createUser("user-b"));
+            when(chatRoomMemberRepository.save(any(ChatRoomMember.class)))
+                    .thenReturn(ownerMember)
+                    .thenReturn(otherMember);
+
+            CreateDirectMessageRequest request = new CreateDirectMessageRequest();
+            request.setUserId("user-b");
+
+            DirectMessageChatRoom result = chatRoomService.createDirectMessage(request, principal);
+
+            assertNotNull(result);
         }
     }
 

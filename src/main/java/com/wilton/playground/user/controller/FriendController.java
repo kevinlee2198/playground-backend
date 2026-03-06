@@ -5,12 +5,18 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.AcceptFriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.AcceptFriendRequestResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.BlockUserInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.BlockUserResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.CancelFriendRequestInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.CancelFriendRequestResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.DeclineFriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.DeclineFriendRequestResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
 import com.wilton.playground.user.controller.dto.FriendshipGraphQLDto;
 import com.wilton.playground.user.controller.dto.SendFriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.SendFriendRequestResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.UnblockUserInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.UnblockUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -102,6 +108,38 @@ public class FriendController {
             @Argument UnfriendRequestInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Optional<Friendship> deletedFriendship = friendshipService.unfriend(input.userId(), principal);
         UnfriendResponseGraphQLDto response = new UnfriendResponseGraphQLDto();
+        deletedFriendship.ifPresent(friendship ->
+                response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class)));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public CancelFriendRequestResponseGraphQLDto cancelFriendRequest(
+            @Argument CancelFriendRequestInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Friendship friendship = friendshipService.cancelFriendRequest(input.addresseeId(), principal);
+        CancelFriendRequestResponseGraphQLDto response = new CancelFriendRequestResponseGraphQLDto();
+        response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public BlockUserResponseGraphQLDto blockUser(
+            @Argument BlockUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Friendship friendship = friendshipService.blockUser(input.userId(), principal);
+        BlockUserResponseGraphQLDto response = new BlockUserResponseGraphQLDto();
+        response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+        return response;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public UnblockUserResponseGraphQLDto unblockUser(
+            @Argument UnblockUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Optional<Friendship> deletedFriendship = friendshipService.unblockUser(input.userId(), principal);
+        UnblockUserResponseGraphQLDto response = new UnblockUserResponseGraphQLDto();
         deletedFriendship.ifPresent(friendship ->
                 response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class)));
         return response;

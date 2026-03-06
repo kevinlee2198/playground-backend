@@ -149,11 +149,8 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
         String otherUserId = request.getUserId();
 
-        // Validate friendship
-        Set<String> usersToAdd = filterUsersFromCreateChatRoomRequest(Set.of(otherUserId), principal);
-        if (usersToAdd.isEmpty()) {
-            throw new IllegalArgumentException("Cannot create direct message with this user");
-        }
+        // Check that neither user has blocked the other
+        validateCanCreateDirectMessage(otherUserId, principal);
 
         // Idempotent: return existing DM if one exists
         Optional<DirectMessageChatRoom> existingDm = findDirectMessageBetweenUsers(principal.id(), otherUserId);
@@ -167,6 +164,12 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
         createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, otherUserId);
         return savedChatRoom;
+    }
+
+    private void validateCanCreateDirectMessage(String otherUserId, PlaygroundPrincipal principal) {
+        if (friendshipService.isEitherUserBlocked(principal.id(), otherUserId)) {
+            throw new AccessDeniedException("Cannot create direct message: one of the users has blocked the other");
+        }
     }
 
     @Override

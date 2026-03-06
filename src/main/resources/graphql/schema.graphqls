@@ -317,6 +317,24 @@ type Mutation {
   """
   unfriend(input: UnfriendRequestInput!): UnfriendResponse!
   """
+  Cancel a pending friend request you sent.
+  Only the requester can cancel; only works on PENDING requests.
+  """
+  cancelFriendRequest(input: CancelFriendRequestInput!): CancelFriendRequestResponse!
+  """
+  Block a user.
+  Any logged-in user can block anyone. Works regardless of current
+  friendship status (friends, pending, no relationship).
+  The blocked record is stored with the caller as requester.
+  """
+  blockUser(input: BlockUserInput!): BlockUserResponse!
+  """
+  Unblock a user you previously blocked.
+  Only the person who initiated the block can unblock.
+  The other person is not notified.
+  """
+  unblockUser(input: UnblockUserInput!): UnblockUserResponse!
+  """
   Read notifications for the current user
   """
   readNotifications(input: ReadNotificationsInput!): ReadNotificationsResponse!

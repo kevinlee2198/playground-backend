@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -163,6 +164,10 @@ public class FriendshipServiceImpl implements FriendshipService {
 
         Friendship existingFriendship = friendshipOptional.get();
 
+        if (!existingFriendship.getAddressee().getId().equals(principal.id())) {
+            throw new AccessDeniedException("Only the addressee of a friend request can accept it");
+        }
+
         switch (existingFriendship.getFriendshipStatus()) {
             case ACCEPTED -> updatedFriendship = existingFriendship;
             case PENDING -> {
@@ -202,6 +207,10 @@ public class FriendshipServiceImpl implements FriendshipService {
 
         Friendship existingFriendship = friendshipOptional.get();
 
+        if (!existingFriendship.getAddressee().getId().equals(principal.id())) {
+            throw new AccessDeniedException("Only the addressee of a friend request can decline it");
+        }
+
         switch (existingFriendship.getFriendshipStatus()) {
             case ACCEPTED -> throw new IllegalStateException("Cannot delince an accepted friend request");
             case PENDING -> {
@@ -222,6 +231,9 @@ public class FriendshipServiceImpl implements FriendshipService {
     @Override
     @Transactional
     public Optional<Friendship> unfriend(String addresseeId, PlaygroundPrincipal principal) {
+        if (addresseeId.equals(principal.id())) {
+            throw new IllegalArgumentException("Cannot unfriend yourself");
+        }
         Optional<Friendship> friendshipOptional =
                 friendshipRepository.findByRequesterIdAndAddresseeIdOrRequesterIdAndAddresseeId(
                         principal.id(), addresseeId, addresseeId, principal.id());
@@ -245,9 +257,12 @@ public class FriendshipServiceImpl implements FriendshipService {
 
     @Override
     @Transactional
-    public Friendship blockFriend(String addresseeId, PlaygroundPrincipal principal) {
+    public Friendship blockUser(String userId, PlaygroundPrincipal principal) {
+        if (userId.equals(principal.id())) {
+            throw new IllegalArgumentException("Cannot block yourself");
+        }
         Optional<Friendship> friendshipRequestedByPrincipal =
-                friendshipRepository.findByRequesterIdAndAddresseeId(principal.id(), addresseeId);
+                friendshipRepository.findByRequesterIdAndAddresseeId(principal.id(), userId);
 
         if (friendshipRequestedByPrincipal.isPresent()) {
             friendshipRequestedByPrincipal.get().setFriendshipStatus(FriendshipStatus.BLOCKED);
@@ -255,27 +270,72 @@ public class FriendshipServiceImpl implements FriendshipService {
         }
 
         Optional<Friendship> friendshipAddressedToPrincipal =
-                friendshipRepository.findByRequesterIdAndAddresseeId(addresseeId, principal.id());
+                friendshipRepository.findByRequesterIdAndAddresseeId(userId, principal.id());
         if (friendshipAddressedToPrincipal.isPresent()) {
-            return blockFriendshipAddressedToPrincipal(friendshipAddressedToPrincipal.get(), principal);
+            return transferBlockToPrincipalPerspective(friendshipAddressedToPrincipal.get(), principal);
         }
 
-        return createBlockedFriendship(addresseeId, principal);
+        return createBlockedFriendship(userId, principal);
     }
 
-    private Friendship blockFriendshipAddressedToPrincipal(Friendship friendship, PlaygroundPrincipal principal) {
+    @Override
+    @Transactional
+    public Friendship cancelFriendRequest(String addresseeId, PlaygroundPrincipal principal) {
+        Optional<Friendship> friendshipOptional =
+                friendshipRepository.findByRequesterIdAndAddresseeId(principal.id(), addresseeId);
+        if (friendshipOptional.isEmpty()) {
+            throw new ResourceNotFoundException("friend_request", "addressee", addresseeId);
+        }
+
+        Friendship friendship = friendshipOptional.get();
+        if (friendship.getFriendshipStatus() != FriendshipStatus.PENDING) {
+            throw new IllegalStateException("Cannot cancel a friend request that is not PENDING");
+        }
+
+        friendshipRepository.delete(friendship);
+        return friendship;
+    }
+
+    @Override
+    @Transactional
+    public Optional<Friendship> unblockUser(String blockedUserId, PlaygroundPrincipal principal) {
+        Optional<Friendship> outgoingBlock = friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
+                principal.id(), blockedUserId, FriendshipStatus.BLOCKED);
+
+        if (outgoingBlock.isPresent()) {
+            Friendship friendship = outgoingBlock.get();
+            friendshipRepository.delete(friendship);
+            return Optional.of(friendship);
+        }
+
+        Optional<Friendship> incomingBlock = friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
+                blockedUserId, principal.id(), FriendshipStatus.BLOCKED);
+
+        if (incomingBlock.isPresent()) {
+            throw new AccessDeniedException("You cannot unblock a user who blocked you");
+        }
+
+        throw new ResourceNotFoundException("blocked_user", "userId", blockedUserId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isEitherUserBlocked(String userId1, String userId2) {
+        return friendshipRepository
+                .findByRequesterIdAndAddresseeIdOrRequesterIdAndAddresseeId(userId1, userId2, userId2, userId1)
+                .map(f -> f.getFriendshipStatus() == FriendshipStatus.BLOCKED)
+                .orElse(false);
+    }
+
+    private Friendship transferBlockToPrincipalPerspective(Friendship friendship, PlaygroundPrincipal principal) {
         if (Objects.requireNonNull(friendship.getFriendshipStatus()) == FriendshipStatus.BLOCKED) {
-            return friendship; // can't block someone who already blocked you
+            throw new AccessDeniedException("You cannot block a user who has blocked you");
         }
         return createAndSaveFriendship(
                 principal.id(), friendship.getRequester().getId(), FriendshipStatus.BLOCKED, friendship);
     }
 
     private Friendship createBlockedFriendship(String addresseeId, PlaygroundPrincipal principal) {
-        Friendship friendship = new Friendship();
-        friendship.setRequester(playgroundUserService.getUserStrict(principal.id()));
-        friendship.setAddressee(playgroundUserService.getUserStrict(addresseeId));
-        friendship.setFriendshipStatus(FriendshipStatus.BLOCKED);
         return createAndSaveFriendship(principal.id(), addresseeId, FriendshipStatus.BLOCKED, new Friendship());
     }
 

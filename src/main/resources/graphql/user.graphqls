@@ -144,6 +144,35 @@ type UnfriendResponse {
     friendship: Friendship
 }
 
+input CancelFriendRequestInput {
+    """The user to whom the pending friend request was sent."""
+    addresseeId: ID!
+}
+
+type CancelFriendRequestResponse {
+    friendship: Friendship!
+}
+
+input BlockUserInput {
+    userId: ID!
+}
+
+type BlockUserResponse {
+    friendship: Friendship!
+}
+
+input UnblockUserInput {
+    userId: ID!
+}
+
+type UnblockUserResponse {
+    """
+    The friendship relationship after unblocking, or null if there was no
+    relationship to restore (e.g., there was no prior friendship).
+    """
+    friendship: Friendship
+}
+
 interface Notification implements Node {
     id: ID!
     isRead: Boolean!
