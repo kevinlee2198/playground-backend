@@ -1,5 +1,8 @@
 package com.wilton.playground.core.controller;
 
+import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.LivestreamNotFoundError;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.controller.dto.EndLivestreamInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.EndLivestreamResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.LivestreamGraphQLDto;
@@ -34,37 +37,52 @@ public class LivestreamController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public StartLivestreamResponseGraphQLDto startLivestream(
+    public Object startLivestream(
             @Argument StartLivestreamInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        Livestream livestream = livestreamService.startLivestream(
-                conversionService.convert(input, StartLivestreamRequest.class), playgroundPrincipal);
-        StartLivestreamResponseGraphQLDto response = new StartLivestreamResponseGraphQLDto();
-        response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
-        return response;
+        try {
+            Livestream livestream = livestreamService.startLivestream(
+                    conversionService.convert(input, StartLivestreamRequest.class), playgroundPrincipal);
+            StartLivestreamResponseGraphQLDto response = new StartLivestreamResponseGraphQLDto();
+            response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            if ("game".equals(e.getResourceName())) {
+                return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+            }
+            throw e;
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public EndLivestreamResponseGraphQLDto endLivestream(
+    public Object endLivestream(
             @Argument EndLivestreamInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        Livestream livestream = livestreamService.endLivestream(
-                conversionService.convert(input, EndLivestreamRequest.class), playgroundPrincipal);
-        EndLivestreamResponseGraphQLDto response = new EndLivestreamResponseGraphQLDto();
-        response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
-        return response;
+        try {
+            Livestream livestream = livestreamService.endLivestream(
+                    conversionService.convert(input, EndLivestreamRequest.class), playgroundPrincipal);
+            EndLivestreamResponseGraphQLDto response = new EndLivestreamResponseGraphQLDto();
+            response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new LivestreamNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UpdateLivestreamResponseGraphQLDto updateLivestream(
+    public Object updateLivestream(
             @Argument UpdateLivestreamInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        Livestream livestream = livestreamService.updateLivestream(
-                conversionService.convert(input, UpdateLivestreamRequest.class), playgroundPrincipal);
-        UpdateLivestreamResponseGraphQLDto response = new UpdateLivestreamResponseGraphQLDto();
-        response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
-        return response;
+        try {
+            Livestream livestream = livestreamService.updateLivestream(
+                    conversionService.convert(input, UpdateLivestreamRequest.class), playgroundPrincipal);
+            UpdateLivestreamResponseGraphQLDto response = new UpdateLivestreamResponseGraphQLDto();
+            response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new LivestreamNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        }
     }
 }

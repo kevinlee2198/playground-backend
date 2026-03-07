@@ -32,6 +32,14 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("AddPlayersToTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemovePlayerFromTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemovePlayersFromTeamInstanceResult", b -> b.typeResolver(resolver));
+            // Player unions
+            wiringBuilder.type("CreatePlayerResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdatePlayerResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeletePlayerResult", b -> b.typeResolver(resolver));
+            // Livestream unions
+            wiringBuilder.type("StartLivestreamResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("EndLivestreamResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateLivestreamResult", b -> b.typeResolver(resolver));
         };
     }
 

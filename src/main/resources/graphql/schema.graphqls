@@ -208,15 +208,15 @@ type Mutation {
   """
   Create a new player.
   """
-  createPlayer(input: CreatePlayerInput!): CreatePlayerResponse!
+  createPlayer(input: CreatePlayerInput!): CreatePlayerResult!
   """
   Update an existing player.
   """
-  updatePlayer(input: UpdatePlayerInput!): UpdatePlayerResponse!
+  updatePlayer(input: UpdatePlayerInput!): UpdatePlayerResult!
   """
   Delete a player.
   """
-  deletePlayer(input: DeletePlayerInput!): DeletePlayerResponse!
+  deletePlayer(input: DeletePlayerInput!): DeletePlayerResult!
   """
   Create a game.
   """
@@ -291,15 +291,15 @@ type Mutation {
   """
   Start a livestream on a game
   """
-  startLivestream(input: StartLivestreamInput!): StartLivestreamResponse!
+  startLivestream(input: StartLivestreamInput!): StartLivestreamResult!
   """
   End a livestream on a game
   """
-  endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
+  endLivestream(input: EndLivestreamInput!): EndLivestreamResult!
   """
   Update a livestream's title or description. Only the streamer can do this.
   """
-  updateLivestream(input: UpdateLivestreamInput!): UpdateLivestreamResponse!
+  updateLivestream(input: UpdateLivestreamInput!): UpdateLivestreamResult!
   """
   Add a friend.
   """
