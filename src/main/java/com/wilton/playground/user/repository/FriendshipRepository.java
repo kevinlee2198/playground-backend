@@ -20,6 +20,15 @@ public interface FriendshipRepository extends JpaRepository<Friendship, String>,
     Optional<Friendship> findByRequesterIdAndAddresseeIdOrRequesterIdAndAddresseeId(
             String requesterId1, String addresseeId1, String requesterId2, String addresseeId2);
 
+    Window<Friendship> findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
+            String requesterId,
+            FriendshipStatus status1,
+            String addresseeId,
+            FriendshipStatus status2,
+            ScrollPosition position,
+            Limit limit,
+            Sort sort);
+
     Window<Friendship> findByRequesterIdAndAddresseeIdInOrAddresseeIdAndRequesterIdIn(
             String userId,
             Set<String> userIds,
