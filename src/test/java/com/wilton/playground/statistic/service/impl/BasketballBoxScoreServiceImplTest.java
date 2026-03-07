@@ -31,6 +31,7 @@ import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.BlockedUserContext;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Field;
 import java.time.Instant;
@@ -79,6 +80,9 @@ public class BasketballBoxScoreServiceImplTest {
     private GameParticipantUserIdResolver gameParticipantUserIdResolver;
 
     @Mock
+    private BlockedUserContext blockedUserContext;
+
+    @Mock
     private EntityManager entityManager;
 
     @BeforeEach
@@ -91,7 +95,8 @@ public class BasketballBoxScoreServiceImplTest {
                 playerRepository,
                 publisher,
                 permissionService,
-                gameParticipantUserIdResolver);
+                gameParticipantUserIdResolver,
+                blockedUserContext);
         Field emField = BasketballBoxScoreServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
         emField.set(impl, entityManager);

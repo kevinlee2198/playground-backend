@@ -1,6 +1,6 @@
 package com.wilton.playground.statistic.service.impl;
 
-import static com.wilton.playground.common.security.SecurityUtil.buildPermissionActionsOnResource;
+import static com.wilton.playground.common.security.SecurityUtil.assertBatchPermitted;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.security.SecurityUtil.convertPlaygroundUserToPermissionPrincipal;
 
@@ -9,15 +9,15 @@ import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
+import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
+import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
-import com.wilton.playground.core.service.AbstractConnectionService;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
@@ -25,6 +25,8 @@ import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.service.dto.AbstractStatisticSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
+import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,15 +43,16 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.security.access.AccessDeniedException;
 
-public abstract class AbstractStatisticService<T extends AbstractStatistic, S extends AbstractStatisticSaveRequest>
-        extends AbstractConnectionService<T, AbstractStatisticService.StatisticFetchQuery> {
+public abstract class AbstractStatisticService<T extends AbstractStatistic, S extends AbstractStatisticSaveRequest> {
+    protected final String resourceName;
     protected final SportType sportType;
+    protected final PermissionService permissionService;
     protected final GameService gameService;
     protected final PlayerRepository playerRepository;
     protected final GameParticipantService gameParticipantService;
     protected final GameParticipantUserIdResolver gameParticipantUserIdResolver;
+    protected final BlockedUserContext blockedUserContext;
 
     protected AbstractStatisticService(
             String resourceName,
@@ -58,21 +61,36 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             GameParticipantService gameParticipantService,
             PlayerRepository playerRepository,
             PermissionService permissionService,
-            GameParticipantUserIdResolver gameParticipantUserIdResolver) {
-        super(resourceName, permissionService);
+            GameParticipantUserIdResolver gameParticipantUserIdResolver,
+            BlockedUserContext blockedUserContext) {
+        this.resourceName = resourceName;
         this.sportType = sportType;
         this.gameService = gameService;
         this.playerRepository = playerRepository;
         this.gameParticipantService = gameParticipantService;
+        this.permissionService = permissionService;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
+        this.blockedUserContext = blockedUserContext;
     }
 
-    protected Window<T> getStatistics(StatisticFetchQuery fetchQuery, PlaygroundPrincipal principal) {
-        if (CollectionUtils.isEmpty(fetchQuery.getGameIds()) && CollectionUtils.isEmpty(fetchQuery.getPlayerIds())) {
+    protected Window<T> getStatistics(
+            Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal) {
+        if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) {
             return Window.from(Collections.emptyList(), item -> ScrollPosition.offset());
         }
 
-        return super.getEntityWithPermissionCheck(fetchQuery, principal);
+        PermissionPrincipal permPrincipal = buildPrincipalWithBlockedIds(principal);
+        PlanResourcesResult plan = permissionService.planResources(permPrincipal, resourceName, "read");
+        QueryPlanResult<T> result = JpaQueryPlanAdapter.toSpecification(plan, Map.of());
+
+        return switch (result) {
+            case QueryPlanResult.AlwaysDenied<?> denied ->
+                Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+            case QueryPlanResult.AlwaysAllowed<?> allowed -> fetchFromDb(gameIds, playerIds, scrollable);
+            case QueryPlanResult.Conditional<?> conditional ->
+                throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + resourceName + " READ. "
+                        + "Statistic policies should produce ALWAYS_ALLOWED for read.");
+        };
     }
 
     protected List<T> convertSaveRequestsToEntities(Set<S> saveRequests, PlaygroundPrincipal principal) {
@@ -158,46 +176,44 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
         Limit batchLimit = Limit.of(100);
         Sort stableSort = Sort.by("game.id", "player.id");
-        StatisticFetchQuery fetchQuery = new StatisticFetchQuery(
-                gameIds, playerIds, new Scrollable(ScrollPosition.keyset(), batchLimit, stableSort));
-
-        PermissionPrincipal permissionPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
+        Scrollable scrollable = new Scrollable(ScrollPosition.keyset(), batchLimit, stableSort);
 
         List<T> deletedEntities = new ArrayList<>();
 
         while (true) {
             // We use .keyset() (start) repeatedly because we are deleting the items we just found.
-            Window<T> window = fetchFromDb(fetchQuery);
+            Window<T> window = fetchFromDb(gameIds, playerIds, scrollable);
 
             if (window.isEmpty()) {
                 break;
             }
 
-            Map<String, Boolean> canDeleteMap =
-                    checkBatchPermissions(window.getContent(), permissionPrincipal, PlaygroundResourceAction.DELETE);
+            assertBatchPermitted(
+                    permissionService,
+                    principal,
+                    resourceName,
+                    window.getContent(),
+                    PlaygroundResourceAction.DELETE,
+                    entity -> {
+                        Game game = entity.getGame();
+                        Set<String> participantUserIds =
+                                gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+                        Player player = entity.getPlayer();
+                        String targetPlayerUserId = (player != null && player.getPlaygroundUser() != null)
+                                ? player.getPlaygroundUser().getId()
+                                : null;
+                        return statisticEnricher(game, participantUserIds, targetPlayerUserId);
+                    },
+                    "User is not authorized to delete one or more statistics");
 
-            List<Long> idsToDelete = new ArrayList<>();
-            for (T item : window) {
-                if (!canDeleteMap.getOrDefault(item.getId().toString(), false)) {
-                    throw new AccessDeniedException(String.format(
-                            "User cannot delete box score [Player: %d, Game: %d]",
-                            item.getPlayer().getId(), item.getGame().getId()));
-                }
-                idsToDelete.add(item.getId());
-                deletedEntities.add(item);
-            }
-
+            List<Long> idsToDelete = window.getContent().stream().map(T::getId).toList();
+            deletedEntities.addAll(window.getContent());
             deleteEntities(idsToDelete);
         }
 
         return deletedEntities;
     }
 
-    /**
-     * Builds a ResourceAttributeEnricher with all attributes needed for statistic authorization.
-     * All conditions — finalization guard, self-report mode, target player check — are evaluated
-     * by Cerbos using these attributes.
-     */
     private ResourceAttributeEnricher statisticEnricher(
             Game game, Set<String> participantUserIds, String targetPlayerUserId) {
         return () -> {
@@ -217,23 +233,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             }
             return attrs;
         };
-    }
-
-    /**
-     * Overrides the base buildPermissionCheck to inject game-level authorization attributes
-     * required by the basketball-box-score Cerbos policy (game_organizer_id, game_participant_ids).
-     * The game context is populated using the entity's game relationship.
-     */
-    @Override
-    protected PermissionActionsOnResource buildPermissionCheck(T entity, PlaygroundResourceAction action) {
-        Game game = entity.getGame();
-        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
-        Player player = entity.getPlayer();
-        String targetPlayerUserId = (player != null && player.getPlaygroundUser() != null)
-                ? player.getPlaygroundUser().getId()
-                : null;
-        ResourceAttributeEnricher enricher = statisticEnricher(game, participantUserIds, targetPlayerUserId);
-        return buildPermissionActionsOnResource(resourceName, entity, action, enricher);
     }
 
     private Map<Long, Game> getGamesAndValidateType(Set<Long> gameIds, SportType sportType) {
@@ -282,30 +281,30 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         };
     }
 
+    private PermissionPrincipal buildPrincipalWithBlockedIds(PlaygroundPrincipal principal) {
+        PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
+        Set<String> blockedIds = blockedUserContext.getBlockedUserIds(principal.id());
+        if (!blockedIds.isEmpty()) {
+            return PermissionPrincipal.builder()
+                    .id(permPrincipal.getId())
+                    .roles(permPrincipal.getRoles())
+                    .attributes(Map.of(
+                            "blocked_user_ids",
+                            PermissionAttribute.listValue(blockedIds.stream()
+                                    .map(PermissionAttribute::stringValue)
+                                    .toList())))
+                    .build();
+        }
+        return permPrincipal;
+    }
+
     protected abstract T createNewStatisticEntity(S req, Game game, Player player);
 
     protected abstract T updateStatisticEntity(T entity, S req);
-    // Abstract Methods
+
     protected abstract List<T> findAllByGameAndPlayerIdPairs(Set<StatisticEntityId> idsToFind);
 
     protected abstract void deleteEntities(List<Long> ids);
 
-    protected static class StatisticFetchQuery extends AbstractConnectionService.FetchQuery {
-        private final Set<Long> gameIds;
-        private final Set<Long> playerIds;
-
-        protected StatisticFetchQuery(Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable) {
-            super(scrollable);
-            this.gameIds = gameIds;
-            this.playerIds = playerIds;
-        }
-
-        public Set<Long> getGameIds() {
-            return gameIds;
-        }
-
-        public Set<Long> getPlayerIds() {
-            return playerIds;
-        }
-    }
+    protected abstract Window<T> fetchFromDb(Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable);
 }
