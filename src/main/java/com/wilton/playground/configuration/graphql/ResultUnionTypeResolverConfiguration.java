@@ -59,6 +59,15 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("SendChatMessageResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UpdateChatMessageResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("DeleteChatMessageResult", b -> b.typeResolver(resolver));
+            // Notification unions
+            wiringBuilder.type("ReadNotificationsResult", b -> b.typeResolver(resolver));
+            // Statistic unions
+            wiringBuilder.type("SaveBasketballBoxScoreResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SaveBasketballBoxScoresResult", b -> b.typeResolver(resolver));
+            // Resource unions
+            wiringBuilder.type("RequestUploadResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("ConfirmUploadResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeleteResourceResult", b -> b.typeResolver(resolver));
         };
     }
 

@@ -248,3 +248,9 @@ union UnfriendResult = UnfriendResponse | SelfActionError
 union CancelFriendRequestResult = CancelFriendRequestResponse | FriendRequestNotFoundError | InvalidFriendshipStateError
 union BlockUserResult = BlockUserResponse | SelfActionError | UserBlockedYouError
 union UnblockUserResult = UnblockUserResponse | BlockNotFoundError
+
+# ============================================================================
+# Notification Result Unions
+# ============================================================================
+
+union ReadNotificationsResult = ReadNotificationsResponse | NotificationNotFoundError

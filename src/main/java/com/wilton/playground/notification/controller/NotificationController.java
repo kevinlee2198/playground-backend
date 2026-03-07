@@ -74,7 +74,7 @@ public class NotificationController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public ReadNotificationsResponseGraphQLDto readNotifications(
+    public Object readNotifications(
             @Argument ReadNotificationsInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         List<Notification> notifications = notificationService.readNotifications(input.ids(), principal);
         ReadNotificationsResponseGraphQLDto response = new ReadNotificationsResponseGraphQLDto();

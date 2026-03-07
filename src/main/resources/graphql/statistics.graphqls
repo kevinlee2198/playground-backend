@@ -89,3 +89,10 @@ type SaveBasketballBoxScoresResponse {
 type SaveBasketballBoxScoreResponse {
     basketballBoxScore: BasketballBoxScore!
 }
+
+# ============================================================================
+# Statistic Result Unions
+# ============================================================================
+
+union SaveBasketballBoxScoreResult = SaveBasketballBoxScoreResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBasketballBoxScoresResult = SaveBasketballBoxScoresResponse | GameNotFoundError | InvalidSportTypeError
