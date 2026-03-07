@@ -3,6 +3,7 @@ package com.wilton.playground.user.service;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.repository.FriendshipRepository;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import org.springframework.data.domain.Limit;
@@ -19,6 +20,7 @@ public class BlockedUserContext {
 
     private final FriendshipRepository friendshipRepository;
     private Set<String> blockedUserIds;
+    private String cachedPrincipalId;
 
     public BlockedUserContext(FriendshipRepository friendshipRepository) {
         this.friendshipRepository = friendshipRepository;
@@ -26,7 +28,10 @@ public class BlockedUserContext {
 
     public Set<String> getBlockedUserIds(String principalId) {
         if (blockedUserIds == null) {
+            this.cachedPrincipalId = principalId;
             blockedUserIds = loadBlockedUserIds(principalId);
+        } else if (!principalId.equals(this.cachedPrincipalId)) {
+            throw new IllegalStateException("BlockedUserContext already loaded for principal " + cachedPrincipalId);
         }
         return blockedUserIds;
     }
@@ -64,6 +69,6 @@ public class BlockedUserContext {
             }
         }
 
-        return ids;
+        return Collections.unmodifiableSet(ids);
     }
 }

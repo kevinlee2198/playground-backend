@@ -2,6 +2,7 @@ package com.wilton.playground.user.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -116,6 +117,42 @@ public class BlockedUserContextTest {
             verify(friendshipRepository, times(1))
                     .findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
                             any(), any(), any(), any(), any(), any(), any());
+        }
+
+        @Test
+        void aggregatesResultsAcrossMultiplePages() {
+            Friendship page1Friendship = friendship(PRINCIPAL_ID, "blocked-user-1");
+            Friendship page2Friendship = friendship(PRINCIPAL_ID, "blocked-user-2");
+
+            Window<Friendship> firstWindow = Window.from(List.of(page1Friendship), ScrollPosition::offset, true);
+            Window<Friendship> secondWindow = Window.from(List.of(page2Friendship), ScrollPosition::offset, false);
+
+            when(friendshipRepository.findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
+                            eq(PRINCIPAL_ID),
+                            eq(FriendshipStatus.BLOCKED),
+                            eq(PRINCIPAL_ID),
+                            eq(FriendshipStatus.BLOCKED),
+                            any(ScrollPosition.class),
+                            any(Limit.class),
+                            any(Sort.class)))
+                    .thenReturn(firstWindow)
+                    .thenReturn(secondWindow);
+
+            Set<String> result = blockedUserContext.getBlockedUserIds(PRINCIPAL_ID);
+
+            assertEquals(Set.of("blocked-user-1", "blocked-user-2"), result);
+            verify(friendshipRepository, times(2))
+                    .findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
+                            any(), any(), any(), any(), any(), any(), any());
+        }
+
+        @Test
+        void throwsWhenCalledWithDifferentPrincipalId() {
+            mockSingleWindow(List.of(friendship(PRINCIPAL_ID, "blocked-user-1")));
+
+            blockedUserContext.getBlockedUserIds(PRINCIPAL_ID);
+
+            assertThrows(IllegalStateException.class, () -> blockedUserContext.getBlockedUserIds("user-B"));
         }
     }
 

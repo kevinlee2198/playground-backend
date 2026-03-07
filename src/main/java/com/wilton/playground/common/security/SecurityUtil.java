@@ -10,6 +10,7 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -320,6 +321,7 @@ public final class SecurityUtil {
         }
     }
 
+    @Deprecated(forRemoval = true)
     public static <T, E extends AbstractAuditingEntity<T>> List<E> filterEntities(
             PermissionService permissionService,
             PlaygroundPrincipal playgroundPrincipal,
@@ -360,5 +362,32 @@ public final class SecurityUtil {
                         .map(String::toLowerCase)
                         .collect(Collectors.toSet()))
                 .build();
+    }
+
+    /**
+     * Builds a {@link PermissionPrincipal} from the given {@link PlaygroundPrincipal}, enriched with
+     * the set of user IDs that the principal has blocked. If there are no blocked user IDs, the
+     * principal is returned without a {@code blocked_user_ids} attribute.
+     *
+     * @param principal           the authenticated user
+     * @param blockedUserContext  provides the set of blocked user IDs for the principal
+     * @return a {@link PermissionPrincipal} with optional {@code blocked_user_ids} attribute
+     */
+    public static PermissionPrincipal buildPrincipalWithBlockedIds(
+            PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
+        Set<String> blockedIds = blockedUserContext.getBlockedUserIds(principal.id());
+        if (!blockedIds.isEmpty()) {
+            return PermissionPrincipal.builder()
+                    .id(permPrincipal.getId())
+                    .roles(permPrincipal.getRoles())
+                    .attributes(Map.of(
+                            "blocked_user_ids",
+                            PermissionAttribute.listValue(blockedIds.stream()
+                                    .map(PermissionAttribute::stringValue)
+                                    .toList())))
+                    .build();
+        }
+        return permPrincipal;
     }
 }

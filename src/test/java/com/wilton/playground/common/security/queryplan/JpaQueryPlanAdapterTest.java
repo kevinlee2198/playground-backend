@@ -15,6 +15,7 @@ import com.wilton.playground.common.security.queryplan.AttributeMapping.PathMapp
 import com.wilton.playground.common.security.queryplan.AttributeMapping.PredicateMapping;
 import dev.cerbos.api.v1.engine.Engine;
 import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -58,14 +59,6 @@ public class JpaQueryPlanAdapterTest {
                 .build();
     }
 
-    @SuppressWarnings("unchecked")
-    private static PathMapping<TestEntity> mockPathMapping() {
-        Root<TestEntity> ignored = mock(Root.class);
-        Path<?> path = mock(Path.class);
-        PathMapping<TestEntity> pathMapping = new PathMapping<>(root -> path);
-        return pathMapping;
-    }
-
     @Test
     void alwaysAllowed_returnsAlwaysAllowed() {
         Engine.PlanResourcesFilter filter = Engine.PlanResourcesFilter.newBuilder()
@@ -89,10 +82,10 @@ public class JpaQueryPlanAdapterTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void conditional_eqOperator_returnsConditionalWithSpec() {
         Engine.PlanResourcesFilter filter = buildConditionalEq("request.resource.attr.owner", "user1");
 
-        @SuppressWarnings("unchecked")
         Path<Object> path = mock(Path.class);
         Map<String, AttributeMapping<TestEntity>> attrMap =
                 Map.of("request.resource.attr.owner", new PathMapping<>(root -> path));
@@ -101,7 +94,15 @@ public class JpaQueryPlanAdapterTest {
 
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
         QueryPlanResult.Conditional<TestEntity> conditional = (QueryPlanResult.Conditional<TestEntity>) result;
-        assertNotNull(conditional.specification());
+        Specification<TestEntity> spec = conditional.specification();
+        assertNotNull(spec);
+
+        Root<TestEntity> root = mock(Root.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+
+        spec.toPredicate(root, query, cb);
+        verify(cb).equal(path, "user1");
     }
 
     @Test
@@ -151,6 +152,7 @@ public class JpaQueryPlanAdapterTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void conditional_andOperator_returnsConditional() {
         // and(eq(var1, val1), eq(var2, val2))
         Engine.PlanResourcesFilter.Expression.Operand eq1 =
@@ -188,9 +190,7 @@ public class JpaQueryPlanAdapterTest {
                 .setCondition(buildExpressionOperand(andExpr))
                 .build();
 
-        @SuppressWarnings("unchecked")
         Path<Object> path1 = mock(Path.class);
-        @SuppressWarnings("unchecked")
         Path<Object> path2 = mock(Path.class);
         Map<String, AttributeMapping<TestEntity>> attrMap = Map.of(
                 "request.resource.attr.owner", new PathMapping<>(root -> path1),
@@ -199,7 +199,16 @@ public class JpaQueryPlanAdapterTest {
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
 
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
-        assertNotNull(((QueryPlanResult.Conditional<TestEntity>) result).specification());
+        Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
+
+        Root<TestEntity> root = mock(Root.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+
+        spec.toPredicate(root, query, cb);
+        verify(cb).equal(path1, "user1");
+        verify(cb).equal(path2, "us-east");
+        verify(cb).and(any(Predicate[].class));
     }
 
     @Test
@@ -247,7 +256,16 @@ public class JpaQueryPlanAdapterTest {
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
 
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
-        assertNotNull(((QueryPlanResult.Conditional<TestEntity>) result).specification());
+        Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
+
+        @SuppressWarnings("unchecked")
+        Root<TestEntity> root = mock(Root.class);
+        @SuppressWarnings("unchecked")
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+
+        spec.toPredicate(root, query, cb);
+        verify(cb).or(any(Predicate[].class));
     }
 
     @Test
@@ -282,7 +300,18 @@ public class JpaQueryPlanAdapterTest {
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
 
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
-        assertNotNull(((QueryPlanResult.Conditional<TestEntity>) result).specification());
+        Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
+
+        @SuppressWarnings("unchecked")
+        Root<TestEntity> root = mock(Root.class);
+        @SuppressWarnings("unchecked")
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+        Predicate innerPredicate = mock(Predicate.class);
+        when(cb.equal(path, "user1")).thenReturn(innerPredicate);
+
+        spec.toPredicate(root, query, cb);
+        verify(cb).not(innerPredicate);
     }
 
     @Test
@@ -301,7 +330,7 @@ public class JpaQueryPlanAdapterTest {
         @SuppressWarnings("unchecked")
         Root<TestEntity> root = mock(Root.class);
         @SuppressWarnings("unchecked")
-        jakarta.persistence.criteria.CriteriaQuery<?> query = mock(jakarta.persistence.criteria.CriteriaQuery.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
         CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         assertThrows(IllegalArgumentException.class, () -> spec.toPredicate(root, query, cb));
@@ -342,7 +371,7 @@ public class JpaQueryPlanAdapterTest {
         @SuppressWarnings("unchecked")
         Root<TestEntity> root = mock(Root.class);
         @SuppressWarnings("unchecked")
-        jakarta.persistence.criteria.CriteriaQuery<?> query = mock(jakarta.persistence.criteria.CriteriaQuery.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
         CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         assertThrows(IllegalArgumentException.class, () -> spec.toPredicate(root, query, cb));
@@ -367,12 +396,125 @@ public class JpaQueryPlanAdapterTest {
         Specification<TestEntity> spec = conditional.specification();
 
         Root<TestEntity> root = mock(Root.class);
-        jakarta.persistence.criteria.CriteriaQuery<?> query = mock(jakarta.persistence.criteria.CriteriaQuery.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
         CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         Predicate predicate = spec.toPredicate(root, query, cb);
 
         assertNotNull(predicate);
         verify(factory).create(eq(cb), eq(root), eq("eq"), eq("user1"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void operatorOverride_usesCustomOperator() {
+        Engine.PlanResourcesFilter.Expression.Operand variableOp =
+                Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                        .setVariable("request.resource.attr.name")
+                        .build();
+        Engine.PlanResourcesFilter.Expression.Operand valueOp =
+                Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                        .setValue(Value.newBuilder().setStringValue("%test%").build())
+                        .build();
+        Engine.PlanResourcesFilter.Expression likeExpr = Engine.PlanResourcesFilter.Expression.newBuilder()
+                .setOperator("like")
+                .addOperands(variableOp)
+                .addOperands(valueOp)
+                .build();
+
+        Engine.PlanResourcesFilter filter = Engine.PlanResourcesFilter.newBuilder()
+                .setKind(Engine.PlanResourcesFilter.Kind.KIND_CONDITIONAL)
+                .setCondition(buildExpressionOperand(likeExpr))
+                .build();
+
+        Path<Object> path = mock(Path.class);
+        Path<String> stringPath = mock(Path.class);
+        when(path.as(String.class)).thenReturn(stringPath);
+        Predicate likePredicate = mock(Predicate.class);
+        Map<String, AttributeMapping<TestEntity>> attrMap =
+                Map.of("request.resource.attr.name", new PathMapping<>(root -> path));
+
+        OperatorFunction likeOp = (cb, p, value) -> cb.like(p.as(String.class), (String) value);
+        Map<String, OperatorFunction> overrides = Map.of("like", likeOp);
+
+        QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, overrides);
+
+        assertInstanceOf(QueryPlanResult.Conditional.class, result);
+        Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
+
+        Root<TestEntity> root = mock(Root.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+        when(cb.like(stringPath, "%test%")).thenReturn(likePredicate);
+
+        spec.toPredicate(root, query, cb);
+        verify(cb).like(stringPath, "%test%");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void numericValue_convertsToLongForWholeNumbers() {
+        Engine.PlanResourcesFilter.Expression.Operand variableOp =
+                Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                        .setVariable("request.resource.attr.count")
+                        .build();
+        Engine.PlanResourcesFilter.Expression.Operand valueOp =
+                Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                        .setValue(Value.newBuilder().setNumberValue(42.0).build())
+                        .build();
+        Engine.PlanResourcesFilter.Expression eqExpr = Engine.PlanResourcesFilter.Expression.newBuilder()
+                .setOperator("eq")
+                .addOperands(variableOp)
+                .addOperands(valueOp)
+                .build();
+
+        Engine.PlanResourcesFilter filter = Engine.PlanResourcesFilter.newBuilder()
+                .setKind(Engine.PlanResourcesFilter.Kind.KIND_CONDITIONAL)
+                .setCondition(buildExpressionOperand(eqExpr))
+                .build();
+
+        Path<Object> path = mock(Path.class);
+        Map<String, AttributeMapping<TestEntity>> attrMap =
+                Map.of("request.resource.attr.count", new PathMapping<>(root -> path));
+
+        QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
+        Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
+
+        Root<TestEntity> root = mock(Root.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+
+        spec.toPredicate(root, query, cb);
+        verify(cb).equal(path, 42L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void bareVariable_treatedAsBooleanPathCheck() {
+        Engine.PlanResourcesFilter.Expression.Operand variableOp =
+                Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                        .setVariable("request.resource.attr.active")
+                        .build();
+
+        Engine.PlanResourcesFilter filter = Engine.PlanResourcesFilter.newBuilder()
+                .setKind(Engine.PlanResourcesFilter.Kind.KIND_CONDITIONAL)
+                .setCondition(variableOp)
+                .build();
+
+        Path<Object> path = mock(Path.class);
+        Path<Boolean> boolPath = mock(Path.class);
+        when(path.as(Boolean.class)).thenReturn(boolPath);
+        Map<String, AttributeMapping<TestEntity>> attrMap =
+                Map.of("request.resource.attr.active", new PathMapping<>(root -> path));
+
+        QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
+        Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
+
+        Root<TestEntity> root = mock(Root.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+
+        spec.toPredicate(root, query, cb);
+        verify(cb).isTrue(boolPath);
     }
 }

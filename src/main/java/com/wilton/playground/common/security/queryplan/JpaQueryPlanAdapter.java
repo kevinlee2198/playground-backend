@@ -54,12 +54,7 @@ public final class JpaQueryPlanAdapter {
                 .getCondition()
                 .orElseThrow(() -> new IllegalStateException("Conditional plan result has no condition"));
 
-        Map<String, OperatorFunction> operators = new HashMap<>(DEFAULT_OPERATORS);
-        operators.putAll(operatorOverrides);
-
-        Specification<T> spec = (root, query, cb) -> traverseOperand(condition, cb, root, attributeMap, operators);
-
-        return new QueryPlanResult.Conditional<>(spec);
+        return buildConditional(condition, attributeMap, operatorOverrides);
     }
 
     static <T> QueryPlanResult<T> toSpecification(
@@ -75,8 +70,13 @@ public final class JpaQueryPlanAdapter {
             return new QueryPlanResult.AlwaysDenied<>();
         }
 
-        Engine.PlanResourcesFilter.Expression.Operand condition = filter.getCondition();
+        return buildConditional(filter.getCondition(), attributeMap, operatorOverrides);
+    }
 
+    private static <T> QueryPlanResult<T> buildConditional(
+            Engine.PlanResourcesFilter.Expression.Operand condition,
+            Map<String, AttributeMapping<T>> attributeMap,
+            Map<String, OperatorFunction> operatorOverrides) {
         Map<String, OperatorFunction> operators = new HashMap<>(DEFAULT_OPERATORS);
         operators.putAll(operatorOverrides);
 
@@ -128,7 +128,13 @@ public final class JpaQueryPlanAdapter {
                 cb.or(operands.stream()
                         .map(o -> traverseOperand(o, cb, root, attributeMap, operators))
                         .toArray(Predicate[]::new));
-            case "not" -> cb.not(traverseOperand(operands.get(0), cb, root, attributeMap, operators));
+            case "not" -> {
+                if (operands.size() != 1) {
+                    throw new IllegalArgumentException(
+                            "'not' operator expects exactly 1 operand, got " + operands.size());
+                }
+                yield cb.not(traverseOperand(operands.get(0), cb, root, attributeMap, operators));
+            }
             default -> applyLeafOperator(operator, operands, cb, root, attributeMap, operators);
         };
     }
@@ -167,18 +173,16 @@ public final class JpaQueryPlanAdapter {
             throw new IllegalArgumentException("Unknown attribute: " + variableName);
         }
 
-        if (mapping instanceof PathMapping<T> pm) {
-            OperatorFunction opFn = operators.get(operator);
-            if (opFn == null) {
-                throw new IllegalArgumentException("Unknown operator: " + operator);
+        return switch (mapping) {
+            case PathMapping<T> pm -> {
+                OperatorFunction opFn = operators.get(operator);
+                if (opFn == null) {
+                    throw new IllegalArgumentException("Unknown operator: " + operator);
+                }
+                yield opFn.apply(cb, pm.pathExtractor().apply(root), javaValue);
             }
-            return opFn.apply(cb, pm.pathExtractor().apply(root), javaValue);
-        } else if (mapping instanceof PredicateMapping<T> predm) {
-            return predm.factory().create(cb, root, operator, javaValue);
-        }
-
-        throw new IllegalArgumentException(
-                "Unknown AttributeMapping type: " + mapping.getClass().getSimpleName());
+            case PredicateMapping<T> predm -> predm.factory().create(cb, root, operator, javaValue);
+        };
     }
 
     private static Object protoValueToJava(Value value) {
@@ -186,7 +190,12 @@ public final class JpaQueryPlanAdapter {
             case STRING_VALUE -> value.getStringValue();
             case NUMBER_VALUE -> {
                 double d = value.getNumberValue();
-                yield (d % 1 == 0) ? (long) d : d;
+                // Note: double-to-long cast loses precision for values > 2^53.
+                // Protobuf NUMBER_VALUE is IEEE 754 double; integer precision is
+                // guaranteed only up to 2^53. Values beyond that (e.g., very large
+                // BIGINT keys) should use string representation instead.
+                // Cast to Object to prevent ternary numeric promotion (long → double)
+                yield (d % 1 == 0) ? (Object) (long) d : d;
             }
             case BOOL_VALUE -> value.getBoolValue();
             case LIST_VALUE ->

@@ -1,10 +1,13 @@
 package com.wilton.playground.statistic.service.impl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,6 +35,7 @@ import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.BlockedUserContext;
+import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Field;
 import java.time.Instant;
@@ -48,7 +52,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -107,6 +113,82 @@ public class BasketballBoxScoreServiceImplTest {
     @AfterEach
     void tearDown() {
         TransactionSynchronizationManager.clearSynchronization();
+    }
+
+    @Nested
+    class GetBoxScores {
+
+        @Test
+        void alwaysAllowed_returnsBoxScoresFromRepository() {
+            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+            when(plan.isAlwaysAllowed()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+
+            BasketballBoxScore boxScore = createBoxScore(
+                    100L, createGame(1L, "organizer1", StatEntryMode.OPEN, false), createPlayer(10L, "player-user-1"));
+            Window<BasketballBoxScore> expectedWindow =
+                    Window.from(List.of(boxScore), i -> ScrollPosition.offset(), false);
+            when(basketballBoxScoreRepository.findAllByGame_IdIn(any(), any(), any(), any()))
+                    .thenReturn(expectedWindow);
+
+            Scrollable scrollable =
+                    new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
+
+            Window<BasketballBoxScore> result =
+                    service.getBoxScores(Set.of(1L), Set.of(), scrollable, createPrincipal("user1"));
+
+            assertEquals(1, result.getContent().size());
+        }
+
+        @Test
+        void alwaysDenied_returnsEmptyWindow() {
+            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+            when(plan.isAlwaysAllowed()).thenReturn(false);
+            when(plan.isAlwaysDenied()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+
+            Scrollable scrollable =
+                    new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
+
+            Window<BasketballBoxScore> result =
+                    service.getBoxScores(Set.of(1L), Set.of(), scrollable, createPrincipal("user1"));
+
+            assertTrue(result.getContent().isEmpty());
+        }
+
+        @Test
+        void conditional_throwsIllegalStateException() {
+            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+            when(plan.isAlwaysAllowed()).thenReturn(false);
+            when(plan.isAlwaysDenied()).thenReturn(false);
+            when(plan.getCondition()).thenReturn(java.util.Optional.empty());
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+
+            Scrollable scrollable =
+                    new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
+
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> service.getBoxScores(Set.of(1L), Set.of(), scrollable, createPrincipal("user1")));
+        }
+
+        @Test
+        void emptyGameAndPlayerIds_returnsEmptyWindow() {
+            Scrollable scrollable =
+                    new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
+
+            Window<BasketballBoxScore> result =
+                    service.getBoxScores(Set.of(), Set.of(), scrollable, createPrincipal("user1"));
+
+            assertTrue(result.getContent().isEmpty());
+            verify(permissionService, never()).planResources(any(), any(), any());
+        }
     }
 
     @Nested

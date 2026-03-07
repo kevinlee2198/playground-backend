@@ -7,7 +7,12 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.notification.ChatRoomRole;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.queryplan.AttributeMapping;
+import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
+import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
@@ -32,9 +37,13 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.FriendshipService;
+import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -46,6 +55,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,8 +72,21 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     private final FriendshipService friendshipService;
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
+    private final BlockedUserContext blockedUserContext;
 
     private static final String CHAT_ROOM_RESOURCE_NAME = "chat-room";
+
+    private static final Map<String, AttributeMapping<ChatRoom>> CHAT_ROOM_ATTR_MAP = Map.of(
+            "request.resource.attr.chat_room_member_ids",
+            new AttributeMapping.PredicateMapping<>((cb, root, operator, value) -> {
+                Subquery<Long> subquery = cb.createQuery().subquery(Long.class);
+                Root<ChatRoomMember> memberRoot = subquery.from(ChatRoomMember.class);
+                subquery.select(cb.literal(1L));
+                subquery.where(
+                        cb.equal(memberRoot.get("chatRoom").get("id"), root.get("id")),
+                        cb.equal(memberRoot.get("user").get("id"), value));
+                return cb.exists(subquery);
+            }));
 
     @Autowired
     public ChatRoomServiceImpl(
@@ -74,7 +97,8 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             PlaygroundUserRepository playgroundUserRepository,
             FriendshipService friendshipService,
             ChatEventPublisher chatEventPublisher,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            BlockedUserContext blockedUserContext) {
         this.chatRoomRepository = chatRoomRepository;
         this.directMessageChatRoomRepository = directMessageChatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
@@ -83,26 +107,14 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         this.friendshipService = friendshipService;
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
+        this.blockedUserContext = blockedUserContext;
     }
 
     private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
         return () -> {
             List<ChatRoomMember> members = chatRoomMemberRepository.findByChatRoomId(chatRoomId);
-            List<String> ownerIds = new ArrayList<>();
-            List<String> adminIds = new ArrayList<>();
-            List<String> allMemberIds = new ArrayList<>();
-            for (ChatRoomMember m : members) {
-                String uid = m.getUser().getId();
-                allMemberIds.add(uid);
-                switch (m.getRole()) {
-                    case OWNER -> ownerIds.add(uid);
-                    case ADMIN -> adminIds.add(uid);
-                    case MEMBER -> {
-                        // already in allMemberIds
-                    }
-                }
-            }
-            return ResourceAttributeEnrichers.chatRoomMembership(ownerIds, adminIds, allMemberIds)
+            return ResourceAttributeEnrichers.chatRoomMemberList(
+                            members, m -> m.getUser().getId(), ChatRoomMember::getRole)
                     .enrich();
         };
     }
@@ -136,8 +148,24 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional(readOnly = true)
     public Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal) {
-        return chatRoomRepository.findByMembersId_UserId(
-                principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
+        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+        PlanResourcesResult plan = permissionService.planResources(permPrincipal, CHAT_ROOM_RESOURCE_NAME, "read");
+        QueryPlanResult<ChatRoom> result = JpaQueryPlanAdapter.toSpecification(plan, CHAT_ROOM_ATTR_MAP);
+
+        Specification<ChatRoom> spec =
+                switch (result) {
+                    case QueryPlanResult.AlwaysDenied<?> denied -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> allowed -> (root, query, cb) -> cb.conjunction();
+                    case QueryPlanResult.Conditional<ChatRoom> c -> c.specification();
+                };
+
+        if (spec == null) {
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+        }
+
+        return chatRoomRepository.findBy(spec, query -> query.sortBy(scrollable.sort())
+                .limit(scrollable.limit().max())
+                .scroll(scrollable.position()));
     }
 
     @Override

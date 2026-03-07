@@ -13,6 +13,7 @@ import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.CreatePlayerRequest;
 import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -26,18 +27,28 @@ import org.springframework.web.bind.annotation.RestController;
 public class PlayerController {
     private final PlayerService playerService;
     private final ConversionService conversionService;
+    private final BlockedUserContext blockedUserContext;
 
     @Autowired
-    public PlayerController(PlayerService playerService, ConversionService conversionService) {
+    public PlayerController(
+            PlayerService playerService, ConversionService conversionService, BlockedUserContext blockedUserContext) {
         this.playerService = playerService;
         this.conversionService = conversionService;
+        this.blockedUserContext = blockedUserContext;
     }
 
     @QueryMapping
     public PlayerGraphQLDto player(
             @Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         Player player = playerService.getPlayerStrict(id, playgroundPrincipal);
-        return conversionService.convert(player, PlayerGraphQLDto.class);
+        PlayerGraphQLDto dto = conversionService.convert(player, PlayerGraphQLDto.class);
+        if (playgroundPrincipal != null
+                && dto != null
+                && dto.getUserId() != null
+                && blockedUserContext.isBlocked(playgroundPrincipal.id(), dto.getUserId())) {
+            return dto.withFieldsRedacted();
+        }
+        return dto;
     }
 
     @QueryMapping

@@ -2,13 +2,13 @@ package com.wilton.playground.statistic.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.assertBatchPermitted;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
-import static com.wilton.playground.common.security.SecurityUtil.convertPlaygroundUserToPermissionPrincipal;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -79,7 +79,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             return Window.from(Collections.emptyList(), item -> ScrollPosition.offset());
         }
 
-        PermissionPrincipal permPrincipal = buildPrincipalWithBlockedIds(principal);
+        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, resourceName, "read");
         QueryPlanResult<T> result = JpaQueryPlanAdapter.toSpecification(plan, Map.of());
 
@@ -279,23 +279,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
             return cb.or(predicates);
         };
-    }
-
-    private PermissionPrincipal buildPrincipalWithBlockedIds(PlaygroundPrincipal principal) {
-        PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
-        Set<String> blockedIds = blockedUserContext.getBlockedUserIds(principal.id());
-        if (!blockedIds.isEmpty()) {
-            return PermissionPrincipal.builder()
-                    .id(permPrincipal.getId())
-                    .roles(permPrincipal.getRoles())
-                    .attributes(Map.of(
-                            "blocked_user_ids",
-                            PermissionAttribute.listValue(blockedIds.stream()
-                                    .map(PermissionAttribute::stringValue)
-                                    .toList())))
-                    .build();
-        }
-        return permPrincipal;
     }
 
     protected abstract T createNewStatisticEntity(S req, Game game, Player player);

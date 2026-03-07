@@ -2,11 +2,14 @@ package com.wilton.playground.notification.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.protobuf.Value;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.notification.ChatRoomRole;
@@ -14,6 +17,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.GroupChatRoom;
@@ -28,6 +32,10 @@ import com.wilton.playground.notification.service.dto.UpdateTextChatMessageReque
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.BlockedUserContext;
+import dev.cerbos.api.v1.engine.Engine;
+import dev.cerbos.sdk.PlanResourcesResult;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +52,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -73,6 +82,9 @@ public class ChatMessageServiceImplTest {
     @Mock
     private ResourceService resourceService;
 
+    @Mock
+    private BlockedUserContext blockedUserContext;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -83,7 +95,8 @@ public class ChatMessageServiceImplTest {
                 playgroundUserRepository,
                 chatEventPublisher,
                 permissionService,
-                resourceService);
+                resourceService,
+                blockedUserContext);
         TransactionSynchronizationManager.initSynchronization();
     }
 
@@ -331,6 +344,96 @@ public class ChatMessageServiceImplTest {
             assertThrows(
                     AccessDeniedException.class,
                     () -> chatMessageService.getMessages(1L, scrollable, createPrincipal("non-member")));
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // getChatMessages (PlanResources)
+    // -------------------------------------------------------------------------
+
+    @Nested
+    class GetChatMessages {
+
+        @Test
+        void alwaysAllowed_returnsChatMessagesFromRepository() {
+            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+            when(plan.isAlwaysAllowed()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            TextChatMessage msg = createTextMessage(100L, "sender-user", chatRoom);
+            Window<ChatMessage> expectedWindow = Window.from(List.of(msg), i -> ScrollPosition.offset(), false);
+            when(chatMessageRepository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
+
+            Scrollable scrollable =
+                    new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
+
+            Window<ChatMessage> result =
+                    chatMessageService.getChatMessages(Set.of(100L), scrollable, createPrincipal("user1"));
+
+            assertNotNull(result);
+            assertTrue(result.getContent().size() == 1);
+            verify(chatMessageRepository).findBy(any(Specification.class), any());
+        }
+
+        @Test
+        void alwaysDenied_returnsEmptyWindow() {
+            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+            when(plan.isAlwaysAllowed()).thenReturn(false);
+            when(plan.isAlwaysDenied()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+
+            Scrollable scrollable =
+                    new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
+
+            Window<ChatMessage> result =
+                    chatMessageService.getChatMessages(Set.of(100L), scrollable, createPrincipal("user1"));
+
+            assertTrue(result.getContent().isEmpty());
+            verify(chatMessageRepository, never()).findBy(any(Specification.class), any());
+        }
+
+        @Test
+        void conditional_combinesSpecificationAndQueriesRepository() {
+            Engine.PlanResourcesFilter.Expression.Operand variableOp =
+                    Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                            .setVariable("request.resource.attr.chat_room_member_ids")
+                            .build();
+            Engine.PlanResourcesFilter.Expression.Operand valueOp =
+                    Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                            .setValue(Value.newBuilder().setStringValue("user1").build())
+                            .build();
+            Engine.PlanResourcesFilter.Expression eqExpr = Engine.PlanResourcesFilter.Expression.newBuilder()
+                    .setOperator("eq")
+                    .addOperands(variableOp)
+                    .addOperands(valueOp)
+                    .build();
+            Engine.PlanResourcesFilter.Expression.Operand condition =
+                    Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                            .setExpression(eqExpr)
+                            .build();
+
+            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+            when(plan.isAlwaysAllowed()).thenReturn(false);
+            when(plan.isAlwaysDenied()).thenReturn(false);
+            when(plan.getCondition()).thenReturn(Optional.of(condition));
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+
+            Window<ChatMessage> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
+            when(chatMessageRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
+
+            Scrollable scrollable =
+                    new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
+
+            chatMessageService.getChatMessages(Set.of(100L), scrollable, createPrincipal("user1"));
+
+            verify(chatMessageRepository).findBy(any(Specification.class), any());
         }
     }
 

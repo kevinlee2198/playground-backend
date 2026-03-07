@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -115,6 +116,58 @@ public class UserController {
                 List<HasUserGraphQLDto> sources = hasUserByUserId.get(user.getId());
                 if (sources != null) {
                     sources.forEach(hasUser -> response.put(hasUser, userGraphQLDto));
+                }
+            }
+
+            hasNext = window.hasNext();
+            if (hasNext) {
+                position = window.positionAt(window.size() - 1);
+            }
+        } while (hasNext);
+
+        return response;
+    }
+
+    @BatchMapping(typeName = "Player", field = "user")
+    public Map<PlayerGraphQLDto, UserGraphQLDto> playerUser(
+            List<PlayerGraphQLDto> players, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<String> userIds = players.stream()
+                .map(PlayerGraphQLDto::getUserId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<PlayerGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+
+        if (userIds.isEmpty()) {
+            players.forEach(p -> response.put(p, null));
+            return response;
+        }
+
+        ScrollPosition position = ScrollPosition.offset();
+        Limit limit = GraphQLScrollUtil.defaultLimit();
+        Sort sort = Sort.by("id").ascending();
+
+        Map<String, List<PlayerGraphQLDto>> playersByUserId = new HashMap<>();
+        for (PlayerGraphQLDto player : players) {
+            if (player.getUserId() != null) {
+                playersByUserId
+                        .computeIfAbsent(player.getUserId(), unused -> new ArrayList<>())
+                        .add(player);
+            } else {
+                response.put(player, null);
+            }
+        }
+
+        boolean hasNext;
+        do {
+            Window<PlaygroundUser> window =
+                    playgroundUserService.getUsers(userIds, new Scrollable(position, limit, sort));
+
+            for (PlaygroundUser user : window) {
+                UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
+                List<PlayerGraphQLDto> sources = playersByUserId.get(user.getId());
+                if (sources != null) {
+                    sources.forEach(p -> response.put(p, userGraphQLDto));
                 }
             }
 

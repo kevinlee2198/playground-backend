@@ -1,12 +1,13 @@
 package com.wilton.playground.core.service.impl;
 
-import static com.wilton.playground.common.security.SecurityUtil.canUserPerformAction;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.ResourceAttributeEnrichers;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Player;
@@ -47,7 +48,12 @@ public class PlayerServiceImpl implements PlayerService {
     public Optional<Player> getPlayer(Long id, PlaygroundPrincipal principal) {
         Optional<Player> player = playerRepository.findById(id);
         player.ifPresent(value -> canUserPerformActionStrict(
-                permissionService, principal, PLAYER_RESOURCE_NAME, value, PlaygroundResourceAction.READ));
+                permissionService,
+                principal,
+                PLAYER_RESOURCE_NAME,
+                value,
+                PlaygroundResourceAction.READ,
+                ResourceAttributeEnrichers.playerUser(value.getPlaygroundUser().getId())));
         return player;
     }
 
@@ -75,8 +81,14 @@ public class PlayerServiceImpl implements PlayerService {
     public Optional<Player> getPlayer(PlaygroundPrincipal principal) {
         Optional<Player> player = playerRepository.findByPlaygroundUserId(principal.id());
         player.ifPresent(value -> {
-            if (!canUserPerformAction(
-                    permissionService, principal, PLAYER_RESOURCE_NAME, value, PlaygroundResourceAction.READ)) {
+            if (!SecurityUtil.canUserPerformAction(
+                    permissionService,
+                    principal,
+                    PLAYER_RESOURCE_NAME,
+                    value,
+                    PlaygroundResourceAction.READ,
+                    ResourceAttributeEnrichers.playerUser(
+                            value.getPlaygroundUser().getId()))) {
                 throw new AccessDeniedException("User cannot read " + PLAYER_RESOURCE_NAME);
             }
         });

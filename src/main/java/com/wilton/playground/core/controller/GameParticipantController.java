@@ -51,6 +51,7 @@ import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -85,6 +86,7 @@ public class GameParticipantController {
     private final PlayerService playerService;
     private final ParticipantMetadataService participantMetadataService;
     private final ConversionService conversionService;
+    private final BlockedUserContext blockedUserContext;
 
     @Autowired
     public GameParticipantController(
@@ -92,12 +94,14 @@ public class GameParticipantController {
             GameService gameService,
             PlayerService playerService,
             ParticipantMetadataService participantMetadataService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            BlockedUserContext blockedUserContext) {
         this.gameParticipantService = gameParticipantService;
         this.gameService = gameService;
         this.playerService = playerService;
         this.participantMetadataService = participantMetadataService;
         this.conversionService = conversionService;
+        this.blockedUserContext = blockedUserContext;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -395,6 +399,16 @@ public class GameParticipantController {
             }
         } while (hasNext);
 
+        if (principal != null) {
+            response.replaceAll((key, player) -> {
+                if (player != null
+                        && player.getUserId() != null
+                        && blockedUserContext.isBlocked(principal.id(), player.getUserId())) {
+                    return player.withFieldsRedacted();
+                }
+                return player;
+            });
+        }
         return response;
     }
 
@@ -477,7 +491,7 @@ public class GameParticipantController {
                 gameParticipantService.getPlayersInTeamInstances(teamInstanceIds);
 
         // Map DTOs back to converted results
-        return teamInstances.stream()
+        Map<TeamInstanceGraphQLDto, List<PlayerGraphQLDto>> result = teamInstances.stream()
                 .collect(Collectors.toMap(
                         teamInstance -> teamInstance,
                         teamInstance ->
@@ -486,5 +500,18 @@ public class GameParticipantController {
                                         .stream()
                                         .map(player -> conversionService.convert(player, PlayerGraphQLDto.class))
                                         .toList()));
+
+        if (principal != null) {
+            result.replaceAll((key, playerList) -> playerList.stream()
+                    .map(player -> {
+                        if (player.getUserId() != null
+                                && blockedUserContext.isBlocked(principal.id(), player.getUserId())) {
+                            return player.withFieldsRedacted();
+                        }
+                        return player;
+                    })
+                    .toList());
+        }
+        return result;
     }
 }

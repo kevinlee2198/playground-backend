@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
-import static com.wilton.playground.common.security.SecurityUtil.convertPlaygroundUserToPermissionPrincipal;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
@@ -14,7 +13,6 @@ import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
@@ -108,7 +106,7 @@ public class GameServiceImpl implements GameService {
         }
 
         Specification<Game> baseSpec = GameSpecificationBuilder.withFilter(request);
-        PermissionPrincipal permPrincipal = buildPrincipalWithBlockedIds(principal);
+        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         QueryPlanResult<Game> result = JpaQueryPlanAdapter.toSpecification(plan, GAME_ATTR_MAP);
 
@@ -215,22 +213,5 @@ public class GameServiceImpl implements GameService {
             gameRepository.deleteById(id);
         });
         return game;
-    }
-
-    private PermissionPrincipal buildPrincipalWithBlockedIds(PlaygroundPrincipal principal) {
-        PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
-        Set<String> blockedIds = blockedUserContext.getBlockedUserIds(principal.id());
-        if (!blockedIds.isEmpty()) {
-            return PermissionPrincipal.builder()
-                    .id(permPrincipal.getId())
-                    .roles(permPrincipal.getRoles())
-                    .attributes(Map.of(
-                            "blocked_user_ids",
-                            PermissionAttribute.listValue(blockedIds.stream()
-                                    .map(PermissionAttribute::stringValue)
-                                    .toList())))
-                    .build();
-        }
-        return permPrincipal;
     }
 }
