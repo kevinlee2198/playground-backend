@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
+import static com.wilton.playground.common.security.SecurityUtil.convertPlaygroundUserToPermissionPrincipal;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
@@ -9,45 +10,61 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.queryplan.AttributeMapping;
+import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
+import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.AbstractConnectionService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
+import dev.cerbos.sdk.PlanResourcesResult;
+import java.util.Collections;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameServiceImpl extends AbstractConnectionService<Game, GameServiceImpl.GameFetchQuery>
-        implements GameService {
+public class GameServiceImpl implements GameService {
     public static final String GAME_RESOURCE_NAME = "game";
 
+    private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP = Map.of(
+            "request.resource.attr.game_organizer_id",
+            new AttributeMapping.PathMapping<>(root -> root.get("createdBy")));
+
     private final GameRepository gameRepository;
+    private final PermissionService permissionService;
     private final LocationService locationService;
     private final GameMetadataService gameMetadataService;
+    private final BlockedUserContext blockedUserContext;
 
     @Autowired
     public GameServiceImpl(
             GameRepository gameRepository,
             PermissionService permissionService,
             LocationService locationService,
-            GameMetadataService gameMetadataService) {
-        super(GAME_RESOURCE_NAME, permissionService);
+            GameMetadataService gameMetadataService,
+            BlockedUserContext blockedUserContext) {
         this.gameRepository = gameRepository;
+        this.permissionService = permissionService;
         this.locationService = locationService;
         this.gameMetadataService = gameMetadataService;
+        this.blockedUserContext = blockedUserContext;
     }
 
     @Override
@@ -86,12 +103,29 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
     @Override
     @Transactional(readOnly = true)
     public Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundPrincipal principal) {
-        Specification<Game> spec = GameSpecificationBuilder.withFilter(request);
-        GameFetchQuery fetchQuery = new GameFetchQuery(spec, scrollable);
         if (principal == null) {
             principal = SecurityUtil.getAnonymousUser();
         }
-        return super.getEntityWithPermissionCheck(fetchQuery, principal);
+
+        Specification<Game> baseSpec = GameSpecificationBuilder.withFilter(request);
+        PermissionPrincipal permPrincipal = buildPrincipalWithBlockedIds(principal);
+        PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
+        QueryPlanResult<Game> result = JpaQueryPlanAdapter.toSpecification(plan, GAME_ATTR_MAP);
+
+        Specification<Game> finalSpec =
+                switch (result) {
+                    case QueryPlanResult.AlwaysDenied<?> denied -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> allowed -> baseSpec;
+                    case QueryPlanResult.Conditional<Game> c -> baseSpec.and(c.specification());
+                };
+
+        if (finalSpec == null) {
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+        }
+
+        return gameRepository.findBy(finalSpec, query -> query.sortBy(scrollable.sort())
+                .limit(scrollable.limit().max())
+                .scroll(scrollable.position()));
     }
 
     @Override
@@ -183,23 +217,20 @@ public class GameServiceImpl extends AbstractConnectionService<Game, GameService
         return game;
     }
 
-    @Override
-    protected Window<Game> fetchFromDb(GameFetchQuery fetchQuery) {
-        return gameRepository.findBy(fetchQuery.getSpec(), query -> query.sortBy(fetchQuery.getSort())
-                .limit(fetchQuery.getLimit().max())
-                .scroll(fetchQuery.getPosition()));
-    }
-
-    protected static class GameFetchQuery extends FetchQuery {
-        private final Specification<Game> spec;
-
-        protected GameFetchQuery(Specification<Game> spec, Scrollable scrollable) {
-            super(scrollable);
-            this.spec = spec;
+    private PermissionPrincipal buildPrincipalWithBlockedIds(PlaygroundPrincipal principal) {
+        PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
+        Set<String> blockedIds = blockedUserContext.getBlockedUserIds(principal.id());
+        if (!blockedIds.isEmpty()) {
+            return PermissionPrincipal.builder()
+                    .id(permPrincipal.getId())
+                    .roles(permPrincipal.getRoles())
+                    .attributes(Map.of(
+                            "blocked_user_ids",
+                            PermissionAttribute.listValue(blockedIds.stream()
+                                    .map(PermissionAttribute::stringValue)
+                                    .toList())))
+                    .build();
         }
-
-        public Specification<Game> getSpec() {
-            return spec;
-        }
+        return permPrincipal;
     }
 }

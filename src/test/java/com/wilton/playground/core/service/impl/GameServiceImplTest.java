@@ -27,6 +27,7 @@ import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
@@ -57,10 +58,14 @@ public class GameServiceImplTest {
     @Mock
     private GameMetadataService gameMetadataService;
 
+    @Mock
+    private BlockedUserContext blockedUserContext;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        gameService = new GameServiceImpl(gameRepository, permissionService, locationService, gameMetadataService);
+        gameService = new GameServiceImpl(
+                gameRepository, permissionService, locationService, gameMetadataService, blockedUserContext);
     }
 
     @Nested
