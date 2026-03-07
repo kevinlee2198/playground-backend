@@ -9,6 +9,8 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
+import com.wilton.playground.user.exception.InvalidFriendshipStateException;
+import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FriendshipRepository;
 import com.wilton.playground.user.service.FriendshipService;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -106,9 +108,7 @@ public class FriendshipServiceImpl implements FriendshipService {
                         .build());
                 return friendship;
             }
-            case BLOCKED ->
-                throw new IllegalStateException(
-                        "User " + friendship.getAddressee().getId() + " is blocked");
+            case BLOCKED -> throw new InvalidFriendshipStateException(friendship.getFriendshipStatus());
             default -> {
                 return friendship;
             }
@@ -142,9 +142,7 @@ public class FriendshipServiceImpl implements FriendshipService {
                         .build());
                 return friendship;
             }
-            case BLOCKED ->
-                throw new IllegalStateException(
-                        "User " + friendship.getAddressee().getId() + " is blocked");
+            case BLOCKED -> throw new InvalidFriendshipStateException(friendship.getFriendshipStatus());
             default -> {
                 return friendship;
             }
@@ -183,12 +181,8 @@ public class FriendshipServiceImpl implements FriendshipService {
                         .tokenMap(tokenMap)
                         .build());
             }
-            case DECLINED ->
-                throw new IllegalStateException(
-                        "User " + existingFriendship.getAddressee().getId() + " has been declined");
-            case BLOCKED ->
-                throw new IllegalStateException(
-                        "User " + existingFriendship.getAddressee().getId() + " is blocked");
+            case DECLINED -> throw new InvalidFriendshipStateException(existingFriendship.getFriendshipStatus());
+            case BLOCKED -> throw new InvalidFriendshipStateException(existingFriendship.getFriendshipStatus());
         }
 
         return updatedFriendship;
@@ -212,7 +206,7 @@ public class FriendshipServiceImpl implements FriendshipService {
         }
 
         switch (existingFriendship.getFriendshipStatus()) {
-            case ACCEPTED -> throw new IllegalStateException("Cannot delince an accepted friend request");
+            case ACCEPTED -> throw new InvalidFriendshipStateException(existingFriendship.getFriendshipStatus());
             case PENDING -> {
                 existingFriendship.setFriendshipStatus(FriendshipStatus.DECLINED);
                 return friendshipRepository.save(existingFriendship);
@@ -220,9 +214,7 @@ public class FriendshipServiceImpl implements FriendshipService {
             case DECLINED -> {
                 return existingFriendship;
             }
-            case BLOCKED ->
-                throw new IllegalStateException(
-                        "User " + existingFriendship.getAddressee().getId() + " is blocked");
+            case BLOCKED -> throw new InvalidFriendshipStateException(existingFriendship.getFriendshipStatus());
         }
 
         return updatedFriendship;
@@ -232,7 +224,7 @@ public class FriendshipServiceImpl implements FriendshipService {
     @Transactional
     public Optional<Friendship> unfriend(String addresseeId, PlaygroundPrincipal principal) {
         if (addresseeId.equals(principal.id())) {
-            throw new IllegalArgumentException("Cannot unfriend yourself");
+            throw new SelfActionException("Cannot unfriend yourself");
         }
         Optional<Friendship> friendshipOptional =
                 friendshipRepository.findByRequesterIdAndAddresseeIdOrRequesterIdAndAddresseeId(
@@ -259,7 +251,7 @@ public class FriendshipServiceImpl implements FriendshipService {
     @Transactional
     public Friendship blockUser(String userId, PlaygroundPrincipal principal) {
         if (userId.equals(principal.id())) {
-            throw new IllegalArgumentException("Cannot block yourself");
+            throw new SelfActionException("Cannot block yourself");
         }
         Optional<Friendship> friendshipRequestedByPrincipal =
                 friendshipRepository.findByRequesterIdAndAddresseeId(principal.id(), userId);
@@ -289,7 +281,7 @@ public class FriendshipServiceImpl implements FriendshipService {
 
         Friendship friendship = friendshipOptional.get();
         if (friendship.getFriendshipStatus() != FriendshipStatus.PENDING) {
-            throw new IllegalStateException("Cannot cancel a friend request that is not PENDING");
+            throw new InvalidFriendshipStateException(friendship.getFriendshipStatus());
         }
 
         friendshipRepository.delete(friendship);

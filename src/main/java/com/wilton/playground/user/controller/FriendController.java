@@ -1,7 +1,14 @@
 package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.controller.dto.error.BlockNotFoundError;
+import com.wilton.playground.common.controller.dto.error.FriendRequestNotFoundError;
+import com.wilton.playground.common.controller.dto.error.FriendshipAlreadyExistsError;
+import com.wilton.playground.common.controller.dto.error.InvalidFriendshipStateError;
+import com.wilton.playground.common.controller.dto.error.SelfActionError;
+import com.wilton.playground.common.controller.dto.error.UserBlockedYouError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.AcceptFriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.AcceptFriendRequestResponseGraphQLDto;
@@ -21,6 +28,9 @@ import com.wilton.playground.user.controller.dto.UnfriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Friendship;
+import com.wilton.playground.user.exception.FriendshipAlreadyExistsException;
+import com.wilton.playground.user.exception.InvalidFriendshipStateException;
+import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.service.FriendshipService;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +50,7 @@ import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -72,77 +83,119 @@ public class FriendController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public SendFriendRequestResponseGraphQLDto sendFriendRequest(
+    public Object sendFriendRequest(
             @Argument SendFriendRequestInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Friendship friendship = friendshipService.friend(input.userId(), principal);
-        SendFriendRequestResponseGraphQLDto response = new SendFriendRequestResponseGraphQLDto();
-        response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
-        return response;
+        try {
+            Friendship friendship = friendshipService.friend(input.userId(), principal);
+            SendFriendRequestResponseGraphQLDto response = new SendFriendRequestResponseGraphQLDto();
+            response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+            return response;
+        } catch (SelfActionException e) {
+            return new SelfActionError(e.getMessage());
+        } catch (FriendshipAlreadyExistsException e) {
+            return new FriendshipAlreadyExistsError(e.getMessage(), e.getCurrentStatus());
+        } catch (InvalidFriendshipStateException e) {
+            return new InvalidFriendshipStateError(e.getMessage(), e.getCurrentStatus());
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public AcceptFriendRequestResponseGraphQLDto acceptFriendRequest(
+    public Object acceptFriendRequest(
             @Argument AcceptFriendRequestInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Friendship friendship = friendshipService.acceptFriendRequest(input.requesterId(), principal);
-        AcceptFriendRequestResponseGraphQLDto response = new AcceptFriendRequestResponseGraphQLDto();
-        response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
-        return response;
+        try {
+            Friendship friendship = friendshipService.acceptFriendRequest(input.requesterId(), principal);
+            AcceptFriendRequestResponseGraphQLDto response = new AcceptFriendRequestResponseGraphQLDto();
+            response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new FriendRequestNotFoundError(e.getMessage());
+        } catch (InvalidFriendshipStateException e) {
+            return new InvalidFriendshipStateError(e.getMessage(), e.getCurrentStatus());
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public DeclineFriendRequestResponseGraphQLDto declineFriendRequest(
+    public Object declineFriendRequest(
             @Argument DeclineFriendRequestInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Friendship friendship = friendshipService.declineFriendRequest(input.requesterId(), principal);
-        DeclineFriendRequestResponseGraphQLDto response = new DeclineFriendRequestResponseGraphQLDto();
-        response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
-        return response;
+        try {
+            Friendship friendship = friendshipService.declineFriendRequest(input.requesterId(), principal);
+            DeclineFriendRequestResponseGraphQLDto response = new DeclineFriendRequestResponseGraphQLDto();
+            response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new FriendRequestNotFoundError(e.getMessage());
+        } catch (InvalidFriendshipStateException e) {
+            return new InvalidFriendshipStateError(e.getMessage(), e.getCurrentStatus());
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UnfriendResponseGraphQLDto unfriend(
+    public Object unfriend(
             @Argument UnfriendRequestInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Optional<Friendship> deletedFriendship = friendshipService.unfriend(input.userId(), principal);
-        UnfriendResponseGraphQLDto response = new UnfriendResponseGraphQLDto();
-        deletedFriendship.ifPresent(friendship ->
-                response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class)));
-        return response;
+        try {
+            Optional<Friendship> deletedFriendship = friendshipService.unfriend(input.userId(), principal);
+            UnfriendResponseGraphQLDto response = new UnfriendResponseGraphQLDto();
+            deletedFriendship.ifPresent(friendship ->
+                    response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class)));
+            return response;
+        } catch (SelfActionException e) {
+            return new SelfActionError(e.getMessage());
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public CancelFriendRequestResponseGraphQLDto cancelFriendRequest(
+    public Object cancelFriendRequest(
             @Argument CancelFriendRequestInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Friendship friendship = friendshipService.cancelFriendRequest(input.addresseeId(), principal);
-        CancelFriendRequestResponseGraphQLDto response = new CancelFriendRequestResponseGraphQLDto();
-        response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
-        return response;
+        try {
+            Friendship friendship = friendshipService.cancelFriendRequest(input.addresseeId(), principal);
+            CancelFriendRequestResponseGraphQLDto response = new CancelFriendRequestResponseGraphQLDto();
+            response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new FriendRequestNotFoundError(e.getMessage());
+        } catch (InvalidFriendshipStateException e) {
+            return new InvalidFriendshipStateError(e.getMessage(), e.getCurrentStatus());
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public BlockUserResponseGraphQLDto blockUser(
+    public Object blockUser(
             @Argument BlockUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Friendship friendship = friendshipService.blockUser(input.userId(), principal);
-        BlockUserResponseGraphQLDto response = new BlockUserResponseGraphQLDto();
-        response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
-        return response;
+        try {
+            Friendship friendship = friendshipService.blockUser(input.userId(), principal);
+            BlockUserResponseGraphQLDto response = new BlockUserResponseGraphQLDto();
+            response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+            return response;
+        } catch (SelfActionException e) {
+            return new SelfActionError(e.getMessage());
+        } catch (AccessDeniedException e) {
+            return new UserBlockedYouError(e.getMessage());
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UnblockUserResponseGraphQLDto unblockUser(
+    public Object unblockUser(
             @Argument UnblockUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Optional<Friendship> deletedFriendship = friendshipService.unblockUser(input.userId(), principal);
-        UnblockUserResponseGraphQLDto response = new UnblockUserResponseGraphQLDto();
-        deletedFriendship.ifPresent(friendship ->
-                response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class)));
-        return response;
+        try {
+            Optional<Friendship> deletedFriendship = friendshipService.unblockUser(input.userId(), principal);
+            UnblockUserResponseGraphQLDto response = new UnblockUserResponseGraphQLDto();
+            deletedFriendship.ifPresent(friendship ->
+                    response.setFriendship(conversionService.convert(friendship, FriendshipGraphQLDto.class)));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new BlockNotFoundError(e.getMessage());
+        } catch (AccessDeniedException e) {
+            return new UserBlockedYouError(e.getMessage());
+        }
     }
 
     @BatchMapping(typeName = "User")

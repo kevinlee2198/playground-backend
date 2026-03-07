@@ -1786,37 +1786,37 @@ type Mutation {
   """
   Add a friend.
   """
-  sendFriendRequest(input: SendFriendRequestInput!): SendFriendRequestResponse!
+  sendFriendRequest(input: SendFriendRequestInput!): SendFriendRequestResult!
   """
   Accept a friend request.
   """
-  acceptFriendRequest(input: AcceptFriendRequestInput!): AcceptFriendRequestResponse!
+  acceptFriendRequest(input: AcceptFriendRequestInput!): AcceptFriendRequestResult!
   """
   Decline a friend request.
   """
-  declineFriendRequest(input: DeclineFriendRequestInput!): DeclineFriendRequestResponse!
+  declineFriendRequest(input: DeclineFriendRequestInput!): DeclineFriendRequestResult!
   """
   Unfriend a user.
   """
-  unfriend(input: UnfriendRequestInput!): UnfriendResponse!
+  unfriend(input: UnfriendRequestInput!): UnfriendResult!
   """
   Cancel a pending friend request you sent.
   Only the requester can cancel; only works on PENDING requests.
   """
-  cancelFriendRequest(input: CancelFriendRequestInput!): CancelFriendRequestResponse!
+  cancelFriendRequest(input: CancelFriendRequestInput!): CancelFriendRequestResult!
   """
   Block a user.
   Any logged-in user can block anyone. Works regardless of current
   friendship status (friends, pending, no relationship).
   The blocked record is stored with the caller as requester.
   """
-  blockUser(input: BlockUserInput!): BlockUserResponse!
+  blockUser(input: BlockUserInput!): BlockUserResult!
   """
   Unblock a user you previously blocked.
   Only the person who initiated the block can unblock.
   The other person is not notified.
   """
-  unblockUser(input: UnblockUserInput!): UnblockUserResponse!
+  unblockUser(input: UnblockUserInput!): UnblockUserResult!
   """
   Read notifications for the current user
   """

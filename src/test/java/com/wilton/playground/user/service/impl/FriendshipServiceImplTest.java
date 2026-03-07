@@ -16,6 +16,8 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.exception.InvalidFriendshipStateException;
+import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FriendshipRepository;
 import com.wilton.playground.user.service.FriendshipService;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -85,14 +87,16 @@ public class FriendshipServiceImplTest {
         }
 
         @Test
-        void requestExistsButNotPending_throwsIllegalStateException() {
+        void requestExistsButNotPending_throwsInvalidFriendshipStateException() {
             PlaygroundPrincipal principal = createPrincipal("user-a");
             Friendship accepted = createFriendship("user-a", "user-b", FriendshipStatus.ACCEPTED);
 
             when(friendshipRepository.findByRequesterIdAndAddresseeId("user-a", "user-b"))
                     .thenReturn(Optional.of(accepted));
 
-            assertThrows(IllegalStateException.class, () -> friendshipService.cancelFriendRequest("user-b", principal));
+            assertThrows(
+                    InvalidFriendshipStateException.class,
+                    () -> friendshipService.cancelFriendRequest("user-b", principal));
 
             verify(friendshipRepository, never()).delete(any(Friendship.class));
         }
@@ -143,10 +147,10 @@ public class FriendshipServiceImplTest {
         }
 
         @Test
-        void blockSelf_throwsIllegalArgumentException() {
+        void blockSelf_throwsSelfActionException() {
             PlaygroundPrincipal principal = createPrincipal("user-a");
 
-            assertThrows(IllegalArgumentException.class, () -> friendshipService.blockUser("user-a", principal));
+            assertThrows(SelfActionException.class, () -> friendshipService.blockUser("user-a", principal));
 
             verify(friendshipRepository, never()).save(any(Friendship.class));
         }
