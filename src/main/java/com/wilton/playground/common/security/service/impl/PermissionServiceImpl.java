@@ -8,6 +8,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.util.StreamUtil;
 import dev.cerbos.sdk.CerbosBlockingClient;
 import dev.cerbos.sdk.CheckResourcesRequestBuilder;
+import dev.cerbos.sdk.PlanResourcesResult;
 import dev.cerbos.sdk.builders.Principal;
 import dev.cerbos.sdk.builders.Resource;
 import dev.cerbos.sdk.builders.ResourceAction;
@@ -75,6 +76,17 @@ public class PermissionServiceImpl implements PermissionService {
                         pair.getFirst().getResource(),
                         convertResultMap(pair.getSecond().getAll())))
                 .collect(Collectors.toMap(Pair::getFirst, Pair::getSecond));
+    }
+
+    @Override
+    public PlanResourcesResult planResources(
+            PermissionPrincipal permissionPrincipal, String resourceKind, String action) {
+        Principal principal = initPrincipal(permissionPrincipal);
+        permissionPrincipal
+                .getAttributes()
+                .forEach((key, value) -> principal.withAttribute(key, value.getAttributeValue()));
+        Resource resource = Resource.newInstance(resourceKind);
+        return cerbosBlockingClient.plan(principal, resource, action);
     }
 
     private Principal initPrincipal(PermissionPrincipal permissionPrincipal) {
