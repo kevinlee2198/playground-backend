@@ -1825,45 +1825,45 @@ type Mutation {
   Create a direct message conversation with another user.
   Idempotent: returns the existing DM if one already exists.
   """
-  createDirectMessage(input: CreateDirectMessageInput!): CreateDirectMessageResponse!
+  createDirectMessage(input: CreateDirectMessageInput!): CreateDirectMessageResult!
   """
   Create a group chat with multiple users.
   """
-  createGroupChat(input: CreateGroupChatInput!): CreateGroupChatResponse!
+  createGroupChat(input: CreateGroupChatInput!): CreateGroupChatResult!
   """
   Add a user to the chat room
   """
-  addChatRoomMember(input: AddChatRoomMemberInput!): AddChatRoomMemberResponse!
+  addChatRoomMember(input: AddChatRoomMemberInput!): AddChatRoomMemberResult!
   """
   Remove a user from the chat room
   """
-  removeChatRoomMember(input: RemoveChatRoomMemberInput !): RemoveChatRoomMemberResponse!
+  removeChatRoomMember(input: RemoveChatRoomMemberInput !): RemoveChatRoomMemberResult!
   """
   Rename a group chat room. Only the Owner or Admin may rename.
   """
-  renameChatRoom(input: RenameChatRoomInput!): RenameChatRoomResponse!
+  renameChatRoom(input: RenameChatRoomInput!): RenameChatRoomResult!
   """
   Update a chat room member's role. Covers promote (MEMBER→ADMIN), demote (ADMIN→MEMBER),
   and ownership transfer (X→OWNER, which also demotes the current Owner to MEMBER).
   Only the Owner can change roles. Not applicable to direct message chat rooms.
   """
-  updateChatRoomMemberRole(input: UpdateChatRoomMemberRoleInput!): UpdateChatRoomMemberRoleResponse!
+  updateChatRoomMemberRole(input: UpdateChatRoomMemberRoleInput!): UpdateChatRoomMemberRoleResult!
   """
   Leave a group chat room. The Owner must transfer ownership before leaving.
   """
-  leaveChatRoom(input: LeaveChatRoomInput!): LeaveChatRoomResponse!
+  leaveChatRoom(input: LeaveChatRoomInput!): LeaveChatRoomResult!
   """
   Send a chat message
   """
-  sendChatMessage(input: SendChatMessageInput!): SendChatMessageResponse!
+  sendChatMessage(input: SendChatMessageInput!): SendChatMessageResult!
   """
   Update a chat message
   """
-  updateChatMessage(input: UpdateChatMessageInput!): UpdateChatMessageResponse!
+  updateChatMessage(input: UpdateChatMessageInput!): UpdateChatMessageResult!
   """
   Delete a message
   """
-  deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResponse!
+  deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResult!
   """
   Save a box score for a basketball game.
   Only available for games that are IN_PROGRESS or COMPLETE

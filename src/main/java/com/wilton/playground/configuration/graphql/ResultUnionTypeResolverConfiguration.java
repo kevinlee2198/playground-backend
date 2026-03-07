@@ -48,6 +48,17 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("CancelFriendRequestResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("BlockUserResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UnblockUserResult", b -> b.typeResolver(resolver));
+            // Chat unions
+            wiringBuilder.type("CreateDirectMessageResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("CreateGroupChatResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddChatRoomMemberResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveChatRoomMemberResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RenameChatRoomResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateChatRoomMemberRoleResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("LeaveChatRoomResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SendChatMessageResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateChatMessageResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeleteChatMessageResult", b -> b.typeResolver(resolver));
         };
     }
 

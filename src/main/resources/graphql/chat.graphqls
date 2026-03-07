@@ -386,3 +386,18 @@ type UpdateChatRoomMemberRoleResponse {
     """Only populated when transferring ownership — the previous owner's updated record (now a Member)."""
     previousOwner: ChatRoomMember
 }
+
+# ============================================================================
+# Chat Result Unions
+# ============================================================================
+
+union CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError
+union CreateGroupChatResult = CreateGroupChatResponse | EmptyChatRoomError
+union AddChatRoomMemberResult = AddChatRoomMemberResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError
+union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | CannotRemoveOwnerError | InsufficientRoleError
+union RenameChatRoomResult = RenameChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError
+union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | InvalidRoleTransitionError
+union LeaveChatRoomResult = LeaveChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | OwnerCannotLeaveError
+union SendChatMessageResult = SendChatMessageResponse | ChatRoomNotFoundError
+union UpdateChatMessageResult = UpdateChatMessageResponse | ChatMessageNotFoundError | MessageNotEditableError
+union DeleteChatMessageResult = DeleteChatMessageResponse | ChatMessageNotFoundError

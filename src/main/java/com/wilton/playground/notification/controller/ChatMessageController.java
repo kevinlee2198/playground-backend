@@ -1,7 +1,11 @@
 package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.controller.dto.error.ChatMessageNotFoundError;
+import com.wilton.playground.common.controller.dto.error.ChatRoomNotFoundError;
+import com.wilton.playground.common.controller.dto.error.MessageNotEditableError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DeleteChatMessageInputGraphQLDto;
@@ -14,6 +18,7 @@ import com.wilton.playground.notification.controller.dto.UpdateChatMessageInputG
 import com.wilton.playground.notification.controller.dto.UpdateChatMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.UserChatMessageGraphQLDto;
 import com.wilton.playground.notification.domain.ChatMessage;
+import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
@@ -134,33 +139,47 @@ public class ChatMessageController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public SendChatMessageResponseGraphQLDto sendChatMessage(
+    public Object sendChatMessage(
             @Argument SendChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ChatMessage chatMessage = chatMessageService.sendChatMessage(
-                conversionService.convert(input, SendChatMessageRequest.class), principal);
-        SendChatMessageResponseGraphQLDto response = new SendChatMessageResponseGraphQLDto();
-        response.setChatMessage(conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
-        return response;
+        try {
+            ChatMessage chatMessage = chatMessageService.sendChatMessage(
+                    conversionService.convert(input, SendChatMessageRequest.class), principal);
+            SendChatMessageResponseGraphQLDto response = new SendChatMessageResponseGraphQLDto();
+            response.setChatMessage(conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UpdateChatMessageResponseGraphQLDto updateChatMessage(
+    public Object updateChatMessage(
             @Argument UpdateChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ChatMessage chatMessage = chatMessageService.updateChatMessage(
-                conversionService.convert(input, UpdateChatMessageRequest.class), principal);
-        UpdateChatMessageResponseGraphQLDto response = new UpdateChatMessageResponseGraphQLDto();
-        response.setChatMessage(conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
-        return response;
+        try {
+            ChatMessage chatMessage = chatMessageService.updateChatMessage(
+                    conversionService.convert(input, UpdateChatMessageRequest.class), principal);
+            UpdateChatMessageResponseGraphQLDto response = new UpdateChatMessageResponseGraphQLDto();
+            response.setChatMessage(conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new ChatMessageNotFoundError(e.getMessage());
+        } catch (MessageNotEditableException e) {
+            return new MessageNotEditableError(e.getMessage());
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public DeleteChatMessageResponseGraphQLDto deleteChatMessage(
+    public Object deleteChatMessage(
             @Argument DeleteChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Optional<ChatMessage> chatMessage = chatMessageService.deleteMessage(input.id(), principal);
-        DeleteChatMessageResponseGraphQLDto response = new DeleteChatMessageResponseGraphQLDto();
-        response.setId(input.id());
-        return response;
+        try {
+            Optional<ChatMessage> chatMessage = chatMessageService.deleteMessage(input.id(), principal);
+            DeleteChatMessageResponseGraphQLDto response = new DeleteChatMessageResponseGraphQLDto();
+            response.setId(input.id());
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new ChatMessageNotFoundError(e.getMessage());
+        }
     }
 }

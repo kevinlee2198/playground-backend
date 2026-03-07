@@ -20,6 +20,9 @@ import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.SystemChatMessage;
 import com.wilton.playground.notification.domain.SystemChatMessageType;
+import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
+import com.wilton.playground.notification.exception.InvalidRoleTransitionException;
+import com.wilton.playground.notification.exception.OwnerCannotLeaveException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
@@ -294,7 +297,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
         if (chatRoom instanceof DirectMessageChatRoom) {
-            throw new IllegalArgumentException("Cannot add members to a direct message chat room");
+            throw new DirectMessageNotAllowedException("Cannot add members to a direct message chat room");
         }
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.ADD, principal);
@@ -337,7 +340,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
         if (chatRoom instanceof DirectMessageChatRoom) {
-            throw new IllegalArgumentException("Cannot remove members from a direct message chat room");
+            throw new DirectMessageNotAllowedException("Cannot remove members from a direct message chat room");
         }
 
         // Step 1: Cerbos check - is the principal an Owner or Admin of the room?
@@ -392,7 +395,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
         if (chatRoom instanceof DirectMessageChatRoom) {
-            throw new IllegalArgumentException("Cannot rename a direct message chat room");
+            throw new DirectMessageNotAllowedException("Cannot rename a direct message chat room");
         }
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.UPDATE, principal);
@@ -408,7 +411,8 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
         if (chatRoom instanceof DirectMessageChatRoom) {
-            throw new IllegalArgumentException("Role management is not applicable to direct message chat rooms");
+            throw new DirectMessageNotAllowedException(
+                    "Role management is not applicable to direct message chat rooms");
         }
 
         ChatRoomMember target = chatRoomMemberRepository
@@ -417,7 +421,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
         ChatRoomRole currentRole = target.getRole();
         if (currentRole == newRole) {
-            throw new IllegalArgumentException("Member already has role " + newRole);
+            throw new InvalidRoleTransitionException("Member already has role " + newRole, currentRole, newRole);
         }
 
         // Determine the Cerbos action based on the role transition
@@ -425,19 +429,22 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                 switch (newRole) {
                     case ADMIN -> {
                         if (currentRole != ChatRoomRole.MEMBER) {
-                            throw new IllegalArgumentException("Only Members can be promoted to Admin");
+                            throw new InvalidRoleTransitionException(
+                                    "Only Members can be promoted to Admin", currentRole, newRole);
                         }
                         yield PlaygroundResourceAction.PROMOTE;
                     }
                     case MEMBER -> {
                         if (currentRole != ChatRoomRole.ADMIN) {
-                            throw new IllegalArgumentException("Only Admins can be demoted to Member");
+                            throw new InvalidRoleTransitionException(
+                                    "Only Admins can be demoted to Member", currentRole, newRole);
                         }
                         yield PlaygroundResourceAction.DEMOTE;
                     }
                     case OWNER -> {
                         if (userId.equals(principal.id())) {
-                            throw new IllegalArgumentException("Cannot transfer ownership to yourself");
+                            throw new InvalidRoleTransitionException(
+                                    "Cannot transfer ownership to yourself", currentRole, newRole);
                         }
                         yield PlaygroundResourceAction.TRANSFER;
                     }
@@ -472,7 +479,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
         if (chatRoom instanceof DirectMessageChatRoom) {
-            throw new IllegalArgumentException("Cannot leave a direct message chat room");
+            throw new DirectMessageNotAllowedException("Cannot leave a direct message chat room");
         }
 
         ChatRoomMember member = chatRoomMemberRepository
@@ -480,7 +487,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", principal.id()));
 
         if (member.getRole() == ChatRoomRole.OWNER) {
-            throw new IllegalArgumentException(
+            throw new OwnerCannotLeaveException(
                     "The Owner cannot leave without first transferring ownership to another member");
         }
 
