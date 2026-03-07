@@ -11,8 +11,19 @@ resourcePolicy:
         - read
       effect: EFFECT_ALLOW
       roles:
-        - anonymous
         - user
+      condition:
+        match:
+          expr: |-
+            !has(request.principal.attr.blocked_user_ids) ||
+            size(request.principal.attr.blocked_user_ids) == 0 ||
+            !(request.resource.attr.livestream_creator_id in request.principal.attr.blocked_user_ids)
+
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      roles:
+        - anonymous
 
     - actions:
         - start

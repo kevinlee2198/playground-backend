@@ -10,7 +10,7 @@ import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface ChatMessageService {
-    ChatMessage getChatMessageStrict(Long id, PlaygroundPrincipal principal);
+    ChatMessage getChatMessageStrict(Long id);
 
     Window<ChatMessage> getMessages(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal);
 

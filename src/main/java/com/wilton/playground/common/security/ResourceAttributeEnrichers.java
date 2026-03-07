@@ -1,10 +1,13 @@
 package com.wilton.playground.common.security;
 
 import com.wilton.playground.common.core.GameVisibility;
+import com.wilton.playground.common.notification.ChatRoomRole;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Factory methods for common ResourceAttributeEnricher implementations.
@@ -29,6 +32,7 @@ public final class ResourceAttributeEnrichers {
                 userIds.stream().map(PermissionAttribute::stringValue).toList());
     }
 
+    static final String PLAYER_USER_ID = "player_user_id";
     static final String GAME_ORGANIZER_ID = "game_organizer_id";
     static final String GAME_VISIBILITY = "game_visibility";
     static final String PARTICIPANT_USER_ID = "participant_user_id";
@@ -41,6 +45,17 @@ public final class ResourceAttributeEnrichers {
      *
      * @param gameOrganizerUserId the createdBy user ID of the Game entity
      */
+    /**
+     * Enricher that sets the player_user_id attribute.
+     * Used for the player resource to tell Cerbos which user owns the player,
+     * enabling blocking-condition evaluation on READ checks.
+     *
+     * @param playerUserId the PlaygroundUser ID that owns this player
+     */
+    public static ResourceAttributeEnricher playerUser(String playerUserId) {
+        return singleString(PLAYER_USER_ID, playerUserId);
+    }
+
     public static ResourceAttributeEnricher gameOrganizer(String gameOrganizerUserId) {
         return singleString(GAME_ORGANIZER_ID, gameOrganizerUserId);
     }
@@ -160,6 +175,37 @@ public final class ResourceAttributeEnrichers {
             attrs.put("chat_room_member_ids", members);
             return attrs;
         };
+    }
+
+    /**
+     * Classifies an already-loaded list of chat room members by role and delegates to
+     * {@link #chatRoomMembership(List, List, List)}. Use this overload when you have already
+     * fetched the member list from the repository, to avoid duplicating the classification logic.
+     *
+     * @param members the full list of {@link com.wilton.playground.common.notification.ChatRoomRole}-bearing
+     *                members, each exposing a user ID string and a role
+     * @param userIdExtractor   function that returns the user ID string from a member
+     * @param roleExtractor     function that returns the {@link ChatRoomRole} from a member
+     * @param <M>               the member type
+     * @return a {@link ResourceAttributeEnricher} with the computed role-membership attributes
+     */
+    public static <M> ResourceAttributeEnricher chatRoomMemberList(
+            List<M> members, Function<M, String> userIdExtractor, Function<M, ChatRoomRole> roleExtractor) {
+        List<String> ownerIds = new ArrayList<>();
+        List<String> adminIds = new ArrayList<>();
+        List<String> allMemberIds = new ArrayList<>();
+        for (M m : members) {
+            String uid = userIdExtractor.apply(m);
+            allMemberIds.add(uid);
+            switch (roleExtractor.apply(m)) {
+                case OWNER -> ownerIds.add(uid);
+                case ADMIN -> adminIds.add(uid);
+                case MEMBER -> {
+                    // already in allMemberIds
+                }
+            }
+        }
+        return chatRoomMembership(ownerIds, adminIds, allMemberIds);
     }
 
     /**

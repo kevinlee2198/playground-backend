@@ -4,6 +4,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import dev.cerbos.sdk.PlanResourcesResult;
 import java.util.List;
 import java.util.Map;
 
@@ -29,4 +30,15 @@ public interface PermissionService {
      */
     Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> hasPermission(
             PermissionPrincipal permissionPrincipal, List<PermissionActionsOnResource> actionsOnResources);
+
+    /**
+     * Obtain a Cerbos query plan for performing an action on a resource kind.
+     * The result can be converted to a JPA Specification via JpaQueryPlanAdapter.
+     *
+     * @param principal    the principal performing the action
+     * @param resourceKind the Cerbos resource kind (e.g. "game", "player")
+     * @param action       the action to plan (e.g. "read")
+     * @return the PlanResourcesResult from Cerbos
+     */
+    PlanResourcesResult planResources(PermissionPrincipal principal, String resourceKind, String action);
 }

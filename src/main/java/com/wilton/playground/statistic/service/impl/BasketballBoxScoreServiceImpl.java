@@ -19,6 +19,7 @@ import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.List;
@@ -53,7 +54,8 @@ public class BasketballBoxScoreServiceImpl
             PlayerRepository playerRepository,
             ApplicationEventPublisher publisher,
             PermissionService permissionService,
-            GameParticipantUserIdResolver gameParticipantUserIdResolver) {
+            GameParticipantUserIdResolver gameParticipantUserIdResolver,
+            BlockedUserContext blockedUserContext) {
         super(
                 BASKETBALL_BOX_SCORE_RESOURCE_NAME,
                 SportType.BASKETBALL,
@@ -61,16 +63,17 @@ public class BasketballBoxScoreServiceImpl
                 gameParticipantService,
                 playerRepository,
                 permissionService,
-                gameParticipantUserIdResolver);
+                gameParticipantUserIdResolver,
+                blockedUserContext);
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
         this.publisher = publisher;
     }
 
     @Override
-    @Transactional(readOnly = true) // 1. ADDED: Transactional for reads
+    @Transactional(readOnly = true)
     public Window<BasketballBoxScore> getBoxScores(
             Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return super.getStatistics(new StatisticFetchQuery(gameIds, playerIds, scrollable), principal);
+        return super.getStatistics(gameIds, playerIds, scrollable, principal);
     }
 
     @Override
@@ -189,16 +192,16 @@ public class BasketballBoxScoreServiceImpl
     }
 
     @Override
-    protected Window<BasketballBoxScore> fetchFromDb(StatisticFetchQuery query) {
-        if (!CollectionUtils.isEmpty(query.getGameIds()) && !CollectionUtils.isEmpty(query.getPlayerIds())) {
+    protected Window<BasketballBoxScore> fetchFromDb(Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable) {
+        if (!CollectionUtils.isEmpty(gameIds) && !CollectionUtils.isEmpty(playerIds)) {
             return basketballBoxScoreRepository.findAllByGame_IdInAndPlayer_IdIn(
-                    query.getGameIds(), query.getPlayerIds(), query.getPosition(), query.getLimit(), query.getSort());
-        } else if (CollectionUtils.isEmpty(query.getGameIds())) {
+                    gameIds, playerIds, scrollable.position(), scrollable.limit(), scrollable.sort());
+        } else if (CollectionUtils.isEmpty(gameIds)) {
             return basketballBoxScoreRepository.findAllByPlayer_IdIn(
-                    query.getPlayerIds(), query.getPosition(), query.getLimit(), query.getSort());
+                    playerIds, scrollable.position(), scrollable.limit(), scrollable.sort());
         } else {
             return basketballBoxScoreRepository.findAllByGame_IdIn(
-                    query.getGameIds(), query.getPosition(), query.getLimit(), query.getSort());
+                    gameIds, scrollable.position(), scrollable.limit(), scrollable.sort());
         }
     }
 }

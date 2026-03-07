@@ -1,17 +1,19 @@
 package com.wilton.playground.notification.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
-import static com.wilton.playground.common.security.SecurityUtil.convertPlaygroundUserToPermissionPrincipal;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.queryplan.AttributeMapping;
+import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
+import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
@@ -35,16 +37,21 @@ import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent
 import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.BlockedUserContext;
+import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -59,8 +66,23 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
     private final ResourceService resourceService;
+    private final BlockedUserContext blockedUserContext;
 
     private static final String CHAT_MESSAGE_RESOURCE_NAME = "chat-message";
+
+    private static final Map<String, AttributeMapping<ChatMessage>> CHAT_MESSAGE_ATTR_MAP = Map.of(
+            "request.resource.attr.chat_room_member_ids",
+            new AttributeMapping.PredicateMapping<>((cb, root, operator, value) -> {
+                Subquery<Long> subquery = cb.createQuery().subquery(Long.class);
+                Root<ChatRoomMember> memberRoot = subquery.from(ChatRoomMember.class);
+                subquery.select(cb.literal(1L));
+                subquery.where(
+                        cb.equal(
+                                memberRoot.get("chatRoom").get("id"),
+                                root.get("room").get("id")),
+                        cb.equal(memberRoot.get("user").get("id"), value));
+                return cb.exists(subquery);
+            }));
 
     @Autowired
     public ChatMessageServiceImpl(
@@ -70,7 +92,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             PlaygroundUserRepository playgroundUserRepository,
             ChatEventPublisher chatEventPublisher,
             PermissionService permissionService,
-            ResourceService resourceService) {
+            ResourceService resourceService,
+            BlockedUserContext blockedUserContext) {
         this.chatMessageRepository = chatMessageRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
@@ -78,26 +101,14 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
         this.resourceService = resourceService;
+        this.blockedUserContext = blockedUserContext;
     }
 
     private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
         return () -> {
             List<ChatRoomMember> members = chatRoomMemberRepository.findByChatRoomId(chatRoomId);
-            List<String> ownerIds = new ArrayList<>();
-            List<String> adminIds = new ArrayList<>();
-            List<String> allMemberIds = new ArrayList<>();
-            for (ChatRoomMember m : members) {
-                String uid = m.getUser().getId();
-                allMemberIds.add(uid);
-                switch (m.getRole()) {
-                    case OWNER -> ownerIds.add(uid);
-                    case ADMIN -> adminIds.add(uid);
-                    case MEMBER -> {
-                        // already in allMemberIds
-                    }
-                }
-            }
-            return ResourceAttributeEnrichers.chatRoomMembership(ownerIds, adminIds, allMemberIds)
+            return ResourceAttributeEnrichers.chatRoomMemberList(
+                            members, m -> m.getUser().getId(), ChatRoomMember::getRole)
                     .enrich();
         };
     }
@@ -114,7 +125,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     @Override
     @Transactional(readOnly = true)
-    public ChatMessage getChatMessageStrict(Long id, PlaygroundPrincipal principal) {
+    public ChatMessage getChatMessageStrict(Long id) {
         return chatMessageRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("chat-message", "id", id));
@@ -142,38 +153,27 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     @Override
     public Window<ChatMessage> getChatMessages(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
-        Window<ChatMessage> chatMessages =
-                chatMessageRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
+        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+        PlanResourcesResult plan = permissionService.planResources(permPrincipal, CHAT_MESSAGE_RESOURCE_NAME, "read");
+        QueryPlanResult<ChatMessage> result = JpaQueryPlanAdapter.toSpecification(plan, CHAT_MESSAGE_ATTR_MAP);
 
-        // Group chat room IDs
-        Set<Long> chatRoomIds = chatMessages.stream()
-                .map(chatMessage -> chatMessage.getRoom().getId())
-                .collect(Collectors.toSet());
+        Specification<ChatMessage> baseSpec =
+                (root, query, cb) -> root.get("id").in(ids);
 
-        // Build permission check for each room (keyed by room id)
-        List<PermissionActionsOnResource> actionsOnResources = chatRoomIds.stream()
-                .map(roomId -> {
-                    PermissionResource resource = PermissionResource.builder()
-                            .kind(CHAT_MESSAGE_RESOURCE_NAME)
-                            .id(roomId.toString())
-                            .attributes(chatRoomEnricher(roomId).enrich())
-                            .build();
-                    return new PermissionActionsOnResource(resource, PlaygroundResourceAction.READ);
-                })
-                .toList();
+        Specification<ChatMessage> finalSpec =
+                switch (result) {
+                    case QueryPlanResult.AlwaysDenied<?> denied -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> allowed -> baseSpec;
+                    case QueryPlanResult.Conditional<ChatMessage> c -> baseSpec.and(c.specification());
+                };
 
-        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> results = permissionService.hasPermission(
-                convertPlaygroundUserToPermissionPrincipal(principal), actionsOnResources);
+        if (finalSpec == null) {
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+        }
 
-        Set<Long> allowedRoomIds = results.entrySet().stream()
-                .filter(e -> Boolean.TRUE.equals(e.getValue().get(PlaygroundResourceAction.READ)))
-                .map(e -> Long.valueOf(e.getKey().getId()))
-                .collect(Collectors.toSet());
-
-        List<ChatMessage> filtered = chatMessages.stream()
-                .filter(msg -> allowedRoomIds.contains(msg.getRoom().getId()))
-                .toList();
-        return Window.from(filtered, i -> chatMessages.positionAt(chatMessages.size()), chatMessages.hasNext());
+        return chatMessageRepository.findBy(finalSpec, query -> query.sortBy(scrollable.sort())
+                .limit(scrollable.limit().max())
+                .scroll(scrollable.position()));
     }
 
     private ChatMessage removeDeletedContent(ChatMessage chatMessage) {
@@ -225,7 +225,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     @Transactional
     public ChatMessage updateChatMessage(UpdateChatMessageRequest request, PlaygroundPrincipal principal) {
-        ChatMessage chatMessage = getChatMessageStrict(request.getId(), principal);
+        ChatMessage chatMessage = getChatMessageStrict(request.getId());
 
         if (!(chatMessage instanceof TextChatMessage textChatMessage)
                 || !(request instanceof UpdateTextChatMessageRequest textRequest)) {

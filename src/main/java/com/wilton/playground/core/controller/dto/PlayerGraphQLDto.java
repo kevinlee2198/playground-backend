@@ -1,8 +1,6 @@
 package com.wilton.playground.core.controller.dto;
 
-import com.wilton.playground.common.api.HasUserGraphQLDto;
-
-public class PlayerGraphQLDto implements HasUserGraphQLDto {
+public class PlayerGraphQLDto {
     private Long id;
     private String firstName;
     private String lastName;
@@ -74,5 +72,11 @@ public class PlayerGraphQLDto implements HasUserGraphQLDto {
 
     public void setUserId(String userId) {
         this.userId = userId;
+    }
+
+    public PlayerGraphQLDto withFieldsRedacted() {
+        PlayerGraphQLDto redacted = new PlayerGraphQLDto();
+        redacted.setId(this.id);
+        return redacted;
     }
 }

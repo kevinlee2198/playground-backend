@@ -116,7 +116,7 @@ Keep this mapping configurable and decoupled from policy definitions.
 ```java
 public <T> Specification<T> buildAuthSpec(PlanResourcesResponse plan) {
     return switch (plan.getFilter().getKind()) {
-        case KIND_ALWAYS_ALLOWED -> Specification.where(null);
+        case KIND_ALWAYS_ALLOWED -> (root, query, cb) -> cb.conjunction();
         case KIND_ALWAYS_DENIED -> (root, query, cb) -> cb.disjunction();
         case KIND_CONDITIONAL -> translateAst(plan.getFilter().getCondition());
     };

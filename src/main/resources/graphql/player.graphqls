@@ -1,15 +1,23 @@
 """
-A player in a game. Persists across games
+A player in a game. Persists across games.
+Identifying fields (firstName, lastName, age, height, weight, biography, user)
+may be null if the viewer has a blocking relationship with this player's user.
 """
-type Player implements Node & HasUser {
+type Player implements Node {
     id: ID!
-    firstName: String!
-    lastName: String!
+    """Null when the viewer has a blocking relationship with this player's user."""
+    firstName: String
+    """Null when the viewer has a blocking relationship with this player's user."""
+    lastName: String
+    """Null when the viewer has a blocking relationship with this player's user."""
     age: Int
+    """Null when the viewer has a blocking relationship with this player's user."""
     height: Float
+    """Null when the viewer has a blocking relationship with this player's user."""
     weight: Float
     biography: String
-    user: User!
+    """Null when the viewer has a blocking relationship with this player's user."""
+    user: User
 }
 
 """

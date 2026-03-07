@@ -9,13 +9,16 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UserSearchResult;
 import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final EntityManager entityManager;
+    private final BlockedUserContext blockedUserContext;
 
     private static final String SEARCH_USERS_QUERY =
             """
@@ -54,7 +58,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                         (f.requester_id = :currentUserId AND f.addressee_id = u.id)
                         OR (f.addressee_id = :currentUserId AND f.requester_id = u.id)
                     ) AND f.friendship_status = 'ACCEPTED'
-                    WHERE u.id <> :currentUserId
+                    WHERE u.id NOT IN (:excludedUserIds)
                       AND (
                           u.first_name || ' ' ||
                           u.last_name || ' ' ||
@@ -79,9 +83,13 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
             .build();
 
     @Autowired
-    public PlaygroundUserServiceImpl(PlaygroundUserRepository playgroundUserRepository, EntityManager entityManager) {
+    public PlaygroundUserServiceImpl(
+            PlaygroundUserRepository playgroundUserRepository,
+            EntityManager entityManager,
+            BlockedUserContext blockedUserContext) {
         this.playgroundUserRepository = playgroundUserRepository;
         this.entityManager = entityManager;
+        this.blockedUserContext = blockedUserContext;
     }
 
     @Override
@@ -124,8 +132,13 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     @Override
     @Transactional(readOnly = true)
     public Window<PlaygroundUser> searchUsers(String query, Scrollable scrollable, PlaygroundPrincipal principal) {
-        // Exclude the current user from search results
-        String excludedUserId = principal != null ? principal.id() : "";
+        String currentUserId = principal != null ? principal.id() : "";
+        Set<String> blockedIds = principal != null ? blockedUserContext.getBlockedUserIds(principal.id()) : Set.of();
+
+        List<String> excludedUserIds = new ArrayList<>();
+        excludedUserIds.add(currentUserId);
+        excludedUserIds.addAll(blockedIds);
+
         Window<UserSearchResult> searchResults = KeysetWindows.execute(
                 scrollable, USER_SEARCH_KEYSET, (condition, fetchLimit) -> KeysetQueryBuilder.create(entityManager)
                         .sql(SEARCH_USERS_QUERY)
@@ -133,7 +146,8 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                         .orderBy(USER_SEARCH_KEYSET)
                         .limit(fetchLimit)
                         .parameter("query", query)
-                        .parameter("currentUserId", excludedUserId)
+                        .parameter("currentUserId", currentUserId)
+                        .parameter("excludedUserIds", excludedUserIds)
                         .resultClass(UserSearchResult.class)
                         .execute());
 

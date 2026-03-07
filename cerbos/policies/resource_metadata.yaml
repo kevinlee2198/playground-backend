@@ -8,10 +8,21 @@ resourcePolicy:
   rules:
     - actions:
         - create
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+
+    - actions:
         - read
       effect: EFFECT_ALLOW
       roles:
         - user
+      condition:
+        match:
+          expr: |-
+            !has(request.principal.attr.blocked_user_ids) ||
+            size(request.principal.attr.blocked_user_ids) == 0 ||
+            !(request.resource.attr.owner in request.principal.attr.blocked_user_ids)
 
     - actions:
         - confirm
