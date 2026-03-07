@@ -1,0 +1,48 @@
+package com.wilton.playground.configuration.graphql;
+
+import graphql.TypeResolutionEnvironment;
+import graphql.schema.GraphQLObjectType;
+import graphql.schema.TypeResolver;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.graphql.execution.RuntimeWiringConfigurer;
+
+@Configuration
+public class ResultUnionTypeResolverConfiguration {
+
+    @Bean
+    public RuntimeWiringConfigurer resultUnionTypeResolverConfigurer() {
+        TypeResolver resolver = this::resolveType;
+        return wiringBuilder -> {
+            // Game unions
+            wiringBuilder.type("CreateGameResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateGameResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeleteGameResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("StartGameResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("EndGameResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("FinalizeGameResultsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UnfinalizeGameResultsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddGameParticipantResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddGameParticipantsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateGameParticipantResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateGameParticipantsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveGameParticipantResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveGameParticipantsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddPlayerToTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddPlayersToTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemovePlayerFromTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemovePlayersFromTeamInstanceResult", b -> b.typeResolver(resolver));
+        };
+    }
+
+    private GraphQLObjectType resolveType(TypeResolutionEnvironment env) {
+        Object obj = env.getObject();
+        String className = obj.getClass().getSimpleName();
+        // Error records match directly (e.g., GameNotFoundError -> GameNotFoundError)
+        // Response DTOs need suffix stripped (e.g., CreateGameResponseGraphQLDto -> CreateGameResponse)
+        String typeName = className.endsWith("GraphQLDto")
+                ? className.substring(0, className.length() - "GraphQLDto".length())
+                : className;
+        return env.getSchema().getObjectType(typeName);
+    }
+}

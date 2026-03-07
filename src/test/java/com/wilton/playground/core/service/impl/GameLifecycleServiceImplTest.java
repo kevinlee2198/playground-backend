@@ -10,6 +10,7 @@ import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
+import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -114,13 +115,13 @@ public class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void invalidStateTransition_throwsIllegalState() {
+        void invalidStateTransition_throwsInvalidGameStatusTransition() {
             Game game = createGame(1L, "organizer1", GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubPermissionAllowed(PlaygroundResourceAction.START);
 
             assertThrows(
-                    IllegalStateException.class,
+                    InvalidGameStatusTransitionException.class,
                     () -> lifecycleService.startGame(1L, Instant.now(), createPrincipal("organizer1")));
         }
     }
@@ -195,13 +196,13 @@ public class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void invalidStateTransition_throwsIllegalState() {
+        void invalidStateTransition_throwsInvalidGameStatusTransition() {
             Game game = createGame(1L, "organizer1", GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubPermissionAllowed(PlaygroundResourceAction.END);
 
             assertThrows(
-                    IllegalStateException.class,
+                    InvalidGameStatusTransitionException.class,
                     () -> lifecycleService.endGame(1L, Instant.now(), createPrincipal("organizer1")));
         }
     }
