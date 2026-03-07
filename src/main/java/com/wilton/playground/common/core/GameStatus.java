@@ -1,5 +1,7 @@
 package com.wilton.playground.common.core;
 
+import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
+
 public enum GameStatus {
     SCHEDULED {
         @Override
@@ -7,7 +9,7 @@ public enum GameStatus {
             if (GameEvent.START == event) {
                 return IN_PROGRESS;
             } else {
-                throw new IllegalStateException("Game is scheduled. Can only START.");
+                throw new InvalidGameStatusTransitionException(this);
             }
         }
     },
@@ -17,14 +19,14 @@ public enum GameStatus {
             if (GameEvent.FINISH == event) {
                 return COMPLETE;
             } else {
-                throw new IllegalStateException("Game is in progress. Can only COMPLETE.");
+                throw new InvalidGameStatusTransitionException(this);
             }
         }
     },
     COMPLETE {
         @Override
         public GameStatus next(GameEvent event) {
-            throw new IllegalStateException("Game is finished. No further changes allowed.");
+            throw new InvalidGameStatusTransitionException(this);
         }
     };
 

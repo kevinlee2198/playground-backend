@@ -88,3 +88,7 @@ type UpdatePlayerResponse {
 type DeletePlayerResponse implements DeleteResponse{
     id: ID!
 }
+
+union CreatePlayerResult = CreatePlayerResponse | PlayerAlreadyExistsError
+union UpdatePlayerResult = UpdatePlayerResponse | PlayerNotFoundError
+union DeletePlayerResult = DeletePlayerResponse | PlayerNotFoundError

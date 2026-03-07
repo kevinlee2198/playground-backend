@@ -22,6 +22,7 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.exception.InvalidSportTypeException;
 import com.wilton.playground.statistic.service.dto.AbstractStatisticSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
 import com.wilton.playground.user.PlaygroundPrincipal;
@@ -259,7 +260,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                 throw new ResourceNotFoundException("game", "id", id);
             }
             if (sportType != game.getSportType()) {
-                throw new IllegalArgumentException("Game " + id + " is not a " + sportType + " game");
+                throw new InvalidSportTypeException(sportType, game.getSportType());
             }
         }
         return gameMap;

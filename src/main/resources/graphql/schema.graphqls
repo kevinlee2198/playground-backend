@@ -208,207 +208,207 @@ type Mutation {
   """
   Create a new player.
   """
-  createPlayer(input: CreatePlayerInput!): CreatePlayerResponse!
+  createPlayer(input: CreatePlayerInput!): CreatePlayerResult!
   """
   Update an existing player.
   """
-  updatePlayer(input: UpdatePlayerInput!): UpdatePlayerResponse!
+  updatePlayer(input: UpdatePlayerInput!): UpdatePlayerResult!
   """
   Delete a player.
   """
-  deletePlayer(input: DeletePlayerInput!): DeletePlayerResponse!
+  deletePlayer(input: DeletePlayerInput!): DeletePlayerResult!
   """
   Create a game.
   """
-  createGame(input: CreateGameInput!): CreateGameResponse!
+  createGame(input: CreateGameInput!): CreateGameResult!
   """
   Update a game.
   """
-  updateGame(input: UpdateGameInput!): UpdateGameResponse!
+  updateGame(input: UpdateGameInput!): UpdateGameResult!
   """
   Delete a game.
   """
-  deleteGame(input: DeleteGameInput!): DeleteGameResponse!
+  deleteGame(input: DeleteGameInput!): DeleteGameResult!
   """
   Add a participant to a game.
   Use teamInstance for team sports, individual for individual competition formats.
   """
-  addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResponse!
+  addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
   """
   Add multiple participants to a game.
   """
-  addGameParticipants(input: AddGameParticipantsInput!): AddGameParticipantsResponse!
+  addGameParticipants(input: AddGameParticipantsInput!): AddGameParticipantsResult!
   """
   Update a participant in a game.
   Currently only team instances have updatable fields.
   """
-  updateGameParticipant(input: UpdateGameParticipantInput!): UpdateGameParticipantResponse!
+  updateGameParticipant(input: UpdateGameParticipantInput!): UpdateGameParticipantResult!
   """
   Update multiple participants in a game.
   """
-  updateGameParticipants(input: UpdateGameParticipantsInput!): UpdateGameParticipantsResponse!
+  updateGameParticipants(input: UpdateGameParticipantsInput!): UpdateGameParticipantsResult!
   """
   Remove a participant from a game.
   """
-  removeGameParticipant(input: RemoveGameParticipantInput!): RemoveGameParticipantResponse!
+  removeGameParticipant(input: RemoveGameParticipantInput!): RemoveGameParticipantResult!
   """
   Remove multiple participants from a game.
   """
-  removeGameParticipants(input: RemoveGameParticipantsInput!): RemoveGameParticipantsResponse!
+  removeGameParticipants(input: RemoveGameParticipantsInput!): RemoveGameParticipantsResult!
   """
   Add a player to an existing team instance.
   """
-  addPlayerToTeamInstance(input: AddPlayerToTeamInstanceInput!): AddPlayerToTeamInstanceResponse!
+  addPlayerToTeamInstance(input: AddPlayerToTeamInstanceInput!): AddPlayerToTeamInstanceResult!
   """
   Add multiple players to an existing team instance.
   """
-  addPlayersToTeamInstance(input: AddPlayersToTeamInstanceInput!): AddPlayersToTeamInstanceResponse!
+  addPlayersToTeamInstance(input: AddPlayersToTeamInstanceInput!): AddPlayersToTeamInstanceResult!
   """
   Remove a player from a team instance.
   """
-  removePlayerFromTeamInstance(input: RemovePlayerFromTeamInstanceInput!): RemovePlayerFromTeamInstanceResponse!
+  removePlayerFromTeamInstance(input: RemovePlayerFromTeamInstanceInput!): RemovePlayerFromTeamInstanceResult!
   """
   Remove multiple players from a team instance.
   """
-  removePlayersFromTeamInstance(input: RemovePlayersFromTeamInstanceInput!): RemovePlayersFromTeamInstanceResponse!
+  removePlayersFromTeamInstance(input: RemovePlayersFromTeamInstanceInput!): RemovePlayersFromTeamInstanceResult!
   """
   Start a game.
   Enables saving of statistics to the game.
   """
-  startGame(input: StartGameInput!): StartGameResponse!
+  startGame(input: StartGameInput!): StartGameResult!
   """
   End a game.
   """
-  endGame(input: EndGameInput!): EndGameResponse!
+  endGame(input: EndGameInput!): EndGameResult!
   """
   Finalize game results. After finalization, only the organizer can modify scores and statistics.
   """
-  finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResponse!
+  finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResult!
   """
   Reverse finalization, allowing participants to edit scores and statistics again.
   """
-  unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResponse!
+  unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
   """
   Start a livestream on a game
   """
-  startLivestream(input: StartLivestreamInput!): StartLivestreamResponse!
+  startLivestream(input: StartLivestreamInput!): StartLivestreamResult!
   """
   End a livestream on a game
   """
-  endLivestream(input: EndLivestreamInput!): EndLivestreamResponse!
+  endLivestream(input: EndLivestreamInput!): EndLivestreamResult!
   """
   Update a livestream's title or description. Only the streamer can do this.
   """
-  updateLivestream(input: UpdateLivestreamInput!): UpdateLivestreamResponse!
+  updateLivestream(input: UpdateLivestreamInput!): UpdateLivestreamResult!
   """
   Add a friend.
   """
-  sendFriendRequest(input: SendFriendRequestInput!): SendFriendRequestResponse!
+  sendFriendRequest(input: SendFriendRequestInput!): SendFriendRequestResult!
   """
   Accept a friend request.
   """
-  acceptFriendRequest(input: AcceptFriendRequestInput!): AcceptFriendRequestResponse!
+  acceptFriendRequest(input: AcceptFriendRequestInput!): AcceptFriendRequestResult!
   """
   Decline a friend request.
   """
-  declineFriendRequest(input: DeclineFriendRequestInput!): DeclineFriendRequestResponse!
+  declineFriendRequest(input: DeclineFriendRequestInput!): DeclineFriendRequestResult!
   """
   Unfriend a user.
   """
-  unfriend(input: UnfriendRequestInput!): UnfriendResponse!
+  unfriend(input: UnfriendRequestInput!): UnfriendResult!
   """
   Cancel a pending friend request you sent.
   Only the requester can cancel; only works on PENDING requests.
   """
-  cancelFriendRequest(input: CancelFriendRequestInput!): CancelFriendRequestResponse!
+  cancelFriendRequest(input: CancelFriendRequestInput!): CancelFriendRequestResult!
   """
   Block a user.
   Any logged-in user can block anyone. Works regardless of current
   friendship status (friends, pending, no relationship).
   The blocked record is stored with the caller as requester.
   """
-  blockUser(input: BlockUserInput!): BlockUserResponse!
+  blockUser(input: BlockUserInput!): BlockUserResult!
   """
   Unblock a user you previously blocked.
   Only the person who initiated the block can unblock.
   The other person is not notified.
   """
-  unblockUser(input: UnblockUserInput!): UnblockUserResponse!
+  unblockUser(input: UnblockUserInput!): UnblockUserResult!
   """
   Read notifications for the current user
   """
-  readNotifications(input: ReadNotificationsInput!): ReadNotificationsResponse!
+  readNotifications(input: ReadNotificationsInput!): ReadNotificationsResult!
   """
   Create a direct message conversation with another user.
   Idempotent: returns the existing DM if one already exists.
   """
-  createDirectMessage(input: CreateDirectMessageInput!): CreateDirectMessageResponse!
+  createDirectMessage(input: CreateDirectMessageInput!): CreateDirectMessageResult!
   """
   Create a group chat with multiple users.
   """
-  createGroupChat(input: CreateGroupChatInput!): CreateGroupChatResponse!
+  createGroupChat(input: CreateGroupChatInput!): CreateGroupChatResult!
   """
   Add a user to the chat room
   """
-  addChatRoomMember(input: AddChatRoomMemberInput!): AddChatRoomMemberResponse!
+  addChatRoomMember(input: AddChatRoomMemberInput!): AddChatRoomMemberResult!
   """
   Remove a user from the chat room
   """
-  removeChatRoomMember(input: RemoveChatRoomMemberInput !): RemoveChatRoomMemberResponse!
+  removeChatRoomMember(input: RemoveChatRoomMemberInput !): RemoveChatRoomMemberResult!
   """
   Rename a group chat room. Only the Owner or Admin may rename.
   """
-  renameChatRoom(input: RenameChatRoomInput!): RenameChatRoomResponse!
+  renameChatRoom(input: RenameChatRoomInput!): RenameChatRoomResult!
   """
   Update a chat room member's role. Covers promote (MEMBER→ADMIN), demote (ADMIN→MEMBER),
   and ownership transfer (X→OWNER, which also demotes the current Owner to MEMBER).
   Only the Owner can change roles. Not applicable to direct message chat rooms.
   """
-  updateChatRoomMemberRole(input: UpdateChatRoomMemberRoleInput!): UpdateChatRoomMemberRoleResponse!
+  updateChatRoomMemberRole(input: UpdateChatRoomMemberRoleInput!): UpdateChatRoomMemberRoleResult!
   """
   Leave a group chat room. The Owner must transfer ownership before leaving.
   """
-  leaveChatRoom(input: LeaveChatRoomInput!): LeaveChatRoomResponse!
+  leaveChatRoom(input: LeaveChatRoomInput!): LeaveChatRoomResult!
   """
   Send a chat message
   """
-  sendChatMessage(input: SendChatMessageInput!): SendChatMessageResponse!
+  sendChatMessage(input: SendChatMessageInput!): SendChatMessageResult!
   """
   Update a chat message
   """
-  updateChatMessage(input: UpdateChatMessageInput!): UpdateChatMessageResponse!
+  updateChatMessage(input: UpdateChatMessageInput!): UpdateChatMessageResult!
   """
   Delete a message
   """
-  deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResponse!
+  deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResult!
   """
   Save a box score for a basketball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveBasketballBoxScore(
     input: SaveBasketballBoxScoreInput!
-  ): SaveBasketballBoxScoreResponse!
+  ): SaveBasketballBoxScoreResult!
   """
   Save box scores for a basketball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveBasketballBoxScores(
     input: SaveBasketballBoxScoresInput!
-  ): SaveBasketballBoxScoresResponse!
+  ): SaveBasketballBoxScoresResult!
   """
   Request a presigned upload URL. Phase 1 of the upload flow.
   """
-  requestUpload(input: RequestUploadInput!): RequestUploadResponse!
+  requestUpload(input: RequestUploadInput!): RequestUploadResult!
   """
   Confirm that an upload is complete. Phase 2 of the upload flow.
   Transitions resource status from REQUESTED to PERMANENT.
   Not needed for chat media — sendChatMessage confirms chat resources automatically.
   """
-  confirmUpload(input: ConfirmUploadInput!): ConfirmUploadResponse!
+  confirmUpload(input: ConfirmUploadInput!): ConfirmUploadResult!
   """
   Delete a resource and its backing file.
   """
-  deleteResource(input: DeleteResourceInput!): DeleteResourceResponse!
+  deleteResource(input: DeleteResourceInput!): DeleteResourceResult!
 }
 
 """

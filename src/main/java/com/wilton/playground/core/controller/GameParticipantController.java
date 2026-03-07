@@ -1,8 +1,14 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.InvalidParticipantTypeError;
+import com.wilton.playground.common.controller.dto.error.ParticipantNotFoundError;
+import com.wilton.playground.common.controller.dto.error.PlayerNotFoundError;
+import com.wilton.playground.common.controller.dto.error.TeamInstanceNotFoundError;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.controller.dto.AddGameParticipantInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantsInputGraphQLDto;
@@ -106,258 +112,342 @@ public class GameParticipantController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public AddGameParticipantResponseGraphQLDto addGameParticipant(
+    public Object addGameParticipant(
             @Argument AddGameParticipantInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-
-        GameParticipantGraphQLDto participant;
-        if (input.individual() != null) {
-            CreateIndividualParticipantRequest request =
-                    conversionService.convert(input.individual(), CreateIndividualParticipantRequest.class);
-            IndividualParticipant individualParticipant =
-                    gameParticipantService.createIndividualParticipant(request, principal);
-            IndividualParticipantGraphQLDto dto =
-                    conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
-            dto.setSportType(getSportType(input.individual().gameId()));
-            participant = dto;
-        } else {
-            CreateTeamInstanceRequest request =
-                    conversionService.convert(input.teamInstance(), CreateTeamInstanceRequest.class);
-            TeamInstance teamInstance = gameParticipantService.createTeamInstance(request, principal);
-            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(getSportType(input.teamInstance().gameId()));
-            participant = dto;
-        }
-        AddGameParticipantResponseGraphQLDto response = new AddGameParticipantResponseGraphQLDto();
-        response.setParticipant(participant);
-        return response;
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public AddGameParticipantsResponseGraphQLDto addGameParticipants(
-            @Argument AddGameParticipantsInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
-
-        List<GameParticipantGraphQLDto> participants = new ArrayList<>();
-
-        if (input.teamInstances() != null) {
-            SportType sportType = getSportType(input.teamInstances().gameId());
-            List<CreateTeamInstanceRequest> requests = input.teamInstances().teamInstances().stream()
-                    .map(dto -> conversionService.convert(dto, CreateTeamInstanceRequest.class))
-                    .peek(req -> req.setGameId(input.teamInstances().gameId()))
-                    .toList();
-            List<TeamInstance> teamInstances = gameParticipantService.createTeamInstances(requests, principal);
-            teamInstances.stream()
-                    .map(savedTeamInstance -> {
-                        TeamInstanceGraphQLDto dto =
-                                conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class);
-                        dto.setSportType(sportType);
-                        return (GameParticipantGraphQLDto) dto;
-                    })
-                    .forEach(participants::add);
-        } else {
-            SportType sportType = getSportType(input.individuals().gameId());
-            List<CreateIndividualParticipantRequest> requests = input.individuals().playerIds().stream()
-                    .map(playerId -> {
-                        CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
-                        request.setPlayerId(playerId);
-                        request.setGameId(input.individuals().gameId());
-                        return request;
-                    })
-                    .toList();
-            for (CreateIndividualParticipantRequest request : requests) {
+        try {
+            GameParticipantGraphQLDto participant;
+            if (input.individual() != null) {
+                CreateIndividualParticipantRequest request =
+                        conversionService.convert(input.individual(), CreateIndividualParticipantRequest.class);
                 IndividualParticipant individualParticipant =
                         gameParticipantService.createIndividualParticipant(request, principal);
                 IndividualParticipantGraphQLDto dto =
                         conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
-                dto.setSportType(sportType);
-                participants.add(dto);
+                dto.setSportType(getSportType(input.individual().gameId()));
+                participant = dto;
+            } else {
+                CreateTeamInstanceRequest request =
+                        conversionService.convert(input.teamInstance(), CreateTeamInstanceRequest.class);
+                TeamInstance teamInstance = gameParticipantService.createTeamInstance(request, principal);
+                TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+                dto.setSportType(getSportType(input.teamInstance().gameId()));
+                participant = dto;
             }
+            AddGameParticipantResponseGraphQLDto response = new AddGameParticipantResponseGraphQLDto();
+            response.setParticipant(participant);
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return mapParticipantResourceNotFound(e);
+        } catch (IllegalArgumentException e) {
+            return new InvalidParticipantTypeError(e.getMessage());
         }
-        AddGameParticipantsResponseGraphQLDto response = new AddGameParticipantsResponseGraphQLDto();
-        response.setParticipants(participants);
-        return response;
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UpdateGameParticipantResponseGraphQLDto updateGameParticipant(
+    public Object addGameParticipants(
+            @Argument AddGameParticipantsInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            List<GameParticipantGraphQLDto> participants = new ArrayList<>();
+
+            if (input.teamInstances() != null) {
+                SportType sportType = getSportType(input.teamInstances().gameId());
+                List<CreateTeamInstanceRequest> requests = input.teamInstances().teamInstances().stream()
+                        .map(dto -> conversionService.convert(dto, CreateTeamInstanceRequest.class))
+                        .peek(req -> req.setGameId(input.teamInstances().gameId()))
+                        .toList();
+                List<TeamInstance> teamInstances = gameParticipantService.createTeamInstances(requests, principal);
+                teamInstances.stream()
+                        .map(savedTeamInstance -> {
+                            TeamInstanceGraphQLDto dto =
+                                    conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class);
+                            dto.setSportType(sportType);
+                            return (GameParticipantGraphQLDto) dto;
+                        })
+                        .forEach(participants::add);
+            } else {
+                SportType sportType = getSportType(input.individuals().gameId());
+                List<CreateIndividualParticipantRequest> requests = input.individuals().playerIds().stream()
+                        .map(playerId -> {
+                            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
+                            request.setPlayerId(playerId);
+                            request.setGameId(input.individuals().gameId());
+                            return request;
+                        })
+                        .toList();
+                for (CreateIndividualParticipantRequest request : requests) {
+                    IndividualParticipant individualParticipant =
+                            gameParticipantService.createIndividualParticipant(request, principal);
+                    IndividualParticipantGraphQLDto dto =
+                            conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
+                    dto.setSportType(sportType);
+                    participants.add(dto);
+                }
+            }
+            AddGameParticipantsResponseGraphQLDto response = new AddGameParticipantsResponseGraphQLDto();
+            response.setParticipants(participants);
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return mapParticipantResourceNotFound(e);
+        } catch (IllegalArgumentException e) {
+            return new InvalidParticipantTypeError(e.getMessage());
+        }
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object updateGameParticipant(
             @Argument UpdateGameParticipantInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        GameParticipantGraphQLDto participant = null;
+        try {
+            GameParticipantGraphQLDto participant = null;
 
-        if (input.teamInstance() != null) {
-            UpdateTeamInstanceRequest request =
-                    conversionService.convert(input.teamInstance(), UpdateTeamInstanceRequest.class);
-            TeamInstance teamInstance = gameParticipantService.updateTeamInstance(request, principal);
-            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(getSportType(teamInstance.getGame().getId()));
-            participant = dto;
-        } else if (input.individual() != null) {
-            UpdateIndividualParticipantRequest request =
-                    conversionService.convert(input.individual(), UpdateIndividualParticipantRequest.class);
-            IndividualParticipant individualParticipant =
-                    gameParticipantService.updateIndividualParticipant(request, principal);
-            IndividualParticipantGraphQLDto dto =
-                    conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
-            dto.setSportType(getSportType(individualParticipant.getGame().getId()));
-            participant = dto;
+            if (input.teamInstance() != null) {
+                UpdateTeamInstanceRequest request =
+                        conversionService.convert(input.teamInstance(), UpdateTeamInstanceRequest.class);
+                TeamInstance teamInstance = gameParticipantService.updateTeamInstance(request, principal);
+                TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+                dto.setSportType(getSportType(teamInstance.getGame().getId()));
+                participant = dto;
+            } else if (input.individual() != null) {
+                UpdateIndividualParticipantRequest request =
+                        conversionService.convert(input.individual(), UpdateIndividualParticipantRequest.class);
+                IndividualParticipant individualParticipant =
+                        gameParticipantService.updateIndividualParticipant(request, principal);
+                IndividualParticipantGraphQLDto dto =
+                        conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
+                dto.setSportType(getSportType(individualParticipant.getGame().getId()));
+                participant = dto;
+            }
+            UpdateGameParticipantResponseGraphQLDto response = new UpdateGameParticipantResponseGraphQLDto();
+            response.setParticipant(participant);
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return mapUpdateParticipantResourceNotFound(e);
         }
-        UpdateGameParticipantResponseGraphQLDto response = new UpdateGameParticipantResponseGraphQLDto();
-        response.setParticipant(participant);
-        return response;
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UpdateGameParticipantsResponseGraphQLDto updateGameParticipants(
+    public Object updateGameParticipants(
             @Argument UpdateGameParticipantsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        List<GameParticipantGraphQLDto> participants = new ArrayList<>();
+        try {
+            List<GameParticipantGraphQLDto> participants = new ArrayList<>();
 
-        if (input.teamInstances() != null) {
-            List<UpdateTeamInstanceRequest> requests = input.teamInstances().teamInstances().stream()
-                    .map(dto -> conversionService.convert(dto, UpdateTeamInstanceRequest.class))
-                    .toList();
-            List<TeamInstance> savedTeamInstances = gameParticipantService.updateTeamInstances(requests, principal);
-            Set<Long> gameIds =
-                    savedTeamInstances.stream().map(ti -> ti.getGame().getId()).collect(Collectors.toSet());
-            Map<Long, SportType> sportTypes = getSportTypes(gameIds);
-            savedTeamInstances.stream()
-                    .map(savedTeamInstance -> {
-                        TeamInstanceGraphQLDto dto =
-                                conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class);
-                        dto.setSportType(
-                                sportTypes.get(savedTeamInstance.getGame().getId()));
-                        return (GameParticipantGraphQLDto) dto;
-                    })
-                    .forEach(participants::add);
-        } else if (input.individuals() != null) {
-            List<UpdateIndividualParticipantRequest> requests = input.individuals().individuals().stream()
-                    .map(dto -> conversionService.convert(dto, UpdateIndividualParticipantRequest.class))
-                    .toList();
-            List<IndividualParticipant> savedParticipants =
-                    gameParticipantService.updateIndividualParticipants(requests, principal);
-            Set<Long> gameIds =
-                    savedParticipants.stream().map(ip -> ip.getGame().getId()).collect(Collectors.toSet());
-            Map<Long, SportType> sportTypes = getSportTypes(gameIds);
-            savedParticipants.stream()
-                    .map(savedParticipant -> {
-                        IndividualParticipantGraphQLDto dto =
-                                conversionService.convert(savedParticipant, IndividualParticipantGraphQLDto.class);
-                        dto.setSportType(
-                                sportTypes.get(savedParticipant.getGame().getId()));
-                        return (GameParticipantGraphQLDto) dto;
-                    })
-                    .forEach(participants::add);
+            if (input.teamInstances() != null) {
+                List<UpdateTeamInstanceRequest> requests = input.teamInstances().teamInstances().stream()
+                        .map(dto -> conversionService.convert(dto, UpdateTeamInstanceRequest.class))
+                        .toList();
+                List<TeamInstance> savedTeamInstances = gameParticipantService.updateTeamInstances(requests, principal);
+                Set<Long> gameIds = savedTeamInstances.stream()
+                        .map(ti -> ti.getGame().getId())
+                        .collect(Collectors.toSet());
+                Map<Long, SportType> sportTypes = getSportTypes(gameIds);
+                savedTeamInstances.stream()
+                        .map(savedTeamInstance -> {
+                            TeamInstanceGraphQLDto dto =
+                                    conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class);
+                            dto.setSportType(
+                                    sportTypes.get(savedTeamInstance.getGame().getId()));
+                            return (GameParticipantGraphQLDto) dto;
+                        })
+                        .forEach(participants::add);
+            } else if (input.individuals() != null) {
+                List<UpdateIndividualParticipantRequest> requests = input.individuals().individuals().stream()
+                        .map(dto -> conversionService.convert(dto, UpdateIndividualParticipantRequest.class))
+                        .toList();
+                List<IndividualParticipant> savedParticipants =
+                        gameParticipantService.updateIndividualParticipants(requests, principal);
+                Set<Long> gameIds = savedParticipants.stream()
+                        .map(ip -> ip.getGame().getId())
+                        .collect(Collectors.toSet());
+                Map<Long, SportType> sportTypes = getSportTypes(gameIds);
+                savedParticipants.stream()
+                        .map(savedParticipant -> {
+                            IndividualParticipantGraphQLDto dto =
+                                    conversionService.convert(savedParticipant, IndividualParticipantGraphQLDto.class);
+                            dto.setSportType(
+                                    sportTypes.get(savedParticipant.getGame().getId()));
+                            return (GameParticipantGraphQLDto) dto;
+                        })
+                        .forEach(participants::add);
+            }
+            UpdateGameParticipantsResponseGraphQLDto response = new UpdateGameParticipantsResponseGraphQLDto();
+            response.setParticipants(participants);
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return mapUpdateParticipantResourceNotFound(e);
         }
-        UpdateGameParticipantsResponseGraphQLDto response = new UpdateGameParticipantsResponseGraphQLDto();
-        response.setParticipants(participants);
-        return response;
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public AddPlayerToTeamInstanceResponseGraphQLDto addPlayerToTeamInstance(
+    public Object addPlayerToTeamInstance(
             @Argument AddPlayerToTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        TeamInstance teamInstance =
-                gameParticipantService.addPlayerToTeamInstance(input.teamInstanceId(), input.playerId(), principal);
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(getSportType(teamInstance.getGame().getId()));
-        AddPlayerToTeamInstanceResponseGraphQLDto response = new AddPlayerToTeamInstanceResponseGraphQLDto();
-        response.setTeamInstance(dto);
-        return response;
+        try {
+            TeamInstance teamInstance =
+                    gameParticipantService.addPlayerToTeamInstance(input.teamInstanceId(), input.playerId(), principal);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(getSportType(teamInstance.getGame().getId()));
+            AddPlayerToTeamInstanceResponseGraphQLDto response = new AddPlayerToTeamInstanceResponseGraphQLDto();
+            response.setTeamInstance(dto);
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return switch (e.getResourceName()) {
+                case "team-instance" -> new TeamInstanceNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+                case "player" -> new PlayerNotFoundError(e.getMessage(), (Long) e.getFieldValue(), null);
+                default -> throw e;
+            };
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public AddPlayersToTeamInstanceResponseGraphQLDto addPlayersToTeamInstance(
+    public Object addPlayersToTeamInstance(
             @Argument AddPlayersToTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        TeamInstance teamInstance =
-                gameParticipantService.addPlayersToTeamInstance(input.teamInstanceId(), input.playerIds(), principal);
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(getSportType(teamInstance.getGame().getId()));
-        AddPlayersToTeamInstanceResponseGraphQLDto response = new AddPlayersToTeamInstanceResponseGraphQLDto();
-        response.setTeamInstance(dto);
-        return response;
+        try {
+            TeamInstance teamInstance = gameParticipantService.addPlayersToTeamInstance(
+                    input.teamInstanceId(), input.playerIds(), principal);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(getSportType(teamInstance.getGame().getId()));
+            AddPlayersToTeamInstanceResponseGraphQLDto response = new AddPlayersToTeamInstanceResponseGraphQLDto();
+            response.setTeamInstance(dto);
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return switch (e.getResourceName()) {
+                case "team-instance" -> new TeamInstanceNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+                case "player" -> new PlayerNotFoundError(e.getMessage(), (Long) e.getFieldValue(), null);
+                default -> throw e;
+            };
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public RemovePlayerFromTeamInstanceResponseGraphQLDto removePlayerFromTeamInstance(
+    public Object removePlayerFromTeamInstance(
             @Argument RemovePlayerFromTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        TeamInstance teamInstance = gameParticipantService.removePlayerFromTeamInstance(
-                input.teamInstanceId(), input.playerId(), principal);
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(getSportType(teamInstance.getGame().getId()));
-        RemovePlayerFromTeamInstanceResponseGraphQLDto response = new RemovePlayerFromTeamInstanceResponseGraphQLDto();
-        response.setTeamInstance(dto);
-        return response;
+        try {
+            TeamInstance teamInstance = gameParticipantService.removePlayerFromTeamInstance(
+                    input.teamInstanceId(), input.playerId(), principal);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(getSportType(teamInstance.getGame().getId()));
+            RemovePlayerFromTeamInstanceResponseGraphQLDto response =
+                    new RemovePlayerFromTeamInstanceResponseGraphQLDto();
+            response.setTeamInstance(dto);
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return switch (e.getResourceName()) {
+                case "team-instance" -> new TeamInstanceNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+                case "player" -> new PlayerNotFoundError(e.getMessage(), (Long) e.getFieldValue(), null);
+                default -> throw e;
+            };
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public RemovePlayersFromTeamInstanceResponseGraphQLDto removePlayersFromTeamInstance(
+    public Object removePlayersFromTeamInstance(
             @Argument RemovePlayersFromTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        TeamInstance teamInstance = gameParticipantService.removePlayersFromTeamInstance(
-                input.teamInstanceId(), input.playerIds(), principal);
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(getSportType(teamInstance.getGame().getId()));
-        RemovePlayersFromTeamInstanceResponseGraphQLDto response =
-                new RemovePlayersFromTeamInstanceResponseGraphQLDto();
-        response.setTeamInstance(dto);
-        return response;
+        try {
+            TeamInstance teamInstance = gameParticipantService.removePlayersFromTeamInstance(
+                    input.teamInstanceId(), input.playerIds(), principal);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(getSportType(teamInstance.getGame().getId()));
+            RemovePlayersFromTeamInstanceResponseGraphQLDto response =
+                    new RemovePlayersFromTeamInstanceResponseGraphQLDto();
+            response.setTeamInstance(dto);
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return switch (e.getResourceName()) {
+                case "team-instance" -> new TeamInstanceNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+                case "player" -> new PlayerNotFoundError(e.getMessage(), (Long) e.getFieldValue(), null);
+                default -> throw e;
+            };
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public RemoveGameParticipantResponseGraphQLDto removeGameParticipant(
+    public Object removeGameParticipant(
             @Argument RemoveGameParticipantInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Long id = null;
-        if (input.individual() != null) {
-            Optional<IndividualParticipant> deleted = gameParticipantService.deleteIndividualParticipant(
-                    input.individual().gameId(), input.individual().playerId(), principal);
-            if (deleted.isPresent()) {
-                id = input.individual().playerId();
+        try {
+            Long id = null;
+            if (input.individual() != null) {
+                Optional<IndividualParticipant> deleted = gameParticipantService.deleteIndividualParticipant(
+                        input.individual().gameId(), input.individual().playerId(), principal);
+                if (deleted.isPresent()) {
+                    id = input.individual().playerId();
+                }
+            } else {
+                Optional<TeamInstance> deleted = gameParticipantService.deleteTeamInstance(
+                        input.teamInstance().id(), principal);
+                if (deleted.isPresent()) {
+                    id = deleted.get().getId();
+                }
             }
-        } else {
-            Optional<TeamInstance> deleted = gameParticipantService.deleteTeamInstance(
-                    input.teamInstance().id(), principal);
-            if (deleted.isPresent()) {
-                id = deleted.get().getId();
-            }
+            RemoveGameParticipantResponseGraphQLDto response = new RemoveGameParticipantResponseGraphQLDto();
+            response.setId(id);
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return switch (e.getResourceName()) {
+                case "game" -> new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+                default -> new ParticipantNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+            };
         }
-        RemoveGameParticipantResponseGraphQLDto response = new RemoveGameParticipantResponseGraphQLDto();
-        response.setId(id);
-        return response;
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public RemoveGameParticipantsResponseGraphQLDto removeGameParticipants(
+    public Object removeGameParticipants(
             @Argument RemoveGameParticipantsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        List<Long> ids = new ArrayList<>();
+        try {
+            List<Long> ids = new ArrayList<>();
 
-        if (input.individuals() != null) {
-            for (Long playerId : input.individuals().playerIds()) {
-                Optional<IndividualParticipant> deleted = gameParticipantService.deleteIndividualParticipant(
-                        input.individuals().gameId(), playerId, principal);
-                deleted.ifPresent(individualParticipant -> ids.add(individualParticipant.getId()));
+            if (input.individuals() != null) {
+                for (Long playerId : input.individuals().playerIds()) {
+                    Optional<IndividualParticipant> deleted = gameParticipantService.deleteIndividualParticipant(
+                            input.individuals().gameId(), playerId, principal);
+                    deleted.ifPresent(individualParticipant -> ids.add(individualParticipant.getId()));
+                }
+            } else {
+                List<TeamInstance> deleted = gameParticipantService.deleteTeamInstances(
+                        input.teamInstances().ids(), principal);
+                ids.addAll(deleted.stream().map(TeamInstance::getId).toList());
             }
-        } else {
-            List<TeamInstance> deleted = gameParticipantService.deleteTeamInstances(
-                    input.teamInstances().ids(), principal);
-            ids.addAll(deleted.stream().map(TeamInstance::getId).toList());
+            RemoveGameParticipantsResponseGraphQLDto response = new RemoveGameParticipantsResponseGraphQLDto();
+            response.setIds(ids);
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return switch (e.getResourceName()) {
+                case "game" -> new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+                default -> new ParticipantNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+            };
         }
-        RemoveGameParticipantsResponseGraphQLDto response = new RemoveGameParticipantsResponseGraphQLDto();
-        response.setIds(ids);
-        return response;
+    }
+
+    private Object mapParticipantResourceNotFound(ResourceNotFoundException e) {
+        return switch (e.getResourceName()) {
+            case "game" -> new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+            case "player" -> new PlayerNotFoundError(e.getMessage(), (Long) e.getFieldValue(), null);
+            default -> throw e;
+        };
+    }
+
+    private Object mapUpdateParticipantResourceNotFound(ResourceNotFoundException e) {
+        return switch (e.getResourceName()) {
+            case "game" -> new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+            case "team-instance", "individual-participant" ->
+                new ParticipantNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+            default -> throw e;
+        };
     }
 
     private Map<Long, SportType> getSportTypes(Set<Long> gameIds) {

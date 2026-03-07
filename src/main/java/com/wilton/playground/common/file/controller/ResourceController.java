@@ -1,6 +1,8 @@
 package com.wilton.playground.common.file.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.controller.dto.error.InvalidUploadContextError;
+import com.wilton.playground.common.controller.dto.error.ResourceNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.file.controller.dto.ConfirmUploadInputGraphQLDto;
@@ -56,54 +58,71 @@ public class ResourceController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public RequestUploadResponseGraphQLDto requestUpload(
+    public Object requestUpload(
             @Argument RequestUploadInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        UploadContextInputGraphQLDto context = input.context();
+        try {
+            UploadContextInputGraphQLDto context = input.context();
 
-        ResourceOwnerType ownerType;
-        String ownerEntityId;
+            ResourceOwnerType ownerType;
+            String ownerEntityId;
 
-        if (context.userProfilePicture() != null) {
-            ownerType = ResourceOwnerType.USER;
-            ownerEntityId = principal.id();
-        } else if (context.gameMedia() != null) {
-            ownerType = ResourceOwnerType.GAME;
-            ownerEntityId = context.gameMedia().gameId().toString();
-        } else if (context.chatMedia() != null) {
-            ownerType = ResourceOwnerType.CHAT_MESSAGE;
-            ownerEntityId = context.chatMedia().chatRoomId().toString();
-        } else {
-            throw new IllegalArgumentException("Exactly one upload context must be provided");
+            if (context.userProfilePicture() != null) {
+                ownerType = ResourceOwnerType.USER;
+                ownerEntityId = principal.id();
+            } else if (context.gameMedia() != null) {
+                ownerType = ResourceOwnerType.GAME;
+                ownerEntityId = context.gameMedia().gameId().toString();
+            } else if (context.chatMedia() != null) {
+                ownerType = ResourceOwnerType.CHAT_MESSAGE;
+                ownerEntityId = context.chatMedia().chatRoomId().toString();
+            } else {
+                throw new IllegalArgumentException("Exactly one upload context must be provided");
+            }
+
+            RequestUploadRequest request = new RequestUploadRequest(
+                    ownerType,
+                    ownerEntityId,
+                    input.filename(),
+                    input.mimeType(),
+                    input.size(),
+                    ResourceStorageType.REMOTE);
+
+            PresignedUrlResponse response = resourceService.requestUpload(request, principal);
+            RequestUploadResponseGraphQLDto dto = new RequestUploadResponseGraphQLDto();
+            dto.setUploadUrl(response.url());
+            dto.setResourceId(response.resourceId());
+            return dto;
+        } catch (IllegalArgumentException e) {
+            return new InvalidUploadContextError(e.getMessage());
         }
-
-        RequestUploadRequest request = new RequestUploadRequest(
-                ownerType, ownerEntityId, input.filename(), input.mimeType(), input.size(), ResourceStorageType.REMOTE);
-
-        PresignedUrlResponse response = resourceService.requestUpload(request, principal);
-        RequestUploadResponseGraphQLDto dto = new RequestUploadResponseGraphQLDto();
-        dto.setUploadUrl(response.url());
-        dto.setResourceId(response.resourceId());
-        return dto;
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public ConfirmUploadResponseGraphQLDto confirmUpload(
+    public Object confirmUpload(
             @Argument ConfirmUploadInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ResourceMetadata resourceMetadata = resourceService.confirmUpload(input.resourceId(), principal);
-        ConfirmUploadResponseGraphQLDto response = new ConfirmUploadResponseGraphQLDto();
-        response.setResource(conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
-        return response;
+        try {
+            ResourceMetadata resourceMetadata = resourceService.confirmUpload(input.resourceId(), principal);
+            ConfirmUploadResponseGraphQLDto response = new ConfirmUploadResponseGraphQLDto();
+            response.setResource(conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new ResourceNotFoundError(e.getMessage());
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public DeleteResourceResponseGraphQLDto deleteResource(
+    public Object deleteResource(
             @Argument DeleteResourceInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        resourceService.deleteResource(input.resourceId(), principal);
-        DeleteResourceResponseGraphQLDto response = new DeleteResourceResponseGraphQLDto();
-        response.setId(input.resourceId());
-        return response;
+        try {
+            resourceService.deleteResource(input.resourceId(), principal);
+            DeleteResourceResponseGraphQLDto response = new DeleteResourceResponseGraphQLDto();
+            response.setId(input.resourceId());
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new ResourceNotFoundError(e.getMessage());
+        }
     }
 
     @SchemaMapping(typeName = "Game", field = "media")

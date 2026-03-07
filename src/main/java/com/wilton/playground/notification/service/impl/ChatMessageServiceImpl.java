@@ -21,6 +21,7 @@ import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.domain.UserChatMessage;
+import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
@@ -229,7 +230,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         if (!(chatMessage instanceof TextChatMessage textChatMessage)
                 || !(request instanceof UpdateTextChatMessageRequest textRequest)) {
-            throw new IllegalArgumentException("Only text messages can be updated");
+            throw new MessageNotEditableException("Only text messages can be updated");
         }
 
         ChatRoom chatRoom = chatMessage.getRoom();

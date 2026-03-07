@@ -169,3 +169,11 @@ input DeleteResourceInput {
 type DeleteResourceResponse implements DeleteResponse {
   id: ID!
 }
+
+# ============================================================================
+# Resource Result Unions
+# ============================================================================
+
+union RequestUploadResult = RequestUploadResponse | InvalidUploadContextError
+union ConfirmUploadResult = ConfirmUploadResponse | ResourceNotFoundError
+union DeleteResourceResult = DeleteResourceResponse | ResourceNotFoundError

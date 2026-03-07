@@ -23,6 +23,9 @@ import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.SystemChatMessage;
+import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
+import com.wilton.playground.notification.exception.InvalidRoleTransitionException;
+import com.wilton.playground.notification.exception.OwnerCannotLeaveException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
@@ -331,7 +334,7 @@ public class ChatRoomServiceImplTest {
         }
 
         @Test
-        void addToDm_throwsIllegalArgument() {
+        void addToDm_throwsDirectMessageNotAllowedException() {
             DirectMessageChatRoom dmRoom = createDmChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
 
@@ -340,7 +343,7 @@ public class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    DirectMessageNotAllowedException.class,
                     () -> chatRoomService.addChatRoomMember(1L, "new-user", createPrincipal("owner-user")));
         }
     }
@@ -393,7 +396,7 @@ public class ChatRoomServiceImplTest {
         }
 
         @Test
-        void ownerTriesToLeave_throwsIllegalArgument() {
+        void ownerTriesToLeave_throwsOwnerCannotLeaveException() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
 
@@ -404,7 +407,7 @@ public class ChatRoomServiceImplTest {
                     .thenReturn(Optional.of(ownerMember));
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    OwnerCannotLeaveException.class,
                     () -> chatRoomService.leaveChatRoom(1L, createPrincipal("owner-user")));
 
             verify(chatRoomMemberRepository, never()).deleteById(any());
@@ -429,7 +432,7 @@ public class ChatRoomServiceImplTest {
         }
 
         @Test
-        void leaveFromDm_throwsIllegalArgument() {
+        void leaveFromDm_throwsDirectMessageNotAllowedException() {
             DirectMessageChatRoom dmRoom = createDmChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
 
@@ -438,7 +441,7 @@ public class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    DirectMessageNotAllowedException.class,
                     () -> chatRoomService.leaveChatRoom(1L, createPrincipal("owner-user")));
         }
     }
@@ -498,7 +501,7 @@ public class ChatRoomServiceImplTest {
         }
 
         @Test
-        void renameDm_throwsIllegalArgument() {
+        void renameDm_throwsDirectMessageNotAllowedException() {
             DirectMessageChatRoom dmRoom = createDmChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
 
@@ -507,7 +510,7 @@ public class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    DirectMessageNotAllowedException.class,
                     () -> chatRoomService.renameChatRoom(1L, "New Name", createPrincipal("owner-user")));
         }
     }
@@ -610,7 +613,7 @@ public class ChatRoomServiceImplTest {
         }
 
         @Test
-        void ownerTriesToPromoteAdmin_throwsIllegalArgument() {
+        void ownerTriesToPromoteAdmin_throwsInvalidRoleTransitionException() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
             ChatRoomMember adminMember = createMember(20L, "admin-user", ChatRoomRole.ADMIN);
@@ -622,13 +625,13 @@ public class ChatRoomServiceImplTest {
                     .thenReturn(Optional.of(adminMember));
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    InvalidRoleTransitionException.class,
                     () -> chatRoomService.updateChatRoomMemberRole(
                             1L, "admin-user", ChatRoomRole.ADMIN, createPrincipal("owner-user")));
         }
 
         @Test
-        void ownerTriesToDemoteMember_throwsIllegalArgument() {
+        void ownerTriesToDemoteMember_throwsInvalidRoleTransitionException() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
             ChatRoomMember regularMember = createMember(30L, "member-user", ChatRoomRole.MEMBER);
@@ -640,13 +643,13 @@ public class ChatRoomServiceImplTest {
                     .thenReturn(Optional.of(regularMember));
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    InvalidRoleTransitionException.class,
                     () -> chatRoomService.updateChatRoomMemberRole(
                             1L, "member-user", ChatRoomRole.MEMBER, createPrincipal("owner-user")));
         }
 
         @Test
-        void ownerTransfersToSelf_throwsIllegalArgument() {
+        void ownerTransfersToSelf_throwsInvalidRoleTransitionException() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
 
@@ -657,7 +660,7 @@ public class ChatRoomServiceImplTest {
                     .thenReturn(Optional.of(ownerMember));
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    InvalidRoleTransitionException.class,
                     () -> chatRoomService.updateChatRoomMemberRole(
                             1L, "owner-user", ChatRoomRole.OWNER, createPrincipal("owner-user")));
         }
@@ -700,7 +703,7 @@ public class ChatRoomServiceImplTest {
         }
 
         @Test
-        void roleChangeInDm_throwsIllegalArgument() {
+        void roleChangeInDm_throwsDirectMessageNotAllowedException() {
             DirectMessageChatRoom dmRoom = createDmChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
 
@@ -709,13 +712,13 @@ public class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    DirectMessageNotAllowedException.class,
                     () -> chatRoomService.updateChatRoomMemberRole(
                             1L, "member-user", ChatRoomRole.ADMIN, createPrincipal("owner-user")));
         }
 
         @Test
-        void settingSameRole_throwsIllegalArgument() {
+        void settingSameRole_throwsInvalidRoleTransitionException() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
             ChatRoomMember adminMember = createMember(20L, "admin-user", ChatRoomRole.ADMIN);
@@ -727,7 +730,7 @@ public class ChatRoomServiceImplTest {
                     .thenReturn(Optional.of(adminMember));
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    InvalidRoleTransitionException.class,
                     () -> chatRoomService.updateChatRoomMemberRole(
                             1L, "admin-user", ChatRoomRole.ADMIN, createPrincipal("owner-user")));
         }

@@ -63,3 +63,7 @@ input UpdateLivestreamInput {
 type UpdateLivestreamResponse {
     livestream: Livestream!
 }
+
+union StartLivestreamResult = StartLivestreamResponse | GameNotFoundError
+union EndLivestreamResult = EndLivestreamResponse | LivestreamNotFoundError
+union UpdateLivestreamResult = UpdateLivestreamResponse | LivestreamNotFoundError

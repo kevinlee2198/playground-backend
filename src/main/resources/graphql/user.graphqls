@@ -236,3 +236,21 @@ input UserSearchInput {
 #    hasFriendshipStatus: FriendshipStatus
 #    hasPlayer: Boolean
 }
+
+# ============================================================================
+# Friendship Result Unions
+# ============================================================================
+
+union SendFriendRequestResult = SendFriendRequestResponse | UserNotFoundError | SelfActionError | FriendshipAlreadyExistsError
+union AcceptFriendRequestResult = AcceptFriendRequestResponse | FriendRequestNotFoundError | InvalidFriendshipStateError
+union DeclineFriendRequestResult = DeclineFriendRequestResponse | FriendRequestNotFoundError | InvalidFriendshipStateError
+union UnfriendResult = UnfriendResponse | SelfActionError
+union CancelFriendRequestResult = CancelFriendRequestResponse | FriendRequestNotFoundError | InvalidFriendshipStateError
+union BlockUserResult = BlockUserResponse | SelfActionError | UserBlockedYouError
+union UnblockUserResult = UnblockUserResponse | BlockNotFoundError
+
+# ============================================================================
+# Notification Result Unions
+# ============================================================================
+
+union ReadNotificationsResult = ReadNotificationsResponse | NotificationNotFoundError
