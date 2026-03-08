@@ -55,7 +55,8 @@ Derived roles are computed per-request based on the relationship between the aut
 
 | Derived Role | Condition |
 |---|---|
-| `game_organizer` | The user created the game (`game.createdBy == principal.id`) |
+| `game_owner` | The user has a `GameMember` record with role `OWNER` for the game (`game_owner_id == principal.id`) |
+| `game_editor` | The user has a `GameMember` record with role `EDITOR` for the game (`principal.id in game_editor_ids`) |
 | `game_participant` | The user's player is on any team/individual slot in the game |
 | `team_member` | The user's player is on the specific team instance |
 | `chat_room_owner` | The user has the OWNER role in the chat room |
@@ -89,20 +90,23 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 |---|---|---|
 | Create | Any authenticated user | `createGame` |
 | Read | Any user or anonymous | `game(id)`, `games(...)` |
-| Update | Game organizer only | `updateGame` |
-| Start | Game organizer only | `startGame` |
-| End | Game organizer only | `endGame` |
-| Delete | Game organizer only | `deleteGame` |
+| Update | Game owner or editor | `updateGame` |
+| Start | Game owner or editor | `startGame` |
+| End | Game owner or editor | `endGame` |
+| Delete | Game owner only | `deleteGame` |
+| Add editor | Game owner only | `addGameEditor` |
+| Remove editor | Game owner only | `removeGameEditor` |
+| Transfer ownership | Game owner only | `transferGameOwnership` |
 
 ### Game Properties Relevant to Authorization
 
 | Field | Type | Description |
 |---|---|---|
 | `visibility` | `PUBLIC` / `PRIVATE` | Controls who can join the game. Defaults to `PUBLIC`. |
-| `resultsFinalized` | `Boolean` | When `true`, only the organizer can modify scores/stats. Defaults to `false`. |
+| `resultsFinalized` | `Boolean` | When `true`, only the game owner or editor can modify scores/stats. Defaults to `false`. |
 | `statEntryMode` | `OPEN` / `SELF_REPORT` | Controls who can enter statistics. Defaults to `OPEN`. |
 
-The game organizer is the user who created the game (the `createdBy` user). This cannot be transferred.
+The game owner is the user whose `GameMember` record has role `OWNER`. Ownership can be transferred via `transferGameOwnership` — the previous owner becomes an EDITOR and the target user becomes the new OWNER. Game management roles (`OWNER`, `EDITOR`) are independent from game participation: a user can be an editor without being a player in the game, and vice versa.
 
 ---
 
@@ -115,9 +119,9 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 | Operation | Who Can Do It | GraphQL |
 |---|---|---|
 | Read | Any user or anonymous | via `game.participants` |
-| Create | Game organizer only | `addGameParticipant`, `addGameParticipants` |
-| Update (name, description) | Game organizer only | `updateGameParticipant`, `updateGameParticipants` |
-| Delete | Game organizer only | `removeGameParticipant`, `removeGameParticipants` |
+| Create | Game owner or editor | `addGameParticipant`, `addGameParticipants` |
+| Update (name, description) | Game owner or editor | `updateGameParticipant`, `updateGameParticipants` |
+| Delete | Game owner or editor | `removeGameParticipant`, `removeGameParticipants` |
 
 **Score updates** on team instances follow the [Scores](#scores-participant-metadata) rules below.
 
@@ -126,20 +130,20 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 | Operation | Who Can Do It | Condition | GraphQL |
 |---|---|---|---|
 | Read | Any user or anonymous | | via `game.participants` |
-| Create (join) | Game organizer | Always | `addGameParticipant`, `addGameParticipants` |
+| Create (join) | Game owner or editor | Always | `addGameParticipant`, `addGameParticipants` |
 | Create (self-join) | Any authenticated user | Game visibility is `PUBLIC` | `addGameParticipant` |
-| Update | Game organizer | Always | `updateGameParticipant` |
+| Update | Game owner or editor | Always | `updateGameParticipant` |
 | Update (own) | The participant themselves | Always | `updateGameParticipant` |
-| Delete (remove) | Game organizer | Always | `removeGameParticipant` |
+| Delete (remove) | Game owner or editor | Always | `removeGameParticipant` |
 | Delete (self-remove) | The participant themselves | Always | `removeGameParticipant` |
 
 ### Players on a Team
 
 | Operation | Who Can Do It | Condition | GraphQL |
 |---|---|---|---|
-| Add player | Game organizer | Always | `addPlayerToTeamInstance`, `addPlayersToTeamInstance` |
+| Add player | Game owner or editor | Always | `addPlayerToTeamInstance`, `addPlayersToTeamInstance` |
 | Add player (self-join) | Any authenticated user | Game visibility is `PUBLIC` | `addPlayerToTeamInstance` |
-| Remove player | Game organizer | Always | `removePlayerFromTeamInstance`, `removePlayersFromTeamInstance` |
+| Remove player | Game owner or editor | Always | `removePlayerFromTeamInstance`, `removePlayersFromTeamInstance` |
 | Remove player (self) | The player themselves | Always (team member) | `removePlayerFromTeamInstance` |
 
 ---
@@ -152,7 +156,7 @@ Scores are updated via `updateGameParticipant` / `updateGameParticipants` using 
 
 | Who | When | Can Update Scores? |
 |---|---|---|
-| Game organizer | Always | Yes |
+| Game owner or editor | Always | Yes |
 | Any game participant | `resultsFinalized == false` AND `statEntryMode == OPEN` | Yes |
 | Game participant (own scores) | `resultsFinalized == false` AND `statEntryMode == SELF_REPORT` | Yes (own only) |
 | Any game participant | `resultsFinalized == true` | No |
@@ -162,22 +166,22 @@ Scores are updated via `updateGameParticipant` / `updateGameParticipants` using 
 | Operation | Who Can Do It | Condition | GraphQL |
 |---|---|---|---|
 | Read | Any user or anonymous | | `basketballBoxScores(...)` |
-| Create / Update | Game organizer | Always | `saveBasketballBoxScore`, `saveBasketballBoxScores` |
+| Create / Update | Game owner or editor | Always | `saveBasketballBoxScore`, `saveBasketballBoxScores` |
 | Create / Update | Game participant | `resultsFinalized == false` AND `statEntryMode == OPEN` | `saveBasketballBoxScore` |
 | Create / Update | Game participant (own stats) | `resultsFinalized == false` AND `statEntryMode == SELF_REPORT` AND `targetPlayer == self` | `saveBasketballBoxScore` |
-| Delete | Game organizer only | Always | (not yet exposed in GraphQL) |
+| Delete | Game owner only | Always | (not yet exposed in GraphQL) |
 
 ### Results Finalization
 
 | Operation | Who Can Do It | GraphQL |
 |---|---|---|
-| Finalize results | Game organizer only | `finalizeGameResults` |
-| Unfinalize results | Game organizer only | `unfinalizeGameResults` |
+| Finalize results | Game owner or editor | `finalizeGameResults` |
+| Unfinalize results | Game owner or editor | `unfinalizeGameResults` |
 
 When results are finalized (`resultsFinalized == true`):
-- Only the game organizer can modify scores and statistics
+- Only the game owner or editor can modify scores and statistics
 - Participants can still read all data
-- The organizer can reverse this at any time with `unfinalizeGameResults`
+- The game owner or editor can reverse this at any time with `unfinalizeGameResults`
 
 ---
 
@@ -186,9 +190,9 @@ When results are finalized (`resultsFinalized == true`):
 | Operation | Who Can Do It | GraphQL |
 |---|---|---|
 | Read | Any user or anonymous | via `game.livestreams` |
-| Start | Game organizer OR game participant | `startLivestream` |
+| Start | Game owner, editor, OR game participant | `startLivestream` |
 | Update (title, description) | Livestream creator only | `updateLivestream` |
-| End | Livestream creator OR game organizer | `endLivestream` |
+| End | Livestream creator OR game owner OR game editor | `endLivestream` |
 
 ---
 
@@ -527,7 +531,8 @@ The frontend should:
 3. **Handle GraphQL errors** for infrastructure-level auth failures (e.g., race conditions where permissions changed between page load and action)
 
 Common error scenarios:
-- Attempting to modify a game you don't organize -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
+- Attempting to modify a game you don't own or edit -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
+- Attempting to delete a game as an editor (not owner) -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
 - Attempting to modify finalized results as a participant -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
 - Attempting to create a DM with a blocked user -> `UserBlockedError` via result union
 - Attempting to send a friend request to a blocked user -> `FriendshipAlreadyExistsError` (status `BLOCKED`) via result union
@@ -541,21 +546,23 @@ Common error scenarios:
 
 ### Game Operations
 
-| Action | Anonymous | Authenticated | Organizer | Participant |
-|---|---|---|---|---|
-| View game | Yes | Yes | Yes | Yes |
-| Create game | | Yes | | |
-| Update game | | | Yes | |
-| Start/End game | | | Yes | |
-| Delete game | | | Yes | |
-| Add participant (PRIVATE) | | | Yes | |
-| Add participant (PUBLIC) | | Yes | Yes | |
-| Self-remove from game | | | | Yes |
-| Finalize/unfinalize results | | | Yes | |
+| Action | Anonymous | Authenticated | Owner | Editor | Participant |
+|---|---|---|---|---|---|
+| View game | Yes | Yes | Yes | Yes | Yes |
+| Create game | | Yes | | | |
+| Update game | | | Yes | Yes | |
+| Start/End game | | | Yes | Yes | |
+| Delete game | | | Yes | | |
+| Add/Remove editor | | | Yes | | |
+| Transfer ownership | | | Yes | | |
+| Add participant (PRIVATE) | | | Yes | Yes | |
+| Add participant (PUBLIC) | | Yes | Yes | Yes | |
+| Self-remove from game | | | | | Yes |
+| Finalize/unfinalize results | | | Yes | Yes | |
 
 ### Statistics Operations
 
-| Action | Organizer | Participant (OPEN, not finalized) | Participant (SELF_REPORT, not finalized) | Participant (finalized) |
+| Action | Owner or Editor | Participant (OPEN, not finalized) | Participant (SELF_REPORT, not finalized) | Participant (finalized) |
 |---|---|---|---|---|
 | Update scores | Yes | Yes | Own only | No |
 | Save box scores | Yes | Yes | Own only | No |
