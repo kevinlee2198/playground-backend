@@ -54,13 +54,13 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional
-    public void createNotification(CreateNotificationRequest request) {
-        createNotification(List.of(request));
+    public void createNotification(CreateNotificationRequest request, PlaygroundPrincipal principal) {
+        createNotification(List.of(request), principal);
     }
 
     @Override
     @Transactional
-    public void createNotification(List<CreateNotificationRequest> requests) {
+    public void createNotification(List<CreateNotificationRequest> requests, PlaygroundPrincipal principal) {
         List<Notification> notifications = requests.stream().map(this::convert).toList();
         notifications = notificationRepository.saveAll(notifications);
         for (Notification notification : notifications) {

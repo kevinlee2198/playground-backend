@@ -17,15 +17,7 @@ public interface LivestreamService {
 
     Livestream updateLivestream(UpdateLivestreamRequest request, PlaygroundPrincipal principal);
 
-    /**
-     * Ends all active livestreams for the given game.
-     * This is a system-initiated side effect; no authorization check is performed.
-     */
-    void endLivestreamsByGame(Long gameId);
+    void endLivestreamsByGame(Long gameId, PlaygroundPrincipal principal);
 
-    /**
-     * Ends the active livestream (if any) for a specific user in a specific game.
-     * This is a system-initiated side effect; no authorization check is performed.
-     */
-    void endLivestreamByUserAndGame(String userId, Long gameId);
+    void endLivestreamByUserAndGame(String userId, Long gameId, PlaygroundPrincipal principal);
 }

@@ -21,14 +21,6 @@ public interface PlayerService {
     Optional<Player> getPlayer(Long id, PlaygroundPrincipal principal);
 
     /**
-     * Get player from ID. No Authorization checks are performed
-     *
-     * @param id player ID
-     * @return player of interest
-     */
-    Optional<Player> getPlayer(Long id);
-
-    /**
      * Get player from ID
      *
      * @param id player ID
@@ -39,15 +31,6 @@ public interface PlayerService {
     Player getPlayerStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
     /**
-     * Get player from ID. Does not perform any permission checks
-     *
-     * @param id player ID
-     * @return player of interest
-     * @throws ResourceNotFoundException if player does not exist
-     */
-    Player getPlayerStrict(Long id) throws ResourceNotFoundException;
-
-    /**
      * Get player from the user who created it
      *
      * @param principal the user who created the email
@@ -55,9 +38,9 @@ public interface PlayerService {
      */
     Optional<Player> getPlayer(PlaygroundPrincipal principal);
 
-    Window<Player> getPlayers(Set<Long> ids, Scrollable scrollable);
+    Window<Player> getPlayers(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    Window<Player> getPlayersForUsers(Set<String> userIds, Scrollable scrollable);
+    Window<Player> getPlayersForUsers(Set<String> userIds, Scrollable scrollable, PlaygroundPrincipal principal);
 
     Player createPlayer(CreatePlayerRequest request, PlaygroundPrincipal principal);
 

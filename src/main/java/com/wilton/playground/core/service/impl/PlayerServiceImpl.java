@@ -60,21 +60,9 @@ public class PlayerServiceImpl implements PlayerService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Player> getPlayer(Long id) {
-        return playerRepository.findById(id);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Player getPlayerStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException {
         return getPlayer(id, principal)
                 .orElseThrow(() -> new ResourceNotFoundException(PLAYER_RESOURCE_NAME, "id", id));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Player getPlayerStrict(Long id) throws ResourceNotFoundException {
-        return getPlayer(id).orElseThrow(() -> new ResourceNotFoundException(PLAYER_RESOURCE_NAME, "id", id));
     }
 
     @Override
@@ -98,13 +86,14 @@ public class PlayerServiceImpl implements PlayerService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Player> getPlayers(Set<Long> ids, Scrollable scrollable) {
+    public Window<Player> getPlayers(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
         return playerRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Player> getPlayersForUsers(Set<String> userIds, Scrollable scrollable) {
+    public Window<Player> getPlayersForUsers(
+            Set<String> userIds, Scrollable scrollable, PlaygroundPrincipal principal) {
         return playerRepository.findByPlaygroundUserIdIn(
                 userIds, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
@@ -152,7 +141,7 @@ public class PlayerServiceImpl implements PlayerService {
     @Override
     @Transactional
     public Optional<Player> deletePlayer(Long id, PlaygroundPrincipal principal) {
-        Optional<Player> player = getPlayer(id);
+        Optional<Player> player = getPlayer(id, principal);
         player.ifPresent(foundPlayer -> {
             canUserPerformActionStrict(
                     permissionService,

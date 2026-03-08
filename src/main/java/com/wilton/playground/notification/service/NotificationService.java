@@ -13,9 +13,9 @@ public interface NotificationService {
 
     Window<Notification> getNotifications(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    void createNotification(CreateNotificationRequest request);
+    void createNotification(CreateNotificationRequest request, PlaygroundPrincipal principal);
 
-    void createNotification(List<CreateNotificationRequest> requests);
+    void createNotification(List<CreateNotificationRequest> requests, PlaygroundPrincipal principal);
 
     /**
      * Marks notifications as read
