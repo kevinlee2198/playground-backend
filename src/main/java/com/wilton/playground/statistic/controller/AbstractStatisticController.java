@@ -11,6 +11,7 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -27,12 +28,17 @@ public abstract class AbstractStatisticController {
     protected final PlayerService playerService;
     protected final GameService gameService;
     protected final ConversionService conversionService;
+    protected final BlockedUserContext blockedUserContext;
 
     protected AbstractStatisticController(
-            PlayerService playerService, GameService gameService, ConversionService conversionService) {
+            PlayerService playerService,
+            GameService gameService,
+            ConversionService conversionService,
+            BlockedUserContext blockedUserContext) {
         this.playerService = playerService;
         this.gameService = gameService;
         this.conversionService = conversionService;
+        this.blockedUserContext = blockedUserContext;
     }
 
     protected <T extends AbstractStatisticGraphQLDto> Map<T, PlayerGraphQLDto> batchMapPlayer(
@@ -69,6 +75,16 @@ public abstract class AbstractStatisticController {
             }
         } while (hasNext);
 
+        if (principal != null) {
+            response.replaceAll((key, player) -> {
+                if (player != null
+                        && player.getUserId() != null
+                        && blockedUserContext.isBlocked(principal.id(), player.getUserId())) {
+                    return player.withFieldsRedacted();
+                }
+                return player;
+            });
+        }
         return response;
     }
 
