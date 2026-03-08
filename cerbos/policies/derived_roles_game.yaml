@@ -3,11 +3,17 @@ apiVersion: "api.cerbos.dev/v1"
 derivedRoles:
   name: game_roles
   definitions:
-    - name: game_organizer
+    - name: game_owner
       parentRoles: ["user"]
       condition:
         match:
-          expr: request.resource.attr.game_organizer_id == request.principal.id
+          expr: request.resource.attr.game_owner_id == request.principal.id
+
+    - name: game_editor
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.principal.id in request.resource.attr.game_editor_ids
 
     - name: game_participant
       parentRoles: ["user"]

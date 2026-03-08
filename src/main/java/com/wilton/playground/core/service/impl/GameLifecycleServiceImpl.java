@@ -14,6 +14,7 @@ import com.wilton.playground.core.listener.dto.GameFinishedEvent;
 import com.wilton.playground.core.listener.dto.GameStartedEvent;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,13 +29,18 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     private final GameRepository gameRepository;
     private final ApplicationEventPublisher publisher; // todo - switch the an external queue
     private final PermissionService permissionService;
+    private final GameOwnershipResolver gameOwnershipResolver;
 
     @Autowired
     public GameLifecycleServiceImpl(
-            GameRepository gameRepository, ApplicationEventPublisher publisher, PermissionService permissionService) {
+            GameRepository gameRepository,
+            ApplicationEventPublisher publisher,
+            PermissionService permissionService,
+            GameOwnershipResolver gameOwnershipResolver) {
         this.gameRepository = gameRepository;
         this.publisher = publisher;
         this.permissionService = permissionService;
+        this.gameOwnershipResolver = gameOwnershipResolver;
     }
 
     @Override
@@ -43,13 +49,14 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         Game game = gameRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
+        var ownership = gameOwnershipResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.START,
-                ResourceAttributeEnrichers.gameOrganizer(game.getCreatedBy()));
+                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
 
         GameStatus nextState = game.getGameStatus().next(GameEvent.START);
         game.setGameStatus(nextState);
@@ -74,13 +81,14 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         Game game = gameRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
+        var ownership = gameOwnershipResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.END,
-                ResourceAttributeEnrichers.gameOrganizer(game.getCreatedBy()));
+                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
 
         GameStatus nextState = game.getGameStatus().next(GameEvent.FINISH);
         game.setGameStatus(nextState);
@@ -111,13 +119,14 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         Game game = gameRepository
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        var ownership = gameOwnershipResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.gameOrganizer(game.getCreatedBy()));
+                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
         game.setResultsFinalized(true);
         return gameRepository.save(game);
     }
@@ -128,13 +137,14 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         Game game = gameRepository
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        var ownership = gameOwnershipResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.gameOrganizer(game.getCreatedBy()));
+                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
         game.setResultsFinalized(false);
         return gameRepository.save(game);
     }

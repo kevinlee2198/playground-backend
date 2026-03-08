@@ -18,6 +18,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
+import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
@@ -54,6 +55,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected final GameParticipantService gameParticipantService;
     protected final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     protected final BlockedUserContext blockedUserContext;
+    protected final GameOwnershipResolver gameOwnershipResolver;
 
     protected AbstractStatisticService(
             String resourceName,
@@ -63,7 +65,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             PlayerRepository playerRepository,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            BlockedUserContext blockedUserContext) {
+            BlockedUserContext blockedUserContext,
+            GameOwnershipResolver gameOwnershipResolver) {
         this.resourceName = resourceName;
         this.sportType = sportType;
         this.gameService = gameService;
@@ -72,6 +75,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         this.permissionService = permissionService;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.blockedUserContext = blockedUserContext;
+        this.gameOwnershipResolver = gameOwnershipResolver;
     }
 
     protected Window<T> getStatistics(
@@ -123,6 +127,12 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             gameIdToParticipantUserIds.put(gameId, gameParticipantUserIdResolver.resolveParticipantUserIds(gameId));
         }
 
+        // Pre-resolve game ownership per unique game (avoids N+1 in per-row enricher)
+        Map<Long, GameOwnershipResolver.GameOwnership> gameIdToOwnership = new HashMap<>();
+        for (Long gameId : gameIds) {
+            gameIdToOwnership.put(gameId, gameOwnershipResolver.resolve(gameId));
+        }
+
         // Resolve player -> user ID mapping for target_player_user_id
         Set<Long> allPlayerIds = saveRequests.stream().map(S::getPlayerId).collect(Collectors.toSet());
         Map<Long, String> playerIdToUserId = playerRepository.findWithUserByIdIn(allPlayerIds).stream()
@@ -154,9 +164,11 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
             Game game = gameMap.get(req.getGameId());
             Set<String> participantUserIds = gameIdToParticipantUserIds.get(req.getGameId());
+            var ownership = gameIdToOwnership.get(req.getGameId());
             String targetPlayerUserId = playerIdToUserId.get(req.getPlayerId());
 
-            ResourceAttributeEnricher enricher = statisticEnricher(game, participantUserIds, targetPlayerUserId);
+            ResourceAttributeEnricher enricher =
+                    statisticEnricher(game, ownership, participantUserIds, targetPlayerUserId);
 
             canUserPerformActionStrict(
                     permissionService, principal, resourceName, existingEntity, requiredAction, enricher);
@@ -199,11 +211,12 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                         Game game = entity.getGame();
                         Set<String> participantUserIds =
                                 gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+                        var ownership = gameOwnershipResolver.resolve(game.getId());
                         Player player = entity.getPlayer();
                         String targetPlayerUserId = (player != null && player.getPlaygroundUser() != null)
                                 ? player.getPlaygroundUser().getId()
                                 : null;
-                        return statisticEnricher(game, participantUserIds, targetPlayerUserId);
+                        return statisticEnricher(game, ownership, participantUserIds, targetPlayerUserId);
                     },
                     "User is not authorized to delete one or more statistics");
 
@@ -216,10 +229,18 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     private ResourceAttributeEnricher statisticEnricher(
-            Game game, Set<String> participantUserIds, String targetPlayerUserId) {
+            Game game,
+            GameOwnershipResolver.GameOwnership ownership,
+            Set<String> participantUserIds,
+            String targetPlayerUserId) {
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put("game_organizer_id", PermissionAttribute.stringValue(game.getCreatedBy()));
+            attrs.put("game_owner_id", PermissionAttribute.stringValue(ownership.ownerId()));
+            attrs.put(
+                    "game_editor_ids",
+                    PermissionAttribute.listValue(ownership.editorIds().stream()
+                            .map(PermissionAttribute::stringValue)
+                            .toList()));
             attrs.put(
                     "game_participant_ids",
                     PermissionAttribute.listValue(participantUserIds.stream()

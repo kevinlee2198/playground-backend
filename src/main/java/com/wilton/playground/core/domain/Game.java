@@ -34,8 +34,7 @@ import java.util.Set;
         name = "game",
         indexes = {
             @Index(name = "game_status_start_date_idx", columnList = "game_status, start_date"),
-            @Index(name = "game_sport_start_date_idx", columnList = "sport_type, start_date"),
-            @Index(name = "created_by_idx", columnList = "created_by")
+            @Index(name = "game_sport_start_date_idx", columnList = "sport_type, start_date")
         })
 public class Game extends AbstractAuditingEntity<Long> {
     @Id
@@ -87,6 +86,9 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<Livestream> livestreams = new HashSet<>();
+
+    @OneToMany(mappedBy = "game", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Set<GameMember> gameMembers = new HashSet<>();
 
     public Game() {}
 
@@ -197,5 +199,13 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setStatEntryMode(StatEntryMode statEntryMode) {
         this.statEntryMode = statEntryMode;
+    }
+
+    public Set<GameMember> getGameMembers() {
+        return gameMembers;
+    }
+
+    public void setGameMembers(Set<GameMember> gameMembers) {
+        this.gameMembers = gameMembers;
     }
 }

@@ -13,13 +13,14 @@ resourcePolicy:
         - anonymous
         - user
 
-    # Game organizer can always create/update stats regardless of mode or finalization
+    # Game owner/editor can always create/update stats regardless of mode or finalization
     - actions:
         - create
         - update
       effect: EFFECT_ALLOW
       derivedRoles:
-        - game_organizer
+        - game_owner
+        - game_editor
 
     # Participants can create/update in OPEN mode when not finalized
     - actions:
@@ -50,12 +51,12 @@ resourcePolicy:
               - expr: request.resource.attr.stat_entry_mode == "SELF_REPORT"
               - expr: request.resource.attr.target_player_user_id == request.principal.id
 
-    # Only the game organizer can delete stats
+    # Only the game owner can delete stats
     - actions:
         - delete
       effect: EFFECT_ALLOW
       derivedRoles:
-        - game_organizer
+        - game_owner
 
     - actions:
         - "*"

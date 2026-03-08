@@ -20,6 +20,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Livestream;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.LivestreamRepository;
+import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.dto.EndLivestreamRequest;
@@ -49,6 +50,7 @@ public class LivestreamServiceImpl implements LivestreamService {
     private final PermissionService permissionService;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final BlockedUserContext blockedUserContext;
+    private final GameOwnershipResolver gameOwnershipResolver;
 
     private static final String LIVESTREAM_ENTITY_NAME = "livestream";
 
@@ -63,13 +65,15 @@ public class LivestreamServiceImpl implements LivestreamService {
             GameRepository gameRepository,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            BlockedUserContext blockedUserContext) {
+            BlockedUserContext blockedUserContext,
+            GameOwnershipResolver gameOwnershipResolver) {
         this.livestreamRepository = livestreamRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.blockedUserContext = blockedUserContext;
+        this.gameOwnershipResolver = gameOwnershipResolver;
     }
 
     @Override
@@ -109,6 +113,7 @@ public class LivestreamServiceImpl implements LivestreamService {
                 .findById(request.getGameId())
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
         Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+        var ownership = gameOwnershipResolver.resolve(game.getId());
 
         canUserPerformActionStrict(
                 permissionService,
@@ -116,7 +121,8 @@ public class LivestreamServiceImpl implements LivestreamService {
                 LIVESTREAM_ENTITY_NAME,
                 null,
                 PlaygroundResourceAction.START,
-                ResourceAttributeEnrichers.gameContext(game.getCreatedBy(), List.copyOf(participantUserIds)));
+                ResourceAttributeEnrichers.gameContext(
+                        ownership.ownerId(), ownership.editorIds(), List.copyOf(participantUserIds)));
 
         Livestream livestream = new Livestream();
         livestream.setGame(game);
@@ -137,11 +143,13 @@ public class LivestreamServiceImpl implements LivestreamService {
                 .orElseThrow(() -> new ResourceNotFoundException(LIVESTREAM_ENTITY_NAME, "id", request.getId()));
         Game game = livestream.getGame();
         Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+        var ownership = gameOwnershipResolver.resolve(game.getId());
 
         ResourceAttributeEnricher enricher = () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
             attrs.put("livestream_creator_id", PermissionAttribute.stringValue(livestream.getCreatedBy()));
-            attrs.put("game_organizer_id", PermissionAttribute.stringValue(game.getCreatedBy()));
+            attrs.put("game_owner_id", PermissionAttribute.stringValue(ownership.ownerId()));
+            attrs.put("game_editor_ids", ResourceAttributeEnrichers.toUserIdList(ownership.editorIds()));
             attrs.put(
                     "game_participant_ids",
                     PermissionAttribute.listValue(participantUserIds.stream()
@@ -170,11 +178,13 @@ public class LivestreamServiceImpl implements LivestreamService {
                 .orElseThrow(() -> new ResourceNotFoundException(LIVESTREAM_ENTITY_NAME, "id", request.getId()));
         Game game = livestream.getGame();
         Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+        var ownership = gameOwnershipResolver.resolve(game.getId());
 
         ResourceAttributeEnricher enricher = () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
             attrs.put("livestream_creator_id", PermissionAttribute.stringValue(livestream.getCreatedBy()));
-            attrs.put("game_organizer_id", PermissionAttribute.stringValue(game.getCreatedBy()));
+            attrs.put("game_owner_id", PermissionAttribute.stringValue(ownership.ownerId()));
+            attrs.put("game_editor_ids", ResourceAttributeEnrichers.toUserIdList(ownership.editorIds()));
             attrs.put(
                     "game_participant_ids",
                     PermissionAttribute.listValue(participantUserIds.stream()

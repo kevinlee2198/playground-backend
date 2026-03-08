@@ -22,14 +22,17 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import dev.cerbos.sdk.PlanResourcesResult;
 import java.time.Instant;
@@ -72,11 +75,27 @@ public class GameServiceImplTest {
     @Mock
     private BlockedUserContext blockedUserContext;
 
+    @Mock
+    private GameOwnershipResolver gameOwnershipResolver;
+
+    @Mock
+    private GameMemberRepository gameMemberRepository;
+
+    @Mock
+    private PlaygroundUserRepository playgroundUserRepository;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         gameService = new GameServiceImpl(
-                gameRepository, permissionService, locationService, gameMetadataService, blockedUserContext);
+                gameRepository,
+                permissionService,
+                locationService,
+                gameMetadataService,
+                blockedUserContext,
+                gameOwnershipResolver,
+                gameMemberRepository,
+                playgroundUserRepository);
     }
 
     @Nested
@@ -238,6 +257,7 @@ public class GameServiceImplTest {
         void updatesVisibility() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -259,6 +279,7 @@ public class GameServiceImplTest {
         void updatesStatEntryMode() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -277,9 +298,10 @@ public class GameServiceImplTest {
         }
 
         @Test
-        void authorizationCheck_passesGameOrganizerEnricher() {
+        void authorizationCheck_passesGameOwnershipEnricher() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -297,13 +319,15 @@ public class GameServiceImplTest {
             gameService.updateGame(request, createPrincipal("user1"));
 
             // captor.getValue() returns the last captured call (the UPDATE check)
-            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_organizer_id"));
+            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_owner_id"));
+            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_editor_ids"));
         }
 
         @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
@@ -326,6 +350,7 @@ public class GameServiceImplTest {
             Game game = createGame(1L, "organizer1");
             game.setEndDate(Instant.parse("2025-01-01T00:00:00Z"));
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             UpdateGameRequest request = new UpdateGameRequest();
@@ -346,6 +371,7 @@ public class GameServiceImplTest {
             Game game = createGame(1L, "organizer1");
             game.setStartDate(Instant.parse("2025-06-01T00:00:00Z"));
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             UpdateGameRequest request = new UpdateGameRequest();
@@ -366,6 +392,7 @@ public class GameServiceImplTest {
             Game game = createGame(1L, "organizer1");
             game.setVisibility(GameVisibility.PUBLIC);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -384,6 +411,7 @@ public class GameServiceImplTest {
         void deletesGame() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
             Optional<Game> result = gameService.deleteGame(1L, createPrincipal("organizer1"));
@@ -393,9 +421,10 @@ public class GameServiceImplTest {
         }
 
         @Test
-        void authorizationCheck_passesGameOrganizerEnricher() {
+        void authorizationCheck_passesGameOwnershipEnricher() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -410,13 +439,15 @@ public class GameServiceImplTest {
             gameService.deleteGame(1L, createPrincipal("user1"));
 
             // captor.getValue() returns the last captured call (the DELETE check)
-            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_organizer_id"));
+            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_owner_id"));
+            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_editor_ids"));
         }
 
         @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.DELETE);
 
             assertThrows(AccessDeniedException.class, () -> gameService.deleteGame(1L, createPrincipal("user1")));
@@ -477,6 +508,11 @@ public class GameServiceImplTest {
         request.setVisibility(ArgumentValue.omitted());
         request.setStatEntryMode(ArgumentValue.omitted());
         return request;
+    }
+
+    private void stubOwnershipResolve(Long gameId, String ownerId) {
+        when(gameOwnershipResolver.resolve(gameId))
+                .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of()));
     }
 
     private void stubPermissionAllowed(PlaygroundResourceAction action) {

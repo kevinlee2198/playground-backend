@@ -19,8 +19,10 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -49,10 +51,14 @@ public class GameLifecycleServiceImplTest {
     @Mock
     private PermissionService permissionService;
 
+    @Mock
+    private GameOwnershipResolver gameOwnershipResolver;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        lifecycleService = new GameLifecycleServiceImpl(gameRepository, publisher, permissionService);
+        lifecycleService =
+                new GameLifecycleServiceImpl(gameRepository, publisher, permissionService, gameOwnershipResolver);
         TransactionSynchronizationManager.initSynchronization();
     }
 
@@ -68,6 +74,7 @@ public class GameLifecycleServiceImplTest {
         void transitionsToInProgress() {
             Game game = createGame(1L, "organizer1", GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.START);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -79,9 +86,10 @@ public class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void authorizationCheck_passesGameOrganizerEnricher() {
+        void authorizationCheck_passesGameOwnershipEnricher() {
             Game game = createGame(1L, "organizer1", GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -91,13 +99,15 @@ public class GameLifecycleServiceImplTest {
 
             lifecycleService.startGame(1L, Instant.now(), createPrincipal("user1"));
 
-            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_organizer_id"));
+            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_owner_id"));
+            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_editor_ids"));
         }
 
         @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, "organizer1", GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.START);
 
             assertThrows(
@@ -118,6 +128,7 @@ public class GameLifecycleServiceImplTest {
         void invalidStateTransition_throwsInvalidGameStatusTransition() {
             Game game = createGame(1L, "organizer1", GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.START);
 
             assertThrows(
@@ -134,6 +145,7 @@ public class GameLifecycleServiceImplTest {
             Game game = createGame(1L, "organizer1", GameStatus.IN_PROGRESS);
             game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.END);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -145,10 +157,11 @@ public class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void authorizationCheck_passesGameOrganizerEnricher() {
+        void authorizationCheck_passesGameOwnershipEnricher() {
             Game game = createGame(1L, "organizer1", GameStatus.IN_PROGRESS);
             game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -158,13 +171,15 @@ public class GameLifecycleServiceImplTest {
 
             lifecycleService.endGame(1L, Instant.parse("2025-06-01T14:00:00Z"), createPrincipal("user1"));
 
-            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_organizer_id"));
+            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_owner_id"));
+            assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_editor_ids"));
         }
 
         @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, "organizer1", GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.END);
 
             assertThrows(
@@ -186,6 +201,7 @@ public class GameLifecycleServiceImplTest {
             Game game = createGame(1L, "organizer1", GameStatus.IN_PROGRESS);
             game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.END);
 
             Instant endBeforeStart = Instant.parse("2025-05-01T00:00:00Z");
@@ -199,6 +215,7 @@ public class GameLifecycleServiceImplTest {
         void invalidStateTransition_throwsInvalidGameStatusTransition() {
             Game game = createGame(1L, "organizer1", GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.END);
 
             assertThrows(
@@ -214,6 +231,7 @@ public class GameLifecycleServiceImplTest {
         void organizer_canFinalizeResults() {
             Game game = createGame(1L, "organizer1", GameStatus.COMPLETE);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -226,6 +244,7 @@ public class GameLifecycleServiceImplTest {
         void nonOrganizer_cannotFinalizeResults() {
             Game game = createGame(1L, "organizer1", GameStatus.COMPLETE);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
             assertThrows(
@@ -251,6 +270,7 @@ public class GameLifecycleServiceImplTest {
             Game game = createGame(1L, "organizer1", GameStatus.COMPLETE);
             game.setResultsFinalized(true);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -264,6 +284,7 @@ public class GameLifecycleServiceImplTest {
             Game game = createGame(1L, "organizer1", GameStatus.COMPLETE);
             game.setResultsFinalized(true);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
             assertThrows(
@@ -303,6 +324,11 @@ public class GameLifecycleServiceImplTest {
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
         game.setCreatedBy(createdBy);
         return game;
+    }
+
+    private void stubOwnershipResolve(Long gameId, String ownerId) {
+        when(gameOwnershipResolver.resolve(gameId))
+                .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of()));
     }
 
     private void stubPermissionAllowed(PlaygroundResourceAction action) {

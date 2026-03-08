@@ -21,7 +21,8 @@ resourcePolicy:
       roles:
         - user
       derivedRoles:
-        - game_organizer
+        - game_owner
+        - game_editor
 
     - actions:
         - add_player
@@ -29,7 +30,8 @@ resourcePolicy:
       roles:
         - user
       derivedRoles:
-        - game_organizer
+        - game_owner
+        - game_editor
 
     - actions:
         - add_player
@@ -46,7 +48,8 @@ resourcePolicy:
       roles:
         - user
       derivedRoles:
-        - game_organizer
+        - game_owner
+        - game_editor
 
     - actions:
         - remove_player

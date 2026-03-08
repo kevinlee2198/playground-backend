@@ -24,6 +24,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Livestream;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.LivestreamRepository;
+import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.dto.EndLivestreamRequest;
@@ -77,6 +78,9 @@ public class LivestreamServiceImplTest {
     @Mock
     private BlockedUserContext blockedUserContext;
 
+    @Mock
+    private GameOwnershipResolver gameOwnershipResolver;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -86,7 +90,8 @@ public class LivestreamServiceImplTest {
                 gameRepository,
                 permissionService,
                 gameParticipantUserIdResolver,
-                blockedUserContext);
+                blockedUserContext,
+                gameOwnershipResolver);
     }
 
     @Nested
@@ -97,6 +102,7 @@ public class LivestreamServiceImplTest {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("participant1"));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.START);
             PlaygroundUser userRef = new PlaygroundUser();
             userRef.setId("participant1");
@@ -122,6 +128,7 @@ public class LivestreamServiceImplTest {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("participant1"));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.START);
             PlaygroundUser userRef = new PlaygroundUser();
             userRef.setId("organizer1");
@@ -146,6 +153,7 @@ public class LivestreamServiceImplTest {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("participant1"));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.START);
 
             StartLivestreamRequest request = new StartLivestreamRequest();
@@ -176,6 +184,7 @@ public class LivestreamServiceImplTest {
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L))
                     .thenReturn(Set.of("participant1", "participant2"));
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -197,7 +206,8 @@ public class LivestreamServiceImplTest {
             service.startLivestream(request, createPrincipal("participant1"));
 
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
-            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_organizer_id"));
+            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_owner_id"));
+            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_editor_ids"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_participant_ids"));
         }
     }
@@ -211,6 +221,7 @@ public class LivestreamServiceImplTest {
             Livestream livestream = createLivestream(10L, game, "stream-owner");
             when(livestreamRepository.findById(10L)).thenReturn(Optional.of(livestream));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("stream-owner"));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.END);
             when(livestreamRepository.save(any(Livestream.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -228,6 +239,7 @@ public class LivestreamServiceImplTest {
             Livestream livestream = createLivestream(10L, game, "stream-owner");
             when(livestreamRepository.findById(10L)).thenReturn(Optional.of(livestream));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("stream-owner"));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.END);
             when(livestreamRepository.save(any(Livestream.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -245,6 +257,7 @@ public class LivestreamServiceImplTest {
             Livestream livestream = createLivestream(10L, game, "stream-owner");
             when(livestreamRepository.findById(10L)).thenReturn(Optional.of(livestream));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("stream-owner"));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.END);
 
             EndLivestreamRequest request = new EndLivestreamRequest();
@@ -274,6 +287,7 @@ public class LivestreamServiceImplTest {
             Livestream livestream = createLivestream(10L, game, "stream-owner");
             when(livestreamRepository.findById(10L)).thenReturn(Optional.of(livestream));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("participant1"));
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -288,7 +302,8 @@ public class LivestreamServiceImplTest {
 
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("livestream_creator_id"));
-            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_organizer_id"));
+            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_owner_id"));
+            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_editor_ids"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_participant_ids"));
         }
     }
@@ -302,6 +317,7 @@ public class LivestreamServiceImplTest {
             Livestream livestream = createLivestream(10L, game, "stream-owner");
             when(livestreamRepository.findById(10L)).thenReturn(Optional.of(livestream));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("stream-owner"));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(livestreamRepository.save(any(Livestream.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -320,6 +336,7 @@ public class LivestreamServiceImplTest {
             Livestream livestream = createLivestream(10L, game, "stream-owner");
             when(livestreamRepository.findById(10L)).thenReturn(Optional.of(livestream));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("stream-owner"));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
             UpdateLivestreamRequest request = new UpdateLivestreamRequest();
@@ -338,6 +355,7 @@ public class LivestreamServiceImplTest {
             Livestream livestream = createLivestream(10L, game, "stream-owner");
             when(livestreamRepository.findById(10L)).thenReturn(Optional.of(livestream));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("stream-owner"));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
             UpdateLivestreamRequest request = new UpdateLivestreamRequest();
@@ -367,6 +385,7 @@ public class LivestreamServiceImplTest {
             Livestream livestream = createLivestream(10L, game, "stream-owner");
             when(livestreamRepository.findById(10L)).thenReturn(Optional.of(livestream));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("participant1"));
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -381,7 +400,8 @@ public class LivestreamServiceImplTest {
 
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("livestream_creator_id"));
-            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_organizer_id"));
+            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_owner_id"));
+            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_editor_ids"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_participant_ids"));
         }
     }
@@ -557,6 +577,11 @@ public class LivestreamServiceImplTest {
         livestream.setTitle("Test Stream");
         livestream.setCreatedBy(createdBy);
         return livestream;
+    }
+
+    private void stubOwnershipResolve(Long gameId, String ownerId) {
+        when(gameOwnershipResolver.resolve(gameId))
+                .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of()));
     }
 
     private void stubPermissionAllowed(PlaygroundResourceAction action) {

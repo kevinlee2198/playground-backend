@@ -31,6 +31,7 @@ import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
@@ -86,6 +87,9 @@ public class GameParticipantServiceImplTest {
     @Mock
     private LivestreamService livestreamService;
 
+    @Mock
+    private GameOwnershipResolver gameOwnershipResolver;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -97,7 +101,8 @@ public class GameParticipantServiceImplTest {
                 permissionService,
                 gameMetadataService,
                 participantMetadataService,
-                livestreamService);
+                livestreamService,
+                gameOwnershipResolver);
     }
 
     @Nested
@@ -154,6 +159,7 @@ public class GameParticipantServiceImplTest {
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
             when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             when(individualParticipantRepository.save(any(IndividualParticipant.class)))
                     .thenAnswer(inv -> {
@@ -181,6 +187,7 @@ public class GameParticipantServiceImplTest {
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
             when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -200,7 +207,8 @@ public class GameParticipantServiceImplTest {
             service.createIndividualParticipant(request, createPrincipal("user1"));
 
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
-            assertTrue(attrs.containsKey("game_organizer_id"));
+            assertTrue(attrs.containsKey("game_owner_id"));
+            assertTrue(attrs.containsKey("game_editor_ids"));
             assertTrue(attrs.containsKey("game_visibility"));
             assertTrue(attrs.containsKey("participant_user_id"));
         }
@@ -212,6 +220,7 @@ public class GameParticipantServiceImplTest {
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
             when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
 
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -276,6 +285,7 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> {
                 TeamInstance ti = inv.getArgument(0);
@@ -299,6 +309,7 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -317,7 +328,8 @@ public class GameParticipantServiceImplTest {
             service.createTeamInstance(request, createPrincipal("user1"));
 
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
-            assertTrue(attrs.containsKey("game_organizer_id"));
+            assertTrue(attrs.containsKey("game_owner_id"));
+            assertTrue(attrs.containsKey("game_editor_ids"));
             assertTrue(attrs.containsKey("game_visibility"));
         }
 
@@ -325,6 +337,7 @@ public class GameParticipantServiceImplTest {
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
 
             CreateTeamInstanceRequest request = new CreateTeamInstanceRequest();
@@ -351,6 +364,7 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
             CreateTeamInstanceRequest req1 = new CreateTeamInstanceRequest();
@@ -391,6 +405,7 @@ public class GameParticipantServiceImplTest {
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
 
             CreateTeamInstanceRequest req = new CreateTeamInstanceRequest();
@@ -412,6 +427,7 @@ public class GameParticipantServiceImplTest {
             TeamInstance ti1 = createTeamInstance(10L, game);
             TeamInstance ti2 = createTeamInstance(11L, game);
             when(teamInstanceRepository.findWithGameByIdIn(Set.of(10L, 11L))).thenReturn(List.of(ti1, ti2));
+            stubOwnershipResolve(1L, "organizer1");
             stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(teamInstanceRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
 
@@ -438,6 +454,7 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             TeamInstance ti1 = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithGameByIdIn(Set.of(10L))).thenReturn(List.of(ti1));
+            stubOwnershipResolve(1L, "organizer1");
             stubBatchPermissionDenied(PlaygroundResourceAction.UPDATE);
 
             UpdateTeamInstanceRequest req = new UpdateTeamInstanceRequest();
@@ -463,6 +480,7 @@ public class GameParticipantServiceImplTest {
             IndividualParticipant ip = createIndividualParticipant(100L, game, player);
             when(individualParticipantRepository.findWithPlayerAndGameById(100L))
                     .thenReturn(Optional.of(ip));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             UpdateIndividualParticipantRequest request = new UpdateIndividualParticipantRequest();
@@ -482,6 +500,7 @@ public class GameParticipantServiceImplTest {
             IndividualParticipant ip = createIndividualParticipant(100L, game, player);
             when(individualParticipantRepository.findWithPlayerAndGameById(100L))
                     .thenReturn(Optional.of(ip));
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -495,7 +514,8 @@ public class GameParticipantServiceImplTest {
             service.updateIndividualParticipant(request, createPrincipal("user1"));
 
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
-            assertTrue(attrs.containsKey("game_organizer_id"));
+            assertTrue(attrs.containsKey("game_owner_id"));
+            assertTrue(attrs.containsKey("game_editor_ids"));
             assertTrue(attrs.containsKey("game_visibility"));
             assertTrue(attrs.containsKey("participant_user_id"));
         }
@@ -507,6 +527,7 @@ public class GameParticipantServiceImplTest {
             IndividualParticipant ip = createIndividualParticipant(100L, game, player);
             when(individualParticipantRepository.findWithPlayerAndGameById(100L))
                     .thenReturn(Optional.of(ip));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
             UpdateIndividualParticipantRequest request = new UpdateIndividualParticipantRequest();
@@ -545,6 +566,7 @@ public class GameParticipantServiceImplTest {
             IndividualParticipant ip2 = createIndividualParticipant(101L, game, player2);
             when(individualParticipantRepository.findWithPlayerAndGameByIdIn(Set.of(100L, 101L)))
                     .thenReturn(List.of(ip1, ip2));
+            stubOwnershipResolve(1L, "organizer1");
             stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             UpdateIndividualParticipantRequest req1 = new UpdateIndividualParticipantRequest();
@@ -567,6 +589,7 @@ public class GameParticipantServiceImplTest {
             IndividualParticipant ip = createIndividualParticipant(100L, game, player);
             when(individualParticipantRepository.findWithPlayerAndGameByIdIn(Set.of(100L)))
                     .thenReturn(List.of(ip));
+            stubOwnershipResolve(1L, "organizer1");
             stubBatchPermissionDenied(PlaygroundResourceAction.UPDATE);
 
             UpdateIndividualParticipantRequest req = new UpdateIndividualParticipantRequest();
@@ -589,6 +612,7 @@ public class GameParticipantServiceImplTest {
             IndividualParticipant ip = createIndividualParticipant(100L, game, player);
             when(individualParticipantRepository.findWithPlayerAndGameByGame_IdAndPlayer_Id(1L, 10L))
                     .thenReturn(Optional.of(ip));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
             Optional<IndividualParticipant> result =
@@ -605,6 +629,7 @@ public class GameParticipantServiceImplTest {
             IndividualParticipant ip = createIndividualParticipant(100L, game, player);
             when(individualParticipantRepository.findWithPlayerAndGameByGame_IdAndPlayer_Id(1L, 10L))
                     .thenReturn(Optional.of(ip));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.DELETE);
 
             assertThrows(
@@ -634,6 +659,7 @@ public class GameParticipantServiceImplTest {
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithPlayersAndUsersByIdIn(Set.of(10L)))
                     .thenReturn(List.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
             Optional<TeamInstance> result = service.deleteTeamInstance(10L, createPrincipal("user1"));
@@ -648,6 +674,7 @@ public class GameParticipantServiceImplTest {
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithPlayersAndUsersByIdIn(Set.of(10L)))
                     .thenReturn(List.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.DELETE);
 
             assertThrows(AccessDeniedException.class, () -> service.deleteTeamInstance(10L, createPrincipal("user1")));
@@ -673,6 +700,7 @@ public class GameParticipantServiceImplTest {
             ti.setPlayers(new HashSet<>(Set.of(player1, player2)));
             when(teamInstanceRepository.findWithPlayersAndUsersByIdIn(Set.of(20L)))
                     .thenReturn(List.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
             service.deleteTeamInstance(20L, createPrincipal("user1"));
@@ -695,6 +723,7 @@ public class GameParticipantServiceImplTest {
             ti.setPlayers(new HashSet<>(Set.of(playerWithoutUser)));
             when(teamInstanceRepository.findWithPlayersAndUsersByIdIn(Set.of(20L)))
                     .thenReturn(List.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
             service.deleteTeamInstance(20L, createPrincipal("user1"));
@@ -713,6 +742,7 @@ public class GameParticipantServiceImplTest {
             TeamInstance ti2 = createTeamInstance(11L, game);
             when(teamInstanceRepository.findWithGameAndPlayersAndUsersByIdIn(Set.of(10L, 11L)))
                     .thenReturn(List.of(ti1, ti2));
+            stubOwnershipResolve(1L, "organizer1");
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
 
             List<TeamInstance> result = service.deleteTeamInstances(Set.of(10L, 11L), createPrincipal("user1"));
@@ -727,6 +757,7 @@ public class GameParticipantServiceImplTest {
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithGameAndPlayersAndUsersByIdIn(Set.of(10L)))
                     .thenReturn(List.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
             stubBatchPermissionDenied(PlaygroundResourceAction.DELETE);
 
             assertThrows(
@@ -745,6 +776,7 @@ public class GameParticipantServiceImplTest {
             ti2.setPlayers(new HashSet<>(Set.of(player2)));
             when(teamInstanceRepository.findWithGameAndPlayersAndUsersByIdIn(Set.of(20L, 21L)))
                     .thenReturn(List.of(ti1, ti2));
+            stubOwnershipResolve(1L, "organizer1");
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
 
             service.deleteTeamInstances(Set.of(20L, 21L), createPrincipal("user1"));
@@ -764,6 +796,7 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.ADD_PLAYER);
             when(playerRepository.existsById(20L)).thenReturn(true);
             when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
@@ -781,6 +814,7 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -796,7 +830,8 @@ public class GameParticipantServiceImplTest {
 
             assertTrue(captor.getValue().getResourceActions().contains(PlaygroundResourceAction.ADD_PLAYER));
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
-            assertTrue(attrs.containsKey("game_organizer_id"));
+            assertTrue(attrs.containsKey("game_owner_id"));
+            assertTrue(attrs.containsKey("game_editor_ids"));
         }
 
         @Test
@@ -804,6 +839,7 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.ADD_PLAYER);
 
             assertThrows(
@@ -816,6 +852,7 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.ADD_PLAYER);
             when(playerRepository.existsById(20L)).thenReturn(true);
             when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
@@ -837,6 +874,7 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.REMOVE_PLAYER);
             when(teamInstanceRepository.findAllByIdIn(Set.of(10L))).thenReturn(List.of(ti));
 
@@ -851,6 +889,7 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.REMOVE_PLAYER);
 
             assertThrows(
@@ -909,6 +948,11 @@ public class GameParticipantServiceImplTest {
         ip.setGame(game);
         ip.setPlayer(player);
         return ip;
+    }
+
+    private void stubOwnershipResolve(Long gameId, String ownerId) {
+        when(gameOwnershipResolver.resolve(gameId))
+                .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of()));
     }
 
     private void stubPermissionAllowed(PlaygroundResourceAction action) {
