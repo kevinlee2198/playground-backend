@@ -15,7 +15,7 @@ public class GameFilterInputGraphQLDtoToQueryGameRequest
         queryGameRequest.setSportType(source.sportType());
         queryGameRequest.setStartAfter(source.startAfter());
         queryGameRequest.setStartBefore(source.startBefore());
-        queryGameRequest.setCreatedBy(source.createdBy());
+        queryGameRequest.setOrganizedByMe(source.organizedByMe());
         return queryGameRequest;
     }
 }

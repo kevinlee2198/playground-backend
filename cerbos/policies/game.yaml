@@ -19,16 +19,29 @@ resourcePolicy:
       roles:
         - anonymous
 
+    # Owner and editor can update, start, end, finalize
     - actions:
         - update
         - start
         - end
-        - delete
       effect: EFFECT_ALLOW
       roles:
         - user
       derivedRoles:
-        - game_organizer
+        - game_owner
+        - game_editor
+
+    # Only owner can delete, manage editors, transfer
+    - actions:
+        - delete
+        - add_editor
+        - remove_editor
+        - transfer_ownership
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      derivedRoles:
+        - game_owner
 
     - actions:
         - "*"

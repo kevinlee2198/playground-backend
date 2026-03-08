@@ -70,21 +70,21 @@ public class SecurityUtilEnricherTest {
     void buildWithEnricher_enricherAttributesArePresentOnResource() {
         TestEntity entity = new TestEntity(42L, "original-creator");
         ResourceAttributeEnricher enricher =
-                () -> Map.of("game_organizer_id", PermissionAttribute.stringValue("organizer-user"));
+                () -> Map.of("game_owner_id", PermissionAttribute.stringValue("organizer-user"));
 
         PermissionActionsOnResource result =
                 SecurityUtil.buildPermissionActionsOnResource("game", entity, PlaygroundResourceAction.READ, enricher);
 
         assertNotNull(result);
         PermissionResource resource = result.getResource();
-        assertTrue(resource.getAttributes().containsKey("game_organizer_id"));
+        assertTrue(resource.getAttributes().containsKey("game_owner_id"));
     }
 
     @Test
     void buildWithEnricher_doesNotAutoSetOwnerAttribute() {
         TestEntity entity = new TestEntity(42L, "some-creator");
         ResourceAttributeEnricher enricher =
-                () -> Map.of("game_organizer_id", PermissionAttribute.stringValue("organizer-user"));
+                () -> Map.of("game_owner_id", PermissionAttribute.stringValue("organizer-user"));
 
         PermissionActionsOnResource result =
                 SecurityUtil.buildPermissionActionsOnResource("game", entity, PlaygroundResourceAction.READ, enricher);
@@ -108,14 +108,14 @@ public class SecurityUtilEnricherTest {
     @Test
     void buildWithEnricher_nullEntityResultsInNullResourceId() {
         ResourceAttributeEnricher enricher =
-                () -> Map.of("game_organizer_id", PermissionAttribute.stringValue("organizer-user"));
+                () -> Map.of("game_owner_id", PermissionAttribute.stringValue("organizer-user"));
 
         PermissionActionsOnResource result =
                 SecurityUtil.buildPermissionActionsOnResource("game", null, PlaygroundResourceAction.CREATE, enricher);
 
         assertNotNull(result);
         // id is null since no entity was provided
-        assertTrue(result.getResource().getAttributes().containsKey("game_organizer_id"));
+        assertTrue(result.getResource().getAttributes().containsKey("game_owner_id"));
     }
 
     @Test
@@ -137,7 +137,7 @@ public class SecurityUtilEnricherTest {
     void canUserPerformActionStrict_withEnricher_doesNotThrowWhenAllowed() {
         TestEntity entity = new TestEntity(1L, "creator");
         ResourceAttributeEnricher enricher =
-                () -> Map.of("game_organizer_id", PermissionAttribute.stringValue("user-sub-123"));
+                () -> Map.of("game_owner_id", PermissionAttribute.stringValue("user-sub-123"));
 
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenReturn(Map.of(PlaygroundResourceAction.UPDATE, true));
@@ -155,7 +155,7 @@ public class SecurityUtilEnricherTest {
     void canUserPerformActionStrict_withEnricher_throwsAccessDeniedWhenNotAllowed() {
         TestEntity entity = new TestEntity(1L, "creator");
         ResourceAttributeEnricher enricher =
-                () -> Map.of("game_organizer_id", PermissionAttribute.stringValue("other-user"));
+                () -> Map.of("game_owner_id", PermissionAttribute.stringValue("other-user"));
 
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenReturn(Map.of(PlaygroundResourceAction.DELETE, false));
@@ -174,7 +174,7 @@ public class SecurityUtilEnricherTest {
     void canUserPerformAction_withEnricher_returnsTrueWhenAllowed() {
         TestEntity entity = new TestEntity(1L, "creator");
         ResourceAttributeEnricher enricher =
-                () -> Map.of("game_organizer_id", PermissionAttribute.stringValue("user-sub-123"));
+                () -> Map.of("game_owner_id", PermissionAttribute.stringValue("user-sub-123"));
 
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenReturn(Map.of(PlaygroundResourceAction.READ, true));
@@ -189,7 +189,7 @@ public class SecurityUtilEnricherTest {
     void canUserPerformAction_withEnricher_returnsFalseWhenDenied() {
         TestEntity entity = new TestEntity(1L, "creator");
         ResourceAttributeEnricher enricher =
-                () -> Map.of("game_organizer_id", PermissionAttribute.stringValue("other-user"));
+                () -> Map.of("game_owner_id", PermissionAttribute.stringValue("other-user"));
 
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenReturn(Map.of(PlaygroundResourceAction.READ, false));

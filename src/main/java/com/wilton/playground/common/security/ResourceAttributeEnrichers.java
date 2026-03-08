@@ -1,5 +1,6 @@
 package com.wilton.playground.common.security;
 
+import com.wilton.playground.common.core.GameRole;
 import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.notification.ChatRoomRole;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -27,24 +28,18 @@ public final class ResourceAttributeEnrichers {
         return () -> Map.of(attributeName, converted);
     }
 
-    private static PermissionAttribute toUserIdList(List<String> userIds) {
+    public static PermissionAttribute toUserIdList(List<String> userIds) {
         return PermissionAttribute.listValue(
                 userIds.stream().map(PermissionAttribute::stringValue).toList());
     }
 
     static final String PLAYER_USER_ID = "player_user_id";
-    static final String GAME_ORGANIZER_ID = "game_organizer_id";
+    static final String GAME_OWNER_ID = "game_owner_id";
+    static final String GAME_EDITOR_IDS = "game_editor_ids";
     static final String GAME_VISIBILITY = "game_visibility";
     static final String PARTICIPANT_USER_ID = "participant_user_id";
     static final String TEAM_MEMBER_IDS = "team_member_ids";
 
-    /**
-     * Enricher that sets the game_organizer_id attribute.
-     * Use this on child resources (Livestream, TeamInstance, BasketballBoxScore, etc.)
-     * to tell Cerbos who organized the parent game.
-     *
-     * @param gameOrganizerUserId the createdBy user ID of the Game entity
-     */
     /**
      * Enricher that sets the player_user_id attribute.
      * Used for the player resource to tell Cerbos which user owns the player,
@@ -56,39 +51,53 @@ public final class ResourceAttributeEnrichers {
         return singleString(PLAYER_USER_ID, playerUserId);
     }
 
-    public static ResourceAttributeEnricher gameOrganizer(String gameOrganizerUserId) {
-        return singleString(GAME_ORGANIZER_ID, gameOrganizerUserId);
+    /**
+     * Enricher that sets game_owner_id and game_editor_ids attributes.
+     * Use on the game resource itself for authorization checks.
+     *
+     * @param ownerUserId  user ID of the game owner
+     * @param editorUserIds user IDs of game editors
+     */
+    public static ResourceAttributeEnricher gameOwnership(String ownerUserId, List<String> editorUserIds) {
+        PermissionAttribute editors = toUserIdList(editorUserIds);
+        return () -> Map.of(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId), GAME_EDITOR_IDS, editors);
     }
 
     /**
-     * Enricher that sets game_organizer_id and game_visibility attributes.
+     * Enricher that sets game_owner_id, game_editor_ids, and game_visibility attributes.
      * Used for participant resources (IndividualParticipant, TeamInstance) where
-     * authorization depends on who organized the game and its visibility setting.
+     * authorization depends on who owns the game and its visibility setting.
      *
-     * @param gameOrganizerUserId createdBy user ID of the Game entity
-     * @param visibility          the game's visibility setting
+     * @param ownerUserId   user ID of the game owner
+     * @param editorUserIds user IDs of game editors
+     * @param visibility    the game's visibility setting
      */
     public static ResourceAttributeEnricher participantGameContext(
-            String gameOrganizerUserId, GameVisibility visibility) {
+            String ownerUserId, List<String> editorUserIds, GameVisibility visibility) {
+        PermissionAttribute editors = toUserIdList(editorUserIds);
         return () -> Map.of(
-                GAME_ORGANIZER_ID, PermissionAttribute.stringValue(gameOrganizerUserId),
+                GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId),
+                GAME_EDITOR_IDS, editors,
                 GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
     }
 
     /**
-     * Enricher that sets game_organizer_id, game_visibility, and participant_user_id attributes.
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, and participant_user_id attributes.
      * Used for individual participant resources where authorization may depend on whether
      * the acting user is the participant themselves.
      *
-     * @param gameOrganizerUserId  createdBy user ID of the Game entity
-     * @param visibility           the game's visibility setting
-     * @param participantUserId    the Keycloak subject ID of the participant's user, or null
+     * @param ownerUserId      user ID of the game owner
+     * @param editorUserIds    user IDs of game editors
+     * @param visibility       the game's visibility setting
+     * @param participantUserId the Keycloak subject ID of the participant's user, or null
      */
     public static ResourceAttributeEnricher individualParticipantContext(
-            String gameOrganizerUserId, GameVisibility visibility, String participantUserId) {
+            String ownerUserId, List<String> editorUserIds, GameVisibility visibility, String participantUserId) {
+        PermissionAttribute editors = toUserIdList(editorUserIds);
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put(GAME_ORGANIZER_ID, PermissionAttribute.stringValue(gameOrganizerUserId));
+            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
+            attrs.put(GAME_EDITOR_IDS, editors);
             attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
             if (participantUserId != null) {
                 attrs.put(PARTICIPANT_USER_ID, PermissionAttribute.stringValue(participantUserId));
@@ -98,19 +107,22 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
-     * Enricher that sets game_organizer_id, game_visibility, and team_member_ids attributes.
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, and team_member_ids attributes.
      * Used for team instance resources where authorization may depend on whether
      * the acting user is a member of the team.
      *
-     * @param gameOrganizerUserId createdBy user ID of the Game entity
-     * @param visibility          the game's visibility setting
-     * @param memberUserIds       Keycloak subject IDs of all players on the team, or null
+     * @param ownerUserId   user ID of the game owner
+     * @param editorUserIds user IDs of game editors
+     * @param visibility    the game's visibility setting
+     * @param memberUserIds Keycloak subject IDs of all players on the team, or null
      */
     public static ResourceAttributeEnricher teamInstanceContext(
-            String gameOrganizerUserId, GameVisibility visibility, List<String> memberUserIds) {
+            String ownerUserId, List<String> editorUserIds, GameVisibility visibility, List<String> memberUserIds) {
+        PermissionAttribute editors = toUserIdList(editorUserIds);
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put(GAME_ORGANIZER_ID, PermissionAttribute.stringValue(gameOrganizerUserId));
+            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
+            attrs.put(GAME_EDITOR_IDS, editors);
             attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
             if (memberUserIds != null) {
                 attrs.put(TEAM_MEMBER_IDS, toUserIdList(memberUserIds));
@@ -130,17 +142,21 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
-     * Enricher that sets both game_organizer_id and game_participant_ids together.
+     * Enricher that sets game_owner_id, game_editor_ids, and game_participant_ids together.
      * This is the most common enrichment needed for game-scoped resources.
      *
-     * @param gameOrganizerUserId createdBy user ID of the Game entity
-     * @param participantUserIds  user IDs of all participants in the game
+     * @param ownerUserId        user ID of the game owner
+     * @param editorUserIds      user IDs of game editors
+     * @param participantUserIds user IDs of all participants in the game
      */
-    public static ResourceAttributeEnricher gameContext(String gameOrganizerUserId, List<String> participantUserIds) {
+    public static ResourceAttributeEnricher gameContext(
+            String ownerUserId, List<String> editorUserIds, List<String> participantUserIds) {
+        PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute participantList = toUserIdList(participantUserIds);
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put(GAME_ORGANIZER_ID, PermissionAttribute.stringValue(gameOrganizerUserId));
+            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
+            attrs.put(GAME_EDITOR_IDS, editors);
             attrs.put("game_participant_ids", participantList);
             return attrs;
         };
@@ -206,6 +222,33 @@ public final class ResourceAttributeEnrichers {
             }
         }
         return chatRoomMembership(ownerIds, adminIds, allMemberIds);
+    }
+
+    /**
+     * Classifies a list of game members by role and delegates to
+     * {@link #gameOwnership(String, List)}.
+     *
+     * @param members          the full list of game members
+     * @param userIdExtractor  function that returns the user ID from a member
+     * @param roleExtractor    function that returns the GameRole from a member
+     * @param <M>              the member type
+     * @return a ResourceAttributeEnricher with game_owner_id and game_editor_ids
+     */
+    public static <M> ResourceAttributeEnricher gameMemberList(
+            List<M> members, Function<M, String> userIdExtractor, Function<M, GameRole> roleExtractor) {
+        String ownerId = null;
+        List<String> editorIds = new ArrayList<>();
+        for (M m : members) {
+            String uid = userIdExtractor.apply(m);
+            switch (roleExtractor.apply(m)) {
+                case OWNER -> ownerId = uid;
+                case EDITOR -> editorIds.add(uid);
+            }
+        }
+        if (ownerId == null) {
+            throw new IllegalStateException("gameMemberList: no OWNER found in member list");
+        }
+        return gameOwnership(ownerId, editorIds);
     }
 
     /**

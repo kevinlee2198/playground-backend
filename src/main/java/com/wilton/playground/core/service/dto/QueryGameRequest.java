@@ -10,7 +10,8 @@ public class QueryGameRequest {
     private Instant startBefore;
     private SportType sportType;
     private GameStatus gameStatus;
-    private String createdBy;
+    private Boolean organizedByMe;
+    private String viewerUserId;
 
     public Long getPlayerId() {
         return playerId;
@@ -52,11 +53,19 @@ public class QueryGameRequest {
         this.gameStatus = gameStatus;
     }
 
-    public String getCreatedBy() {
-        return createdBy;
+    public Boolean getOrganizedByMe() {
+        return organizedByMe;
     }
 
-    public void setCreatedBy(String createdBy) {
-        this.createdBy = createdBy;
+    public void setOrganizedByMe(Boolean organizedByMe) {
+        this.organizedByMe = organizedByMe;
+    }
+
+    public String getViewerUserId() {
+        return viewerUserId;
+    }
+
+    public void setViewerUserId(String viewerUserId) {
+        this.viewerUserId = viewerUserId;
     }
 }

@@ -289,6 +289,19 @@ type Mutation {
   """
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
   """
+  Add a user as an editor to a game. Only the game owner can do this.
+  """
+  addGameEditor(input: AddGameEditorInput!): AddGameEditorResult!
+  """
+  Remove an editor from a game. Only the game owner can do this.
+  """
+  removeGameEditor(input: RemoveGameEditorInput!): RemoveGameEditorResult!
+  """
+  Transfer game ownership to another user. The current owner becomes an editor.
+  Only the game owner can do this.
+  """
+  transferGameOwnership(input: TransferGameOwnershipInput!): TransferGameOwnershipResult!
+  """
   Start a livestream on a game
   """
   startLivestream(input: StartLivestreamInput!): StartLivestreamResult!

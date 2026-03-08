@@ -18,7 +18,10 @@ public enum PlaygroundResourceAction {
     DEMOTE,
     TRANSFER,
     LEAVE,
-    SEND;
+    SEND,
+    ADD_EDITOR,
+    REMOVE_EDITOR,
+    TRANSFER_OWNERSHIP;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

@@ -29,7 +29,8 @@ resourcePolicy:
         - start
       effect: EFFECT_ALLOW
       derivedRoles:
-        - game_organizer
+        - game_owner
+        - game_editor
         - game_participant
 
     - actions:
@@ -43,7 +44,8 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - livestream_creator
-        - game_organizer
+        - game_owner
+        - game_editor
 
     - actions:
         - "*"

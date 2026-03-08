@@ -25,6 +25,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
+import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
@@ -89,6 +90,9 @@ public class BasketballBoxScoreServiceImplTest {
     private BlockedUserContext blockedUserContext;
 
     @Mock
+    private GameOwnershipResolver gameOwnershipResolver;
+
+    @Mock
     private EntityManager entityManager;
 
     @BeforeEach
@@ -102,7 +106,8 @@ public class BasketballBoxScoreServiceImplTest {
                 publisher,
                 permissionService,
                 gameParticipantUserIdResolver,
-                blockedUserContext);
+                blockedUserContext,
+                gameOwnershipResolver);
         Field emField = BasketballBoxScoreServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
         emField.set(impl, entityManager);
@@ -334,7 +339,8 @@ public class BasketballBoxScoreServiceImplTest {
             service.saveBoxScore(request, createPrincipal("player-user-1"));
 
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
-            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_organizer_id"));
+            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_owner_id"));
+            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_editor_ids"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_participant_ids"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("results_finalized"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("stat_entry_mode"));
@@ -358,6 +364,8 @@ public class BasketballBoxScoreServiceImplTest {
                             eq(Set.of(1L)), eq(Set.of(10L)), any(), any(), any()))
                     .thenReturn(firstWindow, emptyWindow);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("player-user-1"));
+            when(gameOwnershipResolver.resolve(1L))
+                    .thenReturn(new GameOwnershipResolver.GameOwnership("organizer1", List.of()));
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE, boxScore);
 
             List<BasketballBoxScore> result =
@@ -379,6 +387,8 @@ public class BasketballBoxScoreServiceImplTest {
                             eq(Set.of(1L)), eq(Set.of(10L)), any(), any(), any()))
                     .thenReturn(firstWindow);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("player-user-1"));
+            when(gameOwnershipResolver.resolve(1L))
+                    .thenReturn(new GameOwnershipResolver.GameOwnership("organizer1", List.of()));
             stubBatchPermissionDenied(PlaygroundResourceAction.DELETE, boxScore);
 
             assertThrows(
@@ -406,6 +416,8 @@ public class BasketballBoxScoreServiceImplTest {
                 .thenReturn(Map.of(player.getId(), true));
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId()))
                 .thenReturn(participantUserIds);
+        when(gameOwnershipResolver.resolve(game.getId()))
+                .thenReturn(new GameOwnershipResolver.GameOwnership(game.getCreatedBy(), List.of()));
         when(playerRepository.getReferenceById(player.getId())).thenReturn(player);
         when(playerRepository.findWithUserByIdIn(Set.of(player.getId()))).thenReturn(List.of(player));
         when(basketballBoxScoreRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class)))

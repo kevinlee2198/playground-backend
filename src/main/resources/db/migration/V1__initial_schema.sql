@@ -106,7 +106,25 @@ CREATE TABLE game
 
 CREATE INDEX game_status_start_date_idx ON game (game_status, start_date);
 CREATE INDEX game_sport_start_date_idx ON game (sport_type, start_date);
-CREATE INDEX created_by_idx ON game (created_by);
+
+
+CREATE SEQUENCE game_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+
+CREATE TABLE game_member (
+    id BIGINT PRIMARY KEY DEFAULT nextval('game_member_seq'),
+    game_id BIGINT NOT NULL,
+    user_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    created_by TEXT,
+    last_modified_by TEXT,
+    created_date TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    CONSTRAINT game_member_game_user_uq UNIQUE (game_id, user_id),
+    CONSTRAINT fk_game_member_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_member_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
+);
+
+CREATE INDEX game_member_user_id_idx ON game_member (user_id);
 
 
 CREATE TABLE basketball_box_score

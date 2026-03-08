@@ -8,6 +8,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
+import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
@@ -55,7 +56,8 @@ public class BasketballBoxScoreServiceImpl
             ApplicationEventPublisher publisher,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            BlockedUserContext blockedUserContext) {
+            BlockedUserContext blockedUserContext,
+            GameOwnershipResolver gameOwnershipResolver) {
         super(
                 BASKETBALL_BOX_SCORE_RESOURCE_NAME,
                 SportType.BASKETBALL,
@@ -64,7 +66,8 @@ public class BasketballBoxScoreServiceImpl
                 playerRepository,
                 permissionService,
                 gameParticipantUserIdResolver,
-                blockedUserContext);
+                blockedUserContext,
+                gameOwnershipResolver);
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
         this.publisher = publisher;
     }
