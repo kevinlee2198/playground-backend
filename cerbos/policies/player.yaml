@@ -36,4 +36,4 @@ resourcePolicy:
       roles:
         - system
       derivedRoles:
-        - owner
+        - self

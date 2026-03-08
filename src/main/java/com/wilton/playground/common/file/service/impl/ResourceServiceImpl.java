@@ -12,11 +12,13 @@ import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.file.service.S3StorageClient;
 import com.wilton.playground.common.file.service.dto.PresignedUrlResponse;
 import com.wilton.playground.common.file.service.dto.RequestUploadRequest;
+import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.configuration.PlaygroundConfigurationProperties;
@@ -109,7 +111,12 @@ public class ResourceServiceImpl implements ResourceService {
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
         SecurityUtil.canUserPerformActionStrict(
-                permissionService, principal, RESOURCE_NAME, resourceMetadata, PlaygroundResourceAction.CONFIRM);
+                permissionService,
+                principal,
+                RESOURCE_NAME,
+                resourceMetadata,
+                PlaygroundResourceAction.CONFIRM,
+                resourceOwnerEnricher(resourceMetadata));
 
         if (resourceMetadata.getStorageType() == ResourceStorageType.REMOTE) {
             s3StorageClient.objectExists(resourceMetadata.getKey());
@@ -146,7 +153,12 @@ public class ResourceServiceImpl implements ResourceService {
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
         SecurityUtil.canUserPerformActionStrict(
-                permissionService, principal, RESOURCE_NAME, resourceMetadata, PlaygroundResourceAction.DELETE);
+                permissionService,
+                principal,
+                RESOURCE_NAME,
+                resourceMetadata,
+                PlaygroundResourceAction.DELETE,
+                resourceOwnerEnricher(resourceMetadata));
 
         deleteBackingFile(resourceMetadata);
         resourceMetadataRepository.delete(resourceMetadata);
@@ -161,7 +173,12 @@ public class ResourceServiceImpl implements ResourceService {
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
         SecurityUtil.canUserPerformActionStrict(
-                permissionService, principal, RESOURCE_NAME, resourceMetadata, PlaygroundResourceAction.CONFIRM);
+                permissionService,
+                principal,
+                RESOURCE_NAME,
+                resourceMetadata,
+                PlaygroundResourceAction.CONFIRM,
+                resourceOwnerEnricher(resourceMetadata));
 
         if (resourceMetadata.getStorageType() == ResourceStorageType.REMOTE) {
             s3StorageClient.objectExists(resourceMetadata.getKey());
@@ -260,6 +277,10 @@ public class ResourceServiceImpl implements ResourceService {
         return resourceMetadataRepository.findBy(
                 finalSpec,
                 q -> q.sortBy(scrollable.sort()).limit(scrollable.limit().max()).scroll(scrollable.position()));
+    }
+
+    private static ResourceAttributeEnricher resourceOwnerEnricher(ResourceMetadata resourceMetadata) {
+        return () -> Map.of("owner", PermissionAttribute.stringValue(resourceMetadata.getCreatedBy()));
     }
 
     private void deleteBackingFiles(Iterable<ResourceMetadata> resources) {

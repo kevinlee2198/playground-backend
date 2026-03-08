@@ -70,7 +70,12 @@ public class GameServiceImpl implements GameService {
     public Optional<Game> getGame(Long id, PlaygroundPrincipal principal) {
         Optional<Game> game = gameRepository.findById(id);
         game.ifPresent(value -> canUserPerformActionStrict(
-                permissionService, principal, GAME_RESOURCE_NAME, value, PlaygroundResourceAction.READ));
+                permissionService,
+                principal,
+                GAME_RESOURCE_NAME,
+                value,
+                PlaygroundResourceAction.READ,
+                ResourceAttributeEnrichers.gameOrganizer(value.getCreatedBy())));
         return game;
     }
 
@@ -130,7 +135,7 @@ public class GameServiceImpl implements GameService {
     @Transactional
     public Game createGame(CreateGameRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
-                permissionService, principal, GAME_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
+                permissionService, principal, GAME_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
 
         Game gameToSave = new Game();
         gameToSave.setStartDate(request.getStartDate());

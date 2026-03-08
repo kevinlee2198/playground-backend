@@ -2,8 +2,6 @@
 apiVersion: api.cerbos.dev/v1
 resourcePolicy:
   version: "default"
-  importDerivedRoles:
-    - common_roles
   resource: "resource_metadata"
   rules:
     - actions:

@@ -145,29 +145,8 @@ public final class SecurityUtil {
     }
 
     /**
-     * @deprecated Use {@link #buildPermissionActionsOnResource(String, AbstractAuditingEntity,
-     *     PlaygroundResourceAction, ResourceAttributeEnricher)} instead. This overload auto-sets the
-     *     {@code owner} attribute from {@code entity.getCreatedBy()}, which conflates record creation
-     *     with business authority. New code should supply an explicit enricher.
-     */
-    @Deprecated
-    public static PermissionActionsOnResource buildPermissionActionsOnResource(
-            String resourceName, AbstractAuditingEntity<?> entity, PlaygroundResourceAction resourceAction) {
-        PermissionResource.Builder builder = PermissionResource.builder().kind(resourceName);
-        if (entity != null && entity.getId() != null) {
-            builder.id(entity.getId().toString());
-        }
-        if (entity != null && StringUtils.hasLength(entity.getCreatedBy())) {
-            builder.attributes(
-                    Collections.singletonMap("owner", PermissionAttribute.stringValue(entity.getCreatedBy())));
-        }
-        return new PermissionActionsOnResource(builder.build(), resourceAction);
-    }
-
-    /**
      * Builds a {@link PermissionActionsOnResource} where all resource attributes are supplied by the
-     * given enricher. Unlike the deprecated overload, this method does NOT automatically set an
-     * {@code owner} attribute — the enricher is the single source of truth for all Cerbos attributes.
+     * given enricher. The enricher is the single source of truth for all Cerbos attributes.
      *
      * @param resourceName   the Cerbos resource kind
      * @param entity         the entity being acted upon; may be null for CREATE checks
@@ -186,26 +165,6 @@ public final class SecurityUtil {
         }
         builder.attributes(enricher.enrich());
         return new PermissionActionsOnResource(builder.build(), resourceAction);
-    }
-
-    /**
-     * @deprecated Use {@link #canUserPerformActionStrict(PermissionService, PlaygroundPrincipal,
-     *     String, AbstractAuditingEntity, PlaygroundResourceAction, ResourceAttributeEnricher)}
-     *     instead. This overload auto-sets the {@code owner} attribute from
-     *     {@code entity.getCreatedBy()}, which conflates record creation with business authority.
-     *     New code should supply an explicit enricher.
-     */
-    @Deprecated
-    public static <T extends AbstractAuditingEntity<?>> void canUserPerformActionStrict(
-            PermissionService permissionService,
-            PlaygroundPrincipal playgroundPrincipal,
-            String resourceName,
-            T entity,
-            PlaygroundResourceAction resourceAction)
-            throws AccessDeniedException {
-        if (!canUserPerformAction(permissionService, playgroundPrincipal, resourceName, entity, resourceAction)) {
-            throw new AccessDeniedException("User cannot " + resourceAction + " on " + resourceName);
-        }
     }
 
     /**
@@ -233,27 +192,6 @@ public final class SecurityUtil {
                 permissionService, playgroundPrincipal, resourceName, entity, resourceAction, enricher)) {
             throw new AccessDeniedException("User cannot " + resourceAction + " on " + resourceName);
         }
-    }
-
-    /**
-     * @deprecated Use {@link #canUserPerformAction(PermissionService, PlaygroundPrincipal, String,
-     *     AbstractAuditingEntity, PlaygroundResourceAction, ResourceAttributeEnricher)} instead. This
-     *     overload auto-sets the {@code owner} attribute from {@code entity.getCreatedBy()}, which
-     *     conflates record creation with business authority. New code should supply an explicit
-     *     enricher.
-     */
-    @Deprecated
-    public static <T extends AbstractAuditingEntity<?>> boolean canUserPerformAction(
-            PermissionService permissionService,
-            PlaygroundPrincipal playgroundPrincipal,
-            String resourceName,
-            T entity,
-            PlaygroundResourceAction resourceAction) {
-        return permissionService
-                .hasPermission(
-                        convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal),
-                        buildPermissionActionsOnResource(resourceName, entity, resourceAction))
-                .get(resourceAction);
     }
 
     /**
@@ -319,31 +257,6 @@ public final class SecurityUtil {
         if (anyDenied) {
             throw new AccessDeniedException(denyMessage);
         }
-    }
-
-    @Deprecated(forRemoval = true)
-    public static <T, E extends AbstractAuditingEntity<T>> List<E> filterEntities(
-            PermissionService permissionService,
-            PlaygroundPrincipal playgroundPrincipal,
-            String resourceName,
-            List<E> entities,
-            PlaygroundResourceAction resourceAction) {
-
-        List<PermissionActionsOnResource> actionsOnResources = entities.stream()
-                .map(entity -> buildPermissionActionsOnResource(resourceName, entity, resourceAction))
-                .toList();
-
-        Map<String, E> entityIdMap = entities.stream()
-                .collect(Collectors.toMap(entity -> entity.getId().toString(), Function.identity()));
-
-        return permissionService
-                .hasPermission(convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal), actionsOnResources)
-                .entrySet()
-                .stream()
-                .filter(entry -> entry.getValue().values().stream().noneMatch(Boolean.FALSE::equals))
-                .map(entry -> entityIdMap.get(entry.getKey().getId()))
-                .filter(Objects::nonNull)
-                .toList();
     }
 
     public static PermissionPrincipal convertPlaygroundUserToPermissionPrincipal(

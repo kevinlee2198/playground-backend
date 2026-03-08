@@ -22,7 +22,6 @@ import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -199,26 +198,5 @@ public class SecurityUtilEnricherTest {
                 permissionService, principal, "game", entity, PlaygroundResourceAction.READ, enricher);
 
         assertFalse(result);
-    }
-
-    // ---------------------------------------------------------------------------
-    // Deprecated overload backward compatibility — still sets owner
-    // ---------------------------------------------------------------------------
-
-    @Test
-    @SuppressWarnings("deprecation")
-    void buildWithoutEnricher_deprecated_stillSetsOwnerFromCreatedBy() {
-        TestEntity entity = new TestEntity(7L, "original-creator");
-
-        ArgumentCaptor<PermissionActionsOnResource> captor = ArgumentCaptor.forClass(PermissionActionsOnResource.class);
-        when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
-                .thenReturn(Map.of(PlaygroundResourceAction.READ, true));
-
-        SecurityUtil.canUserPerformAction(permissionService, principal, "game", entity, PlaygroundResourceAction.READ);
-
-        PermissionResource capturedResource = captor.getValue().getResource();
-        assertTrue(
-                capturedResource.getAttributes().containsKey("owner"),
-                "Deprecated overload must still set 'owner' from entity.getCreatedBy()");
     }
 }

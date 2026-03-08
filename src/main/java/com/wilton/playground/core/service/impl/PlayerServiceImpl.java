@@ -17,6 +17,7 @@ import com.wilton.playground.core.service.dto.CreatePlayerRequest;
 import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -112,7 +113,7 @@ public class PlayerServiceImpl implements PlayerService {
     @Transactional
     public Player createPlayer(CreatePlayerRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
-                permissionService, principal, PLAYER_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
+                permissionService, principal, PLAYER_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
 
         Player player = new Player();
         player.setPlaygroundUser(playgroundUserRepository.getReferenceById(principal.id()));
@@ -131,7 +132,12 @@ public class PlayerServiceImpl implements PlayerService {
     public Player updatePlayer(UpdatePlayerRequest request, PlaygroundPrincipal principal) {
         Player existingPlayer = getPlayerStrict(request.getId(), principal);
         canUserPerformActionStrict(
-                permissionService, principal, PLAYER_RESOURCE_NAME, existingPlayer, PlaygroundResourceAction.UPDATE);
+                permissionService,
+                principal,
+                PLAYER_RESOURCE_NAME,
+                existingPlayer,
+                PlaygroundResourceAction.UPDATE,
+                ResourceAttributeEnrichers.subjectUser(existingPlayer.getCreatedBy()));
 
         callIfNotOmittedRejectNull(request.getFirstName(), existingPlayer::setFirstName, "firstName");
         callIfNotOmittedRejectNull(request.getLastName(), existingPlayer::setLastName, "lastName");
@@ -149,7 +155,12 @@ public class PlayerServiceImpl implements PlayerService {
         Optional<Player> player = getPlayer(id);
         player.ifPresent(foundPlayer -> {
             canUserPerformActionStrict(
-                    permissionService, principal, PLAYER_RESOURCE_NAME, foundPlayer, PlaygroundResourceAction.DELETE);
+                    permissionService,
+                    principal,
+                    PLAYER_RESOURCE_NAME,
+                    foundPlayer,
+                    PlaygroundResourceAction.DELETE,
+                    ResourceAttributeEnrichers.subjectUser(foundPlayer.getCreatedBy()));
             playerRepository.deleteById(id);
         });
         return player;

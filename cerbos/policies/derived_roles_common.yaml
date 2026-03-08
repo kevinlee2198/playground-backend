@@ -3,14 +3,6 @@ apiVersion: "api.cerbos.dev/v1"
 derivedRoles:
   name: common_roles
   definitions:
-    # Retained for backward compatibility — existing resource policies still reference this role.
-    # Will be removed once all policies are migrated to semantic roles in PRs 2-5.
-    - name: owner
-      parentRoles: ["user"]
-      condition:
-        match:
-          expr: request.resource.attr.owner == request.principal.id
-
     - name: self
       parentRoles: ["user"]
       condition:

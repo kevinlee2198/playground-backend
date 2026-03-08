@@ -3,7 +3,6 @@ apiVersion: api.cerbos.dev/v1
 resourcePolicy:
   version: "default"
   importDerivedRoles:
-    - common_roles
     - game_roles
   resource: "basketball-box-score"
   rules:

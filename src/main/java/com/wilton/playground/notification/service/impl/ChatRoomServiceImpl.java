@@ -176,7 +176,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     public DirectMessageChatRoom createDirectMessage(
             CreateDirectMessageRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
-                permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
+                permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
 
         String otherUserId = request.getUserId();
 
@@ -207,7 +207,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     @Transactional
     public GroupChatRoom createGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
-                permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE);
+                permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
 
         Set<String> usersToAdd = filterUsersFromCreateChatRoomRequest(request.getMembers(), principal);
         if (usersToAdd.isEmpty()) {

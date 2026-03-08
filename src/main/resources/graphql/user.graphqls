@@ -247,7 +247,7 @@ union DeclineFriendRequestResult = DeclineFriendRequestResponse | FriendRequestN
 union UnfriendResult = UnfriendResponse | SelfActionError
 union CancelFriendRequestResult = CancelFriendRequestResponse | FriendRequestNotFoundError | InvalidFriendshipStateError
 union BlockUserResult = BlockUserResponse | SelfActionError | UserBlockedYouError
-union UnblockUserResult = UnblockUserResponse | BlockNotFoundError
+union UnblockUserResult = UnblockUserResponse | BlockNotFoundError | UserBlockedYouError
 
 # ============================================================================
 # Notification Result Unions
