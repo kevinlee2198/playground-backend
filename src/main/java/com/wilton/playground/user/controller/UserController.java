@@ -12,6 +12,7 @@ import com.wilton.playground.user.controller.dto.QueryUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserSearchInputGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,15 +42,18 @@ public class UserController {
     private final PlaygroundUserService playgroundUserService;
     private final PlayerService playerService;
     private final ConversionService conversionService;
+    private final BlockedUserContext blockedUserContext;
 
     @Autowired
     public UserController(
             PlaygroundUserService playgroundUserService,
             PlayerService playerService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            BlockedUserContext blockedUserContext) {
         this.playgroundUserService = playgroundUserService;
         this.playerService = playerService;
         this.conversionService = conversionService;
+        this.blockedUserContext = blockedUserContext;
     }
 
     @QueryMapping
@@ -58,7 +62,11 @@ public class UserController {
         PlaygroundUser user = input.id() != null
                 ? playgroundUserService.getUserStrict(input.id())
                 : playgroundUserService.getUserByUsernameStrict(input.username());
-        return conversionService.convert(user, UserGraphQLDto.class);
+        UserGraphQLDto dto = conversionService.convert(user, UserGraphQLDto.class);
+        if (principal != null && dto != null && blockedUserContext.isBlocked(principal.id(), user.getId())) {
+            return null;
+        }
+        return dto;
     }
 
     @PreAuthorize("isAuthenticated()")
