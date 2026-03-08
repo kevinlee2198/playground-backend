@@ -13,19 +13,27 @@ import com.wilton.playground.common.file.service.S3StorageClient;
 import com.wilton.playground.common.file.service.dto.PresignedUrlResponse;
 import com.wilton.playground.common.file.service.dto.RequestUploadRequest;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.queryplan.AttributeMapping;
+import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
+import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.configuration.PlaygroundConfigurationProperties;
 import com.wilton.playground.configuration.ResourceStorageProperties;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.BlockedUserContext;
+import dev.cerbos.sdk.PlanResourcesResult;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +41,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,11 +50,15 @@ public class ResourceServiceImpl implements ResourceService {
     private static final Logger log = LoggerFactory.getLogger(ResourceServiceImpl.class);
     private static final String RESOURCE_NAME = "resource_metadata";
 
+    private static final Map<String, AttributeMapping<ResourceMetadata>> RESOURCE_ATTR_MAP =
+            Map.of("request.resource.attr.owner", new AttributeMapping.PathMapping<>(root -> root.get("createdBy")));
+
     private final ResourceMetadataRepository resourceMetadataRepository;
     private final S3StorageClient s3StorageClient;
     private final ResourceStorageProperties storageProperties;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
+    private final BlockedUserContext blockedUserContext;
 
     @Autowired
     public ResourceServiceImpl(
@@ -53,12 +66,14 @@ public class ResourceServiceImpl implements ResourceService {
             S3StorageClient s3StorageClient,
             PlaygroundConfigurationProperties configProperties,
             PlaygroundUserRepository playgroundUserRepository,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            BlockedUserContext blockedUserContext) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.s3StorageClient = s3StorageClient;
         this.storageProperties = configProperties.getStorage();
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
+        this.blockedUserContext = blockedUserContext;
     }
 
     @Override
@@ -213,6 +228,38 @@ public class ResourceServiceImpl implements ResourceService {
         }
 
         return numDeleted;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<ResourceMetadata> getGameMedia(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal) {
+        if (principal == null) {
+            principal = SecurityUtil.getAnonymousUser();
+        }
+
+        Specification<ResourceMetadata> baseSpec = (root, query, cb) -> cb.and(
+                cb.equal(root.get("ownerType"), ResourceOwnerType.GAME),
+                cb.equal(root.get("ownerEntityId"), gameId.toString()),
+                cb.equal(root.get("resourceStatus"), ResourceStatus.PERMANENT));
+
+        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+        PlanResourcesResult plan = permissionService.planResources(permPrincipal, RESOURCE_NAME, "read");
+        QueryPlanResult<ResourceMetadata> result = JpaQueryPlanAdapter.toSpecification(plan, RESOURCE_ATTR_MAP);
+
+        Specification<ResourceMetadata> finalSpec =
+                switch (result) {
+                    case QueryPlanResult.AlwaysDenied<?> denied -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> allowed -> baseSpec;
+                    case QueryPlanResult.Conditional<ResourceMetadata> c -> baseSpec.and(c.specification());
+                };
+
+        if (finalSpec == null) {
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+        }
+
+        return resourceMetadataRepository.findBy(
+                finalSpec,
+                q -> q.sortBy(scrollable.sort()).limit(scrollable.limit().max()).scroll(scrollable.position()));
     }
 
     private void deleteBackingFiles(Iterable<ResourceMetadata> resources) {

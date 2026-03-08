@@ -2,7 +2,9 @@ package com.wilton.playground.core.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,6 +14,7 @@ import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.LivestreamStatus;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -29,7 +32,10 @@ import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.BlockedUserContext;
+import dev.cerbos.sdk.PlanResourcesResult;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,6 +47,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -63,6 +74,9 @@ public class LivestreamServiceImplTest {
     @Mock
     private GameParticipantUserIdResolver gameParticipantUserIdResolver;
 
+    @Mock
+    private BlockedUserContext blockedUserContext;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -71,7 +85,8 @@ public class LivestreamServiceImplTest {
                 playgroundUserRepository,
                 gameRepository,
                 permissionService,
-                gameParticipantUserIdResolver);
+                gameParticipantUserIdResolver,
+                blockedUserContext);
     }
 
     @Nested
@@ -427,6 +442,86 @@ public class LivestreamServiceImplTest {
             service.endLivestreamByUserAndGame("user1", 1L);
 
             verify(livestreamRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    class GetLivestreamsForGame {
+
+        @Test
+        void alwaysAllowed_returnsAllLivestreams() {
+            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+            when(plan.isAlwaysAllowed()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+
+            Livestream ls = createLivestream(1L, createGame(1L, "org"), "streamer1");
+            Window<Livestream> expectedWindow = Window.from(List.of(ls), i -> ScrollPosition.offset(), false);
+            when(livestreamRepository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
+
+            PlaygroundPrincipal principal = createPrincipal("viewer1");
+            Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
+
+            Window<Livestream> result = service.getLivestreamsForGame(1L, scrollable, principal);
+
+            assertEquals(1, result.getContent().size());
+        }
+
+        @Test
+        void alwaysDenied_returnsEmptyWindow() {
+            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+            when(plan.isAlwaysAllowed()).thenReturn(false);
+            when(plan.isAlwaysDenied()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+
+            PlaygroundPrincipal principal = createPrincipal("viewer1");
+            Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
+
+            Window<Livestream> result = service.getLivestreamsForGame(1L, scrollable, principal);
+
+            assertTrue(result.isEmpty());
+            verify(livestreamRepository, never()).findBy(any(Specification.class), any());
+        }
+
+        @Test
+        void anonymousUser_returnsAllLivestreams() {
+            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+            when(plan.isAlwaysAllowed()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds("anonymous")).thenReturn(Set.of());
+
+            Livestream ls = createLivestream(1L, createGame(1L, "org"), "streamer1");
+            Window<Livestream> expectedWindow = Window.from(List.of(ls), i -> ScrollPosition.offset(), false);
+            when(livestreamRepository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
+
+            Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
+
+            Window<Livestream> result = service.getLivestreamsForGame(1L, scrollable, null);
+
+            assertEquals(1, result.getContent().size());
+        }
+
+        @Test
+        void blockedUserContext_isCalledWithPrincipalId() {
+            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+            when(plan.isAlwaysAllowed()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds("viewer1")).thenReturn(Set.of("blocked1"));
+
+            Window<Livestream> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
+            when(livestreamRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
+
+            PlaygroundPrincipal principal = createPrincipal("viewer1");
+            Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
+
+            service.getLivestreamsForGame(1L, scrollable, principal);
+
+            verify(blockedUserContext).getBlockedUserIds("viewer1");
         }
     }
 

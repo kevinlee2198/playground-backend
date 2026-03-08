@@ -124,4 +124,15 @@ public interface ResourceService {
      * @return the number of deleted rows
      */
     int cleanupStaleResources(Instant threshold);
+
+    /**
+     * Return PERMANENT game media resources, filtered by Cerbos PlanResources to exclude content
+     * uploaded by users that the principal has blocked.
+     *
+     * @param gameId     the game whose media to fetch
+     * @param scrollable pagination parameters
+     * @param principal  the authenticated user (may be null for anonymous access)
+     * @return window of visible resources
+     */
+    Window<ResourceMetadata> getGameMedia(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
 }
