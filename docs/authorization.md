@@ -98,6 +98,45 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 | Remove editor | Game owner only | `removeGameEditor` |
 | Transfer ownership | Game owner only | `transferGameOwnership` |
 
+### Frontend Fields for Game Management
+
+| Field | Type | Description |
+|---|---|---|
+| `Game.viewerGameRole` | `GameRole?` | The current viewer's management role: `OWNER`, `EDITOR`, or `null` (no management role). Use this to conditionally render edit/delete/management buttons. `null` for anonymous users. |
+| `Game.members(...)` | `GameMemberConnection` | Paginated list of management members (owner + editors). Use for the editor management screen. Each `GameMember` has `user: User!` and `role: GameRole!`. |
+
+**Frontend button visibility logic:**
+
+| UI Element | Show When |
+|---|---|
+| Edit game button | `viewerGameRole != null` (OWNER or EDITOR) |
+| Delete game button | `viewerGameRole == OWNER` |
+| Manage editors button | `viewerGameRole == OWNER` |
+| Start/End game button | `viewerGameRole != null` |
+| Finalize/Unfinalize results | `viewerGameRole != null` |
+
+### Filtering Games by Management Role
+
+The `organizedByMe: Boolean` filter on `games(...)` returns only games where the current viewer is an OWNER or EDITOR. Use this for the "My Games" or "Games I Manage" screen. For anonymous users, the filter is silently ignored (returns all games).
+
+```graphql
+games(filter: { organizedByMe: true }) { ... }
+```
+
+### Editor Management Mutations
+
+| Mutation | Who Can Call | Success Response | Error Responses |
+|---|---|---|---|
+| `addGameEditor(input)` | Owner only | `AddGameEditorResponse { gameMember }` | `GameNotFoundError`, `UserNotFoundError` |
+| `removeGameEditor(input)` | Owner only | `RemoveGameEditorResponse { id }` | `GameNotFoundError`, `UserNotFoundError` |
+| `transferGameOwnership(input)` | Owner only | `TransferGameOwnershipResponse { gameMember }` | `GameNotFoundError`, `UserNotFoundError` |
+
+**Transfer behavior:** The current owner becomes an EDITOR, and the target user becomes the new OWNER. If the target was already an EDITOR, they are promoted. If they had no role, a new OWNER membership is created.
+
+**Service-layer restrictions** (not expressible in Cerbos policy alone):
+- **Cannot add duplicate member:** If the user already has a role (OWNER or EDITOR), `addGameEditor` throws `IllegalStateException`.
+- **Cannot remove the owner:** `removeGameEditor` rejects attempts to remove the OWNER. Use `transferGameOwnership` first.
+
 ### Game Properties Relevant to Authorization
 
 | Field | Type | Description |
