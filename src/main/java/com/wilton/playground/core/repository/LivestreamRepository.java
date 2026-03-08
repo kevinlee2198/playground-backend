@@ -9,8 +9,9 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-public interface LivestreamRepository extends JpaRepository<Livestream, Long> {
+public interface LivestreamRepository extends JpaRepository<Livestream, Long>, JpaSpecificationExecutor<Livestream> {
     Window<Livestream> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
     List<Livestream> findByGame_IdAndStatus(Long gameId, LivestreamStatus status);

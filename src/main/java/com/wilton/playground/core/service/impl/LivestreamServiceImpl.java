@@ -8,8 +8,13 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.queryplan.AttributeMapping;
+import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
+import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Livestream;
@@ -22,12 +27,17 @@ import com.wilton.playground.core.service.dto.StartLivestreamRequest;
 import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.BlockedUserContext;
+import dev.cerbos.sdk.PlanResourcesResult;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,8 +48,13 @@ public class LivestreamServiceImpl implements LivestreamService {
     private final GameRepository gameRepository;
     private final PermissionService permissionService;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
+    private final BlockedUserContext blockedUserContext;
 
     private static final String LIVESTREAM_ENTITY_NAME = "livestream";
+
+    private static final Map<String, AttributeMapping<Livestream>> LIVESTREAM_ATTR_MAP = Map.of(
+            "request.resource.attr.livestream_creator_id",
+            new AttributeMapping.PathMapping<>(root -> root.get("createdBy")));
 
     @Autowired
     public LivestreamServiceImpl(
@@ -47,18 +62,44 @@ public class LivestreamServiceImpl implements LivestreamService {
             PlaygroundUserRepository playgroundUserRepository,
             GameRepository gameRepository,
             PermissionService permissionService,
-            GameParticipantUserIdResolver gameParticipantUserIdResolver) {
+            GameParticipantUserIdResolver gameParticipantUserIdResolver,
+            BlockedUserContext blockedUserContext) {
         this.livestreamRepository = livestreamRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
+        this.blockedUserContext = blockedUserContext;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Window<Livestream> getLivestreamsForGame(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return livestreamRepository.findByGame_Id(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        if (principal == null) {
+            principal = SecurityUtil.getAnonymousUser();
+        }
+
+        Specification<Livestream> baseSpec =
+                (root, query, cb) -> cb.equal(root.get("game").get("id"), gameId);
+
+        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+        PlanResourcesResult plan = permissionService.planResources(permPrincipal, LIVESTREAM_ENTITY_NAME, "read");
+        QueryPlanResult<Livestream> result = JpaQueryPlanAdapter.toSpecification(plan, LIVESTREAM_ATTR_MAP);
+
+        Specification<Livestream> finalSpec =
+                switch (result) {
+                    case QueryPlanResult.AlwaysDenied<?> denied -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> allowed -> baseSpec;
+                    case QueryPlanResult.Conditional<Livestream> c -> baseSpec.and(c.specification());
+                };
+
+        if (finalSpec == null) {
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+        }
+
+        return livestreamRepository.findBy(finalSpec, query -> query.sortBy(scrollable.sort())
+                .limit(scrollable.limit().max())
+                .scroll(scrollable.position()));
     }
 
     @Override
