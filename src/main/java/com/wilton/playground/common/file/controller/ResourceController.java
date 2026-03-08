@@ -126,14 +126,14 @@ public class ResourceController {
     }
 
     @SchemaMapping(typeName = "Game", field = "media")
-    public Window<ResourceGraphQLDto> gameMedia(GameGraphQLDto game, ScrollSubrange subrange) {
+    public Window<ResourceGraphQLDto> gameMedia(
+            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
 
         Scrollable scrollable = new Scrollable(position, limit, sort);
-        Window<ResourceMetadata> window = resourceService.getResourcesByOwner(
-                ResourceOwnerType.GAME, game.getId().toString(), scrollable);
+        Window<ResourceMetadata> window = resourceService.getGameMedia(game.getId(), scrollable, principal);
         return window.map(resource -> conversionService.convert(resource, ResourceGraphQLDto.class));
     }
 
