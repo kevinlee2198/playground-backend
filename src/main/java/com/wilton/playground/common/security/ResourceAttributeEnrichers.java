@@ -245,6 +245,9 @@ public final class ResourceAttributeEnrichers {
                 case EDITOR -> editorIds.add(uid);
             }
         }
+        if (ownerId == null) {
+            throw new IllegalStateException("gameMemberList: no OWNER found in member list");
+        }
         return gameOwnership(ownerId, editorIds);
     }
 

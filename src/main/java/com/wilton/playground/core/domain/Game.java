@@ -87,7 +87,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<Livestream> livestreams = new HashSet<>();
 
-    @OneToMany(mappedBy = "game", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<GameMember> gameMembers = new HashSet<>();
 
     public Game() {}

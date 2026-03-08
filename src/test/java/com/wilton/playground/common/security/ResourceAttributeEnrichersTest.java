@@ -2,6 +2,7 @@ package com.wilton.playground.common.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wilton.playground.common.core.GameRole;
@@ -252,6 +253,17 @@ public class ResourceAttributeEnrichersTest {
         Map<String, PermissionAttribute> second = enricher.enrich();
 
         assertEquals(first.keySet(), second.keySet());
+    }
+
+    @Test
+    void gameMemberList_noOwner_throwsIllegalStateException() {
+        record TestMember(String userId, GameRole role) {}
+        List<TestMember> members =
+                List.of(new TestMember("editor-1", GameRole.EDITOR), new TestMember("editor-2", GameRole.EDITOR));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> ResourceAttributeEnrichers.gameMemberList(members, TestMember::userId, TestMember::role));
     }
 
     @Test

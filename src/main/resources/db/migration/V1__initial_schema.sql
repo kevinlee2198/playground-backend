@@ -124,6 +124,8 @@ CREATE TABLE game_member (
     CONSTRAINT fk_game_member_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
+CREATE INDEX game_member_user_id_idx ON game_member (user_id);
+
 
 CREATE TABLE basketball_box_score
 (

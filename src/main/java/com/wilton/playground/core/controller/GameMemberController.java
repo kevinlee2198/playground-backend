@@ -82,14 +82,12 @@ public class GameMemberController {
     }
 
     @SchemaMapping(typeName = "Game", field = "members")
-    public Window<GameMemberGraphQLDto> members(
-            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public Window<GameMemberGraphQLDto> members(GameGraphQLDto game, ScrollSubrange subrange) {
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
 
-        Window<GameMember> members =
-                gameMemberService.getMembers(game.getId(), new Scrollable(position, limit, sort), principal);
+        Window<GameMember> members = gameMemberService.getMembers(game.getId(), new Scrollable(position, limit, sort));
         return members.map(this::toDto);
     }
 

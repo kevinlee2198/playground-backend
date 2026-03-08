@@ -15,7 +15,7 @@ public interface GameMemberService {
 
     GameMember transferOwnership(Long gameId, String userId, PlaygroundPrincipal principal);
 
-    Window<GameMember> getMembers(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<GameMember> getMembers(Long gameId, Scrollable scrollable);
 
     GameRole getViewerRole(Long gameId, String userId);
 

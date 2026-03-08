@@ -81,7 +81,7 @@ public class GameMemberServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.ADD_EDITOR);
             when(gameMemberRepository.findByGameIdAndUserId(1L, "user2")).thenReturn(Optional.empty());
             PlaygroundUser user = new PlaygroundUser();
-            when(playgroundUserRepository.getReferenceById("user2")).thenReturn(user);
+            when(playgroundUserRepository.findById("user2")).thenReturn(Optional.of(user));
             when(gameMemberRepository.save(any(GameMember.class))).thenAnswer(inv -> inv.getArgument(0));
 
             GameMember result = gameMemberService.addEditor(1L, "user2", createPrincipal("owner1"));
@@ -243,7 +243,7 @@ public class GameMemberServiceImplTest {
 
             when(gameMemberRepository.findByGameIdAndUserId(1L, "newuser")).thenReturn(Optional.empty());
             PlaygroundUser newUser = new PlaygroundUser();
-            when(playgroundUserRepository.getReferenceById("newuser")).thenReturn(newUser);
+            when(playgroundUserRepository.findById("newuser")).thenReturn(Optional.of(newUser));
             when(gameMemberRepository.save(any(GameMember.class))).thenAnswer(inv -> inv.getArgument(0));
 
             GameMember result = gameMemberService.transferOwnership(1L, "newuser", createPrincipal("owner1"));

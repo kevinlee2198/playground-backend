@@ -201,6 +201,15 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                 break;
             }
 
+            // Pre-resolve per unique game in this page
+            Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
+            Map<Long, Set<String>> participantMap = new HashMap<>();
+            for (T entity : window.getContent()) {
+                Long gid = entity.getGame().getId();
+                ownershipMap.computeIfAbsent(gid, gameOwnershipResolver::resolve);
+                participantMap.computeIfAbsent(gid, gameParticipantUserIdResolver::resolveParticipantUserIds);
+            }
+
             assertBatchPermitted(
                     permissionService,
                     principal,
@@ -209,9 +218,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                     PlaygroundResourceAction.DELETE,
                     entity -> {
                         Game game = entity.getGame();
-                        Set<String> participantUserIds =
-                                gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
-                        var ownership = gameOwnershipResolver.resolve(game.getId());
+                        var ownership = ownershipMap.get(game.getId());
+                        Set<String> participantUserIds = participantMap.get(game.getId());
                         Player player = entity.getPlayer();
                         String targetPlayerUserId = (player != null && player.getPlaygroundUser() != null)
                                 ? player.getPlaygroundUser().getId()

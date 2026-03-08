@@ -68,7 +68,9 @@ public class GameMemberServiceImpl implements GameMemberService {
 
         GameMember member = new GameMember();
         member.setGame(game);
-        member.setUser(playgroundUserRepository.getReferenceById(userId));
+        member.setUser(playgroundUserRepository
+                .findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("user", "id", userId)));
         member.setRole(GameRole.EDITOR);
         return gameMemberRepository.save(member);
     }
@@ -126,7 +128,9 @@ public class GameMemberServiceImpl implements GameMemberService {
                 .orElseGet(() -> {
                     GameMember m = new GameMember();
                     m.setGame(game);
-                    m.setUser(playgroundUserRepository.getReferenceById(userId));
+                    m.setUser(playgroundUserRepository
+                            .findById(userId)
+                            .orElseThrow(() -> new ResourceNotFoundException("user", "id", userId)));
                     return m;
                 });
         newOwner.setRole(GameRole.OWNER);
@@ -135,7 +139,7 @@ public class GameMemberServiceImpl implements GameMemberService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<GameMember> getMembers(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<GameMember> getMembers(Long gameId, Scrollable scrollable) {
         return gameMemberRepository.findByGameId(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 

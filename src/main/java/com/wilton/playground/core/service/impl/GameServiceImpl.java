@@ -46,6 +46,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class GameServiceImpl implements GameService {
     public static final String GAME_RESOURCE_NAME = "game";
 
+    // Temporary approximation: game READ is currently ALWAYS_ALLOWED (both user and anonymous
+    // can read), so this mapping is never exercised by planResources. If a CONDITIONAL plan is
+    // introduced for game READ, this must be replaced with a proper join to game_member, as
+    // createdBy != game_owner_id once ownership transfer is used.
     private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP = Map.of(
             "request.resource.attr.game_owner_id", new AttributeMapping.PathMapping<>(root -> root.get("createdBy")));
 

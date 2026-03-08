@@ -15,6 +15,7 @@ public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
 
     Optional<GameMember> findByGameIdAndUserId(Long gameId, String userId);
 
+    @EntityGraph(attributePaths = "user")
     List<GameMember> findByGameId(Long gameId);
 
     /**

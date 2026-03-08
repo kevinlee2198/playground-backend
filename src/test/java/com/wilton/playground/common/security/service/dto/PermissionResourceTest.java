@@ -104,9 +104,9 @@ public class PermissionResourceTest {
         PermissionResource base = PermissionResource.builder().kind("game").build();
 
         PermissionResource merged = PermissionResource.withMergedAttributes(
-                base, Map.of("game_organizer_id", PermissionAttribute.stringValue("user-123")));
+                base, Map.of("game_owner_id", PermissionAttribute.stringValue("user-123")));
 
-        assertTrue(merged.getAttributes().containsKey("game_organizer_id"));
+        assertTrue(merged.getAttributes().containsKey("game_owner_id"));
         assertEquals(1, merged.getAttributes().size());
     }
 
@@ -146,12 +146,12 @@ public class PermissionResourceTest {
     void builderPutAttribute_canAddMultipleAttributesSequentially() {
         PermissionResource resource = PermissionResource.builder()
                 .kind("game")
-                .putAttribute("game_organizer_id", PermissionAttribute.stringValue("org-user"))
+                .putAttribute("game_owner_id", PermissionAttribute.stringValue("org-user"))
                 .putAttribute("game_visibility", PermissionAttribute.stringValue("PUBLIC"))
                 .build();
 
         assertEquals(2, resource.getAttributes().size());
-        assertTrue(resource.getAttributes().containsKey("game_organizer_id"));
+        assertTrue(resource.getAttributes().containsKey("game_owner_id"));
         assertTrue(resource.getAttributes().containsKey("game_visibility"));
     }
 

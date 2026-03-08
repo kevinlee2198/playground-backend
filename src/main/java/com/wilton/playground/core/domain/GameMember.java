@@ -19,7 +19,12 @@ import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
 
 @Entity
-@Table(name = "game_member", uniqueConstraints = @UniqueConstraint(columnNames = {"game_id", "user_id"}))
+@Table(
+        name = "game_member",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "game_member_game_user_uq",
+                        columnNames = {"game_id", "user_id"}))
 public class GameMember extends AbstractAuditingEntity<Long> {
 
     @Id
