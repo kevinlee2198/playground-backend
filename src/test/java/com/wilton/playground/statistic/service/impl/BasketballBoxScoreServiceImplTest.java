@@ -400,9 +400,10 @@ public class BasketballBoxScoreServiceImplTest {
 
     private void setupGameAndPlayerMocks(Game game, Player player, Set<String> participantUserIds) {
         Window<Game> gameWindow = Window.from(List.of(game), i -> ScrollPosition.offset(), false);
-        when(gameService.getGames(eq(Set.of(game.getId())), any(Scrollable.class)))
+        when(gameService.getGames(eq(Set.of(game.getId())), any(Scrollable.class), any(PlaygroundPrincipal.class)))
                 .thenReturn(gameWindow);
-        when(gameParticipantService.arePlayersInGame(any(), eq(game.getId()))).thenReturn(Map.of(player.getId(), true));
+        when(gameParticipantService.arePlayersInGame(any(), eq(game.getId()), any(PlaygroundPrincipal.class)))
+                .thenReturn(Map.of(player.getId(), true));
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId()))
                 .thenReturn(participantUserIds);
         when(playerRepository.getReferenceById(player.getId())).thenReturn(player);

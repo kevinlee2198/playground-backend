@@ -201,7 +201,7 @@ public class GameController {
         // 4. Fetch the Window
         if (SportType.ParticipationType.TEAM == game.getSportSubtype().getParticipationType()) {
             Window<TeamInstance> teamInstances =
-                    gameParticipantService.getTeamInstancesByGameId(game.getId(), scrollable);
+                    gameParticipantService.getTeamInstancesByGameId(game.getId(), scrollable, principal);
             return teamInstances.map(teamInstance -> {
                 TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
                 dto.setSportType(game.getSportType());
@@ -209,7 +209,7 @@ public class GameController {
             });
         } else {
             Window<IndividualParticipant> individuals =
-                    gameParticipantService.getIndividualParticipantsByGameId(game.getId(), scrollable);
+                    gameParticipantService.getIndividualParticipantsByGameId(game.getId(), scrollable, principal);
             return individuals.map(i -> {
                 IndividualParticipantGraphQLDto dto =
                         conversionService.convert(i, IndividualParticipantGraphQLDto.class);

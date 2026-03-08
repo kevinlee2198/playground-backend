@@ -398,7 +398,7 @@ public class LivestreamServiceImplTest {
                     .thenReturn(List.of(ls1, ls2));
             when(livestreamRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            service.endLivestreamsByGame(1L);
+            service.endLivestreamsByGame(1L, createPrincipal("system"));
 
             assertEquals(LivestreamStatus.COMPLETE, ls1.getStatus());
             assertEquals(LivestreamStatus.COMPLETE, ls2.getStatus());
@@ -411,7 +411,7 @@ public class LivestreamServiceImplTest {
                     .thenReturn(List.of());
             when(livestreamRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            service.endLivestreamsByGame(1L);
+            service.endLivestreamsByGame(1L, createPrincipal("system"));
 
             verify(livestreamRepository).saveAll(List.of());
         }
@@ -428,7 +428,7 @@ public class LivestreamServiceImplTest {
                     .thenReturn(Optional.of(livestream));
             when(livestreamRepository.save(any(Livestream.class))).thenAnswer(inv -> inv.getArgument(0));
 
-            service.endLivestreamByUserAndGame("user1", 1L);
+            service.endLivestreamByUserAndGame("user1", 1L, createPrincipal("system"));
 
             assertEquals(LivestreamStatus.COMPLETE, livestream.getStatus());
             verify(livestreamRepository).save(livestream);
@@ -439,7 +439,7 @@ public class LivestreamServiceImplTest {
             when(livestreamRepository.findByUser_IdAndGame_IdAndStatus("user1", 1L, LivestreamStatus.LIVE))
                     .thenReturn(Optional.empty());
 
-            service.endLivestreamByUserAndGame("user1", 1L);
+            service.endLivestreamByUserAndGame("user1", 1L, createPrincipal("system"));
 
             verify(livestreamRepository, never()).save(any());
         }

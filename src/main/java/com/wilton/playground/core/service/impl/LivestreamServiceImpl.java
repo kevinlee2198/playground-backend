@@ -199,7 +199,7 @@ public class LivestreamServiceImpl implements LivestreamService {
 
     @Override
     @Transactional
-    public void endLivestreamsByGame(Long gameId) {
+    public void endLivestreamsByGame(Long gameId, PlaygroundPrincipal principal) {
         List<Livestream> liveStreams = livestreamRepository.findByGame_IdAndStatus(gameId, LivestreamStatus.LIVE);
         liveStreams.forEach(ls -> ls.setStatus(LivestreamStatus.COMPLETE));
         livestreamRepository.saveAll(liveStreams);
@@ -207,7 +207,7 @@ public class LivestreamServiceImpl implements LivestreamService {
 
     @Override
     @Transactional
-    public void endLivestreamByUserAndGame(String userId, Long gameId) {
+    public void endLivestreamByUserAndGame(String userId, Long gameId, PlaygroundPrincipal principal) {
         livestreamRepository
                 .findByUser_IdAndGame_IdAndStatus(userId, gameId, LivestreamStatus.LIVE)
                 .ifPresent(ls -> {

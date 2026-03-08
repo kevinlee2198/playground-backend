@@ -49,7 +49,8 @@ public class BasketballGameListener {
         Window<TeamInstance> teamInstances = gameParticipantService.getTeamInstancesByGameId(
                 event.gameId(),
                 new Scrollable(
-                        ScrollPosition.offset(), Limit.of(10), Sort.by("id").ascending()));
+                        ScrollPosition.offset(), Limit.of(10), Sort.by("id").ascending()),
+                SecurityUtil.getSystemUser());
 
         List<UpdateTeamInstanceRequest> updateRequests = new ArrayList<>();
 
@@ -69,7 +70,8 @@ public class BasketballGameListener {
         Window<TeamInstance> teamInstances = gameParticipantService.getTeamInstancesByGameId(
                 event.id(),
                 new Scrollable(
-                        ScrollPosition.offset(), Limit.of(10), Sort.by("id").ascending()));
+                        ScrollPosition.offset(), Limit.of(10), Sort.by("id").ascending()),
+                SecurityUtil.getSystemUser());
 
         List<UpdateTeamInstanceRequest> updateRequests = new ArrayList<>();
 

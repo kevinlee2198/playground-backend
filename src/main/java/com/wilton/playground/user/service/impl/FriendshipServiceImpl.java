@@ -71,15 +71,17 @@ public class FriendshipServiceImpl implements FriendshipService {
             return updateFriendshipSentToPrincipal(friendshipAddressedToPrincipal.get(), principal);
         }
 
-        Friendship friendship =
-                createAndSaveFriendship(principal.id(), addresseeId, FriendshipStatus.PENDING, new Friendship());
+        Friendship friendship = createAndSaveFriendship(
+                principal.id(), addresseeId, FriendshipStatus.PENDING, new Friendship(), principal);
         Map<String, Object> tokenMap = Map.of("senderId", principal.id());
 
-        notificationService.createNotification(CreateNotificationRequest.builder()
-                .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
-                .recipientId(friendship.getAddressee().getId())
-                .tokenMap(tokenMap)
-                .build());
+        notificationService.createNotification(
+                CreateNotificationRequest.builder()
+                        .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
+                        .recipientId(friendship.getAddressee().getId())
+                        .tokenMap(tokenMap)
+                        .build(),
+                principal);
         return friendship;
     }
 
@@ -101,11 +103,13 @@ public class FriendshipServiceImpl implements FriendshipService {
 
                 Map<String, Object> tokenMap = Map.of("senderId", principal.id());
 
-                notificationService.createNotification(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
-                        .recipientId(friendship.getAddressee().getId())
-                        .tokenMap(tokenMap)
-                        .build());
+                notificationService.createNotification(
+                        CreateNotificationRequest.builder()
+                                .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
+                                .recipientId(friendship.getAddressee().getId())
+                                .tokenMap(tokenMap)
+                                .build(),
+                        principal);
                 return friendship;
             }
             case BLOCKED -> throw new InvalidFriendshipStateException(friendship.getFriendshipStatus());
@@ -135,11 +139,13 @@ public class FriendshipServiceImpl implements FriendshipService {
                 String requesterId = friendship.getRequester().getId();
                 Map<String, Object> tokenMap = Map.of("accepterId", principal.id());
 
-                notificationService.createNotification(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
-                        .recipientId(requesterId)
-                        .tokenMap(tokenMap)
-                        .build());
+                notificationService.createNotification(
+                        CreateNotificationRequest.builder()
+                                .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
+                                .recipientId(requesterId)
+                                .tokenMap(tokenMap)
+                                .build(),
+                        principal);
                 return friendship;
             }
             case BLOCKED -> throw new InvalidFriendshipStateException(friendship.getFriendshipStatus());
@@ -175,11 +181,13 @@ public class FriendshipServiceImpl implements FriendshipService {
                 // Send the notification to the original requester
                 Map<String, Object> tokenMap = Map.of("accepterId", principal.id());
 
-                notificationService.createNotification(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
-                        .recipientId(requesterId)
-                        .tokenMap(tokenMap)
-                        .build());
+                notificationService.createNotification(
+                        CreateNotificationRequest.builder()
+                                .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
+                                .recipientId(requesterId)
+                                .tokenMap(tokenMap)
+                                .build(),
+                        principal);
             }
             case DECLINED -> throw new InvalidFriendshipStateException(existingFriendship.getFriendshipStatus());
             case BLOCKED -> throw new InvalidFriendshipStateException(existingFriendship.getFriendshipStatus());
@@ -324,17 +332,22 @@ public class FriendshipServiceImpl implements FriendshipService {
             throw new AccessDeniedException("You cannot block a user who has blocked you");
         }
         return createAndSaveFriendship(
-                principal.id(), friendship.getRequester().getId(), FriendshipStatus.BLOCKED, friendship);
+                principal.id(), friendship.getRequester().getId(), FriendshipStatus.BLOCKED, friendship, principal);
     }
 
     private Friendship createBlockedFriendship(String addresseeId, PlaygroundPrincipal principal) {
-        return createAndSaveFriendship(principal.id(), addresseeId, FriendshipStatus.BLOCKED, new Friendship());
+        return createAndSaveFriendship(
+                principal.id(), addresseeId, FriendshipStatus.BLOCKED, new Friendship(), principal);
     }
 
     private Friendship createAndSaveFriendship(
-            String requesterId, String addresseeId, FriendshipStatus status, Friendship friendship) {
-        friendship.setRequester(playgroundUserService.getUserStrict(requesterId));
-        friendship.setAddressee(playgroundUserService.getUserStrict(addresseeId));
+            String requesterId,
+            String addresseeId,
+            FriendshipStatus status,
+            Friendship friendship,
+            PlaygroundPrincipal principal) {
+        friendship.setRequester(playgroundUserService.getUserStrict(requesterId, principal));
+        friendship.setAddressee(playgroundUserService.getUserStrict(addresseeId, principal));
         friendship.setFriendshipStatus(status);
         return friendshipRepository.save(friendship);
     }

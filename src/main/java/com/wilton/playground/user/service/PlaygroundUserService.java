@@ -13,35 +13,42 @@ public interface PlaygroundUserService {
     /**
      *
      * @param id id of the user
+     * @param principal the user making the request
      * @return the user if present
      */
-    Optional<PlaygroundUser> getUser(String id) throws ResourceNotFoundException;
+    Optional<PlaygroundUser> getUser(String id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
-    Optional<PlaygroundUser> getUserByUsername(String username) throws ResourceNotFoundException;
+    Optional<PlaygroundUser> getUserByUsername(String username, PlaygroundPrincipal principal)
+            throws ResourceNotFoundException;
 
     /**
      *
      * @param id id of the user
+     * @param principal the user making the request
      * @return the user
      * @throws ResourceNotFoundException if the user cannot be found
      */
-    PlaygroundUser getUserStrict(String id) throws ResourceNotFoundException;
+    PlaygroundUser getUserStrict(String id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
-    PlaygroundUser getUserByUsernameStrict(String username) throws ResourceNotFoundException;
+    PlaygroundUser getUserByUsernameStrict(String username, PlaygroundPrincipal principal)
+            throws ResourceNotFoundException;
 
     /**
      *
      * @param ids user ids
+     * @param principal the user making the request
      * @return users
      */
-    Window<PlaygroundUser> getUsers(Collection<String> ids, Scrollable scrollable);
+    Window<PlaygroundUser> getUsers(Collection<String> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
      *
      * @param playerIds player IDs
+     * @param principal the user making the request
      * @return users
      */
-    Window<PlaygroundUser> getUsersFromPlayerIds(Collection<Long> playerIds, Scrollable scrollable);
+    Window<PlaygroundUser> getUsersFromPlayerIds(
+            Collection<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
      * Search for users with a similar name / email to the query string

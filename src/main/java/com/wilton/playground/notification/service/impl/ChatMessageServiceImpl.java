@@ -126,7 +126,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     @Override
     @Transactional(readOnly = true)
-    public ChatMessage getChatMessageStrict(Long id) {
+    public ChatMessage getChatMessageStrict(Long id, PlaygroundPrincipal principal) {
         return chatMessageRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("chat-message", "id", id));
@@ -226,7 +226,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     @Transactional
     public ChatMessage updateChatMessage(UpdateChatMessageRequest request, PlaygroundPrincipal principal) {
-        ChatMessage chatMessage = getChatMessageStrict(request.getId());
+        ChatMessage chatMessage = getChatMessageStrict(request.getId(), principal);
 
         if (!(chatMessage instanceof TextChatMessage textChatMessage)
                 || !(request instanceof UpdateTextChatMessageRequest textRequest)) {

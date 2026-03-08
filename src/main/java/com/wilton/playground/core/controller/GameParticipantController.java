@@ -123,14 +123,14 @@ public class GameParticipantController {
                         gameParticipantService.createIndividualParticipant(request, principal);
                 IndividualParticipantGraphQLDto dto =
                         conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
-                dto.setSportType(getSportType(input.individual().gameId()));
+                dto.setSportType(getSportType(input.individual().gameId(), principal));
                 participant = dto;
             } else {
                 CreateTeamInstanceRequest request =
                         conversionService.convert(input.teamInstance(), CreateTeamInstanceRequest.class);
                 TeamInstance teamInstance = gameParticipantService.createTeamInstance(request, principal);
                 TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-                dto.setSportType(getSportType(input.teamInstance().gameId()));
+                dto.setSportType(getSportType(input.teamInstance().gameId(), principal));
                 participant = dto;
             }
             AddGameParticipantResponseGraphQLDto response = new AddGameParticipantResponseGraphQLDto();
@@ -152,7 +152,7 @@ public class GameParticipantController {
             List<GameParticipantGraphQLDto> participants = new ArrayList<>();
 
             if (input.teamInstances() != null) {
-                SportType sportType = getSportType(input.teamInstances().gameId());
+                SportType sportType = getSportType(input.teamInstances().gameId(), principal);
                 List<CreateTeamInstanceRequest> requests = input.teamInstances().teamInstances().stream()
                         .map(dto -> conversionService.convert(dto, CreateTeamInstanceRequest.class))
                         .peek(req -> req.setGameId(input.teamInstances().gameId()))
@@ -167,7 +167,7 @@ public class GameParticipantController {
                         })
                         .forEach(participants::add);
             } else {
-                SportType sportType = getSportType(input.individuals().gameId());
+                SportType sportType = getSportType(input.individuals().gameId(), principal);
                 List<CreateIndividualParticipantRequest> requests = input.individuals().playerIds().stream()
                         .map(playerId -> {
                             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -208,7 +208,7 @@ public class GameParticipantController {
                         conversionService.convert(input.teamInstance(), UpdateTeamInstanceRequest.class);
                 TeamInstance teamInstance = gameParticipantService.updateTeamInstance(request, principal);
                 TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-                dto.setSportType(getSportType(teamInstance.getGame().getId()));
+                dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
                 participant = dto;
             } else if (input.individual() != null) {
                 UpdateIndividualParticipantRequest request =
@@ -217,7 +217,7 @@ public class GameParticipantController {
                         gameParticipantService.updateIndividualParticipant(request, principal);
                 IndividualParticipantGraphQLDto dto =
                         conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
-                dto.setSportType(getSportType(individualParticipant.getGame().getId()));
+                dto.setSportType(getSportType(individualParticipant.getGame().getId(), principal));
                 participant = dto;
             }
             UpdateGameParticipantResponseGraphQLDto response = new UpdateGameParticipantResponseGraphQLDto();
@@ -244,7 +244,7 @@ public class GameParticipantController {
                 Set<Long> gameIds = savedTeamInstances.stream()
                         .map(ti -> ti.getGame().getId())
                         .collect(Collectors.toSet());
-                Map<Long, SportType> sportTypes = getSportTypes(gameIds);
+                Map<Long, SportType> sportTypes = getSportTypes(gameIds, principal);
                 savedTeamInstances.stream()
                         .map(savedTeamInstance -> {
                             TeamInstanceGraphQLDto dto =
@@ -263,7 +263,7 @@ public class GameParticipantController {
                 Set<Long> gameIds = savedParticipants.stream()
                         .map(ip -> ip.getGame().getId())
                         .collect(Collectors.toSet());
-                Map<Long, SportType> sportTypes = getSportTypes(gameIds);
+                Map<Long, SportType> sportTypes = getSportTypes(gameIds, principal);
                 savedParticipants.stream()
                         .map(savedParticipant -> {
                             IndividualParticipantGraphQLDto dto =
@@ -291,7 +291,7 @@ public class GameParticipantController {
             TeamInstance teamInstance =
                     gameParticipantService.addPlayerToTeamInstance(input.teamInstanceId(), input.playerId(), principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(getSportType(teamInstance.getGame().getId()));
+            dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
             AddPlayerToTeamInstanceResponseGraphQLDto response = new AddPlayerToTeamInstanceResponseGraphQLDto();
             response.setTeamInstance(dto);
             return response;
@@ -313,7 +313,7 @@ public class GameParticipantController {
             TeamInstance teamInstance = gameParticipantService.addPlayersToTeamInstance(
                     input.teamInstanceId(), input.playerIds(), principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(getSportType(teamInstance.getGame().getId()));
+            dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
             AddPlayersToTeamInstanceResponseGraphQLDto response = new AddPlayersToTeamInstanceResponseGraphQLDto();
             response.setTeamInstance(dto);
             return response;
@@ -335,7 +335,7 @@ public class GameParticipantController {
             TeamInstance teamInstance = gameParticipantService.removePlayerFromTeamInstance(
                     input.teamInstanceId(), input.playerId(), principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(getSportType(teamInstance.getGame().getId()));
+            dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
             RemovePlayerFromTeamInstanceResponseGraphQLDto response =
                     new RemovePlayerFromTeamInstanceResponseGraphQLDto();
             response.setTeamInstance(dto);
@@ -358,7 +358,7 @@ public class GameParticipantController {
             TeamInstance teamInstance = gameParticipantService.removePlayersFromTeamInstance(
                     input.teamInstanceId(), input.playerIds(), principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(getSportType(teamInstance.getGame().getId()));
+            dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
             RemovePlayersFromTeamInstanceResponseGraphQLDto response =
                     new RemovePlayersFromTeamInstanceResponseGraphQLDto();
             response.setTeamInstance(dto);
@@ -450,14 +450,14 @@ public class GameParticipantController {
         };
     }
 
-    private Map<Long, SportType> getSportTypes(Set<Long> gameIds) {
+    private Map<Long, SportType> getSportTypes(Set<Long> gameIds, PlaygroundPrincipal principal) {
         Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(gameIds.size()), Sort.by("id"));
-        Window<Game> games = gameService.getGames(gameIds, scrollable);
+        Window<Game> games = gameService.getGames(gameIds, scrollable, principal);
         return games.getContent().stream().collect(Collectors.toMap(Game::getId, Game::getSportType));
     }
 
-    private SportType getSportType(Long gameId) {
-        return getSportTypes(Set.of(gameId)).get(gameId);
+    private SportType getSportType(Long gameId, PlaygroundPrincipal principal) {
+        return getSportTypes(Set.of(gameId), principal).get(gameId);
     }
 
     @BatchMapping(typeName = "IndividualParticipant")
@@ -477,7 +477,8 @@ public class GameParticipantController {
 
         boolean hasNext;
         do {
-            Window<Player> window = playerService.getPlayers(playerIds, new Scrollable(position, limit, sort));
+            Window<Player> window =
+                    playerService.getPlayers(playerIds, new Scrollable(position, limit, sort), principal);
             for (Player player : window) {
                 PlayerGraphQLDto playerGraphQLDto = conversionService.convert(player, PlayerGraphQLDto.class);
                 response.put(individualParticipantByPlayerId.get(player.getId()), playerGraphQLDto);
@@ -578,7 +579,7 @@ public class GameParticipantController {
                 teamInstances.stream().map(TeamInstanceGraphQLDto::getId).collect(Collectors.toSet());
 
         Map<Long, List<Player>> playersByTeamInstanceId =
-                gameParticipantService.getPlayersInTeamInstances(teamInstanceIds);
+                gameParticipantService.getPlayersInTeamInstances(teamInstanceIds, principal);
 
         // Map DTOs back to converted results
         Map<TeamInstanceGraphQLDto, List<PlayerGraphQLDto>> result = teamInstances.stream()

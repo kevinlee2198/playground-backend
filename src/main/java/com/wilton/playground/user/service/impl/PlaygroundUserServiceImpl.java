@@ -94,37 +94,41 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<PlaygroundUser> getUser(String id) {
+    public Optional<PlaygroundUser> getUser(String id, PlaygroundPrincipal principal) {
         return playgroundUserRepository.findById(id);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<PlaygroundUser> getUserByUsername(String username) throws ResourceNotFoundException {
+    public Optional<PlaygroundUser> getUserByUsername(String username, PlaygroundPrincipal principal)
+            throws ResourceNotFoundException {
         return playgroundUserRepository.findByUsername(username);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PlaygroundUser getUserStrict(String id) {
-        return getUser(id).orElseThrow(() -> new ResourceNotFoundException("user", "id", id));
+    public PlaygroundUser getUserStrict(String id, PlaygroundPrincipal principal) {
+        return getUser(id, principal).orElseThrow(() -> new ResourceNotFoundException("user", "id", id));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PlaygroundUser getUserByUsernameStrict(String username) throws ResourceNotFoundException {
-        return getUserByUsername(username)
+    public PlaygroundUser getUserByUsernameStrict(String username, PlaygroundPrincipal principal)
+            throws ResourceNotFoundException {
+        return getUserByUsername(username, principal)
                 .orElseThrow(() -> new ResourceNotFoundException("user", "username", username));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Window<PlaygroundUser> getUsers(Collection<String> ids, Scrollable scrollable) {
+    public Window<PlaygroundUser> getUsers(
+            Collection<String> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
         return playgroundUserRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override
-    public Window<PlaygroundUser> getUsersFromPlayerIds(Collection<Long> playerIds, Scrollable scrollable) {
+    public Window<PlaygroundUser> getUsersFromPlayerIds(
+            Collection<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal) {
         return playgroundUserRepository.findByPlayer_IdIn(
                 playerIds, scrollable.position(), scrollable.limit(), scrollable.sort());
     }

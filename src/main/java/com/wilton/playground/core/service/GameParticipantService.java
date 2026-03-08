@@ -21,15 +21,16 @@ public interface GameParticipantService {
      * Get a team instance
      *
      * @param id
+     * @param principal the user making the request
      * @return
      */
-    Optional<TeamInstance> getTeamInstance(Long id);
+    Optional<TeamInstance> getTeamInstance(Long id, PlaygroundPrincipal principal);
 
-    TeamInstance getTeamInstanceStrict(Long id) throws ResourceNotFoundException;
+    TeamInstance getTeamInstanceStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
-    boolean isPlayerInGame(Long playerId, Long gameId);
+    boolean isPlayerInGame(Long playerId, Long gameId, PlaygroundPrincipal principal);
 
-    Map<Long, Boolean> arePlayersInGame(Set<Long> playerIds, Long gameId);
+    Map<Long, Boolean> arePlayersInGame(Set<Long> playerIds, Long gameId, PlaygroundPrincipal principal);
 
     IndividualParticipant createIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal);
@@ -83,24 +84,28 @@ public interface GameParticipantService {
      * Get team instances by the game ID
      * @param gameId game id
      * @param scrollable information needed to scroll through team instances
+     * @param principal the user making the request
      * @return map of game id to team instances in the game
      */
-    Window<TeamInstance> getTeamInstancesByGameId(Long gameId, Scrollable scrollable);
+    Window<TeamInstance> getTeamInstancesByGameId(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
      * Get team instances by the game ID
      * @param gameId game id
      * @param scrollable information needed to scroll through team instances
+     * @param principal the user making the request
      * @return map of game id to team instances in the game
      */
-    Window<IndividualParticipant> getIndividualParticipantsByGameId(Long gameId, Scrollable scrollable);
+    Window<IndividualParticipant> getIndividualParticipantsByGameId(
+            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
      * Get players in team instances
      * @param teamIds team instance ids
+     * @param principal the user making the request
      * @return map of team instance id to players in the team instance
      */
-    Map<Long, List<Player>> getPlayersInTeamInstances(Set<Long> teamIds);
+    Map<Long, List<Player>> getPlayersInTeamInstances(Set<Long> teamIds, PlaygroundPrincipal principal);
 
     /**
      * Add a player to a team instance. Operates directly on the join table to avoid

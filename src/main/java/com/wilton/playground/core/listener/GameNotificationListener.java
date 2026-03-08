@@ -3,6 +3,7 @@ package com.wilton.playground.core.listener;
 import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.notification.NotificationTemplate;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;
@@ -66,7 +67,7 @@ public class GameNotificationListener {
     @EventListener
     @Transactional
     public void onGameStart(GameStartedEvent event) {
-        Game game = gameService.getGameStrict(event.id());
+        Game game = gameService.getGameStrict(event.id(), SecurityUtil.getSystemUser());
         SportSubtype sportSubtype = gameMetadataService.getSubtype(game);
 
         switch (sportSubtype.getParticipationType()) {
@@ -83,7 +84,7 @@ public class GameNotificationListener {
         }
 
         Map<Long, List<Player>> playersInTeamInstances =
-                gameParticipantService.getPlayersInTeamInstances(teamInstanceIds);
+                gameParticipantService.getPlayersInTeamInstances(teamInstanceIds, SecurityUtil.getSystemUser());
 
         if (CollectionUtils.isEmpty(playersInTeamInstances)) {
             return;
@@ -99,7 +100,9 @@ public class GameNotificationListener {
         }
 
         Window<PlaygroundUser> playgroundUsers = playgroundUserService.getUsersFromPlayerIds(
-                playerIds, new Scrollable(ScrollPosition.offset(), Limit.of(playerIds.size()), Sort.unsorted()));
+                playerIds,
+                new Scrollable(ScrollPosition.offset(), Limit.of(playerIds.size()), Sort.unsorted()),
+                SecurityUtil.getSystemUser());
 
         sendNotificationsToUsers(game, playgroundUsers);
     }
@@ -111,7 +114,9 @@ public class GameNotificationListener {
                 .collect(Collectors.toSet());
 
         Window<PlaygroundUser> playgroundUsers = playgroundUserService.getUsersFromPlayerIds(
-                playerIds, new Scrollable(ScrollPosition.offset(), Limit.of(playerIds.size()), Sort.unsorted()));
+                playerIds,
+                new Scrollable(ScrollPosition.offset(), Limit.of(playerIds.size()), Sort.unsorted()),
+                SecurityUtil.getSystemUser());
 
         sendNotificationsToUsers(game, playgroundUsers);
     }
@@ -125,7 +130,7 @@ public class GameNotificationListener {
                         .build())
                 .toList();
 
-        notificationService.createNotification(requests);
+        notificationService.createNotification(requests, SecurityUtil.getSystemUser());
     }
 
     @Async
@@ -133,6 +138,6 @@ public class GameNotificationListener {
     @Transactional
     public void onGameEnd(GameFinishedEvent event) {
         log.info("Game finished: {}", event.id());
-        livestreamService.endLivestreamsByGame(event.id());
+        livestreamService.endLivestreamsByGame(event.id(), SecurityUtil.getSystemUser());
     }
 }

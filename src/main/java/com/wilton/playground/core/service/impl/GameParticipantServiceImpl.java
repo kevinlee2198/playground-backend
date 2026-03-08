@@ -85,13 +85,13 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<TeamInstance> getTeamInstance(Long id) {
+    public Optional<TeamInstance> getTeamInstance(Long id, PlaygroundPrincipal principal) {
         return teamInstanceRepository.findById(id);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public TeamInstance getTeamInstanceStrict(Long id) throws ResourceNotFoundException {
+    public TeamInstance getTeamInstanceStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException {
         return teamInstanceRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", id));
@@ -99,7 +99,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean isPlayerInGame(Long playerId, Long gameId) {
+    public boolean isPlayerInGame(Long playerId, Long gameId, PlaygroundPrincipal principal) {
         Game game =
                 gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
         SportType.SportSubtype subtype = gameMetadataService.getSubtype(game);
@@ -114,7 +114,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, Boolean> arePlayersInGame(Set<Long> playerIds, Long gameId) {
+    public Map<Long, Boolean> arePlayersInGame(Set<Long> playerIds, Long gameId, PlaygroundPrincipal principal) {
         Set<Long> teamPlayerIds = teamInstanceRepository.findPlayerIdsInGame(gameId, playerIds);
         Set<Long> individualPlayerIds = individualParticipantRepository.findPlayerIdsInGame(gameId, playerIds);
 
@@ -213,7 +213,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal) {
-        TeamInstance teamInstance = getTeamInstanceStrict(request.getId());
+        TeamInstance teamInstance = getTeamInstanceStrict(request.getId(), principal);
         Game game = teamInstance.getGame();
 
         canUserPerformActionStrict(
@@ -376,7 +376,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         if (player.getPlaygroundUser() != null) {
             livestreamService.endLivestreamByUserAndGame(
-                    player.getPlaygroundUser().getId(), game.getId());
+                    player.getPlaygroundUser().getId(), game.getId(), principal);
         }
 
         return participantOptional;
@@ -403,7 +403,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         teamInstance.getPlayers().forEach(player -> {
             if (player.getPlaygroundUser() != null) {
                 livestreamService.endLivestreamByUserAndGame(
-                        player.getPlaygroundUser().getId(), game.getId());
+                        player.getPlaygroundUser().getId(), game.getId(), principal);
             }
         });
 
@@ -430,7 +430,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             teamInstance.getPlayers().forEach(player -> {
                 if (player.getPlaygroundUser() != null) {
                     livestreamService.endLivestreamByUserAndGame(
-                            player.getPlaygroundUser().getId(), gameId);
+                            player.getPlaygroundUser().getId(), gameId, principal);
                 }
             });
         });
@@ -442,21 +442,23 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<TeamInstance> getTeamInstancesByGameId(Long gameId, Scrollable scrollable) {
+    public Window<TeamInstance> getTeamInstancesByGameId(
+            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal) {
         return teamInstanceRepository.findByGame_Id(
                 gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Window<IndividualParticipant> getIndividualParticipantsByGameId(Long gameId, Scrollable scrollable) {
+    public Window<IndividualParticipant> getIndividualParticipantsByGameId(
+            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal) {
         return individualParticipantRepository.findByGame_Id(
                 gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, List<Player>> getPlayersInTeamInstances(Set<Long> teamInstanceIds) {
+    public Map<Long, List<Player>> getPlayersInTeamInstances(Set<Long> teamInstanceIds, PlaygroundPrincipal principal) {
         return teamInstanceRepository.findAllByIdIn(teamInstanceIds).stream()
                 .collect(Collectors.toMap(
                         TeamInstance::getId, teamInstance -> new ArrayList<>(teamInstance.getPlayers())));
@@ -515,7 +517,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         teamInstanceRepository.removePlayerFromTeamInstance(teamInstanceId, playerId);
 
         playerRepository.findUserIdByPlayerId(playerId).ifPresent(userId -> {
-            livestreamService.endLivestreamByUserAndGame(userId, gameId);
+            livestreamService.endLivestreamByUserAndGame(userId, gameId, principal);
         });
 
         return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
@@ -538,7 +540,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         playerRepository.findWithUserByIdIn(playerIds).forEach(player -> {
             if (player.getPlaygroundUser() != null) {
                 livestreamService.endLivestreamByUserAndGame(
-                        player.getPlaygroundUser().getId(), gameId);
+                        player.getPlaygroundUser().getId(), gameId, principal);
             }
         });
 

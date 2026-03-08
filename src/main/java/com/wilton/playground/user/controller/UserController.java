@@ -60,8 +60,8 @@ public class UserController {
     public UserGraphQLDto user(
             @Argument QueryUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         PlaygroundUser user = input.id() != null
-                ? playgroundUserService.getUserStrict(input.id())
-                : playgroundUserService.getUserByUsernameStrict(input.username());
+                ? playgroundUserService.getUserStrict(input.id(), principal)
+                : playgroundUserService.getUserByUsernameStrict(input.username(), principal);
         UserGraphQLDto dto = conversionService.convert(user, UserGraphQLDto.class);
         if (principal != null && dto != null && blockedUserContext.isBlocked(principal.id(), user.getId())) {
             return null;
@@ -117,7 +117,7 @@ public class UserController {
         boolean hasNext;
         do {
             Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(userIds, new Scrollable(position, limit, sort));
+                    playgroundUserService.getUsers(userIds, new Scrollable(position, limit, sort), principal);
 
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
@@ -169,7 +169,7 @@ public class UserController {
         boolean hasNext;
         do {
             Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(userIds, new Scrollable(position, limit, sort));
+                    playgroundUserService.getUsers(userIds, new Scrollable(position, limit, sort), principal);
 
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
@@ -213,7 +213,8 @@ public class UserController {
 
         boolean hasNext;
         do {
-            Window<Player> players = playerService.getPlayersForUsers(userIds, new Scrollable(position, limit, sort));
+            Window<Player> players =
+                    playerService.getPlayersForUsers(userIds, new Scrollable(position, limit, sort), principal);
             for (Player player : players) {
                 response.put(
                         userByUserId.get(player.getPlaygroundUser().getId()),

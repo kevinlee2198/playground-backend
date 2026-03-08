@@ -81,25 +81,13 @@ public class GameServiceImpl implements GameService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Game> getGame(Long id) {
-        return gameRepository.findById(id);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Game getGameStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException {
         return getGame(id, principal).orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Game getGameStrict(Long id) throws ResourceNotFoundException {
-        return getGame(id).orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Window<Game> getGames(Set<Long> ids, Scrollable scrollable) {
+    public Window<Game> getGames(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
         return gameRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
@@ -165,7 +153,7 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal) {
-        Game game = getGameStrict(request.getId());
+        Game game = getGameStrict(request.getId(), principal);
         canUserPerformActionStrict(
                 permissionService,
                 principal,
@@ -206,7 +194,7 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Optional<Game> deleteGame(Long id, PlaygroundPrincipal principal) {
-        Optional<Game> game = getGame(id);
+        Optional<Game> game = getGame(id, principal);
         game.ifPresent(foundGame -> {
             canUserPerformActionStrict(
                     permissionService,
