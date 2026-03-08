@@ -284,13 +284,19 @@ public class GameServiceImplTest {
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
             when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
-                    .thenReturn(Map.of(PlaygroundResourceAction.UPDATE, true));
+                    .thenAnswer(invocation -> {
+                        PermissionActionsOnResource check = invocation.getArgument(1);
+                        PlaygroundResourceAction requested =
+                                check.getResourceActions().iterator().next();
+                        return Map.of(requested, true);
+                    });
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
 
             gameService.updateGame(request, createPrincipal("user1"));
 
+            // captor.getValue() returns the last captured call (the UPDATE check)
             assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_organizer_id"));
         }
 
@@ -394,10 +400,16 @@ public class GameServiceImplTest {
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
             when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
-                    .thenReturn(Map.of(PlaygroundResourceAction.DELETE, true));
+                    .thenAnswer(invocation -> {
+                        PermissionActionsOnResource check = invocation.getArgument(1);
+                        PlaygroundResourceAction requested =
+                                check.getResourceActions().iterator().next();
+                        return Map.of(requested, true);
+                    });
 
             gameService.deleteGame(1L, createPrincipal("user1"));
 
+            // captor.getValue() returns the last captured call (the DELETE check)
             assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_organizer_id"));
         }
 
@@ -469,11 +481,25 @@ public class GameServiceImplTest {
 
     private void stubPermissionAllowed(PlaygroundResourceAction action) {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(Map.of(action, true));
+                .thenAnswer(invocation -> {
+                    PermissionActionsOnResource check = invocation.getArgument(1);
+                    PlaygroundResourceAction requested =
+                            check.getResourceActions().iterator().next();
+                    return Map.of(requested, true);
+                });
     }
 
     private void stubPermissionDenied(PlaygroundResourceAction action) {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(Map.of(action, false));
+                .thenAnswer(invocation -> {
+                    PermissionActionsOnResource check = invocation.getArgument(1);
+                    PlaygroundResourceAction requested =
+                            check.getResourceActions().iterator().next();
+                    // Deny only the target action; allow READ (for getGameStrict internal check)
+                    if (requested == action) {
+                        return Map.of(requested, false);
+                    }
+                    return Map.of(requested, true);
+                });
     }
 }

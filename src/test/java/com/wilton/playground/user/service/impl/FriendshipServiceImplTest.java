@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -121,8 +122,10 @@ public class FriendshipServiceImplTest {
                     .thenReturn(Optional.empty());
             when(friendshipRepository.findByRequesterIdAndAddresseeId("user-b", "user-a"))
                     .thenReturn(Optional.empty());
-            when(playgroundUserService.getUserStrict("user-a")).thenReturn(requester);
-            when(playgroundUserService.getUserStrict("user-b")).thenReturn(addressee);
+            when(playgroundUserService.getUserStrict(eq("user-a"), any(PlaygroundPrincipal.class)))
+                    .thenReturn(requester);
+            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+                    .thenReturn(addressee);
 
             Friendship saved = createFriendship("user-a", "user-b", FriendshipStatus.BLOCKED);
             when(friendshipRepository.save(any(Friendship.class))).thenReturn(saved);

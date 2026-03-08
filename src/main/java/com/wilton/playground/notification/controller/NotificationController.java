@@ -110,7 +110,7 @@ public class NotificationController {
         boolean hasNext;
         do {
             Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(senderIds, new Scrollable(position, limit, sort));
+                    playgroundUserService.getUsers(senderIds, new Scrollable(position, limit, sort), principal);
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
                 List<FriendRequestReceivedNotificationGraphQLDto> sources = notificationBySenderId.get(user.getId());
@@ -153,7 +153,7 @@ public class NotificationController {
         boolean hasNext;
         do {
             Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(accepterIds, new Scrollable(position, limit, sort));
+                    playgroundUserService.getUsers(accepterIds, new Scrollable(position, limit, sort), principal);
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
                 List<FriendRequestAcceptedNotificationGraphQLDto> sources = notificationByAccepterId.get(user.getId());
@@ -195,7 +195,7 @@ public class NotificationController {
 
         boolean hasNext;
         do {
-            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort));
+            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal);
             for (Game game : window) {
                 GameGraphQLDto gameGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
                 List<GameStartedNotificationGraphQLDto> sources = notificationByGameId.get(game.getId());

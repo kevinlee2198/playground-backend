@@ -10,6 +10,7 @@ import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -34,7 +35,8 @@ public abstract class AbstractStatisticController {
         this.conversionService = conversionService;
     }
 
-    protected <T extends AbstractStatisticGraphQLDto> Map<T, PlayerGraphQLDto> batchMapPlayer(List<T> scoreDtos) {
+    protected <T extends AbstractStatisticGraphQLDto> Map<T, PlayerGraphQLDto> batchMapPlayer(
+            List<T> scoreDtos, PlaygroundPrincipal principal) {
         Set<Long> playerIds = scoreDtos.stream().map(T::getPlayerId).collect(Collectors.toSet());
 
         ScrollPosition position = ScrollPosition.offset();
@@ -51,7 +53,8 @@ public abstract class AbstractStatisticController {
 
         boolean hasNext;
         do {
-            Window<Player> window = playerService.getPlayers(playerIds, new Scrollable(position, limit, sort));
+            Window<Player> window =
+                    playerService.getPlayers(playerIds, new Scrollable(position, limit, sort), principal);
             for (Player player : window) {
                 PlayerGraphQLDto playerGraphQLDto = conversionService.convert(player, PlayerGraphQLDto.class);
                 List<T> dtos = playerIdToScoreDto.get(player.getId());
@@ -69,7 +72,8 @@ public abstract class AbstractStatisticController {
         return response;
     }
 
-    protected <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> batchMapGame(List<T> scoreDtos) {
+    protected <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> batchMapGame(
+            List<T> scoreDtos, PlaygroundPrincipal principal) {
         Set<Long> gameIds = scoreDtos.stream().map(T::getGameId).collect(Collectors.toSet());
 
         ScrollPosition position = ScrollPosition.offset();
@@ -86,7 +90,7 @@ public abstract class AbstractStatisticController {
 
         boolean hasNext;
         do {
-            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort));
+            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal);
             for (Game game : window) {
                 GameGraphQLDto playerGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
                 List<T> dtos = gameIdToScoreDto.get(game.getId());

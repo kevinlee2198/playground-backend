@@ -2,6 +2,9 @@ package com.wilton.playground.user.controller;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.core.service.PlayerService;
@@ -51,7 +54,8 @@ class UserControllerTest {
         UserGraphQLDto dto = new UserGraphQLDto();
         dto.setId("blocked-user");
 
-        when(playgroundUserService.getUserStrict("blocked-user")).thenReturn(user);
+        when(playgroundUserService.getUserStrict(eq("blocked-user"), any(PlaygroundPrincipal.class)))
+                .thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
         when(blockedUserContext.isBlocked("viewer1", "blocked-user")).thenReturn(true);
 
@@ -68,7 +72,8 @@ class UserControllerTest {
         UserGraphQLDto dto = new UserGraphQLDto();
         dto.setId("other-user");
 
-        when(playgroundUserService.getUserStrict("other-user")).thenReturn(user);
+        when(playgroundUserService.getUserStrict(eq("other-user"), any(PlaygroundPrincipal.class)))
+                .thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
         when(blockedUserContext.isBlocked("viewer1", "other-user")).thenReturn(false);
 
@@ -84,7 +89,8 @@ class UserControllerTest {
         UserGraphQLDto dto = new UserGraphQLDto();
         dto.setId("some-user");
 
-        when(playgroundUserService.getUserStrict("some-user")).thenReturn(user);
+        when(playgroundUserService.getUserStrict(eq("some-user"), nullable(PlaygroundPrincipal.class)))
+                .thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
 
         UserGraphQLDto result = controller.user(new QueryUserInputGraphQLDto("some-user", null), null);

@@ -63,7 +63,7 @@ public class SystemChatMessageController {
         boolean hasNext;
         do {
             Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(memberIds, new Scrollable(position, limit, sort));
+                    playgroundUserService.getUsers(memberIds, new Scrollable(position, limit, sort), principal);
 
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
@@ -108,7 +108,7 @@ public class SystemChatMessageController {
         boolean hasNext;
         do {
             Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(memberIds, new Scrollable(position, limit, sort));
+                    playgroundUserService.getUsers(memberIds, new Scrollable(position, limit, sort), principal);
 
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);

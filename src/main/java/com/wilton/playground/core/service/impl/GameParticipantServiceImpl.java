@@ -376,7 +376,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         if (player.getPlaygroundUser() != null) {
             livestreamService.endLivestreamByUserAndGame(
-                    player.getPlaygroundUser().getId(), game.getId());
+                    player.getPlaygroundUser().getId(), game.getId(), principal);
         }
 
         return participantOptional;
@@ -403,7 +403,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         teamInstance.getPlayers().forEach(player -> {
             if (player.getPlaygroundUser() != null) {
                 livestreamService.endLivestreamByUserAndGame(
-                        player.getPlaygroundUser().getId(), game.getId());
+                        player.getPlaygroundUser().getId(), game.getId(), principal);
             }
         });
 
@@ -430,7 +430,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             teamInstance.getPlayers().forEach(player -> {
                 if (player.getPlaygroundUser() != null) {
                     livestreamService.endLivestreamByUserAndGame(
-                            player.getPlaygroundUser().getId(), gameId);
+                            player.getPlaygroundUser().getId(), gameId, principal);
                 }
             });
         });
@@ -517,7 +517,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         teamInstanceRepository.removePlayerFromTeamInstance(teamInstanceId, playerId);
 
         playerRepository.findUserIdByPlayerId(playerId).ifPresent(userId -> {
-            livestreamService.endLivestreamByUserAndGame(userId, gameId);
+            livestreamService.endLivestreamByUserAndGame(userId, gameId, principal);
         });
 
         return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
@@ -540,7 +540,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         playerRepository.findWithUserByIdIn(playerIds).forEach(player -> {
             if (player.getPlaygroundUser() != null) {
                 livestreamService.endLivestreamByUserAndGame(
-                        player.getPlaygroundUser().getId(), gameId);
+                        player.getPlaygroundUser().getId(), gameId, principal);
             }
         });
 

@@ -33,6 +33,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
@@ -78,13 +79,17 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
     }
 
     @BatchMapping(typeName = "BasketballBoxScore")
-    public Map<BasketballBoxScoreGraphQLDto, PlayerGraphQLDto> player(List<BasketballBoxScoreGraphQLDto> scoreDtos) {
-        return super.batchMapPlayer(scoreDtos);
+    public Map<BasketballBoxScoreGraphQLDto, PlayerGraphQLDto> player(
+            List<BasketballBoxScoreGraphQLDto> scoreDtos,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return super.batchMapPlayer(scoreDtos, principal);
     }
 
     @BatchMapping(typeName = "BasketballBoxScore")
-    public Map<BasketballBoxScoreGraphQLDto, GameGraphQLDto> game(List<BasketballBoxScoreGraphQLDto> scoreDtos) {
-        return super.batchMapGame(scoreDtos);
+    public Map<BasketballBoxScoreGraphQLDto, GameGraphQLDto> game(
+            List<BasketballBoxScoreGraphQLDto> scoreDtos,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return super.batchMapGame(scoreDtos, principal);
     }
 
     @PreAuthorize("isAuthenticated()")

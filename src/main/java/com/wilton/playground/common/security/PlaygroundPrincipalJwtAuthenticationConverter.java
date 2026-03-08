@@ -29,7 +29,7 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
     @Override
     public AbstractAuthenticationToken convert(Jwt source) {
         PlaygroundUser playgroundUser = playgroundUserService
-                .getUser(source.getSubject())
+                .getUser(source.getSubject(), SecurityUtil.getSystemUser())
                 .orElseGet(() ->
                         // Not found → First login → Provision user
                         playgroundUserService.createUser(source));

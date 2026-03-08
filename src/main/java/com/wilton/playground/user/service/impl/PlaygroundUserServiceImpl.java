@@ -121,7 +121,8 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<PlaygroundUser> getUsers(Collection<String> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<PlaygroundUser> getUsers(
+            Collection<String> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
         return playgroundUserRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 

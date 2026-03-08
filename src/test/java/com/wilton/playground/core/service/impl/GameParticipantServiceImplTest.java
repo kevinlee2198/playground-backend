@@ -110,7 +110,7 @@ public class GameParticipantServiceImplTest {
             when(individualParticipantRepository.findPlayerIdsInGame(1L, Set.of(10L, 11L)))
                     .thenReturn(Set.of());
 
-            Map<Long, Boolean> result = service.arePlayersInGame(Set.of(10L, 11L), 1L);
+            Map<Long, Boolean> result = service.arePlayersInGame(Set.of(10L, 11L), 1L, createPrincipal("user1"));
 
             assertTrue(result.get(10L));
             org.junit.jupiter.api.Assertions.assertFalse(result.get(11L));
@@ -123,7 +123,7 @@ public class GameParticipantServiceImplTest {
             when(individualParticipantRepository.findPlayerIdsInGame(1L, Set.of(10L, 11L)))
                     .thenReturn(Set.of(11L));
 
-            Map<Long, Boolean> result = service.arePlayersInGame(Set.of(10L, 11L), 1L);
+            Map<Long, Boolean> result = service.arePlayersInGame(Set.of(10L, 11L), 1L, createPrincipal("user1"));
 
             org.junit.jupiter.api.Assertions.assertFalse(result.get(10L));
             assertTrue(result.get(11L));
@@ -136,7 +136,7 @@ public class GameParticipantServiceImplTest {
             when(individualParticipantRepository.findPlayerIdsInGame(1L, Set.of(10L, 11L, 12L)))
                     .thenReturn(Set.of(11L));
 
-            Map<Long, Boolean> result = service.arePlayersInGame(Set.of(10L, 11L, 12L), 1L);
+            Map<Long, Boolean> result = service.arePlayersInGame(Set.of(10L, 11L, 12L), 1L, createPrincipal("user1"));
 
             assertTrue(result.get(10L));
             assertTrue(result.get(11L));
@@ -677,8 +677,10 @@ public class GameParticipantServiceImplTest {
 
             service.deleteTeamInstance(20L, createPrincipal("user1"));
 
-            verify(livestreamService).endLivestreamByUserAndGame("player-user-1", 1L);
-            verify(livestreamService).endLivestreamByUserAndGame("player-user-2", 1L);
+            verify(livestreamService)
+                    .endLivestreamByUserAndGame(eq("player-user-1"), eq(1L), any(PlaygroundPrincipal.class));
+            verify(livestreamService)
+                    .endLivestreamByUserAndGame(eq("player-user-2"), eq(1L), any(PlaygroundPrincipal.class));
         }
 
         @Test
@@ -697,7 +699,7 @@ public class GameParticipantServiceImplTest {
 
             service.deleteTeamInstance(20L, createPrincipal("user1"));
 
-            verify(livestreamService, never()).endLivestreamByUserAndGame(any(), any());
+            verify(livestreamService, never()).endLivestreamByUserAndGame(any(), any(), any());
         }
     }
 
@@ -747,8 +749,10 @@ public class GameParticipantServiceImplTest {
 
             service.deleteTeamInstances(Set.of(20L, 21L), createPrincipal("user1"));
 
-            verify(livestreamService).endLivestreamByUserAndGame("player-user-1", 1L);
-            verify(livestreamService).endLivestreamByUserAndGame("player-user-2", 1L);
+            verify(livestreamService)
+                    .endLivestreamByUserAndGame(eq("player-user-1"), eq(1L), any(PlaygroundPrincipal.class));
+            verify(livestreamService)
+                    .endLivestreamByUserAndGame(eq("player-user-2"), eq(1L), any(PlaygroundPrincipal.class));
         }
     }
 

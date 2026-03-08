@@ -109,7 +109,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                     .computeIfAbsent(saveRequest.getGameId(), gameId -> new HashSet<>())
                     .add(saveRequest.getPlayerId());
         }
-        Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType);
+        Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal);
 
         Map<StatisticEntityId, T> existingEntities = findAllByGameAndPlayerIdPairs(idsToFind).stream()
                 .collect(Collectors.toMap(
@@ -133,7 +133,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         // 2. Validate that all players are actually in the games
         for (Map.Entry<Long, Set<Long>> entry : gameIdToPlayerIds.entrySet()) {
             Map<Long, Boolean> arePlayersInGame =
-                    gameParticipantService.arePlayersInGame(entry.getValue(), entry.getKey());
+                    gameParticipantService.arePlayersInGame(entry.getValue(), entry.getKey(), principal);
             for (Map.Entry<Long, Boolean> isPlayerPresent : arePlayersInGame.entrySet()) {
                 if (!isPlayerPresent.getValue()) {
                     throw new IllegalArgumentException(
@@ -236,7 +236,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         };
     }
 
-    private Map<Long, Game> getGamesAndValidateType(Set<Long> gameIds, SportType sportType) {
+    private Map<Long, Game> getGamesAndValidateType(
+            Set<Long> gameIds, SportType sportType, PlaygroundPrincipal principal) {
         ScrollPosition position = ScrollPosition.offset();
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
@@ -245,7 +246,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
         boolean hasNext;
         do {
-            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort));
+            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal);
             hasNext = window.hasNext();
             if (hasNext) {
                 position = window.positionAt(window.size() - 1);
