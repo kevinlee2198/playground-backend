@@ -245,14 +245,17 @@ public class FriendshipServiceImpl implements FriendshipService {
     @Transactional(readOnly = true)
     public Window<Friendship> getFriendships(
             Set<String> userIds, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return friendshipRepository.findByRequesterIdAndAddresseeIdInOrAddresseeIdAndRequesterIdIn(
-                principal.id(),
-                userIds,
-                principal.id(),
-                userIds,
-                scrollable.position(),
-                scrollable.limit(),
-                scrollable.sort());
+        return friendshipRepository
+                .findByRequesterIdAndAddresseeIdInAndFriendshipStatusNotOrAddresseeIdAndRequesterIdInAndFriendshipStatusNot(
+                        principal.id(),
+                        userIds,
+                        FriendshipStatus.BLOCKED,
+                        principal.id(),
+                        userIds,
+                        FriendshipStatus.BLOCKED,
+                        scrollable.position(),
+                        scrollable.limit(),
+                        scrollable.sort());
     }
 
     @Override
