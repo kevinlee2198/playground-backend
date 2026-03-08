@@ -110,6 +110,11 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional(readOnly = true)
     public Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundPrincipal principal) {
+        // Set viewer ID BEFORE the anonymous substitution below, so anonymous users get null
+        if (Boolean.TRUE.equals(request.getOrganizedByMe()) && principal != null) {
+            request.setViewerUserId(principal.id());
+        }
+
         if (principal == null) {
             principal = SecurityUtil.getAnonymousUser();
         }

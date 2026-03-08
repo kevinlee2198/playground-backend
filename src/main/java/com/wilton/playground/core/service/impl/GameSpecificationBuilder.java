@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -33,9 +34,11 @@ public class GameSpecificationBuilder {
                 predicates.add(cb.equal(root.get("gameStatus"), filter.getGameStatus()));
             }
 
-            // 3. Created By Filter
-            if (filter.getCreatedBy() != null) {
-                predicates.add(cb.equal(root.get("createdBy"), filter.getCreatedBy()));
+            // 3. Organized By Me Filter
+            if (Boolean.TRUE.equals(filter.getOrganizedByMe()) && filter.getViewerUserId() != null) {
+                Join<Game, GameMember> memberJoin = root.join("gameMembers", JoinType.INNER);
+                predicates.add(cb.equal(memberJoin.get("user").get("id"), filter.getViewerUserId()));
+                query.distinct(true);
             }
 
             // 4. Player ID Filter - check BOTH paths
