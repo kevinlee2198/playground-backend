@@ -29,12 +29,15 @@ public interface FriendshipRepository extends JpaRepository<Friendship, String>,
             Limit limit,
             Sort sort);
 
-    Window<Friendship> findByRequesterIdAndAddresseeIdInOrAddresseeIdAndRequesterIdIn(
-            String userId,
-            Set<String> userIds,
-            String userIdAgain,
-            Set<String> userIdsAgain,
-            ScrollPosition position,
-            Limit limit,
-            Sort sort);
+    Window<Friendship>
+            findByRequesterIdAndAddresseeIdInAndFriendshipStatusNotOrAddresseeIdAndRequesterIdInAndFriendshipStatusNot(
+                    String requesterId,
+                    Set<String> addresseeIds,
+                    FriendshipStatus excludeStatus1,
+                    String addresseeId,
+                    Set<String> requesterIds,
+                    FriendshipStatus excludeStatus2,
+                    ScrollPosition position,
+                    Limit limit,
+                    Sort sort);
 }

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.user.PlaygroundPrincipal;
@@ -22,6 +23,7 @@ import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FriendshipRepository;
 import com.wilton.playground.user.service.FriendshipService;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -30,6 +32,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -319,6 +325,43 @@ public class FriendshipServiceImplTest {
                     .thenReturn(Optional.of(accepted));
 
             assertFalse(friendshipService.isEitherUserBlocked("user-a", "user-b"));
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // getFriendships (batch mapping variant)
+    // -------------------------------------------------------------------------
+
+    @Nested
+    class GetFriendshipsForUsers {
+
+        @Test
+        void excludesBlockedFriendships() {
+            PlaygroundPrincipal principal = createPrincipal("user-a");
+            Friendship accepted = createFriendship("user-a", "user-b", FriendshipStatus.ACCEPTED);
+
+            Window<Friendship> window = Window.from(List.of(accepted), i -> ScrollPosition.offset(), false);
+
+            when(friendshipRepository
+                            .findByRequesterIdAndAddresseeIdInAndFriendshipStatusNotOrAddresseeIdAndRequesterIdInAndFriendshipStatusNot(
+                                    eq("user-a"),
+                                    eq(Set.of("user-b", "user-c")),
+                                    eq(FriendshipStatus.BLOCKED),
+                                    eq("user-a"),
+                                    eq(Set.of("user-b", "user-c")),
+                                    eq(FriendshipStatus.BLOCKED),
+                                    any(),
+                                    any(),
+                                    any()))
+                    .thenReturn(window);
+
+            Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by("id"));
+
+            Window<Friendship> result =
+                    friendshipService.getFriendships(Set.of("user-b", "user-c"), scrollable, principal);
+
+            assertEquals(1, result.getContent().size());
+            assertEquals(FriendshipStatus.ACCEPTED, result.getContent().get(0).getFriendshipStatus());
         }
     }
 

@@ -273,6 +273,8 @@ The `friendships` query supports filtering by:
 - `status`: Filter by `PENDING`, `ACCEPTED`, `DECLINED`, `BLOCKED`
 - `direction`: `INCOMING` (requests sent to me) or `OUTGOING` (requests I sent)
 
+**Default behavior:** When no `status` filter is provided, `BLOCKED` friendships are excluded. To view blocked users, explicitly filter with `status: BLOCKED`.
+
 ---
 
 ## Blocking
@@ -348,7 +350,7 @@ This section documents the **exact behavior** for every query and nested field w
 #### Statistics Queries
 
 **`basketballBoxScores(input)`** — Box score queries
-- **Behavior:** **No blocking check.** All matching box scores are returned. The nested `Player` on each box score is **not** anonymized at this level.
+- **Behavior:** All matching box scores are returned. The nested `Player` on each box score is **anonymized** — blocked players' identifying fields are nulled (same pattern as game participants). Stat data remains fully visible.
 
 #### Chat Queries
 
@@ -379,7 +381,7 @@ This section documents the **exact behavior** for every query and nested field w
 #### Friendship Queries & Mutations
 
 **`friendships(filter)`** — Query friendships
-- **Behavior:** Returns BLOCKED friendships when filtering by `status: BLOCKED`. The blocked user's information is visible in the friendship record.
+- **Behavior:** **Excludes BLOCKED by default.** Only returns BLOCKED friendships when explicitly filtering by `status: BLOCKED` (for the "manage blocked users" settings screen). When viewing blocked users, their information is visible in the friendship record.
 
 **`sendFriendRequest(userId)`** — Send friend request
 - **Behavior:** **Rejected** if either user has blocked the other. Returns `FriendshipAlreadyExistsError` with `currentStatus: BLOCKED` via result union.
@@ -393,7 +395,7 @@ This section documents the **exact behavior** for every query and nested field w
 #### Notification & Subscription Queries
 
 **`notifications`** — User notifications
-- **Behavior:** **No blocking check.** Notifications from blocked users (e.g., past friend requests) remain visible.
+- **Behavior:** **Hidden** — notifications referencing blocked users (friend request received/accepted) are silently excluded. Game started notifications are unaffected (no user reference).
 
 **`chatEvents` subscription** — Chat event stream
 - **Behavior:** **No blocking check.** Events from blocked users in shared chat rooms are still delivered.
@@ -446,7 +448,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `IndividualParticipant.player` | **Anonymized** — blocked player with null identifying fields |
 | `Game.livestreams` | **Hidden** — blocked users' livestreams excluded |
 | `Game.media` | **Hidden** — blocked users' media excluded |
-| `basketballBoxScores` | **Unaffected** — all box scores returned |
+| `basketballBoxScores` | **Anonymized** — blocked players with null identifying fields; stat data visible |
 | `chatRoom(id)` | **Unaffected** — returned if viewer is a member |
 | `chatRooms` | **Unaffected** — all member rooms returned |
 | `directMessageChatRoom(userId)` | **Unaffected** — returns existing DM if it exists |
@@ -454,6 +456,8 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `createDirectMessage` | **Blocked** — returns `UserBlockedError` via result union |
 | `createGroupChat` | **Filtered** — blocked users silently removed from member list |
 | `addChatRoomMember` | **Unaffected** — blocked users can be added |
+| `friendships(...)` | **Filtered** — BLOCKED excluded by default; only returned when filtering `status: BLOCKED` |
+| `notifications` | **Hidden** — notifications from blocked users filtered out |
 | `sendFriendRequest` | **Blocked** — returns `FriendshipAlreadyExistsError` (status `BLOCKED`) via result union |
 | `blockUser` | **Blocked** — returns `UserBlockedYouError` if target already blocked you, `SelfActionError` if self |
 | `unblockUser` | **Restricted** — `BlockNotFoundError` if no block exists, `UserBlockedYouError` if they blocked you |

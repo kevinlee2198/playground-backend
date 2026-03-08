@@ -21,6 +21,7 @@ import com.wilton.playground.statistic.exception.InvalidSportTypeException;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,8 +51,9 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
             BasketballBoxScoreService basketballBoxScoreService,
             PlayerService playerService,
             GameService gameService,
-            ConversionService conversionService) {
-        super(playerService, gameService, conversionService);
+            ConversionService conversionService,
+            BlockedUserContext blockedUserContext) {
+        super(playerService, gameService, conversionService, blockedUserContext);
         this.basketballBoxScoreService = basketballBoxScoreService;
     }
 
