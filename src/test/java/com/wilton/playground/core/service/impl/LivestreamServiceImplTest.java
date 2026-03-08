@@ -492,6 +492,7 @@ public class LivestreamServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds("anonymous")).thenReturn(Set.of());
 
             Livestream ls = createLivestream(1L, createGame(1L, "org"), "streamer1");
             Window<Livestream> expectedWindow = Window.from(List.of(ls), i -> ScrollPosition.offset(), false);
