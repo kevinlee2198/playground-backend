@@ -49,7 +49,7 @@ public class PlayerController {
                 && dto != null
                 && dto.getUserId() != null
                 && blockedUserContext.isBlocked(playgroundPrincipal.id(), dto.getUserId())) {
-            return dto.withFieldsRedacted();
+            return null;
         }
         return dto;
     }
