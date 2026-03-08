@@ -19,6 +19,9 @@ public class FriendshipSpecificationBuilder {
             FriendshipStatus status = filter != null ? filter.status() : null;
             if (status != null) {
                 predicates.add(cb.equal(root.get("friendshipStatus"), status));
+            } else {
+                // Exclude BLOCKED by default — only show when explicitly requested
+                predicates.add(cb.notEqual(root.get("friendshipStatus"), FriendshipStatus.BLOCKED));
             }
 
             // Filter by direction relative to current user
