@@ -6,421 +6,53 @@
 
 **Architecture:** Per-controller @GraphQlTest with shared base class (AbstractGraphQlTest), test WebGraphQlInterceptor to bridge SecurityContext to GraphQL context, GraphQLConfig imported for custom scalars and type resolvers.
 
-**Tech Stack:** Spring Boot 4 @GraphQlTest, HttpGraphQlTester, JUnit 5, Mockito (@MockitoBean), StepVerifier (subscriptions)
+**Tech Stack:** Spring Boot 4 @GraphQlTest, WebGraphQlTester, JUnit 5, Mockito (@MockitoBean), StepVerifier (subscriptions)
+
+**Why WebGraphQlTester (not the auto-configured GraphQlTester):** Many controllers use `@ContextValue PlaygroundPrincipal principal` (24+ usages across 12 controllers). The auto-configured `GraphQlTester` from `@GraphQlTest` bypasses the interceptor chain, so `@ContextValue` wouldn't resolve. The custom `WebGraphQlTester` in `TestGraphQlConfiguration` mirrors the production `AuthenticationGraphQlInterceptor` by populating the `GraphQLContext` with the principal from `SecurityContextHolder`.
+
+**Import:** `org.springframework.boot.graphql.test.autoconfigure.GraphQlTest` (Spring Boot 4 package)
+
+### Spring Boot GraphQL Testing Annotations (spring-boot-graphql-test 4.0.1)
+
+| Annotation | Context | Auto-configures | Subscription support |
+|---|---|---|---|
+| `@GraphQlTest` | Slice test (no web layer) | `GraphQlTester` | Yes — `executeSubscription()` works via `ExecutionGraphQlService` |
+| `@AutoConfigureGraphQlTester` | `@SpringBootTest` | `GraphQlTester` | Yes |
+| `@AutoConfigureHttpGraphQlTester` | `@SpringBootTest` | `HttpGraphQlTester` | No (HTTP doesn't support streaming) |
+
+**No `@AutoConfigureWebSocketGraphQlTester` exists.** For WebSocket integration tests, manually create `WebSocketGraphQlTester` with `ReactorNettyWebSocketClient` against a running server (`@SpringBootTest(webEnvironment = RANDOM_PORT)`).
+
+**`executeSubscription()` is on the base `GraphQlTester.Request` interface**, so it works on all tester types including our custom `WebGraphQlTester`. It returns `GraphQlTester.Subscription` with `toFlux(path, Class)` for use with `StepVerifier`. This is the preferred approach for testing `@SubscriptionMapping` controllers in `@GraphQlTest` — no direct method invocation needed.
 
 ---
 
-## Task 1: Test Infrastructure
+## Task 1: Test Infrastructure ✅ COMPLETED
 
-**Files:**
-- Create: `src/test/java/com/wilton/playground/common/graphql/TestGraphQlConfiguration.java`
-- Create: `src/test/java/com/wilton/playground/common/graphql/AbstractGraphQlTest.java`
+**Commit:** `a3d0ac0 add @GraphQlTest infrastructure: base class and test interceptor config`
 
-**Step 1: Write TestGraphQlConfiguration**
-
-```java
-package com.wilton.playground.common.graphql;
-
-import com.wilton.playground.user.PlaygroundPrincipal;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.graphql.server.WebGraphQlInterceptor;
-import org.springframework.security.core.context.SecurityContextHolder;
-
-@TestConfiguration
-public class TestGraphQlConfiguration {
-
-    @Bean
-    public WebGraphQlInterceptor testAuthInterceptor() {
-        return (request, chain) -> {
-            var authentication = SecurityContextHolder.getContext().getAuthentication();
-            if (authentication != null
-                    && authentication.getPrincipal() instanceof PlaygroundPrincipal principal) {
-                request.configureExecutionInput((executionInput, builder) -> builder.graphQLContext(
-                                ctx -> ctx.put("principal", principal))
-                        .build());
-            }
-            return chain.next(request);
-        };
-    }
-}
-```
-
-**Step 2: Write AbstractGraphQlTest**
-
-```java
-package com.wilton.playground.common.graphql;
-
-import com.wilton.playground.configuration.graphql.GraphQLConfig;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import java.util.Locale;
-import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
-import org.springframework.graphql.test.tester.HttpGraphQlTester;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
-
-@Import({GraphQLConfig.class, TestGraphQlConfiguration.class})
-public abstract class AbstractGraphQlTest {
-
-    @Autowired
-    protected HttpGraphQlTester graphQlTester;
-
-    @AfterEach
-    void clearSecurityContext() {
-        SecurityContextHolder.clearContext();
-    }
-
-    protected void setAuthentication(PlaygroundPrincipal principal) {
-        var auth = new PreAuthenticatedAuthenticationToken(principal, null, principal.authorities());
-        SecurityContextHolder.getContext().setAuthentication(auth);
-    }
-
-    protected PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-USER")),
-                Locale.US);
-    }
-}
-```
-
-**Step 3: Verify compilation**
-
-Run: `./gradlew compileTestJava`
-Expected: BUILD SUCCESSFUL
-
-**Step 4: Commit**
-
-```bash
-git add src/test/java/com/wilton/playground/common/graphql/
-git commit -m "add @GraphQlTest infrastructure: base class and test interceptor config"
-```
+**Files created:**
+- `src/test/java/com/wilton/playground/common/graphql/TestGraphQlConfiguration.java` — Creates `WebGraphQlTester` bean wrapping `ExecutionGraphQlService` with interceptor that propagates `SecurityContextHolder` principal into `GraphQLContext`
+- `src/test/java/com/wilton/playground/common/graphql/AbstractGraphQlTest.java` — Base class with `WebGraphQlTester`, `@MockitoBean PlaygroundPrincipalJwtAuthenticationConverter`, `@Import({GraphQLConfig.class, ResultUnionTypeResolverConfiguration.class, TestGraphQlConfiguration.class})`, helper methods `setAuthentication()` and `createPrincipal()`
 
 ---
 
-## Task 2: PlayerControllerGraphQlTest (Reference Pattern)
+## Task 2: PlayerControllerGraphQlTest (Reference Pattern) ✅ COMPLETED
 
-This is the REFERENCE task. All subsequent controller test tasks follow this exact pattern.
+**Commit:** `f5defaf add PlayerControllerGraphQlTest`
 
-**Files:**
-- Create: `src/test/java/com/wilton/playground/core/controller/PlayerControllerGraphQlTest.java`
-- Delete: `src/test/java/com/wilton/playground/core/controller/PlayerControllerTest.java`
+**File created:** `src/test/java/com/wilton/playground/core/controller/PlayerControllerGraphQlTest.java`
+**Old test deleted:** `PlayerControllerTest.java` was already removed.
 
-**Step 1: Write the full test class**
+**9 tests:** player_returnsPlayer, player_returnsNull_whenBlocked, currentPlayer_returnsPlayer, createPlayer_returnsResponse, createPlayer_returnsError_whenDuplicate, updatePlayer_returnsResponse, updatePlayer_returnsError_whenNotFound, deletePlayer_returnsResponse, deletePlayer_returnsError_whenNotFound
 
-```java
-package com.wilton.playground.core.controller;
-
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.when;
-
-import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.graphql.AbstractGraphQlTest;
-import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
-import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.core.service.PlayerService;
-import com.wilton.playground.core.service.dto.CreatePlayerRequest;
-import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
-import com.wilton.playground.user.service.BlockedUserContext;
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.autoconfigure.graphql.GraphQlTest;
-import org.springframework.core.convert.ConversionService;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-
-@GraphQlTest(PlayerController.class)
-class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
-
-    @MockitoBean
-    private PlayerService playerService;
-
-    @MockitoBean
-    private ConversionService conversionService;
-
-    @MockitoBean
-    private BlockedUserContext blockedUserContext;
-
-    // --- player query ---
-
-    @Test
-    void player_returnsPlayer() {
-        setAuthentication(createPrincipal("viewer1"));
-
-        Player player = new Player();
-        player.setId(1L);
-        PlayerGraphQLDto dto = new PlayerGraphQLDto();
-        dto.setId(1L);
-        dto.setFirstName("John");
-        dto.setLastName("Doe");
-        dto.setUserId("other-user");
-
-        when(playerService.getPlayerStrict(eq(1L), any())).thenReturn(player);
-        when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
-        when(blockedUserContext.isBlocked("viewer1", "other-user")).thenReturn(false);
-
-        graphQlTester
-                .document("{ player(id: 1) { id firstName lastName } }")
-                .execute()
-                .path("player.id")
-                .entity(String.class)
-                .isEqualTo("1")
-                .path("player.firstName")
-                .entity(String.class)
-                .isEqualTo("John")
-                .path("player.lastName")
-                .entity(String.class)
-                .isEqualTo("Doe");
-    }
-
-    @Test
-    void player_returnsNull_whenBlocked() {
-        setAuthentication(createPrincipal("viewer1"));
-
-        Player player = new Player();
-        player.setId(1L);
-        PlayerGraphQLDto dto = new PlayerGraphQLDto();
-        dto.setId(1L);
-        dto.setUserId("blocked-user");
-
-        when(playerService.getPlayerStrict(eq(1L), any())).thenReturn(player);
-        when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
-        when(blockedUserContext.isBlocked("viewer1", "blocked-user")).thenReturn(true);
-
-        graphQlTester
-                .document("{ player(id: 1) { id } }")
-                .execute()
-                .path("player")
-                .valueIsNull();
-    }
-
-    // --- currentPlayer query ---
-
-    @Test
-    void currentPlayer_returnsPlayer() {
-        var principal = createPrincipal("user1");
-        setAuthentication(principal);
-
-        Player player = new Player();
-        player.setId(1L);
-        PlayerGraphQLDto dto = new PlayerGraphQLDto();
-        dto.setId(1L);
-        dto.setFirstName("John");
-
-        when(playerService.getPlayer(any())).thenReturn(java.util.Optional.of(player));
-        when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
-
-        graphQlTester
-                .document("{ currentPlayer { id firstName } }")
-                .execute()
-                .path("currentPlayer.id")
-                .entity(String.class)
-                .isEqualTo("1");
-    }
-
-    // --- createPlayer mutation ---
-
-    @Test
-    void createPlayer_returnsResponse() {
-        setAuthentication(createPrincipal("user1"));
-
-        Player player = new Player();
-        player.setId(1L);
-        PlayerGraphQLDto playerDto = new PlayerGraphQLDto();
-        playerDto.setId(1L);
-        playerDto.setFirstName("John");
-
-        when(conversionService.convert(any(), eq(CreatePlayerRequest.class)))
-                .thenReturn(null); // controller passes this to service
-        when(playerService.createPlayer(any(), any())).thenReturn(player);
-        when(conversionService.convert(any(Player.class), eq(PlayerGraphQLDto.class)))
-                .thenReturn(playerDto);
-
-        graphQlTester
-                .document(
-                        """
-                mutation {
-                    createPlayer(input: { firstName: "John", lastName: "Doe" }) {
-                        ... on CreatePlayerResponse { player { id firstName } }
-                        ... on PlayerAlreadyExistsError { message }
-                    }
-                }
-                """)
-                .execute()
-                .path("createPlayer.player.id")
-                .entity(String.class)
-                .isEqualTo("1")
-                .path("createPlayer.player.firstName")
-                .entity(String.class)
-                .isEqualTo("John");
-    }
-
-    @Test
-    void createPlayer_returnsError_whenDuplicate() {
-        setAuthentication(createPrincipal("user1"));
-
-        when(conversionService.convert(any(), eq(CreatePlayerRequest.class)))
-                .thenReturn(null);
-        when(playerService.createPlayer(any(), any()))
-                .thenThrow(new DataIntegrityViolationException("Player already exists"));
-
-        graphQlTester
-                .document(
-                        """
-                mutation {
-                    createPlayer(input: { firstName: "John", lastName: "Doe" }) {
-                        ... on CreatePlayerResponse { player { id } }
-                        ... on PlayerAlreadyExistsError { message }
-                    }
-                }
-                """)
-                .execute()
-                .path("createPlayer.message")
-                .entity(String.class)
-                .isEqualTo("Player already exists");
-    }
-
-    // --- updatePlayer mutation ---
-
-    @Test
-    void updatePlayer_returnsResponse() {
-        setAuthentication(createPrincipal("user1"));
-
-        Player player = new Player();
-        player.setId(1L);
-        PlayerGraphQLDto playerDto = new PlayerGraphQLDto();
-        playerDto.setId(1L);
-        playerDto.setFirstName("Updated");
-
-        when(conversionService.convert(any(), eq(UpdatePlayerRequest.class)))
-                .thenReturn(null);
-        when(playerService.updatePlayer(any(), any())).thenReturn(player);
-        when(conversionService.convert(any(Player.class), eq(PlayerGraphQLDto.class)))
-                .thenReturn(playerDto);
-
-        graphQlTester
-                .document(
-                        """
-                mutation {
-                    updatePlayer(input: { id: 1, firstName: "Updated" }) {
-                        ... on UpdatePlayerResponse { player { id firstName } }
-                        ... on PlayerNotFoundError { message playerId }
-                    }
-                }
-                """)
-                .execute()
-                .path("updatePlayer.player.firstName")
-                .entity(String.class)
-                .isEqualTo("Updated");
-    }
-
-    @Test
-    void updatePlayer_returnsError_whenNotFound() {
-        setAuthentication(createPrincipal("user1"));
-
-        when(conversionService.convert(any(), eq(UpdatePlayerRequest.class)))
-                .thenReturn(null);
-        when(playerService.updatePlayer(any(), any()))
-                .thenThrow(new ResourceNotFoundException("player", "id", 99L));
-
-        graphQlTester
-                .document(
-                        """
-                mutation {
-                    updatePlayer(input: { id: 99 }) {
-                        ... on UpdatePlayerResponse { player { id } }
-                        ... on PlayerNotFoundError { message playerId }
-                    }
-                }
-                """)
-                .execute()
-                .path("updatePlayer.playerId")
-                .entity(String.class)
-                .isEqualTo("99");
-    }
-
-    // --- deletePlayer mutation ---
-
-    @Test
-    void deletePlayer_returnsResponse() {
-        setAuthentication(createPrincipal("user1"));
-
-        graphQlTester
-                .document(
-                        """
-                mutation {
-                    deletePlayer(input: { id: 1 }) {
-                        ... on DeletePlayerResponse { id }
-                        ... on PlayerNotFoundError { message }
-                    }
-                }
-                """)
-                .execute()
-                .path("deletePlayer.id")
-                .entity(String.class)
-                .isEqualTo("1");
-    }
-
-    @Test
-    void deletePlayer_returnsError_whenNotFound() {
-        setAuthentication(createPrincipal("user1"));
-
-        Mockito.doThrow(new ResourceNotFoundException("player", "id", 99L))
-                .when(playerService)
-                .deletePlayer(eq(99L), any());
-
-        graphQlTester
-                .document(
-                        """
-                mutation {
-                    deletePlayer(input: { id: 99 }) {
-                        ... on DeletePlayerResponse { id }
-                        ... on PlayerNotFoundError { message playerId }
-                    }
-                }
-                """)
-                .execute()
-                .path("deletePlayer.message")
-                .entity(String.class)
-                .matches(msg -> msg.contains("player"));
-    }
-}
-```
-
-**Step 2: Run the new test**
-
-Run: `./gradlew test --tests "com.wilton.playground.core.controller.PlayerControllerGraphQlTest"`
-Expected: All tests PASS
-
-> **Note:** If tests fail due to GraphQL argument binding or ConversionService conflicts, debug and fix. Common issues:
-> - `ConversionService` mock interfering with GraphQL argument resolution — may need `@SpyBean` or a real FormattingConversionService with selective stubbing
-> - Custom scalar types not being resolved — verify `GraphQLConfig` is imported correctly
-> - `@AuthenticationPrincipal` not resolving — verify `SecurityContextHolder` is set before `graphQlTester.execute()`
-
-**Step 3: Delete old test**
-
-Delete: `src/test/java/com/wilton/playground/core/controller/PlayerControllerTest.java`
-
-**Step 4: Run all tests**
-
-Run: `./gradlew test`
-Expected: BUILD SUCCESSFUL
-
-**Step 5: Commit**
-
-```bash
-git add src/test/java/com/wilton/playground/core/controller/
-git commit -m "replace PlayerControllerTest with @GraphQlTest version"
-```
+**Key patterns established (follow for all subsequent tasks):**
+- Import: `org.springframework.boot.graphql.test.autoconfigure.GraphQlTest` (Spring Boot 4 package)
+- Tester type: `WebGraphQlTester` (from `AbstractGraphQlTest`)
+- Mock dependencies with `@MockitoBean`
+- `setAuthentication(createPrincipal("userId"))` before each test
+- `conversionService.convert(any(), eq(RequestType.class)).thenReturn(null)` for input conversion
+- Assert ID fields as String: `.path("x.id").entity(String.class).isEqualTo("1")`
+- Union types: use `... on TypeName { fields }` fragments
 
 ---
 
@@ -793,28 +425,29 @@ Since BatchMapping methods can't be triggered in isolation (no parent query), te
 
 **Tests:**
 
-For subscriptions, `HttpGraphQlTester` does not support `executeSubscription()`. Use one of:
-- **Option A:** Inject the controller directly and test the Flux method
-- **Option B:** Use `ExecutionGraphQlService` with `GraphQlTester` wrapper
+Use `executeSubscription()` on `WebGraphQlTester` — it IS supported (it's on the base `GraphQlTester.Request` interface). This goes through the interceptor chain so `@ContextValue` resolves correctly for batch mappings.
 
-Prefer Option A for simplicity:
-
-1. `chatEvents_streamsEvents` — Mock `chatEventPublisher.getChatEventsForUser("user1")` returns `Flux.just(event)`, call `controller.chatEvents(principal)`, verify with `StepVerifier`
+1. `chatEvents_streamsEvents` — Mock `eventPublisher.events(any())` returns `Flux.just(chatMessageEvent)`, mock `conversionService.convert(...)` returns event DTO, use `executeSubscription()` with `StepVerifier`
 
 ```java
-@Autowired
-private ChatSubscriptionController controller;
-
 @Test
 void chatEvents_streamsEvents() {
-    var principal = createPrincipal("user1");
-    ChatMessageSentEventGraphQLDto event = new ChatMessageSentEventGraphQLDto();
+    setAuthentication(createPrincipal("user1"));
+
+    var chatMessageEvent = mock(ChatMessageEvent.class);
+    var eventDto = new ChatMessageSentEventGraphQLDto();
     // set event fields...
 
-    when(chatEventPublisher.getChatEventsForUser("user1"))
-            .thenReturn(Flux.just(event));
+    when(eventPublisher.events(any())).thenReturn(Flux.just(chatMessageEvent));
+    when(conversionService.convert(any(ChatMessageEvent.class), eq(ChatEventGraphQLDto.class)))
+            .thenReturn(eventDto);
 
-    StepVerifier.create(controller.chatEvents(principal))
+    Flux<ChatEventGraphQLDto> result = webGraphQlTester
+            .document("subscription { chatEvents { __typename ... on ChatMessageSentEvent { chatRoomId } } }")
+            .executeSubscription()
+            .toFlux("chatEvents", ChatEventGraphQLDto.class);
+
+    StepVerifier.create(result)
             .expectNextCount(1)
             .verifyComplete();
 }
@@ -863,7 +496,33 @@ mutation { readNotifications(input: { notificationIds: [1, 2, 3] }) { ... on Rea
 
 **Tests:**
 
-1. `notificationEvents_streamsEvents` — Same pattern as Task 13 (direct method invocation with StepVerifier)
+Use `executeSubscription()` on `WebGraphQlTester` — same pattern as Task 13.
+
+1. `notificationEvents_streamsEvents` — Mock `eventPublisher.events(any())` returns `Flux.just(notificationEvent)`, mock `conversionService.convert(...)` returns event DTO, use `executeSubscription()` with `StepVerifier`
+
+```java
+@Test
+void notificationEvents_streamsEvents() {
+    setAuthentication(createPrincipal("user1"));
+
+    var notificationEvent = mock(NotificationEvent.class);
+    var eventDto = new NotificationEventGraphQLDto();
+    // set event fields...
+
+    when(eventPublisher.events(any())).thenReturn(Flux.just(notificationEvent));
+    when(conversionService.convert(any(NotificationEvent.class), eq(NotificationEventGraphQLDto.class)))
+            .thenReturn(eventDto);
+
+    Flux<NotificationEventGraphQLDto> result = webGraphQlTester
+            .document("subscription { notificationEvents { __typename notificationId } }")
+            .executeSubscription()
+            .toFlux("notificationEvents", NotificationEventGraphQLDto.class);
+
+    StepVerifier.create(result)
+            .expectNextCount(1)
+            .verifyComplete();
+}
+```
 
 **Step 1-4:** Write, run, fix, commit: `"add NotificationSubscriptionControllerGraphQlTest"`
 
@@ -1025,7 +684,18 @@ Mutations return union types. The mock determines which branch the controller re
 
 ### Subscription Testing
 
-`HttpGraphQlTester` does not support `executeSubscription()`. Test subscription controllers by injecting the controller directly and verifying the returned `Flux` with `StepVerifier`.
+`executeSubscription()` IS available on all `GraphQlTester` types (including `WebGraphQlTester`) — it's on the base `GraphQlTester.Request` interface. Use it with `StepVerifier` to test `@SubscriptionMapping` controllers:
+
+```java
+Flux<EventDto> result = webGraphQlTester
+        .document("subscription { events { __typename } }")
+        .executeSubscription()
+        .toFlux("events", EventDto.class);
+
+StepVerifier.create(result).expectNextCount(1).verifyComplete();
+```
+
+**Note:** There is no `@AutoConfigureWebSocketGraphQlTester`. For full WebSocket integration tests, use `@SpringBootTest(webEnvironment = RANDOM_PORT)` and manually create `WebSocketGraphQlTester` with `ReactorNettyWebSocketClient`. For `@GraphQlTest` slice tests, `executeSubscription()` executes directly against `ExecutionGraphQlService` without WebSocket transport — this is sufficient for testing subscription controller logic.
 
 ### Multi-Controller Loading
 
