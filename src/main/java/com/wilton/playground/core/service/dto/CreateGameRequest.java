@@ -9,6 +9,7 @@ import java.time.Instant;
 public class CreateGameRequest {
     private Instant startDate;
     private SportType sportType;
+    private String description;
     private GameMetadataRequest metadata;
     private Location location;
     private GameVisibility visibility = GameVisibility.PUBLIC;
@@ -28,6 +29,14 @@ public class CreateGameRequest {
 
     public void setSportType(SportType sportType) {
         this.sportType = sportType;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
     }
 
     public GameMetadataRequest getMetadata() {

@@ -10,6 +10,7 @@ import org.springframework.graphql.data.ArgumentValue;
 
 public record UpdateGameInputGraphQLDto(
         @NotNull Long id,
+        ArgumentValue<String> description,
         ArgumentValue<Instant> startDate,
         ArgumentValue<LocationInputGraphQLDto> location,
         ArgumentValue<GameMetadataInputGraphQLDto> metadata,

@@ -21,6 +21,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         if (source.basketball() != null) {
             destination.setSportType(SportType.BASKETBALL);
             destination.setStartDate(source.basketball().startDate());
+            destination.setDescription(source.basketball().description());
             destination.setMetadata(new BasketballGameMetadataRequest(
                     source.basketball().metadata().subtype(),
                     source.basketball().metadata().periods()));
@@ -35,6 +36,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         } else if (source.football() != null) {
             destination.setSportType(SportType.FOOTBALL);
             destination.setStartDate(source.football().startDate());
+            destination.setDescription(source.football().description());
             destination.setMetadata(new FootballGameMetadataRequest(
                     source.football().metadata().subtype(),
                     source.football().metadata().periods()));
@@ -49,6 +51,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         } else if (source.tennis() != null) {
             destination.setSportType(SportType.TENNIS);
             destination.setStartDate(source.tennis().startDate());
+            destination.setDescription(source.tennis().description());
             destination.setMetadata(new TennisGameMetadataRequest(
                     source.tennis().metadata().subtype(),
                     source.tennis().metadata().bestOf(),

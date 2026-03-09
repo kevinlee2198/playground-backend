@@ -153,6 +153,7 @@ public class GameServiceImpl implements GameService {
         Game gameToSave = new Game();
         gameToSave.setStartDate(request.getStartDate());
         gameToSave.setSportType(request.getSportType());
+        gameToSave.setDescription(request.getDescription());
         validateSportSubtype(gameToSave.getSportType(), request.getMetadata().getSubtype());
         gameToSave.setVisibility(request.getVisibility());
         gameToSave.setStatEntryMode(request.getStatEntryMode());
@@ -220,6 +221,7 @@ public class GameServiceImpl implements GameService {
 
         callIfNotOmitted(request.getVisibility(), game::setVisibility);
         callIfNotOmitted(request.getStatEntryMode(), game::setStatEntryMode);
+        callIfNotOmitted(request.getDescription(), game::setDescription);
 
         return gameRepository.save(game);
     }

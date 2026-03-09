@@ -10,6 +10,7 @@ import java.time.Instant;
 
 public class GameGraphQLDto implements HasLocationGraphQLDto {
     private Long id;
+    private String description;
     private Instant startDate;
     private Instant endDate;
     private SportType sportType;
@@ -26,6 +27,14 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
     }
 
     public Instant getStartDate() {

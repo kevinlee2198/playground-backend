@@ -8,6 +8,7 @@ import java.time.Instant;
 
 public record CreateTennisGameInputGraphQLDto(
         @NotNull Instant startDate,
+        String description,
         @NotNull CreateTennisGameMetadataInputGraphQLDto metadata,
         LocationInputGraphQLDto location,
         GameVisibility visibility,

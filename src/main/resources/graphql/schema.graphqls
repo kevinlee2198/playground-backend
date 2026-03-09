@@ -367,7 +367,7 @@ type Mutation {
   """
   Remove a user from the chat room
   """
-  removeChatRoomMember(input: RemoveChatRoomMemberInput !): RemoveChatRoomMemberResult!
+  removeChatRoomMember(input: RemoveChatRoomMemberInput!): RemoveChatRoomMemberResult!
   """
   Rename a group chat room. Only the Owner or Admin may rename.
   """

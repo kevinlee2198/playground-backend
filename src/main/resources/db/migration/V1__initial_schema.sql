@@ -90,6 +90,7 @@ CREATE TABLE game
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_seq'),
     sport_type         TEXT        NOT NULL,
     game_status        TEXT        NOT NULL,
+    description        TEXT,
     start_date         TIMESTAMPTZ NOT NULL,
     end_date           TIMESTAMPTZ,
     location_id        BIGINT,

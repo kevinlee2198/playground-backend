@@ -145,6 +145,7 @@ type ChatRoomMemberConnection implements Connection {
 interface ChatRoom implements Node {
     id: ID!
     createdDate: DateTime!
+    lastModifiedDate: DateTime!
     """
     Members of the room
     """
@@ -170,6 +171,7 @@ interface ChatRoom implements Node {
 type DirectMessageChatRoom implements ChatRoom & Node {
     id: ID!
     createdDate: DateTime!
+    lastModifiedDate: DateTime!
     members(
         first: Int
         after: String
@@ -192,6 +194,7 @@ type GroupChatRoom implements ChatRoom & Node {
     id: ID!
     name: String!
     createdDate: DateTime!
+    lastModifiedDate: DateTime!
     members(
         first: Int
         after: String

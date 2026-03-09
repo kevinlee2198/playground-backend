@@ -180,6 +180,10 @@ A game for a sport.
 """
 type Game implements Node & HasLocation {
   id: ID!
+  """
+  Optional free-text description or notes for the game (e.g., "bring your own ball", "meet at court 3").
+  """
+  description: String
   startDate: DateTime!
   endDate: DateTime
   sportType: SportType!
@@ -686,6 +690,7 @@ Create a basketball game
 """
 input CreateBasketballGameInput {
   startDate: DateTime!
+  description: String
   location: LocationInput
   metadata: CreateBasketballGameMetadataInput!
   """
@@ -703,6 +708,7 @@ Create a football game
 """
 input CreateFootballGameInput {
   startDate: DateTime!
+  description: String
   location: LocationInput
   metadata: CreateFootballGameMetadataInput!
   visibility: GameVisibility
@@ -714,6 +720,7 @@ Create a tennis game
 """
 input CreateTennisGameInput {
   startDate: DateTime!
+  description: String
   location: LocationInput
   metadata: CreateTennisGameMetadataInput!
   visibility: GameVisibility
@@ -722,6 +729,7 @@ input CreateTennisGameInput {
 
 input UpdateGameInput {
   id: ID!
+  description: String
   startDate: DateTime
   location: LocationInput
   """

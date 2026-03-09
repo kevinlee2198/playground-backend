@@ -5,6 +5,7 @@ import java.time.Instant;
 public abstract class ChatRoomGraphQLDto {
     private Long id;
     private Instant createdDate;
+    private Instant lastModifiedDate;
 
     public Long getId() {
         return id;
@@ -20,5 +21,13 @@ public abstract class ChatRoomGraphQLDto {
 
     public void setCreatedDate(Instant createdDate) {
         this.createdDate = createdDate;
+    }
+
+    public Instant getLastModifiedDate() {
+        return lastModifiedDate;
+    }
+
+    public void setLastModifiedDate(Instant lastModifiedDate) {
+        this.lastModifiedDate = lastModifiedDate;
     }
 }

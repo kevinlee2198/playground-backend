@@ -55,6 +55,9 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Enumerated(value = EnumType.STRING)
     private SportType sportType;
 
+    @Column(name = "description")
+    private String description;
+
     @NotNull
     @Column(name = "game_status")
     @Enumerated(value = EnumType.STRING)
@@ -159,6 +162,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setSportType(SportType sportType) {
         this.sportType = sportType;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
     }
 
     public GameStatus getGameStatus() {

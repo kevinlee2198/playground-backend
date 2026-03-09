@@ -11,6 +11,7 @@ public class GroupChatRoomToGroupChatRoomGraphQLDto implements Converter<GroupCh
         destination.setId(source.getId());
         destination.setName(source.getName());
         destination.setCreatedDate(source.getCreatedDate());
+        destination.setLastModifiedDate(source.getLastModifiedDate());
         return destination;
     }
 }

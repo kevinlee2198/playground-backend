@@ -8,6 +8,7 @@ import org.springframework.graphql.data.ArgumentValue;
 
 public class UpdateGameRequest {
     private Long id;
+    private ArgumentValue<String> description = ArgumentValue.omitted();
     private ArgumentValue<Instant> startDate = ArgumentValue.omitted();
     private ArgumentValue<Instant> endDate = ArgumentValue.omitted();
     private ArgumentValue<Location> location = ArgumentValue.omitted();
@@ -21,6 +22,14 @@ public class UpdateGameRequest {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public ArgumentValue<String> getDescription() {
+        return description;
+    }
+
+    public void setDescription(ArgumentValue<String> description) {
+        this.description = description;
     }
 
     public ArgumentValue<Instant> getStartDate() {
