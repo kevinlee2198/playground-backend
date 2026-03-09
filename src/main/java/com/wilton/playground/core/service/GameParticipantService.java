@@ -73,8 +73,9 @@ public interface GameParticipantService {
     List<IndividualParticipant> updateIndividualParticipants(
             List<UpdateIndividualParticipantRequest> requests, PlaygroundPrincipal principal);
 
-    Optional<IndividualParticipant> deleteIndividualParticipant(
-            Long gameId, Long playerId, PlaygroundPrincipal principal);
+    Optional<IndividualParticipant> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal);
+
+    List<IndividualParticipant> deleteIndividualParticipants(Set<Long> ids, PlaygroundPrincipal principal);
 
     Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal);
 

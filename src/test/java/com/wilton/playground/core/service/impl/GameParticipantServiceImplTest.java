@@ -610,13 +610,13 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             Player player = createPlayer(10L, "player-user-1");
             IndividualParticipant ip = createIndividualParticipant(100L, game, player);
-            when(individualParticipantRepository.findWithPlayerAndGameByGame_IdAndPlayer_Id(1L, 10L))
+            when(individualParticipantRepository.findWithPlayerAndGameById(100L))
                     .thenReturn(Optional.of(ip));
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
             Optional<IndividualParticipant> result =
-                    service.deleteIndividualParticipant(1L, 10L, createPrincipal("user1"));
+                    service.deleteIndividualParticipant(100L, createPrincipal("user1"));
 
             assertTrue(result.isPresent());
             verify(individualParticipantRepository).delete(ip);
@@ -627,26 +627,95 @@ public class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             Player player = createPlayer(10L, "player-user-1");
             IndividualParticipant ip = createIndividualParticipant(100L, game, player);
-            when(individualParticipantRepository.findWithPlayerAndGameByGame_IdAndPlayer_Id(1L, 10L))
+            when(individualParticipantRepository.findWithPlayerAndGameById(100L))
                     .thenReturn(Optional.of(ip));
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.DELETE);
 
             assertThrows(
                     AccessDeniedException.class,
-                    () -> service.deleteIndividualParticipant(1L, 10L, createPrincipal("user1")));
+                    () -> service.deleteIndividualParticipant(100L, createPrincipal("user1")));
         }
 
         @Test
         void notFound_returnsEmpty() {
-            when(individualParticipantRepository.findWithPlayerAndGameByGame_IdAndPlayer_Id(1L, 999L))
+            when(individualParticipantRepository.findWithPlayerAndGameById(999L))
                     .thenReturn(Optional.empty());
 
             Optional<IndividualParticipant> result =
-                    service.deleteIndividualParticipant(1L, 999L, createPrincipal("user1"));
+                    service.deleteIndividualParticipant(999L, createPrincipal("user1"));
 
             assertTrue(result.isEmpty());
             verify(individualParticipantRepository, never()).delete(any());
+        }
+    }
+
+    @Nested
+    class DeleteIndividualParticipants {
+
+        @Test
+        void deletesAll() {
+            Game game = createGame(1L, "organizer1");
+            Player player1 = createPlayer(10L, "player-user-1");
+            Player player2 = createPlayer(11L, "player-user-2");
+            IndividualParticipant ip1 = createIndividualParticipant(100L, game, player1);
+            IndividualParticipant ip2 = createIndividualParticipant(101L, game, player2);
+            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(Set.of(100L, 101L)))
+                    .thenReturn(List.of(ip1, ip2));
+            stubOwnershipResolve(1L, "organizer1");
+            stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            List<IndividualParticipant> result =
+                    service.deleteIndividualParticipants(Set.of(100L, 101L), createPrincipal("user1"));
+
+            assertEquals(2, result.size());
+            verify(individualParticipantRepository).deleteAll(List.of(ip1, ip2));
+        }
+
+        @Test
+        void batchDenied_throwsAccessDeniedException() {
+            Game game = createGame(1L, "organizer1");
+            Player player = createPlayer(10L, "player-user-1");
+            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
+            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(Set.of(100L)))
+                    .thenReturn(List.of(ip));
+            stubOwnershipResolve(1L, "organizer1");
+            stubBatchPermissionDenied(PlaygroundResourceAction.DELETE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.deleteIndividualParticipants(Set.of(100L), createPrincipal("user1")));
+        }
+
+        @Test
+        void endsLivestreamsForAllPlayers() {
+            Game game = createGame(1L, "organizer1");
+            Player player1 = createPlayer(10L, "player-user-1");
+            Player player2 = createPlayer(11L, "player-user-2");
+            IndividualParticipant ip1 = createIndividualParticipant(100L, game, player1);
+            IndividualParticipant ip2 = createIndividualParticipant(101L, game, player2);
+            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(Set.of(100L, 101L)))
+                    .thenReturn(List.of(ip1, ip2));
+            stubOwnershipResolve(1L, "organizer1");
+            stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            service.deleteIndividualParticipants(Set.of(100L, 101L), createPrincipal("user1"));
+
+            verify(livestreamService)
+                    .endLivestreamByUserAndGame(eq("player-user-1"), eq(1L), any(PlaygroundPrincipal.class));
+            verify(livestreamService)
+                    .endLivestreamByUserAndGame(eq("player-user-2"), eq(1L), any(PlaygroundPrincipal.class));
+        }
+
+        @Test
+        void notFound_returnsEmpty() {
+            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(Set.of(999L)))
+                    .thenReturn(List.of());
+
+            List<IndividualParticipant> result =
+                    service.deleteIndividualParticipants(Set.of(999L), createPrincipal("user1"));
+
+            assertTrue(result.isEmpty());
         }
     }
 

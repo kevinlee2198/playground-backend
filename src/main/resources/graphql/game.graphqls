@@ -485,8 +485,7 @@ input RemoveTeamInstanceInput {
 Remove an individual participant from a game.
 """
 input RemoveIndividualParticipantInput {
-  gameId: ID!
-  playerId: ID!
+  id: ID!
 }
 
 """
@@ -517,8 +516,7 @@ input RemoveTeamInstancesInput {
 Remove multiple individual participants from a game.
 """
 input RemoveIndividualParticipantsInput {
-  gameId: ID!
-  playerIds: [ID!]!
+  ids: [ID!]!
 }
 
 """

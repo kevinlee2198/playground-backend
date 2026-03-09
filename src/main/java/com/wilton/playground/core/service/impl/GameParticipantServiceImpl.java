@@ -377,10 +377,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional
-    public Optional<IndividualParticipant> deleteIndividualParticipant(
-            Long gameId, Long playerId, PlaygroundPrincipal principal) {
+    public Optional<IndividualParticipant> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal) {
         Optional<IndividualParticipant> participantOptional =
-                individualParticipantRepository.findWithPlayerAndGameByGame_IdAndPlayer_Id(gameId, playerId);
+                individualParticipantRepository.findWithPlayerAndGameById(id);
         if (participantOptional.isEmpty()) {
             return participantOptional;
         }
@@ -405,6 +404,40 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         }
 
         return participantOptional;
+    }
+
+    @Override
+    @Transactional
+    public List<IndividualParticipant> deleteIndividualParticipants(Set<Long> ids, PlaygroundPrincipal principal) {
+        List<IndividualParticipant> participants = individualParticipantRepository.findWithPlayerAndGameByIdIn(ids);
+
+        Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
+        for (IndividualParticipant ip : participants) {
+            ownershipMap.computeIfAbsent(ip.getGame().getId(), gameOwnershipResolver::resolve);
+        }
+
+        assertBatchPermitted(
+                permissionService,
+                principal,
+                INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
+                participants,
+                PlaygroundResourceAction.DELETE,
+                ip -> individualParticipantEnricher(
+                        ip.getGame(), ownershipMap.get(ip.getGame().getId()), ip.getPlayer()),
+                "User cannot delete all requested individual participants. Batch operations require authorization for every item.");
+
+        participants.forEach(participant -> {
+            Player player = participant.getPlayer();
+            if (player.getPlaygroundUser() != null) {
+                livestreamService.endLivestreamByUserAndGame(
+                        player.getPlaygroundUser().getId(),
+                        participant.getGame().getId(),
+                        principal);
+            }
+        });
+
+        individualParticipantRepository.deleteAll(participants);
+        return participants;
     }
 
     @Override

@@ -2,7 +2,7 @@
 Filter for box scores by game and/or player.
 At least one of gameIds or playerIds must be provided.
 """
-input GameIdsAndPlayerIdsInput {
+input BasketballBoxScoreFilterInput {
     gameIds: [ID!]
     playerIds: [ID!]
 }
@@ -61,7 +61,28 @@ input BoxScoreSortInput {
 }
 
 input SaveBasketballBoxScoresInput {
-    basketballBoxScores: [SaveBasketballBoxScoreInput!]!
+    gameId: ID!
+    basketballBoxScores: [SaveBasketballBoxScoreData!]!
+}
+
+"""
+Box score data for a single player within a bulk save (gameId is at parent level).
+"""
+input SaveBasketballBoxScoreData {
+    playerId: ID!
+    defensiveRebounds: Int
+    offensiveRebounds: Int
+    assists: Int
+    steals: Int
+    blocks: Int
+    turnovers: Int
+    personalFouls: Int
+    threePointersMade: Int
+    threePointersAttempted: Int
+    twoPointersMade: Int
+    twoPointersAttempted: Int
+    freeThrowsMade: Int
+    freeThrowsAttempted: Int
 }
 
 input SaveBasketballBoxScoreInput {

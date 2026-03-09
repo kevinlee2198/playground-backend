@@ -9,9 +9,9 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
+import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreFilterInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreSortInputGraphQLDto;
-import com.wilton.playground.statistic.controller.dto.GameIdsAndPlayerIdsInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveBasketballBoxScoreInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveBasketballBoxScoreResponseGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveBasketballBoxScoresInputGraphQLDto;
@@ -59,7 +59,7 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
 
     @QueryMapping
     public Window<BasketballBoxScoreGraphQLDto> basketballBoxScores(
-            @Argument GameIdsAndPlayerIdsInputGraphQLDto input,
+            @Argument BasketballBoxScoreFilterInputGraphQLDto input,
             @Argument List<BasketballBoxScoreSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
@@ -119,8 +119,10 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
             @Argument SaveBasketballBoxScoresInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
+            Long gameId = input.gameId();
             Set<BasketballBoxScoreSaveRequest> saveRequests = input.basketballBoxScores().stream()
                     .map(dto -> conversionService.convert(dto, BasketballBoxScoreSaveRequest.class))
+                    .peek(req -> req.setGameId(gameId))
                     .collect(Collectors.toSet());
             List<BasketballBoxScore> boxScores = basketballBoxScoreService.saveBoxScores(saveRequests, principal);
             SaveBasketballBoxScoresResponseGraphQLDto response = new SaveBasketballBoxScoresResponseGraphQLDto();

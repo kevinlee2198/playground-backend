@@ -46,7 +46,7 @@ interface HasLocation {
   location: Location
 }
 
-type Location {
+type Location implements Node {
   id: ID!
   name: String
   address: Address!
@@ -73,10 +73,10 @@ input LocationInput {
 }
 
 input AddressInput {
-  street: String
-  city: String
-  state: String
-  postalCode: String
+  street: String!
+  city: String!
+  state: String!
+  postalCode: String!
   country: String!
 }
 
@@ -191,7 +191,7 @@ type Query {
   Query and filter basketball box scores
   """
   basketballBoxScores(
-    input: GameIdsAndPlayerIdsInput!
+    input: BasketballBoxScoreFilterInput!
     sort: [BoxScoreSortInput!]
     first: Int
     after: String

@@ -381,9 +381,9 @@ public class GameParticipantController {
             Long id = null;
             if (input.individual() != null) {
                 Optional<IndividualParticipant> deleted = gameParticipantService.deleteIndividualParticipant(
-                        input.individual().gameId(), input.individual().playerId(), principal);
+                        input.individual().id(), principal);
                 if (deleted.isPresent()) {
-                    id = input.individual().playerId();
+                    id = deleted.get().getId();
                 }
             } else {
                 Optional<TeamInstance> deleted = gameParticipantService.deleteTeamInstance(
@@ -412,11 +412,9 @@ public class GameParticipantController {
             List<Long> ids = new ArrayList<>();
 
             if (input.individuals() != null) {
-                for (Long playerId : input.individuals().playerIds()) {
-                    Optional<IndividualParticipant> deleted = gameParticipantService.deleteIndividualParticipant(
-                            input.individuals().gameId(), playerId, principal);
-                    deleted.ifPresent(individualParticipant -> ids.add(individualParticipant.getId()));
-                }
+                List<IndividualParticipant> deleted = gameParticipantService.deleteIndividualParticipants(
+                        input.individuals().ids(), principal);
+                ids.addAll(deleted.stream().map(IndividualParticipant::getId).toList());
             } else {
                 List<TeamInstance> deleted = gameParticipantService.deleteTeamInstances(
                         input.teamInstances().ids(), principal);
