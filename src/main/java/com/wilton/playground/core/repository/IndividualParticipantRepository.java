@@ -1,7 +1,6 @@
 package com.wilton.playground.core.repository;
 
 import com.wilton.playground.core.domain.IndividualParticipant;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Limit;
@@ -23,11 +22,10 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
     Optional<IndividualParticipant> findWithPlayerAndGameById(Long id);
 
     @EntityGraph(attributePaths = {"player", "player.playgroundUser", "game"})
-    List<IndividualParticipant> findWithPlayerAndGameByIdIn(Set<Long> ids);
+    Window<IndividualParticipant> findWithPlayerAndGameByIdIn(
+            Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     Window<IndividualParticipant> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
-
-    void deleteByGame_IdAndPlayer_Id(Long gameId, Long playerId);
 
     @Query(
             """

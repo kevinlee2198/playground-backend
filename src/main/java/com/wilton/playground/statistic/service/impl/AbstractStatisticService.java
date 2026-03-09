@@ -135,10 +135,12 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
         // Resolve player -> user ID mapping for target_player_user_id
         Set<Long> allPlayerIds = saveRequests.stream().map(S::getPlayerId).collect(Collectors.toSet());
-        Map<Long, String> playerIdToUserId = playerRepository.findWithUserByIdIn(allPlayerIds).stream()
-                .filter(p -> p.getPlaygroundUser() != null)
-                .collect(Collectors.toMap(
-                        Player::getId, p -> p.getPlaygroundUser().getId()));
+        var s = Scrollable.ofSize(allPlayerIds.size());
+        Map<Long, String> playerIdToUserId =
+                playerRepository.findWithUserByIdIn(allPlayerIds, s.position(), s.limit(), s.sort()).stream()
+                        .filter(p -> p.getPlaygroundUser() != null)
+                        .collect(Collectors.toMap(
+                                Player::getId, p -> p.getPlaygroundUser().getId()));
 
         // 2. Validate that all players are actually in the games
         for (Map.Entry<Long, Set<Long>> entry : gameIdToPlayerIds.entrySet()) {

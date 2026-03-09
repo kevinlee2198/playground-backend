@@ -125,7 +125,10 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional
     public List<Notification> readNotifications(Set<Long> ids, PlaygroundPrincipal principal) {
-        List<Notification> notifications = notificationRepository.findByIdInAndUser_Id(ids, principal.id());
+        var s = Scrollable.ofSize(ids.size());
+        List<Notification> notifications = notificationRepository
+                .findByIdInAndUser_Id(ids, principal.id(), s.position(), s.limit(), s.sort())
+                .getContent();
         notifications.forEach(Notification::read);
         return notificationRepository.saveAll(notifications);
     }

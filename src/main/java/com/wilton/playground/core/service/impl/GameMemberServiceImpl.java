@@ -158,7 +158,8 @@ public class GameMemberServiceImpl implements GameMemberService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, GameRole> getMembersByGameIds(Set<Long> gameIds, String userId) {
-        return gameMemberRepository.findByGameIdInAndUserId(gameIds, userId).stream()
+        var s = Scrollable.ofSize(gameIds.size());
+        return gameMemberRepository.findByGameIdInAndUserId(gameIds, userId, s.position(), s.limit(), s.sort()).stream()
                 .collect(Collectors.toMap(m -> m.getGame().getId(), GameMember::getRole));
     }
 }

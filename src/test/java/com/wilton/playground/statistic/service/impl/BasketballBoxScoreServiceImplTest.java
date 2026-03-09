@@ -419,7 +419,8 @@ public class BasketballBoxScoreServiceImplTest {
         when(gameOwnershipResolver.resolve(game.getId()))
                 .thenReturn(new GameOwnershipResolver.GameOwnership(game.getCreatedBy(), List.of()));
         when(playerRepository.getReferenceById(player.getId())).thenReturn(player);
-        when(playerRepository.findWithUserByIdIn(Set.of(player.getId()))).thenReturn(List.of(player));
+        when(playerRepository.findWithUserByIdIn(eq(Set.of(player.getId())), any(), any(), any()))
+                .thenReturn(Window.from(List.of(player), p -> ScrollPosition.offset()));
         when(basketballBoxScoreRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class)))
                 .thenReturn(List.of());
     }

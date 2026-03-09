@@ -210,9 +210,11 @@ public class LivestreamServiceImpl implements LivestreamService {
     @Override
     @Transactional
     public void endLivestreamsByGame(Long gameId, PlaygroundPrincipal principal) {
-        List<Livestream> liveStreams = livestreamRepository.findByGame_IdAndStatus(gameId, LivestreamStatus.LIVE);
+        var s = Scrollable.unbounded();
+        Window<Livestream> liveStreams = livestreamRepository.findByGame_IdAndStatus(
+                gameId, LivestreamStatus.LIVE, s.position(), s.limit(), s.sort());
         liveStreams.forEach(ls -> ls.setStatus(LivestreamStatus.COMPLETE));
-        livestreamRepository.saveAll(liveStreams);
+        livestreamRepository.saveAll(liveStreams.getContent());
     }
 
     @Override

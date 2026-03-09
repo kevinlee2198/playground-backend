@@ -49,7 +49,6 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -115,7 +114,10 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
         return () -> {
-            List<ChatRoomMember> members = chatRoomMemberRepository.findByChatRoomId(chatRoomId);
+            var s = Scrollable.unbounded();
+            var members = chatRoomMemberRepository
+                    .findByChatRoomId(chatRoomId, s.position(), s.limit(), s.sort())
+                    .getContent();
             return ResourceAttributeEnrichers.chatRoomMemberList(
                             members, m -> m.getUser().getId(), ChatRoomMember::getRole)
                     .enrich();
@@ -519,7 +521,8 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     private Optional<DirectMessageChatRoom> findDirectMessageBetweenUsers(String userId1, String userId2) {
-        return directMessageChatRoomRepository.findByMembersUserId(userId1).stream()
+        var s = Scrollable.unbounded();
+        return directMessageChatRoomRepository.findByMembersUserId(userId1, s.position(), s.limit(), s.sort()).stream()
                 .filter(chatRoom -> chatRoom.getMembers().stream()
                         .anyMatch(member -> member.getUser().getId().equals(userId2)))
                 .findFirst();

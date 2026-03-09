@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -414,8 +415,8 @@ public class LivestreamServiceImplTest {
             Game game = createGame(1L, "organizer1");
             Livestream ls1 = createLivestream(10L, game, "user1");
             Livestream ls2 = createLivestream(11L, game, "user2");
-            when(livestreamRepository.findByGame_IdAndStatus(1L, LivestreamStatus.LIVE))
-                    .thenReturn(List.of(ls1, ls2));
+            when(livestreamRepository.findByGame_IdAndStatus(eq(1L), eq(LivestreamStatus.LIVE), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(ls1, ls2), p -> ScrollPosition.offset()));
             when(livestreamRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
 
             service.endLivestreamsByGame(1L, createPrincipal("system"));
@@ -427,8 +428,8 @@ public class LivestreamServiceImplTest {
 
         @Test
         void noActiveLivestreams_savesEmptyList() {
-            when(livestreamRepository.findByGame_IdAndStatus(1L, LivestreamStatus.LIVE))
-                    .thenReturn(List.of());
+            when(livestreamRepository.findByGame_IdAndStatus(eq(1L), eq(LivestreamStatus.LIVE), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
             when(livestreamRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
 
             service.endLivestreamsByGame(1L, createPrincipal("system"));

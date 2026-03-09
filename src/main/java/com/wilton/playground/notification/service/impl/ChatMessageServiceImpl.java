@@ -45,7 +45,6 @@ import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -107,7 +106,10 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
         return () -> {
-            List<ChatRoomMember> members = chatRoomMemberRepository.findByChatRoomId(chatRoomId);
+            var s = Scrollable.unbounded();
+            var members = chatRoomMemberRepository
+                    .findByChatRoomId(chatRoomId, s.position(), s.limit(), s.sort())
+                    .getContent();
             return ResourceAttributeEnrichers.chatRoomMemberList(
                             members, m -> m.getUser().getId(), ChatRoomMember::getRole)
                     .enrich();

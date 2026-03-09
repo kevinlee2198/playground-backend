@@ -2,7 +2,6 @@ package com.wilton.playground.core.repository;
 
 import com.wilton.playground.core.domain.TeamInstance;
 import jakarta.persistence.LockModeType;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Limit;
@@ -20,13 +19,14 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     Window<TeamInstance> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
     @EntityGraph(attributePaths = "players")
-    List<TeamInstance> findAllByIdIn(Set<Long> ids);
+    Window<TeamInstance> findAllByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     @EntityGraph(attributePaths = {"players", "players.playgroundUser"})
-    List<TeamInstance> findWithPlayersAndUsersByIdIn(Set<Long> ids);
+    Optional<TeamInstance> findWithPlayersAndUsersById(Long id);
 
     @EntityGraph(attributePaths = {"game", "players", "players.playgroundUser"})
-    List<TeamInstance> findWithGameAndPlayersAndUsersByIdIn(Set<Long> ids);
+    Window<TeamInstance> findWithGameAndPlayersAndUsersByIdIn(
+            Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     boolean existsByGame_IdAndPlayers_Id(Long gameId, Long playerId);
 
@@ -41,17 +41,11 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     Set<Long> findPlayerIdsInGame(@Param("gameId") Long gameId, @Param("playerIds") Set<Long> playerIds);
 
     @EntityGraph(attributePaths = "game")
-    List<TeamInstance> findWithGameByIdIn(Set<Long> ids);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<TeamInstance> findWithLockById(Long id);
+    Window<TeamInstance> findWithGameByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @EntityGraph(attributePaths = {"players", "players.playgroundUser"})
     Optional<TeamInstance> findWithLockAndPlayersAndUsersById(Long id);
-
-    @Query(value = "SELECT COUNT(*) FROM team_player WHERE team_id = :teamId", nativeQuery = true)
-    int countPlayersByTeamInstanceId(@Param("teamId") Long teamId);
 
     boolean existsByIdAndPlayers_Id(Long id, Long playerId);
 

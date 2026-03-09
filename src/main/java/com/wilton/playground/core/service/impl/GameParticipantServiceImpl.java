@@ -246,7 +246,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public List<TeamInstance> updateTeamInstances(
             List<UpdateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
         Set<Long> ids = requests.stream().map(UpdateTeamInstanceRequest::getId).collect(Collectors.toSet());
-        List<TeamInstance> teamInstances = teamInstanceRepository.findWithGameByIdIn(ids);
+        var s = Scrollable.ofSize(ids.size());
+        List<TeamInstance> teamInstances = teamInstanceRepository
+                .findWithGameByIdIn(ids, s.position(), s.limit(), s.sort())
+                .getContent();
 
         Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
         for (TeamInstance ti : teamInstances) {
@@ -341,8 +344,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             List<UpdateIndividualParticipantRequest> requests, PlaygroundPrincipal principal) {
         Set<Long> ids =
                 requests.stream().map(UpdateIndividualParticipantRequest::getId).collect(Collectors.toSet());
-        List<IndividualParticipant> individualParticipants =
-                individualParticipantRepository.findWithPlayerAndGameByIdIn(ids);
+        var s = Scrollable.ofSize(ids.size());
+        List<IndividualParticipant> individualParticipants = individualParticipantRepository
+                .findWithPlayerAndGameByIdIn(ids, s.position(), s.limit(), s.sort())
+                .getContent();
 
         Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
         for (IndividualParticipant ip : individualParticipants) {
@@ -409,7 +414,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public List<IndividualParticipant> deleteIndividualParticipants(Set<Long> ids, PlaygroundPrincipal principal) {
-        List<IndividualParticipant> participants = individualParticipantRepository.findWithPlayerAndGameByIdIn(ids);
+        var s = Scrollable.ofSize(ids.size());
+        List<IndividualParticipant> participants = individualParticipantRepository
+                .findWithPlayerAndGameByIdIn(ids, s.position(), s.limit(), s.sort())
+                .getContent();
 
         Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
         for (IndividualParticipant ip : participants) {
@@ -443,11 +451,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal) {
-        List<TeamInstance> teamInstances = teamInstanceRepository.findWithPlayersAndUsersByIdIn(Set.of(id));
-        if (teamInstances.isEmpty()) {
+        Optional<TeamInstance> teamInstanceOpt = teamInstanceRepository.findWithPlayersAndUsersById(id);
+        if (teamInstanceOpt.isEmpty()) {
             return Optional.empty();
         }
-        TeamInstance teamInstance = teamInstances.getFirst();
+        TeamInstance teamInstance = teamInstanceOpt.get();
         Game game = teamInstance.getGame();
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
@@ -473,7 +481,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
-        List<TeamInstance> teamInstances = teamInstanceRepository.findWithGameAndPlayersAndUsersByIdIn(ids);
+        var s = Scrollable.ofSize(ids.size());
+        List<TeamInstance> teamInstances = teamInstanceRepository
+                .findWithGameAndPlayersAndUsersByIdIn(ids, s.position(), s.limit(), s.sort())
+                .getContent();
 
         Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
         for (TeamInstance ti : teamInstances) {
@@ -524,7 +535,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, List<Player>> getPlayersInTeamInstances(Set<Long> teamInstanceIds, PlaygroundPrincipal principal) {
-        return teamInstanceRepository.findAllByIdIn(teamInstanceIds).stream()
+        var s = Scrollable.ofSize(teamInstanceIds.size());
+        return teamInstanceRepository.findAllByIdIn(teamInstanceIds, s.position(), s.limit(), s.sort()).stream()
                 .collect(Collectors.toMap(
                         TeamInstance::getId, teamInstance -> new ArrayList<>(teamInstance.getPlayers())));
     }
@@ -545,7 +557,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     "Team instance " + teamInstanceId + " is full (max " + maxTeamSize + " players)");
         }
 
-        return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
+        return getTeamInstanceStrict(teamInstanceId, principal);
     }
 
     @Override
@@ -568,7 +580,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     teamInstanceId);
         }
 
-        return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
+        return getTeamInstanceStrict(teamInstanceId, principal);
     }
 
     @Override
@@ -585,7 +597,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             livestreamService.endLivestreamByUserAndGame(userId, gameId, principal);
         });
 
-        return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
+        return getTeamInstanceStrict(teamInstanceId, principal);
     }
 
     @Override
@@ -593,7 +605,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public TeamInstance removePlayersFromTeamInstance(
             Long teamInstanceId, Set<Long> playerIds, PlaygroundPrincipal principal) {
         if (CollectionUtils.isEmpty(playerIds)) {
-            return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
+            return getTeamInstanceStrict(teamInstanceId, principal);
         }
 
         TeamInstance teamInstance =
@@ -602,14 +614,17 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         teamInstanceRepository.removePlayersFromTeamInstance(teamInstanceId, playerIds);
 
-        playerRepository.findWithUserByIdIn(playerIds).forEach(player -> {
-            if (player.getPlaygroundUser() != null) {
-                livestreamService.endLivestreamByUserAndGame(
-                        player.getPlaygroundUser().getId(), gameId, principal);
-            }
-        });
+        var ps = Scrollable.ofSize(playerIds.size());
+        playerRepository
+                .findWithUserByIdIn(playerIds, ps.position(), ps.limit(), ps.sort())
+                .forEach(player -> {
+                    if (player.getPlaygroundUser() != null) {
+                        livestreamService.endLivestreamByUserAndGame(
+                                player.getPlaygroundUser().getId(), gameId, principal);
+                    }
+                });
 
-        return teamInstanceRepository.findAllByIdIn(Set.of(teamInstanceId)).getFirst();
+        return getTeamInstanceStrict(teamInstanceId, principal);
     }
 
     private void validatePlayerExists(Long playerId) {

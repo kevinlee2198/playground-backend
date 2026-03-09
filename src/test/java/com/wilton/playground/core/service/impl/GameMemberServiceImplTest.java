@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,6 +39,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -330,8 +333,8 @@ public class GameMemberServiceImplTest {
             GameMember member1 = createMember(game1, "user1", GameRole.OWNER);
             GameMember member2 = createMember(game2, "user1", GameRole.EDITOR);
 
-            when(gameMemberRepository.findByGameIdInAndUserId(Set.of(1L, 2L), "user1"))
-                    .thenReturn(List.of(member1, member2));
+            when(gameMemberRepository.findByGameIdInAndUserId(eq(Set.of(1L, 2L)), eq("user1"), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(member1, member2), p -> ScrollPosition.offset()));
 
             Map<Long, GameRole> result = gameMemberService.getMembersByGameIds(Set.of(1L, 2L), "user1");
 
@@ -342,8 +345,8 @@ public class GameMemberServiceImplTest {
 
         @Test
         void returnsEmptyMap_whenNoMembershipsFound() {
-            when(gameMemberRepository.findByGameIdInAndUserId(Set.of(1L, 2L), "user1"))
-                    .thenReturn(List.of());
+            when(gameMemberRepository.findByGameIdInAndUserId(eq(Set.of(1L, 2L)), eq("user1"), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
 
             Map<Long, GameRole> result = gameMemberService.getMembersByGameIds(Set.of(1L, 2L), "user1");
 

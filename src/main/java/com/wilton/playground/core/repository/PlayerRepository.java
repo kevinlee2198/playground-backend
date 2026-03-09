@@ -2,7 +2,6 @@ package com.wilton.playground.core.repository;
 
 import com.wilton.playground.core.domain.Player;
 import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Limit;
@@ -26,8 +25,8 @@ public interface PlayerRepository extends JpaRepository<Player, Long> {
 
     long countByIdIn(Collection<Long> ids);
 
-    @Query("SELECT p FROM Player p JOIN FETCH p.playgroundUser WHERE p.id IN :playerIds")
-    List<Player> findWithUserByIdIn(@Param("playerIds") Set<Long> playerIds);
+    @EntityGraph(attributePaths = "playgroundUser")
+    Window<Player> findWithUserByIdIn(Set<Long> playerIds, ScrollPosition position, Limit limit, Sort sort);
 
     @Query("SELECT p.playgroundUser.id FROM Player p WHERE p.id = :playerId")
     Optional<String> findUserIdByPlayerId(@Param("playerId") Long playerId);
