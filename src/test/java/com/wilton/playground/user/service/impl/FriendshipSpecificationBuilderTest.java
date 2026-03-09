@@ -1,7 +1,6 @@
 package com.wilton.playground.user.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,28 +13,54 @@ import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
 import org.springframework.data.jpa.domain.Specification;
 
 public class FriendshipSpecificationBuilderTest {
+
+    @Mock
+    private Root<Friendship> root;
+
+    @Mock
+    private CriteriaQuery<?> query;
+
+    @Mock
+    private CriteriaBuilder cb;
+
+    @Mock
+    private Path<Object> requesterPath;
+
+    @Mock
+    private Path<Object> addresseePath;
+
+    @Mock
+    private Path<Object> requesterIdPath;
+
+    @Mock
+    private Path<Object> addresseeIdPath;
+
+    @Mock
+    private Path<Object> statusPath;
+
+    @Mock
+    private Predicate truePredicate;
+
+    @Mock
+    private Predicate notBlockedPredicate;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+    }
 
     @Test
     void noStatusFilter_excludesBlocked() {
         Specification<Friendship> spec = FriendshipSpecificationBuilder.withFilter(null, "user-a");
         assertNotNull(spec);
-
-        Root<Friendship> root = mock(Root.class);
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
-
-        Path<Object> requesterPath = mock(Path.class);
-        Path<Object> addresseePath = mock(Path.class);
-        Path<Object> requesterIdPath = mock(Path.class);
-        Path<Object> addresseeIdPath = mock(Path.class);
-        Path<Object> statusPath = mock(Path.class);
-        Predicate truePredicate = mock(Predicate.class);
-        Predicate notBlockedPredicate = mock(Predicate.class);
 
         when(root.get("requester")).thenReturn(requesterPath);
         when(root.get("addressee")).thenReturn(addresseePath);
@@ -57,17 +82,6 @@ public class FriendshipSpecificationBuilderTest {
     void statusFilterBlocked_doesNotExcludeBlocked() {
         FriendshipFilterInput filter = new FriendshipFilterInput(FriendshipStatus.BLOCKED, null);
         Specification<Friendship> spec = FriendshipSpecificationBuilder.withFilter(filter, "user-a");
-
-        Root<Friendship> root = mock(Root.class);
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
-
-        Path<Object> requesterPath = mock(Path.class);
-        Path<Object> addresseePath = mock(Path.class);
-        Path<Object> requesterIdPath = mock(Path.class);
-        Path<Object> addresseeIdPath = mock(Path.class);
-        Path<Object> statusPath = mock(Path.class);
-        Predicate truePredicate = mock(Predicate.class);
 
         when(root.get("requester")).thenReturn(requesterPath);
         when(root.get("addressee")).thenReturn(addresseePath);

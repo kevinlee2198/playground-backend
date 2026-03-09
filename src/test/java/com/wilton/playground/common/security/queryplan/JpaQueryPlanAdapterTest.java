@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,10 +19,55 @@ import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
 import org.springframework.data.jpa.domain.Specification;
 
 public class JpaQueryPlanAdapterTest {
+
+    @Mock
+    private Root<TestEntity> root;
+
+    @Mock
+    private CriteriaQuery<?> query;
+
+    @Mock
+    private CriteriaBuilder cb;
+
+    @Mock
+    private Path<Object> path;
+
+    @Mock
+    private Path<Object> path1;
+
+    @Mock
+    private Path<Object> path2;
+
+    @Mock
+    private Path<String> stringPath;
+
+    @Mock
+    private Path<Boolean> boolPath;
+
+    @Mock
+    private Predicate mockPredicate;
+
+    @Mock
+    private Predicate innerPredicate;
+
+    @Mock
+    private Predicate likePredicate;
+
+    @SuppressWarnings("unchecked")
+    @Mock
+    private PredicateFactory<TestEntity> factory;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+    }
 
     // Test entity placeholder
     private static class TestEntity {}
@@ -86,9 +130,8 @@ public class JpaQueryPlanAdapterTest {
     void conditional_eqOperator_returnsConditionalWithSpec() {
         Engine.PlanResourcesFilter filter = buildConditionalEq("request.resource.attr.owner", "user1");
 
-        Path<Object> path = mock(Path.class);
         Map<String, AttributeMapping<TestEntity>> attrMap =
-                Map.of("request.resource.attr.owner", new PathMapping<>(root -> path));
+                Map.of("request.resource.attr.owner", new PathMapping<>(r -> path));
 
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
 
@@ -96,10 +139,6 @@ public class JpaQueryPlanAdapterTest {
         QueryPlanResult.Conditional<TestEntity> conditional = (QueryPlanResult.Conditional<TestEntity>) result;
         Specification<TestEntity> spec = conditional.specification();
         assertNotNull(spec);
-
-        Root<TestEntity> root = mock(Root.class);
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         spec.toPredicate(root, query, cb);
         verify(cb).equal(path, "user1");
@@ -140,10 +179,8 @@ public class JpaQueryPlanAdapterTest {
                 .setCondition(buildExpressionOperand(notExpr))
                 .build();
 
-        @SuppressWarnings("unchecked")
-        Path<Object> path = mock(Path.class);
         Map<String, AttributeMapping<TestEntity>> attrMap =
-                Map.of("request.resource.attr.status", new PathMapping<>(root -> path));
+                Map.of("request.resource.attr.status", new PathMapping<>(r -> path));
 
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
 
@@ -190,20 +227,14 @@ public class JpaQueryPlanAdapterTest {
                 .setCondition(buildExpressionOperand(andExpr))
                 .build();
 
-        Path<Object> path1 = mock(Path.class);
-        Path<Object> path2 = mock(Path.class);
         Map<String, AttributeMapping<TestEntity>> attrMap = Map.of(
-                "request.resource.attr.owner", new PathMapping<>(root -> path1),
-                "request.resource.attr.region", new PathMapping<>(root -> path2));
+                "request.resource.attr.owner", new PathMapping<>(r -> path1),
+                "request.resource.attr.region", new PathMapping<>(r -> path2));
 
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
 
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
         Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
-
-        Root<TestEntity> root = mock(Root.class);
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         spec.toPredicate(root, query, cb);
         verify(cb).equal(path1, "user1");
@@ -248,21 +279,13 @@ public class JpaQueryPlanAdapterTest {
                 .setCondition(buildExpressionOperand(orExpr))
                 .build();
 
-        @SuppressWarnings("unchecked")
-        Path<Object> path = mock(Path.class);
         Map<String, AttributeMapping<TestEntity>> attrMap =
-                Map.of("request.resource.attr.owner", new PathMapping<>(root -> path));
+                Map.of("request.resource.attr.owner", new PathMapping<>(r -> path));
 
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
 
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
         Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
-
-        @SuppressWarnings("unchecked")
-        Root<TestEntity> root = mock(Root.class);
-        @SuppressWarnings("unchecked")
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         spec.toPredicate(root, query, cb);
         verify(cb).or(any(Predicate[].class));
@@ -292,22 +315,14 @@ public class JpaQueryPlanAdapterTest {
                 .setCondition(buildExpressionOperand(notExpr))
                 .build();
 
-        @SuppressWarnings("unchecked")
-        Path<Object> path = mock(Path.class);
         Map<String, AttributeMapping<TestEntity>> attrMap =
-                Map.of("request.resource.attr.owner", new PathMapping<>(root -> path));
+                Map.of("request.resource.attr.owner", new PathMapping<>(r -> path));
 
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
 
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
         Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
 
-        @SuppressWarnings("unchecked")
-        Root<TestEntity> root = mock(Root.class);
-        @SuppressWarnings("unchecked")
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
-        Predicate innerPredicate = mock(Predicate.class);
         when(cb.equal(path, "user1")).thenReturn(innerPredicate);
 
         spec.toPredicate(root, query, cb);
@@ -326,12 +341,6 @@ public class JpaQueryPlanAdapterTest {
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
         QueryPlanResult.Conditional<TestEntity> conditional = (QueryPlanResult.Conditional<TestEntity>) result;
         Specification<TestEntity> spec = conditional.specification();
-
-        @SuppressWarnings("unchecked")
-        Root<TestEntity> root = mock(Root.class);
-        @SuppressWarnings("unchecked")
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         assertThrows(IllegalArgumentException.class, () -> spec.toPredicate(root, query, cb));
     }
@@ -357,22 +366,14 @@ public class JpaQueryPlanAdapterTest {
                 .setCondition(buildExpressionOperand(unknownExpr))
                 .build();
 
-        @SuppressWarnings("unchecked")
-        Path<Object> path = mock(Path.class);
         Map<String, AttributeMapping<TestEntity>> attrMap =
-                Map.of("request.resource.attr.owner", new PathMapping<>(root -> path));
+                Map.of("request.resource.attr.owner", new PathMapping<>(r -> path));
 
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
 
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
         QueryPlanResult.Conditional<TestEntity> conditional = (QueryPlanResult.Conditional<TestEntity>) result;
         Specification<TestEntity> spec = conditional.specification();
-
-        @SuppressWarnings("unchecked")
-        Root<TestEntity> root = mock(Root.class);
-        @SuppressWarnings("unchecked")
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         assertThrows(IllegalArgumentException.class, () -> spec.toPredicate(root, query, cb));
     }
@@ -382,8 +383,6 @@ public class JpaQueryPlanAdapterTest {
     void predicateMapping_delegatesToFactory() {
         Engine.PlanResourcesFilter filter = buildConditionalEq("request.resource.attr.owner", "user1");
 
-        PredicateFactory<TestEntity> factory = mock(PredicateFactory.class);
-        Predicate mockPredicate = mock(Predicate.class);
         when(factory.create(any(), any(), any(), any())).thenReturn(mockPredicate);
 
         Map<String, AttributeMapping<TestEntity>> attrMap =
@@ -394,10 +393,6 @@ public class JpaQueryPlanAdapterTest {
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
         QueryPlanResult.Conditional<TestEntity> conditional = (QueryPlanResult.Conditional<TestEntity>) result;
         Specification<TestEntity> spec = conditional.specification();
-
-        Root<TestEntity> root = mock(Root.class);
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         Predicate predicate = spec.toPredicate(root, query, cb);
 
@@ -427,14 +422,11 @@ public class JpaQueryPlanAdapterTest {
                 .setCondition(buildExpressionOperand(likeExpr))
                 .build();
 
-        Path<Object> path = mock(Path.class);
-        Path<String> stringPath = mock(Path.class);
         when(path.as(String.class)).thenReturn(stringPath);
-        Predicate likePredicate = mock(Predicate.class);
         Map<String, AttributeMapping<TestEntity>> attrMap =
-                Map.of("request.resource.attr.name", new PathMapping<>(root -> path));
+                Map.of("request.resource.attr.name", new PathMapping<>(r -> path));
 
-        OperatorFunction likeOp = (cb, p, value) -> cb.like(p.as(String.class), (String) value);
+        OperatorFunction likeOp = (operatorCb, p, value) -> operatorCb.like(p.as(String.class), (String) value);
         Map<String, OperatorFunction> overrides = Map.of("like", likeOp);
 
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, overrides);
@@ -442,9 +434,6 @@ public class JpaQueryPlanAdapterTest {
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
         Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
 
-        Root<TestEntity> root = mock(Root.class);
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
         when(cb.like(stringPath, "%test%")).thenReturn(likePredicate);
 
         spec.toPredicate(root, query, cb);
@@ -473,16 +462,11 @@ public class JpaQueryPlanAdapterTest {
                 .setCondition(buildExpressionOperand(eqExpr))
                 .build();
 
-        Path<Object> path = mock(Path.class);
         Map<String, AttributeMapping<TestEntity>> attrMap =
-                Map.of("request.resource.attr.count", new PathMapping<>(root -> path));
+                Map.of("request.resource.attr.count", new PathMapping<>(r -> path));
 
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
         Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
-
-        Root<TestEntity> root = mock(Root.class);
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         spec.toPredicate(root, query, cb);
         verify(cb).equal(path, 42L);
@@ -501,18 +485,12 @@ public class JpaQueryPlanAdapterTest {
                 .setCondition(variableOp)
                 .build();
 
-        Path<Object> path = mock(Path.class);
-        Path<Boolean> boolPath = mock(Path.class);
         when(path.as(Boolean.class)).thenReturn(boolPath);
         Map<String, AttributeMapping<TestEntity>> attrMap =
-                Map.of("request.resource.attr.active", new PathMapping<>(root -> path));
+                Map.of("request.resource.attr.active", new PathMapping<>(r -> path));
 
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
         Specification<TestEntity> spec = ((QueryPlanResult.Conditional<TestEntity>) result).specification();
-
-        Root<TestEntity> root = mock(Root.class);
-        CriteriaQuery<?> query = mock(CriteriaQuery.class);
-        CriteriaBuilder cb = mock(CriteriaBuilder.class);
 
         spec.toPredicate(root, query, cb);
         verify(cb).isTrue(boolPath);

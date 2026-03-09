@@ -3,7 +3,6 @@ package com.wilton.playground.common.file.service.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,9 +25,8 @@ import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -36,13 +34,15 @@ import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-@ExtendWith(MockitoExtension.class)
 class ResourceServiceImplGameMediaTest {
 
     private ResourceServiceImpl service;
 
     @Mock
     private ResourceMetadataRepository resourceMetadataRepository;
+
+    @Mock
+    private PlanResourcesResult plan;
 
     @Mock
     private S3StorageClient s3StorageClient;
@@ -61,6 +61,7 @@ class ResourceServiceImplGameMediaTest {
 
     @BeforeEach
     void setUp() {
+        MockitoAnnotations.openMocks(this);
         ResourceStorageProperties storageProperties = new ResourceStorageProperties();
         when(configProperties.getStorage()).thenReturn(storageProperties);
         service = new ResourceServiceImpl(
@@ -74,7 +75,7 @@ class ResourceServiceImplGameMediaTest {
 
     @Test
     void alwaysAllowed_returnsAllGameMedia() {
-        PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
         when(plan.isAlwaysAllowed()).thenReturn(true);
         when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                 .thenReturn(plan);
@@ -95,7 +96,7 @@ class ResourceServiceImplGameMediaTest {
 
     @Test
     void alwaysDenied_returnsEmptyWindow() {
-        PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
         when(plan.isAlwaysAllowed()).thenReturn(false);
         when(plan.isAlwaysDenied()).thenReturn(true);
         when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
@@ -113,7 +114,7 @@ class ResourceServiceImplGameMediaTest {
 
     @Test
     void anonymousUser_returnsAllGameMedia() {
-        PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
         when(plan.isAlwaysAllowed()).thenReturn(true);
         when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                 .thenReturn(plan);
@@ -133,7 +134,7 @@ class ResourceServiceImplGameMediaTest {
 
     @Test
     void blockedUserContext_isCalledWithPrincipalId() {
-        PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
         when(plan.isAlwaysAllowed()).thenReturn(true);
         when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                 .thenReturn(plan);

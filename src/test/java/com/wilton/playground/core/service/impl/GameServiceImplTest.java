@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -87,6 +86,9 @@ public class GameServiceImplTest {
     @Mock
     private PlaygroundUserRepository playgroundUserRepository;
 
+    @Mock
+    private PlanResourcesResult plan;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -106,7 +108,7 @@ public class GameServiceImplTest {
 
         @Test
         void alwaysAllowed_returnsGamesFromRepository() {
-            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
@@ -128,7 +130,7 @@ public class GameServiceImplTest {
 
         @Test
         void alwaysDenied_returnsEmptyWindow() {
-            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
             when(plan.isAlwaysAllowed()).thenReturn(false);
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
@@ -147,7 +149,7 @@ public class GameServiceImplTest {
 
         @Test
         void blockedUserContext_isCalledWithPrincipalId() {
-            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
@@ -167,7 +169,7 @@ public class GameServiceImplTest {
 
         @Test
         void pagination_passesScrollableToRepository() {
-            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);

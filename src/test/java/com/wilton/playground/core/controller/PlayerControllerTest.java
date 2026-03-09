@@ -14,13 +14,11 @@ import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.MockitoAnnotations;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-@ExtendWith(MockitoExtension.class)
 class PlayerControllerTest {
 
     private PlayerController controller;
@@ -36,6 +34,7 @@ class PlayerControllerTest {
 
     @BeforeEach
     void setUp() {
+        MockitoAnnotations.openMocks(this);
         controller = new PlayerController(playerService, conversionService, blockedUserContext);
     }
 

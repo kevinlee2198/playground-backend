@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -94,6 +93,9 @@ public class ChatRoomServiceImplTest {
 
     @Mock
     private BlockedUserContext blockedUserContext;
+
+    @Mock
+    private PlanResourcesResult plan;
 
     @BeforeEach
     void setUp() {
@@ -891,7 +893,7 @@ public class ChatRoomServiceImplTest {
 
         @Test
         void alwaysAllowed_queriesRepository() {
-            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
@@ -911,7 +913,7 @@ public class ChatRoomServiceImplTest {
 
         @Test
         void alwaysDenied_returnsEmptyWindow() {
-            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
             when(plan.isAlwaysAllowed()).thenReturn(false);
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
@@ -947,7 +949,6 @@ public class ChatRoomServiceImplTest {
                             .setExpression(eqExpr)
                             .build();
 
-            PlanResourcesResult plan = mock(PlanResourcesResult.class);
             when(plan.isAlwaysAllowed()).thenReturn(false);
             when(plan.isAlwaysDenied()).thenReturn(false);
             when(plan.getCondition()).thenReturn(Optional.of(condition));

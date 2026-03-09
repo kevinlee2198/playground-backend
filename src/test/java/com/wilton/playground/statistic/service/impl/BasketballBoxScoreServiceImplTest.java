@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -95,6 +94,9 @@ public class BasketballBoxScoreServiceImplTest {
     @Mock
     private EntityManager entityManager;
 
+    @Mock
+    private PlanResourcesResult plan;
+
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
@@ -125,7 +127,7 @@ public class BasketballBoxScoreServiceImplTest {
 
         @Test
         void alwaysAllowed_returnsBoxScoresFromRepository() {
-            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
@@ -149,7 +151,7 @@ public class BasketballBoxScoreServiceImplTest {
 
         @Test
         void alwaysDenied_returnsEmptyWindow() {
-            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
             when(plan.isAlwaysAllowed()).thenReturn(false);
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
@@ -167,7 +169,7 @@ public class BasketballBoxScoreServiceImplTest {
 
         @Test
         void conditional_throwsIllegalStateException() {
-            PlanResourcesResult plan = mock(PlanResourcesResult.class);
+
             when(plan.isAlwaysAllowed()).thenReturn(false);
             when(plan.isAlwaysDenied()).thenReturn(false);
             when(plan.getCondition()).thenReturn(java.util.Optional.empty());

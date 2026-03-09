@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -31,6 +30,9 @@ public class PermissionServiceImplPlanResourcesTest {
     @Mock
     private CerbosBlockingClient cerbosBlockingClient;
 
+    @Mock
+    private PlanResourcesResult planResourcesResult;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -42,9 +44,9 @@ public class PermissionServiceImplPlanResourcesTest {
 
         @Test
         void callsPlanWithCorrectPrincipalIdAndRoles() {
-            PlanResourcesResult mockResult = mock(PlanResourcesResult.class);
+
             when(cerbosBlockingClient.plan(any(Principal.class), any(Resource.class), any(String.class)))
-                    .thenReturn(mockResult);
+                    .thenReturn(planResourcesResult);
 
             PermissionPrincipal principal = PermissionPrincipal.builder()
                     .id("user-123")
@@ -58,9 +60,9 @@ public class PermissionServiceImplPlanResourcesTest {
 
         @Test
         void returnsResultFromClient() {
-            PlanResourcesResult mockResult = mock(PlanResourcesResult.class);
+
             when(cerbosBlockingClient.plan(any(Principal.class), any(Resource.class), any(String.class)))
-                    .thenReturn(mockResult);
+                    .thenReturn(planResourcesResult);
 
             PermissionPrincipal principal = PermissionPrincipal.builder()
                     .id("user-123")
@@ -69,15 +71,15 @@ public class PermissionServiceImplPlanResourcesTest {
 
             PlanResourcesResult result = permissionService.planResources(principal, "game", "read");
 
-            assertSame(mockResult, result);
+            assertSame(planResourcesResult, result);
         }
 
         @Test
         void passesCorrectResourceKindToClient() {
-            PlanResourcesResult mockResult = mock(PlanResourcesResult.class);
+
             ArgumentCaptor<Resource> resourceCaptor = ArgumentCaptor.forClass(Resource.class);
             when(cerbosBlockingClient.plan(any(Principal.class), resourceCaptor.capture(), any(String.class)))
-                    .thenReturn(mockResult);
+                    .thenReturn(planResourcesResult);
 
             PermissionPrincipal principal = PermissionPrincipal.builder()
                     .id("user-456")
@@ -93,9 +95,9 @@ public class PermissionServiceImplPlanResourcesTest {
 
         @Test
         void passesCorrectActionToClient() {
-            PlanResourcesResult mockResult = mock(PlanResourcesResult.class);
+
             when(cerbosBlockingClient.plan(any(Principal.class), any(Resource.class), any(String.class)))
-                    .thenReturn(mockResult);
+                    .thenReturn(planResourcesResult);
 
             PermissionPrincipal principal = PermissionPrincipal.builder()
                     .id("user-789")
@@ -109,10 +111,10 @@ public class PermissionServiceImplPlanResourcesTest {
 
         @Test
         void passesPrincipalAttributesToPlan() {
-            PlanResourcesResult mockResult = mock(PlanResourcesResult.class);
+
             ArgumentCaptor<Principal> principalCaptor = ArgumentCaptor.forClass(Principal.class);
             when(cerbosBlockingClient.plan(principalCaptor.capture(), any(Resource.class), any(String.class)))
-                    .thenReturn(mockResult);
+                    .thenReturn(planResourcesResult);
 
             PermissionPrincipal principal = PermissionPrincipal.builder()
                     .id("user-101")

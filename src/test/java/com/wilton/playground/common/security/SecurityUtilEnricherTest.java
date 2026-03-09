@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
@@ -22,17 +21,21 @@ import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 public class SecurityUtilEnricherTest {
 
+    @Mock
     private PermissionService permissionService;
+
     private PlaygroundPrincipal principal;
 
     @BeforeEach
     void setUp() {
-        permissionService = mock(PermissionService.class);
+        MockitoAnnotations.openMocks(this);
         principal = new PlaygroundPrincipal(
                 "user-sub-123",
                 "testuser",
