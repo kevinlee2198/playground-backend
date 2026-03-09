@@ -9,7 +9,7 @@ enum GameRole {
 """
 A user with a management role in a game.
 """
-type GameMember implements Node {
+type GameMember implements HasUser & Node {
   id: ID!
   user: User!
   role: GameRole!

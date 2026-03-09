@@ -1,10 +1,13 @@
 package com.wilton.playground.core.controller;
 
+import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.LivestreamNotFoundError;
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.controller.dto.EndLivestreamInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.EndLivestreamResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.LivestreamGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartLivestreamInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartLivestreamResponseGraphQLDto;
@@ -18,8 +21,14 @@ import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,6 +42,18 @@ public class LivestreamController {
     public LivestreamController(LivestreamService livestreamService, ConversionService conversionService) {
         this.livestreamService = livestreamService;
         this.conversionService = conversionService;
+    }
+
+    @SchemaMapping(typeName = "Game", field = "livestreams")
+    public Window<LivestreamGraphQLDto> livestreams(
+            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+        Sort sort = Sort.by("id").ascending();
+
+        Window<Livestream> livestreams =
+                livestreamService.getLivestreamsForGame(game.getId(), new Scrollable(position, limit, sort), principal);
+        return livestreams.map(livestream -> conversionService.convert(livestream, LivestreamGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")

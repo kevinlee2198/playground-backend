@@ -198,7 +198,7 @@ public class FriendController {
         }
     }
 
-    @BatchMapping(typeName = "User")
+    @BatchMapping(typeName = "User", field = "friendship")
     public Map<UserGraphQLDto, FriendshipGraphQLDto> friendship(
             List<UserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
         ScrollPosition position = ScrollPosition.offset();

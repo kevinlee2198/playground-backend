@@ -96,7 +96,7 @@ public class UserController {
                 .map(user -> conversionService.convert(user, UserGraphQLDto.class));
     }
 
-    @BatchMapping(typeName = "HasUser")
+    @BatchMapping(typeName = "HasUser", field = "user")
     public Map<HasUserGraphQLDto, UserGraphQLDto> user(
             List<HasUserGraphQLDto> hasUserSources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<String> userIds =
@@ -188,7 +188,7 @@ public class UserController {
         return response;
     }
 
-    @BatchMapping(typeName = "User")
+    @BatchMapping(typeName = "User", field = "player")
     public Map<UserGraphQLDto, PlayerGraphQLDto> player(
             List<UserGraphQLDto> users, @ContextValue(required = false) PlaygroundPrincipal principal) {
         return getPlayer(users, principal);

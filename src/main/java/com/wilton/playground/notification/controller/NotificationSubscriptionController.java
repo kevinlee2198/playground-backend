@@ -56,7 +56,7 @@ public class NotificationSubscriptionController {
                 .map(event -> conversionService.convert(event, NotificationEventGraphQLDto.class));
     }
 
-    @BatchMapping(typeName = "NotificationEvent")
+    @BatchMapping(typeName = "NotificationEvent", field = "notification")
     public Map<NotificationEventGraphQLDto, NotificationGraphQLDto> notification(
             List<NotificationEventGraphQLDto> notificationEvents, @ContextValue PlaygroundPrincipal principal) {
         Set<Long> notificationIds = notificationEvents.stream()

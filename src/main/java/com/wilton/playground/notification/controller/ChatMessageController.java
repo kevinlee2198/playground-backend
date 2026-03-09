@@ -79,13 +79,13 @@ public class ChatMessageController {
         return messages.map(message -> conversionService.convert(message, ChatMessageGraphQLDto.class));
     }
 
-    @BatchMapping(typeName = "TextChatMessage")
+    @BatchMapping(typeName = "TextChatMessage", field = "replyTo")
     public Map<TextChatMessageGraphQLDto, UserChatMessageGraphQLDto> textReplyTo(
             List<TextChatMessageGraphQLDto> chatMessages, @ContextValue PlaygroundPrincipal principal) {
         return resolveReplyTo(chatMessages, principal);
     }
 
-    @BatchMapping(typeName = "MediaChatMessage")
+    @BatchMapping(typeName = "MediaChatMessage", field = "replyTo")
     public Map<MediaChatMessageGraphQLDto, UserChatMessageGraphQLDto> mediaReplyTo(
             List<MediaChatMessageGraphQLDto> chatMessages, @ContextValue PlaygroundPrincipal principal) {
         return resolveReplyTo(chatMessages, principal);

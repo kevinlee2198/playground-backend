@@ -5,7 +5,6 @@ import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.InvalidDateRangeError;
 import com.wilton.playground.common.controller.dto.error.InvalidGameStatusTransitionError;
 import com.wilton.playground.common.controller.dto.error.InvalidSportConfigError;
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -19,14 +18,10 @@ import com.wilton.playground.core.controller.dto.FinalizeGameResultsInputGraphQL
 import com.wilton.playground.core.controller.dto.FinalizeGameResultsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.GameParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
-import com.wilton.playground.core.controller.dto.LivestreamGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameResponseGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
@@ -39,16 +34,11 @@ import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.FootballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMetadataEntity;
-import com.wilton.playground.core.domain.IndividualParticipant;
-import com.wilton.playground.core.domain.Livestream;
-import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.TennisGameMetadata;
 import com.wilton.playground.core.service.FriendsActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
@@ -72,7 +62,6 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
-import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -81,9 +70,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class GameController {
     private final GameService gameService;
-    private final GameParticipantService gameParticipantService;
     private final GameLifecycleService gameLifecycleService;
-    private final LivestreamService livestreamService;
     private final GameMetadataService gameMetadataService;
     private final FriendsActivityFeedService friendsActivityFeedService;
     private final ConversionService conversionService;
@@ -91,16 +78,12 @@ public class GameController {
     @Autowired
     public GameController(
             GameService gameService,
-            GameParticipantService gameParticipantService,
             GameLifecycleService gameLifecycleService,
-            LivestreamService livestreamService,
             GameMetadataService gameMetadataService,
             FriendsActivityFeedService friendsActivityFeedService,
             ConversionService conversionService) {
         this.gameService = gameService;
-        this.gameParticipantService = gameParticipantService;
         this.gameLifecycleService = gameLifecycleService;
-        this.livestreamService = livestreamService;
         this.gameMetadataService = gameMetadataService;
         this.friendsActivityFeedService = friendsActivityFeedService;
         this.conversionService = conversionService;
@@ -183,42 +166,6 @@ public class GameController {
         }
     }
 
-    @SchemaMapping(typeName = "Game", field = "participants")
-    public Window<GameParticipantGraphQLDto> participants(
-            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-
-        // 1. Decode the cursor (or start at the beginning)
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
-
-        // 2. Determine how many to fetch (default to 10 if not specified)
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-
-        // 3. Define the Sort
-        Sort sort = Sort.by("id").ascending();
-
-        Scrollable scrollable = new Scrollable(position, limit, sort);
-
-        // 4. Fetch the Window
-        if (SportType.ParticipationType.TEAM == game.getSportSubtype().getParticipationType()) {
-            Window<TeamInstance> teamInstances =
-                    gameParticipantService.getTeamInstancesByGameId(game.getId(), scrollable, principal);
-            return teamInstances.map(teamInstance -> {
-                TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-                dto.setSportType(game.getSportType());
-                return dto;
-            });
-        } else {
-            Window<IndividualParticipant> individuals =
-                    gameParticipantService.getIndividualParticipantsByGameId(game.getId(), scrollable, principal);
-            return individuals.map(i -> {
-                IndividualParticipantGraphQLDto dto =
-                        conversionService.convert(i, IndividualParticipantGraphQLDto.class);
-                dto.setSportType(game.getSportType());
-                return dto;
-            });
-        }
-    }
-
     @BatchMapping(typeName = "Game", field = "metadata")
     public Map<GameGraphQLDto, Object> gameMetadata(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -273,28 +220,6 @@ public class GameController {
             case TennisGameMetadata m -> conversionService.convert(m, TennisGameMetadataGraphQLDto.class);
             case FootballGameMetadata m -> conversionService.convert(m, FootballGameMetadataGraphQLDto.class);
         };
-    }
-
-    @SchemaMapping(typeName = "Game", field = "livestreams")
-    public Window<LivestreamGraphQLDto> livestreams(
-            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-
-        // 1. Decode the cursor (or start at the beginning)
-        ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
-
-        // 2. Determine how many to fetch (default to 10 if not specified)
-        Limit limit = Limit.of(subrange.count().orElse(10));
-
-        // 3. Define the Sort
-        Sort sort = Sort.by("id").ascending();
-
-        // 4. Fetch the Window
-        // Note: You might want to move this call into a Service wrapper
-        // if you need to convert Domain -> DTO, but Spring GraphQL can
-        // often handle the Window mapping automatically if types align.
-        Window<Livestream> livestreams =
-                livestreamService.getLivestreamsForGame(game.getId(), new Scrollable(position, limit, sort), principal);
-        return livestreams.map(teamInstance -> conversionService.convert(teamInstance, LivestreamGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")

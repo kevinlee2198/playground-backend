@@ -66,7 +66,7 @@ public class ChatSubscriptionController {
                 .map(event -> conversionService.convert(event, ChatEventGraphQLDto.class));
     }
 
-    @BatchMapping(typeName = "ChatEvent")
+    @BatchMapping(typeName = "ChatEvent", field = "chatRoom")
     public Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> chatRoom(
             List<ChatEventGraphQLDto> chatEvents, @ContextValue PlaygroundPrincipal principal) {
         Set<Long> roomIds = chatEvents.stream()
@@ -106,7 +106,7 @@ public class ChatSubscriptionController {
         return response;
     }
 
-    @BatchMapping(typeName = "ChatMessageEvent")
+    @BatchMapping(typeName = "ChatMessageEvent", field = "chatMessage")
     public Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> chatMessage(
             List<ChatMessageEventGraphQLDto> events, @ContextValue PlaygroundPrincipal principal) {
         Set<Long> messageIds = events.stream()
@@ -145,7 +145,7 @@ public class ChatSubscriptionController {
         return response;
     }
 
-    @BatchMapping(typeName = "ChatRoomMemberAddedEvent")
+    @BatchMapping(typeName = "ChatRoomMemberAddedEvent", field = "member")
     public Map<ChatRoomMemberAddedEventGraphQLDto, ChatRoomMemberGraphQLDto> member(
             List<ChatRoomMemberAddedEventGraphQLDto> chatEvents, @ContextValue PlaygroundPrincipal principal) {
         Set<Long> chatRoomMemberIds = chatEvents.stream()

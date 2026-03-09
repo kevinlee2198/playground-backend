@@ -17,6 +17,7 @@ import com.wilton.playground.core.controller.dto.AddPlayerToTeamInstanceInputGra
 import com.wilton.playground.core.controller.dto.AddPlayerToTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddPlayersToTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddPlayersToTeamInstanceResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
@@ -79,6 +80,8 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -108,6 +111,35 @@ public class GameParticipantController {
         this.participantMetadataService = participantMetadataService;
         this.conversionService = conversionService;
         this.blockedUserContext = blockedUserContext;
+    }
+
+    @SchemaMapping(typeName = "Game", field = "participants")
+    public Window<GameParticipantGraphQLDto> participants(
+            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+        Sort sort = Sort.by("id").ascending();
+
+        Scrollable scrollable = new Scrollable(position, limit, sort);
+
+        if (SportType.ParticipationType.TEAM == game.getSportSubtype().getParticipationType()) {
+            Window<TeamInstance> teamInstances =
+                    gameParticipantService.getTeamInstancesByGameId(game.getId(), scrollable, principal);
+            return teamInstances.map(teamInstance -> {
+                TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+                dto.setSportType(game.getSportType());
+                return dto;
+            });
+        } else {
+            Window<IndividualParticipant> individuals =
+                    gameParticipantService.getIndividualParticipantsByGameId(game.getId(), scrollable, principal);
+            return individuals.map(i -> {
+                IndividualParticipantGraphQLDto dto =
+                        conversionService.convert(i, IndividualParticipantGraphQLDto.class);
+                dto.setSportType(game.getSportType());
+                return dto;
+            });
+        }
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -458,7 +490,7 @@ public class GameParticipantController {
         return getSportTypes(Set.of(gameId), principal).get(gameId);
     }
 
-    @BatchMapping(typeName = "IndividualParticipant")
+    @BatchMapping(typeName = "IndividualParticipant", field = "player")
     public Map<IndividualParticipantGraphQLDto, PlayerGraphQLDto> player(
             List<IndividualParticipantGraphQLDto> individualParticipants,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -570,7 +602,7 @@ public class GameParticipantController {
         };
     }
 
-    @BatchMapping(typeName = "TeamInstance")
+    @BatchMapping(typeName = "TeamInstance", field = "players")
     public Map<TeamInstanceGraphQLDto, List<PlayerGraphQLDto>> players(
             List<TeamInstanceGraphQLDto> teamInstances, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<Long> teamInstanceIds =

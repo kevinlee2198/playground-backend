@@ -19,17 +19,12 @@ import com.wilton.playground.core.controller.dto.TransferGameOwnershipResponseGr
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.service.GameMemberService;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.controller.dto.UserGraphQLDto;
-import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.service.PlaygroundUserService;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -47,17 +42,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class GameMemberController {
     private final GameMemberService gameMemberService;
-    private final PlaygroundUserService playgroundUserService;
-    private final ConversionService conversionService;
 
     @Autowired
-    public GameMemberController(
-            GameMemberService gameMemberService,
-            PlaygroundUserService playgroundUserService,
-            ConversionService conversionService) {
+    public GameMemberController(GameMemberService gameMemberService) {
         this.gameMemberService = gameMemberService;
-        this.playgroundUserService = playgroundUserService;
-        this.conversionService = conversionService;
     }
 
     @BatchMapping(typeName = "Game", field = "viewerGameRole")
@@ -89,46 +77,6 @@ public class GameMemberController {
 
         Window<GameMember> members = gameMemberService.getMembers(game.getId(), new Scrollable(position, limit, sort));
         return members.map(this::toDto);
-    }
-
-    @BatchMapping(typeName = "GameMember", field = "user")
-    public Map<GameMemberGraphQLDto, UserGraphQLDto> gameMemberUser(
-            List<GameMemberGraphQLDto> members, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<String> userIds =
-                members.stream().map(GameMemberGraphQLDto::getUserId).collect(Collectors.toSet());
-
-        Map<GameMemberGraphQLDto, UserGraphQLDto> response = new HashMap<>();
-        Map<String, List<GameMemberGraphQLDto>> membersByUserId = new HashMap<>();
-        for (GameMemberGraphQLDto member : members) {
-            membersByUserId
-                    .computeIfAbsent(member.getUserId(), unused -> new ArrayList<>())
-                    .add(member);
-        }
-
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
-
-        boolean hasNext;
-        do {
-            Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(userIds, new Scrollable(position, limit, sort), principal);
-
-            for (PlaygroundUser user : window) {
-                UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
-                List<GameMemberGraphQLDto> sources = membersByUserId.get(user.getId());
-                if (sources != null) {
-                    sources.forEach(m -> response.put(m, userDto));
-                }
-            }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                position = window.positionAt(window.size() - 1);
-            }
-        } while (hasNext);
-
-        return response;
     }
 
     @PreAuthorize("isAuthenticated()")

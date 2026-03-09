@@ -7,6 +7,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
@@ -27,16 +28,19 @@ import org.springframework.data.domain.Window;
 public abstract class AbstractStatisticController {
     protected final PlayerService playerService;
     protected final GameService gameService;
+    protected final GameMetadataService gameMetadataService;
     protected final ConversionService conversionService;
     protected final BlockedUserContext blockedUserContext;
 
     protected AbstractStatisticController(
             PlayerService playerService,
             GameService gameService,
+            GameMetadataService gameMetadataService,
             ConversionService conversionService,
             BlockedUserContext blockedUserContext) {
         this.playerService = playerService;
         this.gameService = gameService;
+        this.gameMetadataService = gameMetadataService;
         this.conversionService = conversionService;
         this.blockedUserContext = blockedUserContext;
     }
@@ -109,6 +113,7 @@ public abstract class AbstractStatisticController {
             Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal);
             for (Game game : window) {
                 GameGraphQLDto playerGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
+                playerGraphQLDto.setSportSubtype(gameMetadataService.getSubtype(game));
                 List<T> dtos = gameIdToScoreDto.get(game.getId());
                 if (dtos != null) {
                     dtos.forEach(scoreDto -> response.put(scoreDto, playerGraphQLDto));

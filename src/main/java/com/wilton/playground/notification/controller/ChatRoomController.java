@@ -128,7 +128,7 @@ public class ChatRoomController {
                 chatRoomMember -> conversionService.convert(chatRoomMember, ChatRoomMemberGraphQLDto.class));
     }
 
-    @BatchMapping(typeName = "ChatMessage")
+    @BatchMapping(typeName = "ChatMessage", field = "chatRoom")
     public Map<ChatMessageGraphQLDto, ChatRoomGraphQLDto> chatRoom(
             List<ChatMessageGraphQLDto> chatMessages, @ContextValue PlaygroundPrincipal principal) {
         Set<Long> roomIds = chatMessages.stream()

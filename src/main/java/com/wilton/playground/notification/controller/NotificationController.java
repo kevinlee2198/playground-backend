@@ -4,6 +4,7 @@ import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
@@ -45,6 +46,7 @@ public class NotificationController {
     private final NotificationService notificationService;
     private final PlaygroundUserService playgroundUserService;
     private final GameService gameService;
+    private final GameMetadataService gameMetadataService;
     private final ConversionService conversionService;
 
     @Autowired
@@ -52,10 +54,12 @@ public class NotificationController {
             NotificationService notificationService,
             PlaygroundUserService playgroundUserService,
             GameService gameService,
+            GameMetadataService gameMetadataService,
             ConversionService conversionService) {
         this.notificationService = notificationService;
         this.playgroundUserService = playgroundUserService;
         this.gameService = gameService;
+        this.gameMetadataService = gameMetadataService;
         this.conversionService = conversionService;
     }
 
@@ -198,6 +202,7 @@ public class NotificationController {
             Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal);
             for (Game game : window) {
                 GameGraphQLDto gameGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
+                gameGraphQLDto.setSportSubtype(gameMetadataService.getSubtype(game));
                 List<GameStartedNotificationGraphQLDto> sources = notificationByGameId.get(game.getId());
                 if (sources != null) {
                     sources.forEach(notification -> response.put(notification, gameGraphQLDto));

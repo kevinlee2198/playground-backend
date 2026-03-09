@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
@@ -38,6 +39,9 @@ public class AbstractStatisticControllerTest {
     private GameService gameService;
 
     @Mock
+    private GameMetadataService gameMetadataService;
+
+    @Mock
     private ConversionService conversionService;
 
     @Mock
@@ -48,7 +52,8 @@ public class AbstractStatisticControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new TestStatisticController(playerService, gameService, conversionService, blockedUserContext);
+        controller = new TestStatisticController(
+                playerService, gameService, gameMetadataService, conversionService, blockedUserContext);
     }
 
     @Nested
@@ -157,9 +162,10 @@ public class AbstractStatisticControllerTest {
         TestStatisticController(
                 PlayerService playerService,
                 GameService gameService,
+                GameMetadataService gameMetadataService,
                 ConversionService conversionService,
                 BlockedUserContext blockedUserContext) {
-            super(playerService, gameService, conversionService, blockedUserContext);
+            super(playerService, gameService, gameMetadataService, conversionService, blockedUserContext);
         }
 
         <T extends AbstractStatisticGraphQLDto> Map<T, PlayerGraphQLDto> exposedBatchMapPlayer(

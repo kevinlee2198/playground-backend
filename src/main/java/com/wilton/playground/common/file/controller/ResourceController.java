@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -47,6 +49,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class ResourceController {
+    private static final Logger log = LoggerFactory.getLogger(ResourceController.class);
+
     private final ResourceService resourceService;
     private final ConversionService conversionService;
 
@@ -173,16 +177,25 @@ public class ResourceController {
         Set<String> ownerIds = messages.stream().map(m -> m.getId().toString()).collect(Collectors.toSet());
 
         Map<String, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
-        fetchResourcesByOwners(ResourceOwnerType.CHAT_MESSAGE, ownerIds, resourcesByOwner);
+        try {
+            fetchResourcesByOwners(ResourceOwnerType.CHAT_MESSAGE, ownerIds, resourcesByOwner);
+        } catch (Exception e) {
+            log.warn("Failed to fetch resources for MediaChatMessage batch, returning nulls", e);
+            Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
+            messages.forEach(m -> result.put(m, null));
+            return result;
+        }
 
         Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
         for (MediaChatMessageGraphQLDto message : messages) {
             List<ResourceGraphQLDto> resources =
                     resourcesByOwner.get(message.getId().toString());
             if (resources == null || resources.isEmpty()) {
-                throw new ResourceNotFoundException("resource_metadata", "ownerEntityId", message.getId());
+                log.warn("Missing resource for MediaChatMessage id={}", message.getId());
+                result.put(message, null);
+            } else {
+                result.put(message, resources.getFirst());
             }
-            result.put(message, resources.getFirst());
         }
         return result;
     }
