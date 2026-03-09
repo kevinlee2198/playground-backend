@@ -41,7 +41,7 @@ public final class TennisIndividualMetadata extends AbstractAuditingEntity<Long>
             mappedBy = "tennisIndividualMetadata",
             cascade = CascadeType.ALL,
             orphanRemoval = true,
-            fetch = FetchType.EAGER)
+            fetch = FetchType.LAZY)
     @OrderBy("setNumber ASC")
     private List<TennisSetScore> sets = new ArrayList<>();
 

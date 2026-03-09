@@ -394,10 +394,10 @@ type UpdateChatRoomMemberRoleResponse {
 union CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError
 union CreateGroupChatResult = CreateGroupChatResponse | EmptyChatRoomError
 union AddChatRoomMemberResult = AddChatRoomMemberResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError
-union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | CannotRemoveOwnerError | InsufficientRoleError
+union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | CannotRemoveOwnerError | InsufficientRoleError
 union RenameChatRoomResult = RenameChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError
-union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | InvalidRoleTransitionError
-union LeaveChatRoomResult = LeaveChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | OwnerCannotLeaveError
+union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | InvalidRoleTransitionError
+union LeaveChatRoomResult = LeaveChatRoomResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | OwnerCannotLeaveError
 union SendChatMessageResult = SendChatMessageResponse | ChatRoomNotFoundError
 union UpdateChatMessageResult = UpdateChatMessageResponse | ChatMessageNotFoundError | MessageNotEditableError
 union DeleteChatMessageResult = DeleteChatMessageResponse | ChatMessageNotFoundError

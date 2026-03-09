@@ -9,6 +9,7 @@ import com.wilton.playground.common.controller.dto.error.InsufficientRoleError;
 import com.wilton.playground.common.controller.dto.error.InvalidRoleTransitionError;
 import com.wilton.playground.common.controller.dto.error.OwnerCannotLeaveError;
 import com.wilton.playground.common.controller.dto.error.UserBlockedError;
+import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMemberInputGraphQLDto;
@@ -232,6 +233,9 @@ public class ChatRoomController {
             if ("chat-room".equals(e.getResourceName())) {
                 return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
+            if ("chat-room-member".equals(e.getResourceName())) {
+                return new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+            }
             throw e;
         } catch (DirectMessageNotAllowedException e) {
             return new DirectMessageNotAllowedError(e.getMessage());
@@ -271,6 +275,9 @@ public class ChatRoomController {
             if ("chat-room".equals(e.getResourceName())) {
                 return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
+            if ("chat-room-member".equals(e.getResourceName())) {
+                return new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+            }
             throw e;
         } catch (DirectMessageNotAllowedException e) {
             return new DirectMessageNotAllowedError(e.getMessage());
@@ -297,6 +304,9 @@ public class ChatRoomController {
         } catch (ResourceNotFoundException e) {
             if ("chat-room".equals(e.getResourceName())) {
                 return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+            }
+            if ("chat-room-member".equals(e.getResourceName())) {
+                return new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
             }
             throw e;
         } catch (DirectMessageNotAllowedException e) {
