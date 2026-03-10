@@ -26,7 +26,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-public class SecurityUtilEnricherTest {
+class SecurityUtilEnricherTest {
 
     @Mock
     private PermissionService permissionService;

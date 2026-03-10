@@ -26,7 +26,7 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 
-public class BlockedUserContextTest {
+class BlockedUserContextTest {
 
     private static final String PRINCIPAL_ID = "principal-1";
 

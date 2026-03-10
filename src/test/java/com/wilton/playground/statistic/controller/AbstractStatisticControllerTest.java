@@ -30,7 +30,7 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-public class AbstractStatisticControllerTest {
+class AbstractStatisticControllerTest {
 
     @Mock
     private PlayerService playerService;

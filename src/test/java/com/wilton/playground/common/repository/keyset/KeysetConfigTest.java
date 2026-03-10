@@ -6,13 +6,13 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Sort;
 
-public class KeysetConfigTest {
+class KeysetConfigTest {
 
     // Test entity for demonstration
     private record UserSearchResult(String id, Double similarityScore, String username) {}
 
     @Test
-    public void testSimpleColumnBuilder() {
+    void testSimpleColumnBuilder() {
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("id", String.class, UserSearchResult::id)
                 .build();
@@ -23,7 +23,7 @@ public class KeysetConfigTest {
     }
 
     @Test
-    public void testNestedColumnBuilder() {
+    void testNestedColumnBuilder() {
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("similarity_score", Double.class)
                 .extractor(UserSearchResult::similarityScore)
@@ -42,7 +42,7 @@ public class KeysetConfigTest {
     }
 
     @Test
-    public void testExtractCursor() {
+    void testExtractCursor() {
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("similarity_score", Double.class)
                 .extractor(UserSearchResult::similarityScore)
@@ -69,7 +69,7 @@ public class KeysetConfigTest {
     }
 
     @Test
-    public void testGenerateOrderByClause() {
+    void testGenerateOrderByClause() {
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("similarity_score", Double.class)
                 .extractor(UserSearchResult::similarityScore)
@@ -87,7 +87,7 @@ public class KeysetConfigTest {
     }
 
     @Test
-    public void testGenerateOrderByClauseWithCustomNullHandling() {
+    void testGenerateOrderByClauseWithCustomNullHandling() {
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("similarity_score", Double.class)
                 .extractor(UserSearchResult::similarityScore)
@@ -106,7 +106,7 @@ public class KeysetConfigTest {
     }
 
     @Test
-    public void testToSort() {
+    void testToSort() {
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("similarity_score", Double.class)
                 .extractor(UserSearchResult::similarityScore)
@@ -134,7 +134,7 @@ public class KeysetConfigTest {
     }
 
     @Test
-    public void testSqlColumnMapping() {
+    void testSqlColumnMapping() {
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("score", Double.class)
                 .sqlColumn("similarity_score")
@@ -155,7 +155,7 @@ public class KeysetConfigTest {
     }
 
     @Test
-    public void testColumnsAreImmutable() {
+    void testColumnsAreImmutable() {
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("id", String.class, UserSearchResult::id)
                 .build();
@@ -164,7 +164,7 @@ public class KeysetConfigTest {
     }
 
     @Test
-    public void testNoColumnsThrowsException() {
+    void testNoColumnsThrowsException() {
         assertThrows(IllegalArgumentException.class, () -> new KeysetConfig<>(UserSearchResult.class, null));
 
         assertThrows(
@@ -172,7 +172,7 @@ public class KeysetConfigTest {
     }
 
     @Test
-    public void testExtractCursorWithNullValue() {
+    void testExtractCursorWithNullValue() {
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("similarity_score", Double.class)
                 .extractor(UserSearchResult::similarityScore)
@@ -194,7 +194,7 @@ public class KeysetConfigTest {
     }
 
     @Test
-    public void testMixedBuilderPatterns() {
+    void testMixedBuilderPatterns() {
         // Mix simple and nested column builders
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("similarity_score", Double.class)

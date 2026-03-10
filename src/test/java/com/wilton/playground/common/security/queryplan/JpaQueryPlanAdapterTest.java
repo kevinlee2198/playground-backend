@@ -25,7 +25,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.jpa.domain.Specification;
 
-public class JpaQueryPlanAdapterTest {
+class JpaQueryPlanAdapterTest {
 
     @Mock
     private Root<TestEntity> root;

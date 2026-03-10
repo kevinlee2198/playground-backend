@@ -56,7 +56,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-public class LivestreamServiceImplTest {
+class LivestreamServiceImplTest {
 
     private LivestreamService service;
 

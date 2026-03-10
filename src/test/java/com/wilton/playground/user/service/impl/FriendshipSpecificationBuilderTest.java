@@ -20,7 +20,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.jpa.domain.Specification;
 
-public class FriendshipSpecificationBuilderTest {
+class FriendshipSpecificationBuilderTest {
 
     @Mock
     private Root<Friendship> root;

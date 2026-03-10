@@ -63,7 +63,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-public class ChatRoomServiceImplTest {
+class ChatRoomServiceImplTest {
 
     private ChatRoomService chatRoomService;
 

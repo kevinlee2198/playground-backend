@@ -59,7 +59,7 @@ import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-public class GameServiceImplTest {
+class GameServiceImplTest {
     private GameService gameService;
 
     @Mock

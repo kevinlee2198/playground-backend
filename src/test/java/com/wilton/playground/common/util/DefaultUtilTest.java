@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 
-public class DefaultUtilTest {
+class DefaultUtilTest {
 
     @Test
-    public void testDefaultIntLessThan() {
+    void testDefaultIntLessThan() {
         Integer defaultValue = 10;
 
         // null case

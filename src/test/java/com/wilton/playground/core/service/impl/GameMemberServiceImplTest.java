@@ -44,7 +44,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-public class GameMemberServiceImplTest {
+class GameMemberServiceImplTest {
     private GameMemberService gameMemberService;
 
     @Mock

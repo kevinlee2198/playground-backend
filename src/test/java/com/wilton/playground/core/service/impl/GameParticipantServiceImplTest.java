@@ -61,7 +61,7 @@ import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-public class GameParticipantServiceImplTest {
+class GameParticipantServiceImplTest {
 
     private GameParticipantService service;
 

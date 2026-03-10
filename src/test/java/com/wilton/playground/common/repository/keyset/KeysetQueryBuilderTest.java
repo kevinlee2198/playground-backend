@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-public class KeysetQueryBuilderTest {
+class KeysetQueryBuilderTest {
 
     @Mock
     private EntityManager entityManager;
@@ -27,7 +27,7 @@ public class KeysetQueryBuilderTest {
     private KeysetConfig<UserSearchResult> testConfig;
 
     @BeforeEach
-    public void setUp() {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         testConfig = KeysetConfig.builder(UserSearchResult.class)
                 .column("similarity_score", Double.class)
@@ -43,13 +43,13 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testCreateBuilder() {
+    void testCreateBuilder() {
         KeysetQueryBuilder builder = KeysetQueryBuilder.create(entityManager);
         assertNotNull(builder);
     }
 
     @Test
-    public void testToSql_basicQuery() {
+    void testToSql_basicQuery() {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users")
                 .orderBy("created_at DESC")
@@ -60,7 +60,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_withExistingWhere() {
+    void testToSql_withExistingWhere() {
         KeysetConditionBuilder.KeysetCondition condition =
                 new KeysetConditionBuilder.KeysetCondition("score < :keyset_score", Map.of("keyset_score", 0.85));
 
@@ -77,7 +77,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_withoutExistingWhere() {
+    void testToSql_withoutExistingWhere() {
         KeysetConditionBuilder.KeysetCondition condition =
                 new KeysetConditionBuilder.KeysetCondition("score < :keyset_score", Map.of("keyset_score", 0.85));
 
@@ -92,7 +92,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_emptyKeysetCondition() {
+    void testToSql_emptyKeysetCondition() {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users WHERE active = true")
                 .keysetCondition(KeysetConditionBuilder.KeysetCondition.empty())
@@ -104,7 +104,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_nullKeysetCondition() {
+    void testToSql_nullKeysetCondition() {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users")
                 .keysetCondition(null)
@@ -116,7 +116,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_withKeysetConfig() {
+    void testToSql_withKeysetConfig() {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users")
                 .orderBy(testConfig)
@@ -127,7 +127,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_multilineQuery() {
+    void testToSql_multilineQuery() {
         KeysetConditionBuilder.KeysetCondition condition =
                 new KeysetConditionBuilder.KeysetCondition("score < :keyset_score", Map.of("keyset_score", 0.85));
 
@@ -151,7 +151,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_caseInsensitiveWhereDetection() {
+    void testToSql_caseInsensitiveWhereDetection() {
         KeysetConditionBuilder.KeysetCondition condition =
                 new KeysetConditionBuilder.KeysetCondition("score < :keyset_score", Map.of("keyset_score", 0.85));
 
@@ -175,7 +175,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_withoutLimit() {
+    void testToSql_withoutLimit() {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users")
                 .orderBy("created_at DESC")
@@ -185,7 +185,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_withoutOrderBy() {
+    void testToSql_withoutOrderBy() {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users WHERE active = true")
                 .limit(10)
@@ -195,7 +195,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_minimalQuery() {
+    void testToSql_minimalQuery() {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users")
                 .toSql();
@@ -204,7 +204,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testExecute_withTypedResults() {
+    void testExecute_withTypedResults() {
         when(entityManager.createNativeQuery(anyString(), eq(UserSearchResult.class)))
                 .thenReturn(query);
         when(query.getResultList()).thenReturn(List.of());
@@ -222,7 +222,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testExecute_withoutResultClass() {
+    void testExecute_withoutResultClass() {
         when(entityManager.createNativeQuery(anyString())).thenReturn(query);
         when(query.getResultList()).thenReturn(List.of());
 
@@ -238,7 +238,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testExecute_setsUserParameters() {
+    void testExecute_setsUserParameters() {
         when(entityManager.createNativeQuery(anyString())).thenReturn(query);
         when(query.getResultList()).thenReturn(List.of());
 
@@ -253,7 +253,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testExecute_setsMultipleParameters() {
+    void testExecute_setsMultipleParameters() {
         when(entityManager.createNativeQuery(anyString())).thenReturn(query);
         when(query.getResultList()).thenReturn(List.of());
 
@@ -270,7 +270,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testExecute_setsKeysetParameters() {
+    void testExecute_setsKeysetParameters() {
         when(entityManager.createNativeQuery(anyString())).thenReturn(query);
         when(query.getResultList()).thenReturn(List.of());
 
@@ -289,7 +289,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testExecute_setsBothUserAndKeysetParameters() {
+    void testExecute_setsBothUserAndKeysetParameters() {
         when(entityManager.createNativeQuery(anyString())).thenReturn(query);
         when(query.getResultList()).thenReturn(List.of());
 
@@ -308,7 +308,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testExecute_emptyConditionDoesNotSetParameters() {
+    void testExecute_emptyConditionDoesNotSetParameters() {
         when(entityManager.createNativeQuery(anyString())).thenReturn(query);
         when(query.getResultList()).thenReturn(List.of());
 
@@ -324,7 +324,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testFluentBuilder_chainedCalls() {
+    void testFluentBuilder_chainedCalls() {
         when(entityManager.createNativeQuery(anyString(), eq(UserSearchResult.class)))
                 .thenReturn(query);
         when(query.getResultList()).thenReturn(List.of());
@@ -350,7 +350,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testParameter_canBeOverwritten() {
+    void testParameter_canBeOverwritten() {
         when(entityManager.createNativeQuery(anyString())).thenReturn(query);
         when(query.getResultList()).thenReturn(List.of());
 
@@ -365,7 +365,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testOrderBy_canBeOverwritten() {
+    void testOrderBy_canBeOverwritten() {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users")
                 .orderBy("created_at DESC")
@@ -377,7 +377,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testLimit_canBeOverwritten() {
+    void testLimit_canBeOverwritten() {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users")
                 .limit(10)
@@ -390,7 +390,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testToSql_trimsSql() {
+    void testToSql_trimsSql() {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("   SELECT * FROM users   ")
                 .orderBy("created_at DESC")
@@ -401,7 +401,7 @@ public class KeysetQueryBuilderTest {
     }
 
     @Test
-    public void testComplex_realWorldExample() {
+    void testComplex_realWorldExample() {
         when(entityManager.createNativeQuery(anyString(), eq(UserSearchResult.class)))
                 .thenReturn(query);
         when(query.getResultList())

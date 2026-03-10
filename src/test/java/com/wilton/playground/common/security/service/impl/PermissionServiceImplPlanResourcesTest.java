@@ -23,7 +23,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-public class PermissionServiceImplPlanResourcesTest {
+class PermissionServiceImplPlanResourcesTest {
 
     private PermissionService permissionService;
 

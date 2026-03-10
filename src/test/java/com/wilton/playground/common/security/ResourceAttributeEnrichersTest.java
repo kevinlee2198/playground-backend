@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-public class ResourceAttributeEnrichersTest {
+class ResourceAttributeEnrichersTest {
 
     @Test
     void gameOwnership_returnsMapWithGameOwnerIdAndEditorIdsKeys() {

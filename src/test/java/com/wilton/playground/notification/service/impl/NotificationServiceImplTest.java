@@ -27,7 +27,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-public class NotificationServiceImplTest {
+class NotificationServiceImplTest {
 
     private NotificationServiceImpl service;
 
