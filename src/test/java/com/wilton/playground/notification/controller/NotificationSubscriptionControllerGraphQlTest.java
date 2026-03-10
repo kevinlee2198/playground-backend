@@ -35,7 +35,8 @@ class NotificationSubscriptionControllerGraphQlTest extends AbstractGraphQlTest 
 
     @Test
     void notificationEvents_streamsEvents() {
-        setAuthentication(createPrincipal("user1"));
+        var principal = createPrincipal("user-1");
+        setAuthentication(principal);
 
         var notificationEvent = mock(NotificationEvent.class);
         var eventDto = new NotificationEventGraphQLDto();
@@ -62,7 +63,8 @@ class NotificationSubscriptionControllerGraphQlTest extends AbstractGraphQlTest 
 
     @Test
     void notificationEvents_streamsEmptyFlux_whenNoEvents() {
-        setAuthentication(createPrincipal("user2"));
+        var principal = createPrincipal("user-2");
+        setAuthentication(principal);
 
         when(eventPublisher.events(any())).thenReturn(Flux.empty());
 
@@ -83,7 +85,8 @@ class NotificationSubscriptionControllerGraphQlTest extends AbstractGraphQlTest 
 
     @Test
     void notificationEvents_streamsMultipleEvents() {
-        setAuthentication(createPrincipal("user3"));
+        var principal = createPrincipal("user-3");
+        setAuthentication(principal);
 
         var notificationEvent1 = mock(NotificationEvent.class);
         var notificationEvent2 = mock(NotificationEvent.class);

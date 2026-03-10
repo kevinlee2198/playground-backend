@@ -14,7 +14,6 @@ import com.wilton.playground.core.service.FriendsActivityFeedService;
 import com.wilton.playground.core.service.GameMetadataService;
 import java.time.Instant;
 import java.util.List;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -34,17 +33,15 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ConversionService conversionService;
 
-    @BeforeEach
-    void setUp() {
-        setAuthentication(createPrincipal("user-1"));
-    }
-
     // =========================================================================
     // Query: friendsActivityFeed
     // =========================================================================
 
     @Test
     void friendsActivityFeed_returnsGames() {
+        var principal = createPrincipal("user-1");
+        setAuthentication(principal);
+
         Game game = new Game();
         game.setId(10L);
         game.setSportType(SportType.BASKETBALL);

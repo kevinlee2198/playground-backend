@@ -12,7 +12,6 @@ import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.event.ChatMessageEvent;
-import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -42,7 +41,8 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void chatEvents_streamsEvents() {
-        setAuthentication(createPrincipal("user1"));
+        var principal = createPrincipal("user-1");
+        setAuthentication(principal);
 
         var chatMessageEvent = mock(ChatMessageEvent.class);
 
@@ -69,12 +69,13 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .executeSubscription()
                 .toFlux("chatEvents", ChatMessageSentEventGraphQLDto.class);
 
-        StepVerifier.create(result).expectNextCount(1).thenCancel().verify(Duration.ofSeconds(10));
+        StepVerifier.create(result).expectNextCount(1).verifyComplete();
     }
 
     @Test
     void chatEvents_streamsEmptyFlux_whenNoEvents() {
-        setAuthentication(createPrincipal("user2"));
+        var principal = createPrincipal("user-2");
+        setAuthentication(principal);
 
         when(eventPublisher.events(any())).thenReturn(Flux.empty());
 
@@ -90,12 +91,13 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .executeSubscription()
                 .toFlux("chatEvents", ChatMessageSentEventGraphQLDto.class);
 
-        StepVerifier.create(result).expectComplete().verify(Duration.ofSeconds(10));
+        StepVerifier.create(result).verifyComplete();
     }
 
     @Test
     void chatEvents_streamsMultipleEvents() {
-        setAuthentication(createPrincipal("user3"));
+        var principal = createPrincipal("user-3");
+        setAuthentication(principal);
 
         var chatMessageEvent1 = mock(ChatMessageEvent.class);
         var chatMessageEvent2 = mock(ChatMessageEvent.class);
@@ -126,6 +128,6 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .executeSubscription()
                 .toFlux("chatEvents", ChatMessageSentEventGraphQLDto.class);
 
-        StepVerifier.create(result).expectNextCount(2).thenCancel().verify(Duration.ofSeconds(10));
+        StepVerifier.create(result).expectNextCount(2).verifyComplete();
     }
 }

@@ -13,7 +13,6 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -33,11 +32,6 @@ class SystemChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Autowired
     private SystemChatMessageController controller;
-
-    @BeforeEach
-    void setUp() {
-        setAuthentication(createPrincipal("user-1"));
-    }
 
     // =========================================================================
     // BatchMapping: MemberJoinedChatMessage.member

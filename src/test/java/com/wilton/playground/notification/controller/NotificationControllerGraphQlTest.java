@@ -11,12 +11,10 @@ import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNo
 import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.ReadNotificationsResponseGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -42,17 +40,15 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ConversionService conversionService;
 
-    @BeforeEach
-    void setUp() {
-        setAuthentication(createPrincipal("user-1"));
-    }
-
     // =========================================================================
     // Query: notifications
     // =========================================================================
 
     @Test
     void notifications_returnsPaginatedResults() {
+        var principal = createPrincipal("user-1");
+        setAuthentication(principal);
+
         Notification notification1 = new Notification();
         notification1.setId(1L);
 
@@ -146,6 +142,9 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void readNotifications_returnsResponse() {
+        var principal = createPrincipal("user-1");
+        setAuthentication(principal);
+
         Notification notification1 = new Notification();
         notification1.setId(1L);
         notification1.setRead(true);
@@ -161,9 +160,6 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
         FriendRequestReceivedNotificationGraphQLDto dto2 = new FriendRequestReceivedNotificationGraphQLDto();
         dto2.setId(2L);
         dto2.setRead(true);
-
-        ReadNotificationsResponseGraphQLDto response = new ReadNotificationsResponseGraphQLDto();
-        response.setNotifications(List.of(dto1, dto2));
 
         when(notificationService.readNotifications(any(), any())).thenReturn(List.of(notification1, notification2));
         when(conversionService.convert(eq(notification1), eq(NotificationGraphQLDto.class)))
