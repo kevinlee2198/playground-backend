@@ -1,0 +1,375 @@
+package com.wilton.playground.notification.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
+import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
+import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
+import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
+import com.wilton.playground.notification.domain.DirectMessageChatRoom;
+import com.wilton.playground.notification.domain.TextChatMessage;
+import com.wilton.playground.notification.exception.MessageNotEditableException;
+import com.wilton.playground.notification.service.ChatMessageService;
+import com.wilton.playground.notification.service.ChatRoomService;
+import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
+import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+@GraphQlTest({ChatMessageController.class, ChatRoomController.class})
+class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
+
+    @MockitoBean
+    private ChatMessageService chatMessageService;
+
+    @MockitoBean
+    private ChatRoomService chatRoomService;
+
+    @MockitoBean
+    private ConversionService conversionService;
+
+    // =========================================================================
+    // SchemaMapping: chatRoom { chatMessages }
+    // =========================================================================
+
+    @Test
+    void chatMessages_returnsPaginatedMessages() {
+        var principal = createPrincipal("user-1");
+        setAuthentication(principal);
+
+        DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
+        chatRoom.setId(1L);
+
+        DirectMessageChatRoomGraphQLDto chatRoomDto = new DirectMessageChatRoomGraphQLDto();
+        chatRoomDto.setId(1L);
+
+        TextChatMessage message1 = new TextChatMessage();
+        message1.setId(101L);
+
+        TextChatMessage message2 = new TextChatMessage();
+        message2.setId(102L);
+
+        TextChatMessageGraphQLDto msgDto1 = new TextChatMessageGraphQLDto();
+        msgDto1.setId(101L);
+        msgDto1.setContent("Hello!");
+
+        TextChatMessageGraphQLDto msgDto2 = new TextChatMessageGraphQLDto();
+        msgDto2.setId(102L);
+        msgDto2.setContent("World!");
+
+        when(chatRoomService.getChatRoomStrict(eq(1L), any())).thenReturn(chatRoom);
+        when(conversionService.convert(eq(chatRoom), eq(ChatRoomGraphQLDto.class)))
+                .thenReturn(chatRoomDto);
+        when(chatMessageService.getMessages(eq(1L), any(), any()))
+                .thenReturn(Window.from(List.of(message1, message2), ScrollPosition::offset, false));
+        when(conversionService.convert(eq(message1), eq(ChatMessageGraphQLDto.class)))
+                .thenReturn(msgDto1);
+        when(conversionService.convert(eq(message2), eq(ChatMessageGraphQLDto.class)))
+                .thenReturn(msgDto2);
+
+        graphQlTester
+                .document(
+                        """
+                        query {
+                          chatRoom(id: 1) {
+                            ... on DirectMessageChatRoom {
+                              chatMessages(last: 20) {
+                                edges {
+                                  cursor
+                                  node {
+                                    ... on TextChatMessage {
+                                      id
+                                      content
+                                    }
+                                  }
+                                }
+                                pageInfo {
+                                  hasNextPage
+                                  hasPreviousPage
+                                }
+                              }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("chatRoom.chatMessages.edges[0].node.id")
+                .entity(String.class)
+                .isEqualTo("101")
+                .path("chatRoom.chatMessages.edges[0].node.content")
+                .entity(String.class)
+                .isEqualTo("Hello!")
+                .path("chatRoom.chatMessages.edges[1].node.id")
+                .entity(String.class)
+                .isEqualTo("102")
+                .path("chatRoom.chatMessages.pageInfo.hasNextPage")
+                .entity(Boolean.class)
+                .isEqualTo(false);
+    }
+
+    // =========================================================================
+    // Mutation: sendChatMessage (text)
+    // =========================================================================
+
+    @Test
+    void sendChatMessage_text_returnsResponse() {
+        var principal = createPrincipal("user-2");
+        setAuthentication(principal);
+
+        TextChatMessage chatMessage = new TextChatMessage();
+        chatMessage.setId(10L);
+
+        TextChatMessageGraphQLDto msgDto = new TextChatMessageGraphQLDto();
+        msgDto.setId(10L);
+        msgDto.setContent("Hello!");
+
+        when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(null);
+        when(chatMessageService.sendChatMessage(any(), any())).thenReturn(chatMessage);
+        when(conversionService.convert(eq(chatMessage), eq(ChatMessageGraphQLDto.class)))
+                .thenReturn(msgDto);
+
+        graphQlTester
+                .document(
+                        """
+                        mutation {
+                          sendChatMessage(input: { textMessage: { chatRoomId: 1, content: "Hello!" } }) {
+                            ... on SendChatMessageResponse {
+                              chatMessage {
+                                ... on TextChatMessage {
+                                  id
+                                  content
+                                }
+                              }
+                            }
+                            ... on ChatRoomNotFoundError {
+                              message
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendChatMessage.chatMessage.id")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("sendChatMessage.chatMessage.content")
+                .entity(String.class)
+                .isEqualTo("Hello!");
+    }
+
+    // =========================================================================
+    // Mutation: sendChatMessage (media)
+    // =========================================================================
+
+    @Test
+    void sendChatMessage_media_returnsResponse() {
+        var principal = createPrincipal("user-3");
+        setAuthentication(principal);
+
+        TextChatMessage chatMessage = new TextChatMessage();
+        chatMessage.setId(20L);
+
+        MediaChatMessageGraphQLDto msgDto = new MediaChatMessageGraphQLDto();
+        msgDto.setId(20L);
+        msgDto.setCaption("A photo");
+
+        when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(null);
+        when(chatMessageService.sendChatMessage(any(), any())).thenReturn(chatMessage);
+        when(conversionService.convert(eq(chatMessage), eq(ChatMessageGraphQLDto.class)))
+                .thenReturn(msgDto);
+
+        graphQlTester
+                .document(
+                        """
+                        mutation {
+                          sendChatMessage(input: { mediaMessage: { chatRoomId: 1, resourceId: 99, caption: "A photo" } }) {
+                            ... on SendChatMessageResponse {
+                              chatMessage {
+                                ... on MediaChatMessage {
+                                  id
+                                  caption
+                                }
+                              }
+                            }
+                            ... on ChatRoomNotFoundError {
+                              message
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendChatMessage.chatMessage.id")
+                .entity(String.class)
+                .isEqualTo("20")
+                .path("sendChatMessage.chatMessage.caption")
+                .entity(String.class)
+                .isEqualTo("A photo");
+    }
+
+    // =========================================================================
+    // Mutation: sendChatMessage - error: ChatRoomNotFound
+    // =========================================================================
+
+    @Test
+    void sendChatMessage_returnsError_chatRoomNotFound() {
+        var principal = createPrincipal("user-4");
+        setAuthentication(principal);
+
+        when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(null);
+        when(chatMessageService.sendChatMessage(any(), any()))
+                .thenThrow(new ResourceNotFoundException("chat-room", "id", 999L));
+
+        graphQlTester
+                .document(
+                        """
+                        mutation {
+                          sendChatMessage(input: { textMessage: { chatRoomId: 999, content: "Hello!" } }) {
+                            ... on SendChatMessageResponse {
+                              chatMessage {
+                                ... on TextChatMessage {
+                                  id
+                                }
+                              }
+                            }
+                            ... on ChatRoomNotFoundError {
+                              message
+                              chatRoomId
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendChatMessage.chatRoomId")
+                .entity(String.class)
+                .isEqualTo("999");
+    }
+
+    // =========================================================================
+    // Mutation: updateChatMessage
+    // =========================================================================
+
+    @Test
+    void updateChatMessage_returnsResponse() {
+        var principal = createPrincipal("user-5");
+        setAuthentication(principal);
+
+        TextChatMessage chatMessage = new TextChatMessage();
+        chatMessage.setId(1L);
+
+        TextChatMessageGraphQLDto msgDto = new TextChatMessageGraphQLDto();
+        msgDto.setId(1L);
+        msgDto.setContent("Updated content");
+
+        when(conversionService.convert(any(), eq(UpdateChatMessageRequest.class)))
+                .thenReturn(null);
+        when(chatMessageService.updateChatMessage(any(), any())).thenReturn(chatMessage);
+        when(conversionService.convert(eq(chatMessage), eq(ChatMessageGraphQLDto.class)))
+                .thenReturn(msgDto);
+
+        graphQlTester
+                .document(
+                        """
+                        mutation {
+                          updateChatMessage(input: { textMessage: { id: 1, content: "Updated content" } }) {
+                            ... on UpdateChatMessageResponse {
+                              chatMessage {
+                                ... on TextChatMessage {
+                                  id
+                                  content
+                                }
+                              }
+                            }
+                            ... on MessageNotEditableError {
+                              message
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("updateChatMessage.chatMessage.id")
+                .entity(String.class)
+                .isEqualTo("1")
+                .path("updateChatMessage.chatMessage.content")
+                .entity(String.class)
+                .isEqualTo("Updated content");
+    }
+
+    // =========================================================================
+    // Mutation: updateChatMessage - error: MessageNotEditable
+    // =========================================================================
+
+    @Test
+    void updateChatMessage_returnsError_messageNotEditable() {
+        var principal = createPrincipal("user-6");
+        setAuthentication(principal);
+
+        when(conversionService.convert(any(), eq(UpdateChatMessageRequest.class)))
+                .thenReturn(null);
+        when(chatMessageService.updateChatMessage(any(), any()))
+                .thenThrow(new MessageNotEditableException("Message is no longer editable"));
+
+        graphQlTester
+                .document(
+                        """
+                        mutation {
+                          updateChatMessage(input: { textMessage: { id: 1, content: "Too late" } }) {
+                            ... on UpdateChatMessageResponse {
+                              chatMessage {
+                                ... on TextChatMessage {
+                                  id
+                                }
+                              }
+                            }
+                            ... on MessageNotEditableError {
+                              message
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("updateChatMessage.message")
+                .entity(String.class)
+                .isEqualTo("Message is no longer editable");
+    }
+
+    // =========================================================================
+    // Mutation: deleteChatMessage
+    // =========================================================================
+
+    @Test
+    void deleteChatMessage_returnsResponse() {
+        var principal = createPrincipal("user-7");
+        setAuthentication(principal);
+
+        when(chatMessageService.deleteMessage(eq(5L), any())).thenReturn(Optional.empty());
+
+        graphQlTester
+                .document(
+                        """
+                        mutation {
+                          deleteChatMessage(input: { id: 5 }) {
+                            ... on DeleteChatMessageResponse {
+                              id
+                            }
+                            ... on ChatMessageNotFoundError {
+                              message
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("deleteChatMessage.id")
+                .entity(String.class)
+                .isEqualTo("5");
+    }
+}
