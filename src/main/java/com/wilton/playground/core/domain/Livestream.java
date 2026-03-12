@@ -19,6 +19,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
 import java.net.URI;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Represents a livestream of a game
@@ -55,6 +57,7 @@ public class Livestream extends AbstractAuditingEntity<Long> {
     private String description;
 
     @NotNull
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "stream_url")
     private URI streamUrl;
 
