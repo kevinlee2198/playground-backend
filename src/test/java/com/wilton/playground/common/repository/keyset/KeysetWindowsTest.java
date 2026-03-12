@@ -6,6 +6,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.KeysetScrollPosition;
 import org.springframework.data.domain.Limit;
@@ -32,131 +33,139 @@ class KeysetWindowsTest {
         return new Scrollable(ScrollPosition.keyset(), Limit.of(limit), Sort.unsorted());
     }
 
-    // ---- execute() tests ----
+    @Nested
+    class Execute {
 
-    @Test
-    void execute_emptyResults_returnsEmptyWindow() {
-        Window<Item> window = KeysetWindows.execute(scrollable(10), config, (condition, fetchLimit) -> List.of());
+        @Test
+        void emptyResults_returnsEmptyWindow() {
+            Window<Item> window = KeysetWindows.execute(scrollable(10), config, (condition, fetchLimit) -> List.of());
 
-        assertThat(window.getContent()).isEmpty();
-        assertThat(window.hasNext()).isFalse();
+            assertThat(window.getContent()).isEmpty();
+            assertThat(window.hasNext()).isFalse();
+        }
+
+        @Test
+        void fewerThanLimit_hasNextFalse() {
+            List<Item> items = List.of(new Item(3L, 0.9), new Item(2L, 0.8), new Item(1L, 0.7));
+
+            Window<Item> window = KeysetWindows.execute(scrollable(5), config, (condition, fetchLimit) -> items);
+
+            assertThat(window.getContent()).hasSize(3);
+            assertThat(window.hasNext()).isFalse();
+        }
+
+        @Test
+        void exactlyLimit_hasNextFalse() {
+            List<Item> items = List.of(new Item(3L, 0.9), new Item(2L, 0.8));
+
+            Window<Item> window = KeysetWindows.execute(scrollable(2), config, (condition, fetchLimit) -> items);
+
+            assertThat(window.getContent()).hasSize(2);
+            assertThat(window.hasNext()).isFalse();
+        }
+
+        @Test
+        void moreThanLimit_hasNextTrueAndTrimmed() {
+            List<Item> items = List.of(new Item(3L, 0.9), new Item(2L, 0.8), new Item(1L, 0.7));
+
+            Window<Item> window = KeysetWindows.execute(scrollable(2), config, (condition, fetchLimit) -> {
+                assertThat(fetchLimit).isEqualTo(3);
+                return items;
+            });
+
+            assertThat(window.getContent()).hasSize(2);
+            assertThat(window.hasNext()).isTrue();
+            assertThat(window.getContent().get(0).id()).isEqualTo(3L);
+            assertThat(window.getContent().get(1).id()).isEqualTo(2L);
+        }
+
+        @Test
+        void windowPositionsAreKeysetBased() {
+            List<Item> items = List.of(new Item(3L, 0.9), new Item(2L, 0.8));
+
+            Window<Item> window = KeysetWindows.execute(scrollable(5), config, (condition, fetchLimit) -> items);
+
+            ScrollPosition pos = window.positionAt(0);
+            assertThat(pos).isInstanceOf(KeysetScrollPosition.class);
+            Map<String, Object> keys = ((KeysetScrollPosition) pos).getKeys();
+            assertThat(keys).containsEntry("score", 0.9);
+            assertThat(keys).containsEntry("id", 3L);
+        }
+
+        @Test
+        void passesConditionFromScrollPosition() {
+            var cursorPosition = ScrollPosition.forward(Map.of("score", 0.85, "id", 42L));
+            var scrollable = new Scrollable(cursorPosition, Limit.of(10), Sort.unsorted());
+
+            List<KeysetConditionBuilder.KeysetCondition> capturedConditions = new ArrayList<>();
+
+            KeysetWindows.execute(scrollable, config, (condition, fetchLimit) -> {
+                capturedConditions.add(condition);
+                return List.of();
+            });
+
+            assertThat(capturedConditions).hasSize(1);
+            assertThat(capturedConditions.getFirst().isEmpty()).isFalse();
+            assertThat(capturedConditions.getFirst().sql()).contains("score");
+        }
     }
 
-    @Test
-    void execute_fewerThanLimit_hasNextFalse() {
-        List<Item> items = List.of(new Item(3L, 0.9), new Item(2L, 0.8), new Item(1L, 0.7));
+    @Nested
+    class ExecuteSimple {
 
-        Window<Item> window = KeysetWindows.execute(scrollable(5), config, (condition, fetchLimit) -> items);
+        @Test
+        void firstPage_passesCursorMapNull() {
+            List<Map<String, Object>> capturedCursors = new ArrayList<>();
 
-        assertThat(window.getContent()).hasSize(3);
-        assertThat(window.hasNext()).isFalse();
+            KeysetWindows.executeSimple(scrollable(10), config, (cursorMap, fetchLimit) -> {
+                capturedCursors.add(cursorMap);
+                return List.of();
+            });
+
+            assertThat(capturedCursors).hasSize(1);
+            assertThat(capturedCursors.getFirst()).isNull();
+        }
+
+        @Test
+        void secondPage_passesCursorMap() {
+            var cursorPosition = ScrollPosition.forward(Map.of("score", 0.85, "id", 42L));
+            var scrollable = new Scrollable(cursorPosition, Limit.of(10), Sort.unsorted());
+
+            List<Map<String, Object>> capturedCursors = new ArrayList<>();
+
+            KeysetWindows.executeSimple(scrollable, config, (cursorMap, fetchLimit) -> {
+                capturedCursors.add(cursorMap);
+                return List.of();
+            });
+
+            assertThat(capturedCursors).hasSize(1);
+            assertThat(capturedCursors.getFirst()).containsEntry("score", 0.85);
+            assertThat(capturedCursors.getFirst()).containsEntry("id", 42L);
+        }
     }
 
-    @Test
-    void execute_exactlyLimit_hasNextFalse() {
-        List<Item> items = List.of(new Item(3L, 0.9), new Item(2L, 0.8));
+    @Nested
+    class Empty {
 
-        Window<Item> window = KeysetWindows.execute(scrollable(2), config, (condition, fetchLimit) -> items);
-
-        assertThat(window.getContent()).hasSize(2);
-        assertThat(window.hasNext()).isFalse();
+        @Test
+        void returnsEmptyWindowWithNoNext() {
+            Window<Item> window = KeysetWindows.empty();
+            assertThat(window.getContent()).isEmpty();
+            assertThat(window.hasNext()).isFalse();
+        }
     }
 
-    @Test
-    void execute_moreThanLimit_hasNextTrueAndTrimmed() {
-        List<Item> items = List.of(new Item(3L, 0.9), new Item(2L, 0.8), new Item(1L, 0.7));
+    @Nested
+    class BuildWindow {
 
-        Window<Item> window = KeysetWindows.execute(scrollable(2), config, (condition, fetchLimit) -> {
-            assertThat(fetchLimit).isEqualTo(3);
-            return items;
-        });
+        @Test
+        void withScrollable_usesScrollableLimit() {
+            List<Item> items = List.of(new Item(3L, 0.9), new Item(2L, 0.8), new Item(1L, 0.7));
 
-        assertThat(window.getContent()).hasSize(2);
-        assertThat(window.hasNext()).isTrue();
-        assertThat(window.getContent().get(0).id()).isEqualTo(3L);
-        assertThat(window.getContent().get(1).id()).isEqualTo(2L);
-    }
+            Window<Item> window = KeysetWindows.buildWindow(items, scrollable(2), config);
 
-    @Test
-    void execute_windowPositionsAreKeysetBased() {
-        List<Item> items = List.of(new Item(3L, 0.9), new Item(2L, 0.8));
-
-        Window<Item> window = KeysetWindows.execute(scrollable(5), config, (condition, fetchLimit) -> items);
-
-        ScrollPosition pos = window.positionAt(0);
-        assertThat(pos).isInstanceOf(KeysetScrollPosition.class);
-        Map<String, Object> keys = ((KeysetScrollPosition) pos).getKeys();
-        assertThat(keys).containsEntry("score", 0.9);
-        assertThat(keys).containsEntry("id", 3L);
-    }
-
-    @Test
-    void execute_passesConditionFromScrollPosition() {
-        var cursorPosition = ScrollPosition.forward(Map.of("score", 0.85, "id", 42L));
-        var scrollable = new Scrollable(cursorPosition, Limit.of(10), Sort.unsorted());
-
-        List<KeysetConditionBuilder.KeysetCondition> capturedConditions = new ArrayList<>();
-
-        KeysetWindows.execute(scrollable, config, (condition, fetchLimit) -> {
-            capturedConditions.add(condition);
-            return List.of();
-        });
-
-        assertThat(capturedConditions).hasSize(1);
-        assertThat(capturedConditions.getFirst().isEmpty()).isFalse();
-        assertThat(capturedConditions.getFirst().sql()).contains("score");
-    }
-
-    // ---- executeSimple() tests ----
-
-    @Test
-    void executeSimple_firstPage_passesCursorMapNull() {
-        List<Map<String, Object>> capturedCursors = new ArrayList<>();
-
-        KeysetWindows.executeSimple(scrollable(10), config, (cursorMap, fetchLimit) -> {
-            capturedCursors.add(cursorMap);
-            return List.of();
-        });
-
-        assertThat(capturedCursors).hasSize(1);
-        assertThat(capturedCursors.getFirst()).isNull();
-    }
-
-    @Test
-    void executeSimple_secondPage_passesCursorMap() {
-        var cursorPosition = ScrollPosition.forward(Map.of("score", 0.85, "id", 42L));
-        var scrollable = new Scrollable(cursorPosition, Limit.of(10), Sort.unsorted());
-
-        List<Map<String, Object>> capturedCursors = new ArrayList<>();
-
-        KeysetWindows.executeSimple(scrollable, config, (cursorMap, fetchLimit) -> {
-            capturedCursors.add(cursorMap);
-            return List.of();
-        });
-
-        assertThat(capturedCursors).hasSize(1);
-        assertThat(capturedCursors.getFirst()).containsEntry("score", 0.85);
-        assertThat(capturedCursors.getFirst()).containsEntry("id", 42L);
-    }
-
-    // ---- empty() ----
-
-    @Test
-    void empty_returnsEmptyWindowWithNoNext() {
-        Window<Item> window = KeysetWindows.empty();
-        assertThat(window.getContent()).isEmpty();
-        assertThat(window.hasNext()).isFalse();
-    }
-
-    // ---- buildWindow(results, scrollable, config) ----
-
-    @Test
-    void buildWindow_withScrollable_usesScrollableLimit() {
-        List<Item> items = List.of(new Item(3L, 0.9), new Item(2L, 0.8), new Item(1L, 0.7));
-
-        Window<Item> window = KeysetWindows.buildWindow(items, scrollable(2), config);
-
-        assertThat(window.getContent()).hasSize(2);
-        assertThat(window.hasNext()).isTrue();
+            assertThat(window.getContent()).hasSize(2);
+            assertThat(window.hasNext()).isTrue();
+        }
     }
 }

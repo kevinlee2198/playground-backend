@@ -9,22 +9,33 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
+/**
+ * Base class for all {@link DataJpaTest @DataJpaTest} integration tests.
+ *
+ * <p>The PostGIS container is started once per JVM via a static initializer rather than using
+ * {@code @Testcontainers} and {@code @Container}. The {@code @Container} approach ties container
+ * lifecycle management to each test class, which prevents Spring from caching the application
+ * context across subclasses. This caused each of the 6+ test classes to create its own Spring
+ * context and re-run Flyway migrations, inflating the test suite from ~20 seconds to 5+ minutes.
+ * Starting the container eagerly in a static block allows all subclasses to share a single cached
+ * context.
+ */
 @DataJpaTest
-@Testcontainers
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @EnableJpaAuditing
 @Import(AbstractDataJpaTest.TestAuditingConfiguration.class)
 public abstract class AbstractDataJpaTest {
 
-    @Container
     @ServiceConnection
     private static final PostgreSQLContainer postgres = new PostgreSQLContainer(
-            DockerImageName.parse("postgis/postgis:18-3.6-alpine").asCompatibleSubstituteFor("postgres"));
+            DockerImageName.parse("postgis/postgis:18-3.6").asCompatibleSubstituteFor("postgres"));
+
+    static {
+        postgres.start();
+    }
 
     @TestConfiguration
     static class TestAuditingConfiguration {
