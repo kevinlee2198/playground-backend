@@ -19,8 +19,8 @@ public class DateTimeScalar implements Coercing<Instant, String> {
     public @Nullable String serialize(
             @NonNull Object dataFetcherResult, @NonNull GraphQLContext graphQLContext, @NonNull Locale locale)
             throws CoercingSerializeException {
-        if (dataFetcherResult instanceof Instant) {
-            return DateTimeFormatter.ISO_INSTANT.format((Instant) dataFetcherResult);
+        if (dataFetcherResult instanceof Instant instant) {
+            return DateTimeFormatter.ISO_INSTANT.format(instant);
         } else {
             return Coercing.super.serialize(dataFetcherResult, graphQLContext, locale);
         }
@@ -40,8 +40,8 @@ public class DateTimeScalar implements Coercing<Instant, String> {
             @NonNull GraphQLContext graphQLContext,
             @NonNull Locale locale)
             throws CoercingParseLiteralException {
-        if (input instanceof StringValue) {
-            return Instant.parse(((StringValue) input).getValue());
+        if (input instanceof StringValue stringValue) {
+            return Instant.parse(stringValue.getValue());
         } else {
             return Coercing.super.parseLiteral(input, variables, graphQLContext, locale);
         }

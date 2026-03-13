@@ -67,8 +67,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         when(resourceService.requestUpload(any(), eq(principal))).thenReturn(presignedUrlResponse);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           requestUpload(input: {
                             filename: "photo.jpg"
@@ -104,8 +103,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new IllegalArgumentException("Invalid upload context"));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           requestUpload(input: {
                             filename: "photo.jpg"
@@ -154,8 +152,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(imageDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           confirmUpload(input: { resourceId: 10 }) {
                             ... on ConfirmUploadResponse {
@@ -198,8 +195,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("resource", "id", 99L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           confirmUpload(input: { resourceId: 99 }) {
                             ... on ConfirmUploadResponse {
@@ -231,8 +227,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           deleteResource(input: { resourceId: 20 }) {
                             ... on DeleteResourceResponse {
@@ -260,8 +255,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .deleteResource(eq(77L), eq(principal));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           deleteResource(input: { resourceId: 77 }) {
                             ... on DeleteResourceResponse {
@@ -327,8 +321,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(imageDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           game(id: 1) {
                             id

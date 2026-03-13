@@ -2,7 +2,8 @@ package com.wilton.playground.notification.service.dto.event;
 
 import java.time.Instant;
 
-public abstract class AbstractChatEvent implements ChatEvent {
+public abstract sealed class AbstractChatEvent implements ChatEvent
+        permits AbstractChatMessageEvent, ChatRoomMemberAddedEvent, ChatRoomMemberRemovedEvent {
     private Long chatRoomId;
     private Instant createdDate;
 

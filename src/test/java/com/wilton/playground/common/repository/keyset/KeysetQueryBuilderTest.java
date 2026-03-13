@@ -132,8 +132,7 @@ class KeysetQueryBuilderTest {
                 new KeysetConditionBuilder.KeysetCondition("score < :keyset_score", Map.of("keyset_score", 0.85));
 
         String sql = KeysetQueryBuilder.create(entityManager)
-                .sql(
-                        """
+                .sql("""
                         SELECT u.*, similarity(:query, u.name) as max_similarity
                         FROM users u
                         WHERE u.active = true
@@ -413,8 +412,7 @@ class KeysetQueryBuilderTest {
                 Map.of("keyset_similarity_score", 0.85, "keyset_id", "user123"));
 
         List<UserSearchResult> results = KeysetQueryBuilder.create(entityManager)
-                .sql(
-                        """
+                .sql("""
                         SELECT u.*, similarity(:query, u.username) as max_similarity
                         FROM users u
                         WHERE u.active = :active

@@ -1,3 +1,3 @@
 package com.wilton.playground.notification.service.dto.event;
 
-public class ChatMessageUpdatedEvent extends AbstractChatMessageEvent {}
+public final class ChatMessageUpdatedEvent extends AbstractChatMessageEvent {}

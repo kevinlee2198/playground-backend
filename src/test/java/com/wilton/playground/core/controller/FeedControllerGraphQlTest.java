@@ -62,8 +62,7 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMetadataService.getSubtype(eq(game))).thenReturn(SportSubtype.FIVE_ON_FIVE);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           friendsActivityFeed(first: 10) {
                             edges {

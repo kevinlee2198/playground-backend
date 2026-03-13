@@ -71,8 +71,7 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           basketballBoxScores(
                             input: { gameIds: [1] }
@@ -136,8 +135,7 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           saveBasketballBoxScore(input: {
                             gameId: 1
@@ -191,8 +189,7 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           saveBasketballBoxScore(input: {
                             gameId: 99
@@ -250,8 +247,7 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(dto2);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           saveBasketballBoxScores(input: {
                             gameId: 1
@@ -303,8 +299,7 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           saveBasketballBoxScores(input: {
                             gameId: 99

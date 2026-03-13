@@ -25,8 +25,7 @@ public interface BasketballBoxScoreRepository
     Window<BasketballBoxScore> findAllByGame_IdInAndPlayer_IdIn(
             Set<Long> gameIds, Set<Long> playerIds, ScrollPosition position, Limit limit, Sort sort);
 
-    @Query(
-            """
+    @Query("""
         SELECT new com.wilton.playground.statistic.domain.InternalPointBasedGameTeamScore(
             g.id,
             t.id,

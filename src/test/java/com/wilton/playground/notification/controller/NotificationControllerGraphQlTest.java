@@ -82,8 +82,7 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(dto3);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           notifications(first: 10) {
                             edges {
@@ -168,8 +167,7 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(dto2);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           readNotifications(input: { ids: [1, 2] }) {
                             ... on ReadNotificationsResponse {

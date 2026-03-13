@@ -64,7 +64,9 @@ class KeysetPaginationIntegrationTest extends AbstractDataJpaTest {
     private Window<Object[]> executePage(ScrollPosition position, int limit, KeysetConfig<Object[]> config) {
         var scrollable = new Scrollable(position, Limit.of(limit), Sort.unsorted());
         return KeysetWindows.execute(
-                scrollable, config, (condition, fetchLimit) -> KeysetQueryBuilder.create(entityManager)
+                scrollable,
+                config,
+                (condition, fetchLimit) -> KeysetQueryBuilder.create(entityManager)
                         .sql(BASE_SQL)
                         .keysetCondition(condition)
                         .orderBy(config)

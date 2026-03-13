@@ -112,8 +112,7 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(location, LocationGraphQLDto.class)).thenReturn(locationDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           game(id: 1) {
                             location {

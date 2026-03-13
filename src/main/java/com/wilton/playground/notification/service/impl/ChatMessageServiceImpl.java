@@ -174,9 +174,11 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
         }
 
-        return chatMessageRepository.findBy(finalSpec, query -> query.sortBy(scrollable.sort())
-                .limit(scrollable.limit().max())
-                .scroll(scrollable.position()));
+        return chatMessageRepository.findBy(
+                finalSpec,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     private ChatMessage removeDeletedContent(ChatMessage chatMessage) {

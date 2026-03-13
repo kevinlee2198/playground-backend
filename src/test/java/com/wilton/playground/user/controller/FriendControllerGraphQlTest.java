@@ -68,8 +68,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(dto2);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           friendships(input: { status: ACCEPTED }, first: 10) {
                             edges {
@@ -121,8 +120,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           sendFriendRequest(input: { userId: "user2" }) {
                             ... on SendFriendRequestResponse {
@@ -151,9 +149,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         when(friendshipService.friend(eq("unknown-user"), any()))
                 .thenThrow(new ResourceNotFoundException("user", "id", "unknown-user"));
 
-        graphQlTester
-                .document(
-                        """
+        graphQlTester.document("""
                         mutation {
                           sendFriendRequest(input: { userId: "unknown-user" }) {
                             ... on UserNotFoundError {
@@ -161,14 +157,11 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
                             }
                           }
                         }
-                        """)
-                .execute()
-                .errors()
-                .satisfy(errors -> {
-                    // ResourceNotFoundException is not caught in sendFriendRequest,
-                    // so it propagates as a GraphQL error rather than a union type
-                    assertThat(errors).isNotEmpty();
-                });
+                        """).execute().errors().satisfy(errors -> {
+            // ResourceNotFoundException is not caught in sendFriendRequest,
+            // so it propagates as a GraphQL error rather than a union type
+            assertThat(errors).isNotEmpty();
+        });
     }
 
     @Test
@@ -180,8 +173,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new SelfActionException("Cannot send friend request to yourself"));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           sendFriendRequest(input: { userId: "user-1" }) {
                             ... on SelfActionError {
@@ -205,8 +197,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new FriendshipAlreadyExistsException(FriendshipStatus.ACCEPTED));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           sendFriendRequest(input: { userId: "user2" }) {
                             ... on FriendshipAlreadyExistsError {
@@ -243,8 +234,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           acceptFriendRequest(input: { requesterId: "requester-1" }) {
                             ... on AcceptFriendRequestResponse {
@@ -274,8 +264,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("friendship", "requesterId", "unknown-requester"));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           acceptFriendRequest(input: { requesterId: "unknown-requester" }) {
                             ... on FriendRequestNotFoundError {
@@ -311,8 +300,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           declineFriendRequest(input: { requesterId: "requester-2" }) {
                             ... on DeclineFriendRequestResponse {
@@ -354,8 +342,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           unfriend(input: { userId: "user2" }) {
                             ... on UnfriendResponse {
@@ -397,8 +384,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           cancelFriendRequest(input: { addresseeId: "addressee-1" }) {
                             ... on CancelFriendRequestResponse {
@@ -428,8 +414,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("friendship", "addresseeId", "unknown-addressee"));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           cancelFriendRequest(input: { addresseeId: "unknown-addressee" }) {
                             ... on FriendRequestNotFoundError {
@@ -465,8 +450,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           blockUser(input: { userId: "user2" }) {
                             ... on BlockUserResponse {
@@ -496,8 +480,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new SelfActionException("Cannot block yourself"));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           blockUser(input: { userId: "user-1" }) {
                             ... on SelfActionError {
@@ -533,8 +516,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           unblockUser(input: { userId: "user2" }) {
                             ... on UnblockUserResponse {
@@ -564,8 +546,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("block", "userId", "user2"));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           unblockUser(input: { userId: "user2" }) {
                             ... on BlockNotFoundError {

@@ -96,8 +96,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMemberService.getMembersByGameIds(any(), eq("user-1"))).thenReturn(Map.of());
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           game(id: 1) {
                             members(first: 10) {
@@ -153,8 +152,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMemberService.getMembersByGameIds(any(), eq("user-1"))).thenReturn(Map.of(1L, GameRole.OWNER));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           game(id: 1) {
                             viewerGameRole
@@ -187,8 +185,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMemberService.addEditor(eq(1L), eq("user-2"), eq(principal))).thenReturn(member);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           addGameEditor(input: { gameId: 1, userId: "user-2" }) {
                             ... on AddGameEditorResponse {
@@ -218,8 +215,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           addGameEditor(input: { gameId: 99, userId: "user-2" }) {
                             ... on GameNotFoundError {
@@ -259,8 +255,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(member);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           removeGameEditor(input: { gameId: 1, userId: "user-2" }) {
                             ... on RemoveGameEditorResponse {
@@ -296,8 +291,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(member);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           transferGameOwnership(input: { gameId: 1, userId: "user-2" }) {
                             ... on TransferGameOwnershipResponse {

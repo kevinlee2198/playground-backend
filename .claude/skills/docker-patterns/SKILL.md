@@ -1,6 +1,6 @@
 ---
 name: docker-patterns
-description: Docker and Docker Compose patterns for this Spring Boot 4 project. Covers the local dev stack (PostGIS, Keycloak, Cerbos), Spring Boot Docker Compose integration, multi-stage Java 21 Dockerfiles, networking, and container debugging.
+description: Docker and Docker Compose patterns for this Spring Boot 4 project. Covers the local dev stack (PostGIS, Keycloak, Cerbos), Spring Boot Docker Compose integration, multi-stage Java 25 Dockerfiles, networking, and container debugging.
 ---
 
 # Docker Patterns
@@ -66,7 +66,7 @@ cerbos:
 
 ```dockerfile
 # Stage 1: Build
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM eclipse-temurin:25-jdk-alpine AS build
 WORKDIR /app
 COPY gradle/ gradle/
 COPY gradlew build.gradle.kts settings.gradle.kts ./
@@ -75,7 +75,7 @@ COPY src/ src/
 RUN ./gradlew bootJar --no-daemon -x test
 
 # Stage 2: Runtime
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app
 RUN addgroup -g 1001 -S app && adduser -S app -u 1001
 USER app

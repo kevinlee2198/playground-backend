@@ -9,11 +9,10 @@ import org.springframework.core.convert.converter.Converter;
 public class ChatRoomToChatRoomGraphQLDto implements Converter<ChatRoom, ChatRoomGraphQLDto> {
     @Override
     public ChatRoomGraphQLDto convert(ChatRoom source) {
-        if (source instanceof DirectMessageChatRoom directMessage) {
-            return new DirectMessageChatRoomToDirectMessageChatRoomGraphQLDto().convert(directMessage);
-        } else if (source instanceof GroupChatRoom groupChat) {
-            return new GroupChatRoomToGroupChatRoomGraphQLDto().convert(groupChat);
-        }
-        return null;
+        return switch (source) {
+            case DirectMessageChatRoom dm -> new DirectMessageChatRoomToDirectMessageChatRoomGraphQLDto().convert(dm);
+            case GroupChatRoom gc -> new GroupChatRoomToGroupChatRoomGraphQLDto().convert(gc);
+            default -> null;
+        };
     }
 }

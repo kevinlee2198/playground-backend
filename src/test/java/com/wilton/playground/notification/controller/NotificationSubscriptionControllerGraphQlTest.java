@@ -47,8 +47,7 @@ class NotificationSubscriptionControllerGraphQlTest extends AbstractGraphQlTest 
                 .thenReturn(eventDto);
 
         Flux<NotificationEventGraphQLDto> result = graphQlTester
-                .document(
-                        """
+                .document("""
                         subscription {
                           notificationEvents {
                             __typename
@@ -69,8 +68,7 @@ class NotificationSubscriptionControllerGraphQlTest extends AbstractGraphQlTest 
         when(eventPublisher.events(any())).thenReturn(Flux.empty());
 
         Flux<NotificationEventGraphQLDto> result = graphQlTester
-                .document(
-                        """
+                .document("""
                         subscription {
                           notificationEvents {
                             __typename
@@ -104,8 +102,7 @@ class NotificationSubscriptionControllerGraphQlTest extends AbstractGraphQlTest 
                 .thenReturn(eventDto2);
 
         Flux<NotificationEventGraphQLDto> result = graphQlTester
-                .document(
-                        """
+                .document("""
                         subscription {
                           notificationEvents {
                             __typename

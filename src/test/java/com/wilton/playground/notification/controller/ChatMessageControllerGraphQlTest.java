@@ -79,8 +79,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(msgDto2);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           chatRoom(id: 1) {
                             ... on DirectMessageChatRoom {
@@ -140,8 +139,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(msgDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           sendChatMessage(input: { textMessage: { chatRoomId: 1, content: "Hello!" } }) {
                             ... on SendChatMessageResponse {
@@ -189,8 +187,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(msgDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           sendChatMessage(input: { mediaMessage: { chatRoomId: 1, resourceId: 99, caption: "A photo" } }) {
                             ... on SendChatMessageResponse {
@@ -230,8 +227,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("chat-room", "id", 999L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           sendChatMessage(input: { textMessage: { chatRoomId: 999, content: "Hello!" } }) {
                             ... on SendChatMessageResponse {
@@ -277,8 +273,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(msgDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           updateChatMessage(input: { textMessage: { id: 1, content: "Updated content" } }) {
                             ... on UpdateChatMessageResponse {
@@ -319,8 +314,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new MessageNotEditableException("Message is no longer editable"));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           updateChatMessage(input: { textMessage: { id: 1, content: "Too late" } }) {
                             ... on UpdateChatMessageResponse {
@@ -354,8 +348,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
         when(chatMessageService.deleteMessage(eq(5L), any())).thenReturn(Optional.empty());
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           deleteChatMessage(input: { id: 5 }) {
                             ... on DeleteChatMessageResponse {

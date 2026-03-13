@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.service.dto;
 
-public class SendMediaChatMessageRequest extends SendChatMessageRequest {
+public final class SendMediaChatMessageRequest extends SendChatMessageRequest {
     private Long resourceId;
     private String caption;
 

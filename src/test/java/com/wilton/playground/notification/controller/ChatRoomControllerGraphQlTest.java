@@ -55,8 +55,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           chatRoom(id: 1) {
                             ... on DirectMessageChatRoom {
@@ -92,8 +91,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           directMessageChatRoom(userId: "user-2") {
                             ... on DirectMessageChatRoom {
@@ -142,8 +140,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(dto2);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           chatRooms(first: 10) {
                             edges {
@@ -202,8 +199,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(chatRoomDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           createDirectMessage(input: { userId: "user-2" }) {
                             ... on CreateDirectMessageResponse {
@@ -248,8 +244,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(chatRoomDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           createGroupChat(input: { name: "Test Group", userIds: ["user2", "user3"] }) {
                             ... on CreateGroupChatResponse {
@@ -293,8 +288,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(memberDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           addChatRoomMember(input: { chatRoomId: 1, userId: "user-2" }) {
                             ... on AddChatRoomMemberResponse {
@@ -326,8 +320,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         when(chatRoomService.removeChatRoomMember(eq(1L), eq("user-2"), any())).thenReturn(Optional.of(member));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           removeChatRoomMember(input: { chatRoomId: 1, userId: "user-2" }) {
                             ... on RemoveChatRoomMemberResponse {
@@ -355,8 +348,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new IllegalArgumentException("Cannot remove the owner of the chat room"));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           removeChatRoomMember(input: { chatRoomId: 1, userId: "owner-user" }) {
                             ... on CannotRemoveOwnerError {
@@ -394,8 +386,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(chatRoomDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           renameChatRoom(input: { chatRoomId: 1, name: "New Name" }) {
                             ... on RenameChatRoomResponse {
@@ -424,8 +415,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           leaveChatRoom(input: { chatRoomId: 1 }) {
                             ... on LeaveChatRoomResponse {
@@ -465,8 +455,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(memberDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           updateChatRoomMemberRole(input: { chatRoomId: 1, userId: "user-2", role: ADMIN }) {
                             ... on UpdateChatRoomMemberRoleResponse {

@@ -119,8 +119,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(teamInstanceDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           game(id: 1) {
                             participants(first: 10) {
@@ -193,8 +192,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(individualDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           game(id: 2) {
                             participants(first: 10) {
@@ -250,8 +248,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(gameWindow);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: { gameId: 1, name: "Team A" } }) {
                             ... on AddGameParticipantResponse {
@@ -309,8 +306,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(gameWindow);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           addGameParticipant(input: { individual: { gameId: 2, playerId: 100 } }) {
                             ... on AddGameParticipantResponse {
@@ -344,8 +340,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: { gameId: 99, name: "Team X" } }) {
                             ... on GameNotFoundError {
@@ -411,8 +406,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(gameWindow);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           addGameParticipants(input: {
                             teamInstances: {
@@ -481,8 +475,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(gameWindow);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           updateGameParticipant(input: { teamInstance: { id: 10, name: "Updated Team" } }) {
                             ... on UpdateGameParticipantResponse {
@@ -520,8 +513,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameParticipantService.deleteTeamInstance(eq(10L), eq(principal))).thenReturn(Optional.of(teamInstance));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           removeGameParticipant(input: { teamInstance: { id: 10 } }) {
                             ... on RemoveGameParticipantResponse {
@@ -569,8 +561,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(gameWindow);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           addPlayerToTeamInstance(input: { teamInstanceId: 10, playerId: 1 }) {
                             ... on AddPlayerToTeamInstanceResponse {
@@ -604,8 +595,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("team-instance", "id", 99L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           addPlayerToTeamInstance(input: { teamInstanceId: 99, playerId: 1 }) {
                             ... on TeamInstanceNotFoundError {
@@ -657,8 +647,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(gameWindow);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           removePlayerFromTeamInstance(input: { teamInstanceId: 10, playerId: 1 }) {
                             ... on RemovePlayerFromTeamInstanceResponse {
