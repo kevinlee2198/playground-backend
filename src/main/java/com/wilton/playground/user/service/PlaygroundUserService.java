@@ -55,9 +55,11 @@ public interface PlaygroundUserService {
      * @param query
      * @param scrollable
      * @param principal
+     * @param blockedUserContext the blocked-user context for the current request
      * @return
      */
-    Window<PlaygroundUser> searchUsers(String query, Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<PlaygroundUser> searchUsers(
+            String query, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
     /**
      *

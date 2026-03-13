@@ -29,45 +29,47 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository notificationRepository;
     private final NotificationEventPublisher notificationEventPublisher;
     private final PlaygroundUserRepository playgroundUserRepository;
-    private final BlockedUserContext blockedUserContext;
 
     @Autowired
     public NotificationServiceImpl(
             NotificationRepository notificationRepository,
             NotificationEventPublisher notificationEventPublisher,
-            PlaygroundUserRepository playgroundUserRepository,
-            BlockedUserContext blockedUserContext) {
+            PlaygroundUserRepository playgroundUserRepository) {
         this.notificationRepository = notificationRepository;
         this.notificationEventPublisher = notificationEventPublisher;
         this.playgroundUserRepository = playgroundUserRepository;
-        this.blockedUserContext = blockedUserContext;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Notification> getNotifications(Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<Notification> getNotifications(
+            Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Window<Notification> window = notificationRepository.findByUser_Id(
                 principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
-        return filterBlockedNotifications(window, principal);
+        return filterBlockedNotifications(window, BlockedUserContext.orEmpty(blockedUserContext));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Notification> getNotifications(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<Notification> getNotifications(
+            Set<Long> ids,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
         Window<Notification> window = notificationRepository.findByIdInAndUser_Id(
                 ids, principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
-        return filterBlockedNotifications(window, principal);
+        return filterBlockedNotifications(window, BlockedUserContext.orEmpty(blockedUserContext));
     }
 
     private Window<Notification> filterBlockedNotifications(
-            Window<Notification> window, PlaygroundPrincipal principal) {
+            Window<Notification> window, BlockedUserContext blockedUserContext) {
         List<Notification> filtered = window.getContent().stream()
-                .filter(notification -> !isFromBlockedUser(notification, principal.id()))
+                .filter(notification -> !isFromBlockedUser(notification, blockedUserContext))
                 .toList();
         return Window.from(filtered, window::positionAt, window.hasNext());
     }
 
-    private boolean isFromBlockedUser(Notification notification, String principalId) {
+    private boolean isFromBlockedUser(Notification notification, BlockedUserContext blockedUserContext) {
         Map<String, Object> tokenMap = notification.getTokenMap();
         if (tokenMap == null) {
             return false;
@@ -75,11 +77,11 @@ public class NotificationServiceImpl implements NotificationService {
         return switch (notification.getTemplate()) {
             case FRIEND_REQUEST_RECEIVED -> {
                 Object senderId = tokenMap.get("senderId");
-                yield senderId instanceof String s && blockedUserContext.isBlocked(principalId, s);
+                yield senderId instanceof String s && blockedUserContext.isBlocked(s);
             }
             case FRIEND_REQUEST_ACCEPTED -> {
                 Object accepterId = tokenMap.get("accepterId");
-                yield accepterId instanceof String s && blockedUserContext.isBlocked(principalId, s);
+                yield accepterId instanceof String s && blockedUserContext.isBlocked(s);
             }
             case GAME_STARTED -> false;
         };

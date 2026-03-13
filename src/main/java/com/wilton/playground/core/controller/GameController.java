@@ -44,6 +44,7 @@ import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.ViewerFriendPlayersResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -100,7 +101,8 @@ public class GameController {
             @Argument GameFilterInputGraphQLDto input,
             @Argument List<GameSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
 
         // 1. Build the Sort
         // Default to ID if no sort provided, otherwise use user selection
@@ -114,7 +116,8 @@ public class GameController {
         Window<Game> gamesWindow = gameService.getGames(
                 conversionService.convert(input, QueryGameRequest.class),
                 new Scrollable(position, limit, springSort),
-                principal);
+                principal,
+                blockedUserContext);
 
         // 4. Convert to DTO
         return gamesWindow.map(this::toGameGraphQLDto);

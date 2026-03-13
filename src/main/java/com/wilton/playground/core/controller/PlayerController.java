@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,25 +31,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class PlayerController {
     private final PlayerService playerService;
     private final ConversionService conversionService;
-    private final BlockedUserContext blockedUserContext;
 
     @Autowired
-    public PlayerController(
-            PlayerService playerService, ConversionService conversionService, BlockedUserContext blockedUserContext) {
+    public PlayerController(PlayerService playerService, ConversionService conversionService) {
         this.playerService = playerService;
         this.conversionService = conversionService;
-        this.blockedUserContext = blockedUserContext;
     }
 
     @QueryMapping
     public PlayerGraphQLDto player(
-            @Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
+            @Argument Long id,
+            @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Player player = playerService.getPlayerStrict(id, playgroundPrincipal);
         PlayerGraphQLDto dto = conversionService.convert(player, PlayerGraphQLDto.class);
-        if (playgroundPrincipal != null
-                && dto != null
-                && dto.getUserId() != null
-                && blockedUserContext.isBlocked(playgroundPrincipal.id(), dto.getUserId())) {
+        if (blockedUserContext != null && dto.getUserId() != null && blockedUserContext.isBlocked(dto.getUserId())) {
             return null;
         }
         return dto;

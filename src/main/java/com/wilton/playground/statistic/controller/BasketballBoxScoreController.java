@@ -53,9 +53,8 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
             PlayerService playerService,
             GameService gameService,
             GameMetadataService gameMetadataService,
-            ConversionService conversionService,
-            BlockedUserContext blockedUserContext) {
-        super(playerService, gameService, gameMetadataService, conversionService, blockedUserContext);
+            ConversionService conversionService) {
+        super(playerService, gameService, gameMetadataService, conversionService);
         this.basketballBoxScoreService = basketballBoxScoreService;
     }
 
@@ -64,7 +63,8 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
             @Argument BasketballBoxScoreFilterInputGraphQLDto input,
             @Argument List<BasketballBoxScoreSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         if ((input.gameIds() == null || input.gameIds().isEmpty())
                 && (input.playerIds() == null || input.playerIds().isEmpty())) {
             throw new IllegalArgumentException("At least one of gameIds or playerIds must be provided");
@@ -78,15 +78,20 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Window<BasketballBoxScore> boxScores = basketballBoxScoreService.getBoxScores(
-                input.gameIds(), input.playerIds(), new Scrollable(position, limit, sortObj), principal);
+                input.gameIds(),
+                input.playerIds(),
+                new Scrollable(position, limit, sortObj),
+                principal,
+                blockedUserContext);
         return boxScores.map(boxScore -> conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class));
     }
 
     @BatchMapping(typeName = "BasketballBoxScore", field = "player")
     public Map<BasketballBoxScoreGraphQLDto, PlayerGraphQLDto> player(
             List<BasketballBoxScoreGraphQLDto> scoreDtos,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return super.batchMapPlayer(scoreDtos, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return super.batchMapPlayer(scoreDtos, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "BasketballBoxScore", field = "game")

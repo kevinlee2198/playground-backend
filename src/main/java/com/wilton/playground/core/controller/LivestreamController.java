@@ -19,6 +19,7 @@ import com.wilton.playground.core.service.dto.EndLivestreamRequest;
 import com.wilton.playground.core.service.dto.StartLivestreamRequest;
 import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -26,6 +27,7 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
@@ -46,13 +48,16 @@ public class LivestreamController {
 
     @SchemaMapping(typeName = "Game", field = "livestreams")
     public Window<LivestreamGraphQLDto> livestreams(
-            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            GameGraphQLDto game,
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
 
-        Window<Livestream> livestreams =
-                livestreamService.getLivestreamsForGame(game.getId(), new Scrollable(position, limit, sort), principal);
+        Window<Livestream> livestreams = livestreamService.getLivestreamsForGame(
+                game.getId(), new Scrollable(position, limit, sort), principal, blockedUserContext);
         return livestreams.map(livestream -> conversionService.convert(livestream, LivestreamGraphQLDto.class));
     }
 

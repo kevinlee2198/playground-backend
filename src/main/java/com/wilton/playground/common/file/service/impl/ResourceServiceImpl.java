@@ -60,7 +60,6 @@ public class ResourceServiceImpl implements ResourceService {
     private final ResourceStorageProperties storageProperties;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
-    private final BlockedUserContext blockedUserContext;
 
     @Autowired
     public ResourceServiceImpl(
@@ -68,14 +67,12 @@ public class ResourceServiceImpl implements ResourceService {
             S3StorageClient s3StorageClient,
             PlaygroundConfigurationProperties configProperties,
             PlaygroundUserRepository playgroundUserRepository,
-            PermissionService permissionService,
-            BlockedUserContext blockedUserContext) {
+            PermissionService permissionService) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.s3StorageClient = s3StorageClient;
         this.storageProperties = configProperties.getStorage();
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
-        this.blockedUserContext = blockedUserContext;
     }
 
     @Override
@@ -249,12 +246,13 @@ public class ResourceServiceImpl implements ResourceService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<ResourceMetadata> getGameMedia(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<ResourceMetadata> getGameMedia(
+            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         if (principal == null) {
             principal = SecurityUtil.getAnonymousUser();
         }
 
-        Specification<ResourceMetadata> baseSpec = (root, query, cb) -> cb.and(
+        Specification<ResourceMetadata> baseSpec = (root, _, cb) -> cb.and(
                 cb.equal(root.get("ownerType"), ResourceOwnerType.GAME),
                 cb.equal(root.get("ownerEntityId"), gameId.toString()),
                 cb.equal(root.get("resourceStatus"), ResourceStatus.PERMANENT));
@@ -265,8 +263,8 @@ public class ResourceServiceImpl implements ResourceService {
 
         Specification<ResourceMetadata> finalSpec =
                 switch (result) {
-                    case QueryPlanResult.AlwaysDenied<?> denied -> null;
-                    case QueryPlanResult.AlwaysAllowed<?> allowed -> baseSpec;
+                    case QueryPlanResult.AlwaysDenied<?> _ -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> _ -> baseSpec;
                     case QueryPlanResult.Conditional<ResourceMetadata> c -> baseSpec.and(c.specification());
                 };
 

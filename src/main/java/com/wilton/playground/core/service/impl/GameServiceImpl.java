@@ -57,7 +57,6 @@ public class GameServiceImpl implements GameService {
     private final PermissionService permissionService;
     private final LocationService locationService;
     private final GameMetadataService gameMetadataService;
-    private final BlockedUserContext blockedUserContext;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameMemberRepository gameMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
@@ -68,7 +67,6 @@ public class GameServiceImpl implements GameService {
             PermissionService permissionService,
             LocationService locationService,
             GameMetadataService gameMetadataService,
-            BlockedUserContext blockedUserContext,
             GameOwnershipResolver gameOwnershipResolver,
             GameMemberRepository gameMemberRepository,
             PlaygroundUserRepository playgroundUserRepository) {
@@ -76,7 +74,6 @@ public class GameServiceImpl implements GameService {
         this.permissionService = permissionService;
         this.locationService = locationService;
         this.gameMetadataService = gameMetadataService;
-        this.blockedUserContext = blockedUserContext;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameMemberRepository = gameMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -113,7 +110,11 @@ public class GameServiceImpl implements GameService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<Game> getGames(
+            QueryGameRequest request,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
         // Set viewer ID BEFORE the anonymous substitution below, so anonymous users get null
         if (Boolean.TRUE.equals(request.getOrganizedByMe()) && principal != null) {
             request.setViewerUserId(principal.id());
@@ -130,8 +131,8 @@ public class GameServiceImpl implements GameService {
 
         Specification<Game> finalSpec =
                 switch (result) {
-                    case QueryPlanResult.AlwaysDenied<?> denied -> null;
-                    case QueryPlanResult.AlwaysAllowed<?> allowed -> baseSpec;
+                    case QueryPlanResult.AlwaysDenied<?> _ -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> _ -> baseSpec;
                     case QueryPlanResult.Conditional<Game> c -> baseSpec.and(c.specification());
                 };
 

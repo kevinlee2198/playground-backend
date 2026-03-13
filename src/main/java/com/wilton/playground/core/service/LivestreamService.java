@@ -6,10 +6,12 @@ import com.wilton.playground.core.service.dto.EndLivestreamRequest;
 import com.wilton.playground.core.service.dto.StartLivestreamRequest;
 import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import org.springframework.data.domain.Window;
 
 public interface LivestreamService {
-    Window<Livestream> getLivestreamsForGame(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<Livestream> getLivestreamsForGame(
+            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
     Livestream startLivestream(StartLivestreamRequest request, PlaygroundPrincipal principal);
 

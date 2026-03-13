@@ -3,6 +3,8 @@ package com.wilton.playground.configuration.graphql;
 import com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.repository.FriendshipRepository;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.server.WebGraphQlInterceptor;
@@ -21,24 +23,24 @@ import reactor.core.publisher.Mono;
 public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, WebSocketGraphQlInterceptor {
     private static final String AUTHORIZATION_KEY = "Authorization";
     private static final String PRINCIPAL_KEY = "principal";
+    private static final String BLOCKED_CONTEXT_KEY = "blockedUserContext";
 
     private final JwtDecoder jwtDecoder;
     private final PlaygroundPrincipalJwtAuthenticationConverter converter;
+    private final FriendshipRepository friendshipRepository;
 
     @Autowired
     public AuthenticationGraphQlInterceptor(
-            JwtDecoder jwtDecoder, PlaygroundPrincipalJwtAuthenticationConverter converter) {
+            JwtDecoder jwtDecoder,
+            PlaygroundPrincipalJwtAuthenticationConverter converter,
+            FriendshipRepository friendshipRepository) {
         this.jwtDecoder = jwtDecoder;
         this.converter = converter;
+        this.friendshipRepository = friendshipRepository;
     }
 
     @Override
     public Mono<WebGraphQlResponse> intercept(WebGraphQlRequest request, Chain chain) {
-        SecurityUtil.getPrincipal()
-                .ifPresent(principal -> request.configureExecutionInput((executionInput, builder) ->
-                        builder.graphQLContext(contextBuilder -> contextBuilder.put(PRINCIPAL_KEY, principal))
-                                .build()));
-
         // WebSocket requests — propagate session principal into SecurityContext + GraphQL context
         if (request instanceof WebSocketGraphQlRequest wsRequest) {
             Object principal = wsRequest.getSessionInfo().getAttributes().get(PRINCIPAL_KEY);
@@ -47,13 +49,22 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
                 var auth = new PreAuthenticatedAuthenticationToken(pp, null, pp.authorities());
                 SecurityContextHolder.getContext().setAuthentication(auth);
                 // Set GraphQL context so @AuthenticationPrincipal + @ContextValue work
-                request.configureExecutionInput(
-                        (executionInput, builder) -> builder.graphQLContext(ctx -> ctx.put(PRINCIPAL_KEY, pp))
-                                .build());
+                putPrincipalInContext(request, pp);
             }
+        } else {
+            // HTTP requests — extract principal from SecurityContext
+            SecurityUtil.getPrincipal().ifPresent(principal -> putPrincipalInContext(request, principal));
         }
 
         return chain.next(request);
+    }
+
+    private void putPrincipalInContext(WebGraphQlRequest request, PlaygroundPrincipal principal) {
+        request.configureExecutionInput((_, builder) -> builder.graphQLContext(ctx -> {
+                    ctx.put(PRINCIPAL_KEY, principal);
+                    ctx.put(BLOCKED_CONTEXT_KEY, new BlockedUserContext(principal.id(), friendshipRepository));
+                })
+                .build());
     }
 
     @Override

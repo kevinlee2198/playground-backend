@@ -279,24 +279,38 @@ public final class SecurityUtil {
 
     /**
      * Builds a {@link PermissionPrincipal} from the given {@link PlaygroundPrincipal}, enriched with
-     * the set of user IDs that the principal has blocked. If there are no blocked user IDs, the
-     * principal is returned without a {@code blocked_user_ids} attribute.
+     * the set of blocked user IDs from the given {@link BlockedUserContext}. If the context is null,
+     * an empty set of blocked IDs is used.
      *
      * @param principal           the authenticated user
-     * @param blockedUserContext  provides the set of blocked user IDs for the principal
+     * @param blockedUserContext  the blocked-user context for the current request (may be null)
      * @return a {@link PermissionPrincipal} with optional {@code blocked_user_ids} attribute
      */
     public static PermissionPrincipal buildPrincipalWithBlockedIds(
             PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        return buildPrincipalWithBlockedIds(
+                principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
+    }
+
+    /**
+     * Builds a {@link PermissionPrincipal} from the given {@link PlaygroundPrincipal}, enriched with
+     * the set of user IDs that the principal has blocked. If there are no blocked user IDs, the
+     * principal is returned without a {@code blocked_user_ids} attribute.
+     *
+     * @param principal       the authenticated user
+     * @param blockedUserIds  the set of user IDs blocked by the principal
+     * @return a {@link PermissionPrincipal} with optional {@code blocked_user_ids} attribute
+     */
+    public static PermissionPrincipal buildPrincipalWithBlockedIds(
+            PlaygroundPrincipal principal, Set<String> blockedUserIds) {
         PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
-        Set<String> blockedIds = blockedUserContext.getBlockedUserIds(principal.id());
-        if (!blockedIds.isEmpty()) {
+        if (!blockedUserIds.isEmpty()) {
             return PermissionPrincipal.builder()
                     .id(permPrincipal.getId())
                     .roles(permPrincipal.getRoles())
                     .attributes(Map.of(
                             "blocked_user_ids",
-                            PermissionAttribute.listValue(blockedIds.stream()
+                            PermissionAttribute.listValue(blockedUserIds.stream()
                                     .map(PermissionAttribute::stringValue)
                                     .toList())))
                     .build();

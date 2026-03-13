@@ -23,6 +23,7 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -81,18 +82,22 @@ public class ChatMessageController {
 
     @BatchMapping(typeName = "TextChatMessage", field = "replyTo")
     public Map<TextChatMessageGraphQLDto, UserChatMessageGraphQLDto> textReplyTo(
-            List<TextChatMessageGraphQLDto> chatMessages, @ContextValue PlaygroundPrincipal principal) {
-        return resolveReplyTo(chatMessages, principal);
+            List<TextChatMessageGraphQLDto> chatMessages,
+            @ContextValue PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return resolveReplyTo(chatMessages, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "MediaChatMessage", field = "replyTo")
     public Map<MediaChatMessageGraphQLDto, UserChatMessageGraphQLDto> mediaReplyTo(
-            List<MediaChatMessageGraphQLDto> chatMessages, @ContextValue PlaygroundPrincipal principal) {
-        return resolveReplyTo(chatMessages, principal);
+            List<MediaChatMessageGraphQLDto> chatMessages,
+            @ContextValue PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return resolveReplyTo(chatMessages, principal, blockedUserContext);
     }
 
     private <T extends UserChatMessageGraphQLDto> Map<T, UserChatMessageGraphQLDto> resolveReplyTo(
-            List<T> chatMessages, PlaygroundPrincipal principal) {
+            List<T> chatMessages, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> replyToIds = chatMessages.stream()
                 .map(UserChatMessageGraphQLDto::getReplyToId)
                 .filter(Objects::nonNull)
@@ -115,8 +120,8 @@ public class ChatMessageController {
 
         boolean hasNext;
         do {
-            Window<ChatMessage> window =
-                    chatMessageService.getChatMessages(replyToIds, new Scrollable(position, limit, sort), principal);
+            Window<ChatMessage> window = chatMessageService.getChatMessages(
+                    replyToIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
 
             for (ChatMessage replyChatMessage : window) {
                 ChatMessageGraphQLDto converted =

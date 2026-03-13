@@ -95,7 +95,6 @@ public class GameParticipantController {
     private final PlayerService playerService;
     private final ParticipantMetadataService participantMetadataService;
     private final ConversionService conversionService;
-    private final BlockedUserContext blockedUserContext;
 
     @Autowired
     public GameParticipantController(
@@ -103,14 +102,12 @@ public class GameParticipantController {
             GameService gameService,
             PlayerService playerService,
             ParticipantMetadataService participantMetadataService,
-            ConversionService conversionService,
-            BlockedUserContext blockedUserContext) {
+            ConversionService conversionService) {
         this.gameParticipantService = gameParticipantService;
         this.gameService = gameService;
         this.playerService = playerService;
         this.participantMetadataService = participantMetadataService;
         this.conversionService = conversionService;
-        this.blockedUserContext = blockedUserContext;
     }
 
     @SchemaMapping(typeName = "Game", field = "participants")
@@ -493,7 +490,8 @@ public class GameParticipantController {
     @BatchMapping(typeName = "IndividualParticipant", field = "player")
     public Map<IndividualParticipantGraphQLDto, PlayerGraphQLDto> player(
             List<IndividualParticipantGraphQLDto> individualParticipants,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> playerIds = individualParticipants.stream()
                 .map(IndividualParticipantGraphQLDto::getPlayerId)
                 .collect(Collectors.toSet());
@@ -520,11 +518,9 @@ public class GameParticipantController {
             }
         } while (hasNext);
 
-        if (principal != null) {
+        if (blockedUserContext != null) {
             response.replaceAll((key, player) -> {
-                if (player != null
-                        && player.getUserId() != null
-                        && blockedUserContext.isBlocked(principal.id(), player.getUserId())) {
+                if (player != null && player.getUserId() != null && blockedUserContext.isBlocked(player.getUserId())) {
                     return player.withFieldsRedacted();
                 }
                 return player;
@@ -604,7 +600,9 @@ public class GameParticipantController {
 
     @BatchMapping(typeName = "TeamInstance", field = "players")
     public Map<TeamInstanceGraphQLDto, List<PlayerGraphQLDto>> players(
-            List<TeamInstanceGraphQLDto> teamInstances, @ContextValue(required = false) PlaygroundPrincipal principal) {
+            List<TeamInstanceGraphQLDto> teamInstances,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> teamInstanceIds =
                 teamInstances.stream().map(TeamInstanceGraphQLDto::getId).collect(Collectors.toSet());
 
@@ -622,11 +620,10 @@ public class GameParticipantController {
                                         .map(player -> conversionService.convert(player, PlayerGraphQLDto.class))
                                         .toList()));
 
-        if (principal != null) {
+        if (blockedUserContext != null) {
             result.replaceAll((key, playerList) -> playerList.stream()
                     .map(player -> {
-                        if (player.getUserId() != null
-                                && blockedUserContext.isBlocked(principal.id(), player.getUserId())) {
+                        if (player.getUserId() != null && blockedUserContext.isBlocked(player.getUserId())) {
                             return player.withFieldsRedacted();
                         }
                         return player;

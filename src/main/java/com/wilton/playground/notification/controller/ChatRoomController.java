@@ -39,6 +39,7 @@ import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -95,14 +96,17 @@ public class ChatRoomController {
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public Window<ChatRoomGraphQLDto> chatRooms(
-            ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
 
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Sort sort = Sort.by("lastModifiedDate").descending().and(Sort.by("id").descending());
 
-        Window<ChatRoom> chatRooms = chatRoomService.getChatRooms(new Scrollable(position, limit, sort), principal);
+        Window<ChatRoom> chatRooms =
+                chatRoomService.getChatRooms(new Scrollable(position, limit, sort), principal, blockedUserContext);
         return chatRooms.map(chatRoom -> conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
     }
 

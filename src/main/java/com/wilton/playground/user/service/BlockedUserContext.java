@@ -10,37 +10,59 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.stereotype.Component;
-import org.springframework.web.context.annotation.RequestScope;
 
-@Component
-@RequestScope
 public class BlockedUserContext {
     private static final int PAGE_SIZE = 100;
+    private static final BlockedUserContext EMPTY = new BlockedUserContext();
 
+    private final String principalId;
     private final FriendshipRepository friendshipRepository;
-    private Set<String> blockedUserIds;
-    private String cachedPrincipalId;
+    private volatile Set<String> blockedUserIds;
 
-    public BlockedUserContext(FriendshipRepository friendshipRepository) {
+    public BlockedUserContext(String principalId, FriendshipRepository friendshipRepository) {
+        this.principalId = principalId;
         this.friendshipRepository = friendshipRepository;
     }
 
-    public Set<String> getBlockedUserIds(String principalId) {
-        if (blockedUserIds == null) {
-            this.cachedPrincipalId = principalId;
-            blockedUserIds = loadBlockedUserIds(principalId);
-        } else if (!principalId.equals(this.cachedPrincipalId)) {
-            throw new IllegalStateException("BlockedUserContext already loaded for principal " + cachedPrincipalId);
+    private BlockedUserContext() {
+        this.principalId = null;
+        this.friendshipRepository = null;
+        this.blockedUserIds = Set.of();
+    }
+
+    /**
+     * Returns an empty context that reports no blocked users. Used for anonymous requests
+     * where no principal is available.
+     */
+    public static BlockedUserContext empty() {
+        return EMPTY;
+    }
+
+    /**
+     * Returns the given context if non-null, otherwise returns {@link #empty()}.
+     */
+    public static BlockedUserContext orEmpty(BlockedUserContext blockedUserContext) {
+        return blockedUserContext != null ? blockedUserContext : EMPTY;
+    }
+
+    public Set<String> getBlockedUserIds() {
+        Set<String> ids = blockedUserIds;
+        if (ids != null) {
+            return ids;
         }
-        return blockedUserIds;
+        synchronized (this) {
+            if (blockedUserIds == null) {
+                blockedUserIds = loadBlockedUserIds();
+            }
+            return blockedUserIds;
+        }
     }
 
-    public boolean isBlocked(String principalId, String userId) {
-        return getBlockedUserIds(principalId).contains(userId);
+    public boolean isBlocked(String userId) {
+        return getBlockedUserIds().contains(userId);
     }
 
-    private Set<String> loadBlockedUserIds(String principalId) {
+    private Set<String> loadBlockedUserIds() {
         Set<String> ids = new HashSet<>();
         ScrollPosition position = ScrollPosition.keyset();
         boolean hasMore = true;

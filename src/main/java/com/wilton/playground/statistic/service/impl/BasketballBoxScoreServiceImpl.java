@@ -56,7 +56,6 @@ public class BasketballBoxScoreServiceImpl
             ApplicationEventPublisher publisher,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            BlockedUserContext blockedUserContext,
             GameOwnershipResolver gameOwnershipResolver) {
         super(
                 BASKETBALL_BOX_SCORE_RESOURCE_NAME,
@@ -66,7 +65,6 @@ public class BasketballBoxScoreServiceImpl
                 playerRepository,
                 permissionService,
                 gameParticipantUserIdResolver,
-                blockedUserContext,
                 gameOwnershipResolver);
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
         this.publisher = publisher;
@@ -75,8 +73,12 @@ public class BasketballBoxScoreServiceImpl
     @Override
     @Transactional(readOnly = true)
     public Window<BasketballBoxScore> getBoxScores(
-            Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return super.getStatistics(gameIds, playerIds, scrollable, principal);
+            Set<Long> gameIds,
+            Set<Long> playerIds,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        return super.getStatistics(gameIds, playerIds, scrollable, principal, blockedUserContext);
     }
 
     @Override

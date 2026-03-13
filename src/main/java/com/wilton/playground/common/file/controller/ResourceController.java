@@ -24,6 +24,7 @@ import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQL
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +41,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
@@ -131,13 +133,17 @@ public class ResourceController {
 
     @SchemaMapping(typeName = "Game", field = "media")
     public Window<ResourceGraphQLDto> gameMedia(
-            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            GameGraphQLDto game,
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
 
         Scrollable scrollable = new Scrollable(position, limit, sort);
-        Window<ResourceMetadata> window = resourceService.getGameMedia(game.getId(), scrollable, principal);
+        Window<ResourceMetadata> window =
+                resourceService.getGameMedia(game.getId(), scrollable, principal, blockedUserContext);
         return window.map(resource -> conversionService.convert(resource, ResourceGraphQLDto.class));
     }
 

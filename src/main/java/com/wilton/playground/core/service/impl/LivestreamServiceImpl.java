@@ -49,7 +49,6 @@ public class LivestreamServiceImpl implements LivestreamService {
     private final GameRepository gameRepository;
     private final PermissionService permissionService;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
-    private final BlockedUserContext blockedUserContext;
     private final GameOwnershipResolver gameOwnershipResolver;
 
     private static final String LIVESTREAM_ENTITY_NAME = "livestream";
@@ -65,26 +64,25 @@ public class LivestreamServiceImpl implements LivestreamService {
             GameRepository gameRepository,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            BlockedUserContext blockedUserContext,
             GameOwnershipResolver gameOwnershipResolver) {
         this.livestreamRepository = livestreamRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
-        this.blockedUserContext = blockedUserContext;
         this.gameOwnershipResolver = gameOwnershipResolver;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Livestream> getLivestreamsForGame(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<Livestream> getLivestreamsForGame(
+            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         if (principal == null) {
             principal = SecurityUtil.getAnonymousUser();
         }
 
         Specification<Livestream> baseSpec =
-                (root, query, cb) -> cb.equal(root.get("game").get("id"), gameId);
+                (root, _, cb) -> cb.equal(root.get("game").get("id"), gameId);
 
         PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, LIVESTREAM_ENTITY_NAME, "read");
@@ -92,8 +90,8 @@ public class LivestreamServiceImpl implements LivestreamService {
 
         Specification<Livestream> finalSpec =
                 switch (result) {
-                    case QueryPlanResult.AlwaysDenied<?> denied -> null;
-                    case QueryPlanResult.AlwaysAllowed<?> allowed -> baseSpec;
+                    case QueryPlanResult.AlwaysDenied<?> _ -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> _ -> baseSpec;
                     case QueryPlanResult.Conditional<Livestream> c -> baseSpec.and(c.specification());
                 };
 

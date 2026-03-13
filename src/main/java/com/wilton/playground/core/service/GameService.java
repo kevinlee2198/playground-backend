@@ -8,6 +8,7 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
@@ -43,7 +44,11 @@ public interface GameService {
      */
     Window<Game> getGames(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    Window<Game> getGames(QueryGameRequest request, Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<Game> getGames(
+            QueryGameRequest request,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     Game createGame(CreateGameRequest request, PlaygroundPrincipal principal);
 

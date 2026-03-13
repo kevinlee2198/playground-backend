@@ -42,31 +42,29 @@ public class UserController {
     private final PlaygroundUserService playgroundUserService;
     private final PlayerService playerService;
     private final ConversionService conversionService;
-    private final BlockedUserContext blockedUserContext;
 
     @Autowired
     public UserController(
             PlaygroundUserService playgroundUserService,
             PlayerService playerService,
-            ConversionService conversionService,
-            BlockedUserContext blockedUserContext) {
+            ConversionService conversionService) {
         this.playgroundUserService = playgroundUserService;
         this.playerService = playerService;
         this.conversionService = conversionService;
-        this.blockedUserContext = blockedUserContext;
     }
 
     @QueryMapping
     public UserGraphQLDto user(
-            @Argument QueryUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument QueryUserInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         PlaygroundUser user = input.id() != null
                 ? playgroundUserService.getUserStrict(input.id(), principal)
                 : playgroundUserService.getUserByUsernameStrict(input.username(), principal);
-        UserGraphQLDto dto = conversionService.convert(user, UserGraphQLDto.class);
-        if (principal != null && dto != null && blockedUserContext.isBlocked(principal.id(), user.getId())) {
+        if (blockedUserContext != null && blockedUserContext.isBlocked(user.getId())) {
             return null;
         }
-        return dto;
+        return conversionService.convert(user, UserGraphQLDto.class);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -86,13 +84,14 @@ public class UserController {
     public Window<UserGraphQLDto> searchUsers(
             @Argument UserSearchInputGraphQLDto input,
             ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
         Limit limit = Limit.of(subrange.count().orElse(20));
         Sort sort = Sort.by("id");
 
         return playgroundUserService
-                .searchUsers(input.query(), new Scrollable(position, limit, sort), principal)
+                .searchUsers(input.query(), new Scrollable(position, limit, sort), principal, blockedUserContext)
                 .map(user -> conversionService.convert(user, UserGraphQLDto.class));
     }
 

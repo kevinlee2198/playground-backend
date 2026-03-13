@@ -16,6 +16,7 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.event.ChatMessageEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -108,7 +109,9 @@ public class ChatSubscriptionController {
 
     @BatchMapping(typeName = "ChatMessageEvent", field = "chatMessage")
     public Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> chatMessage(
-            List<ChatMessageEventGraphQLDto> events, @ContextValue PlaygroundPrincipal principal) {
+            List<ChatMessageEventGraphQLDto> events,
+            @ContextValue PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> messageIds = events.stream()
                 .map(ChatMessageEventGraphQLDto::getChatMessageId)
                 .filter(Objects::nonNull)
@@ -124,8 +127,8 @@ public class ChatSubscriptionController {
 
         boolean hasNext;
         do {
-            Window<ChatMessage> window =
-                    chatMessageService.getChatMessages(messageIds, new Scrollable(position, limit, sort), principal);
+            Window<ChatMessage> window = chatMessageService.getChatMessages(
+                    messageIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
 
             for (ChatMessage chatMessage : window) {
                 ChatMessageGraphQLDto chatMessageGraphQLDto =

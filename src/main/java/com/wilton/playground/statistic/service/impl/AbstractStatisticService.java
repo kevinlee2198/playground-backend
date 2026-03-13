@@ -54,7 +54,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected final PlayerRepository playerRepository;
     protected final GameParticipantService gameParticipantService;
     protected final GameParticipantUserIdResolver gameParticipantUserIdResolver;
-    protected final BlockedUserContext blockedUserContext;
     protected final GameOwnershipResolver gameOwnershipResolver;
 
     protected AbstractStatisticService(
@@ -65,7 +64,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             PlayerRepository playerRepository,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            BlockedUserContext blockedUserContext,
             GameOwnershipResolver gameOwnershipResolver) {
         this.resourceName = resourceName;
         this.sportType = sportType;
@@ -74,14 +72,17 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         this.gameParticipantService = gameParticipantService;
         this.permissionService = permissionService;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
-        this.blockedUserContext = blockedUserContext;
         this.gameOwnershipResolver = gameOwnershipResolver;
     }
 
     protected Window<T> getStatistics(
-            Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal) {
+            Set<Long> gameIds,
+            Set<Long> playerIds,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) {
-            return Window.from(Collections.emptyList(), item -> ScrollPosition.offset());
+            return Window.from(Collections.emptyList(), _ -> ScrollPosition.offset());
         }
 
         PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
@@ -89,10 +90,10 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         QueryPlanResult<T> result = JpaQueryPlanAdapter.toSpecification(plan, Map.of());
 
         return switch (result) {
-            case QueryPlanResult.AlwaysDenied<?> denied ->
+            case QueryPlanResult.AlwaysDenied<?> _ ->
                 Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
-            case QueryPlanResult.AlwaysAllowed<?> allowed -> fetchFromDb(gameIds, playerIds, scrollable);
-            case QueryPlanResult.Conditional<?> conditional ->
+            case QueryPlanResult.AlwaysAllowed<?> _ -> fetchFromDb(gameIds, playerIds, scrollable);
+            case QueryPlanResult.Conditional<?> _ ->
                 throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + resourceName + " READ. "
                         + "Statistic policies should produce ALWAYS_ALLOWED for read.");
         };
@@ -110,7 +111,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             playerProxyMap.put(saveRequest.getPlayerId(), playerRepository.getReferenceById(saveRequest.getPlayerId()));
             idsToFind.add(new StatisticEntityId(saveRequest.getPlayerId(), saveRequest.getGameId()));
             gameIdToPlayerIds
-                    .computeIfAbsent(saveRequest.getGameId(), gameId -> new HashSet<>())
+                    .computeIfAbsent(saveRequest.getGameId(), _ -> new HashSet<>())
                     .add(saveRequest.getPlayerId());
         }
         Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal);
@@ -299,7 +300,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     protected Specification<T> gameAndPlayerPairSpec(Set<StatisticEntityId> pairs) {
-        return (root, query, cb) -> {
+        return (root, _, cb) -> {
             if (CollectionUtils.isEmpty(pairs)) {
                 return cb.conjunction();
             }

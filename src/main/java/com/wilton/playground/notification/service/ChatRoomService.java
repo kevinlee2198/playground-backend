@@ -10,6 +10,7 @@ import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
@@ -19,7 +20,8 @@ public interface ChatRoomService {
 
     Window<ChatRoom> getChatRooms(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<ChatRoom> getChatRooms(
+            Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
     DirectMessageChatRoom createDirectMessage(CreateDirectMessageRequest request, PlaygroundPrincipal principal);
 

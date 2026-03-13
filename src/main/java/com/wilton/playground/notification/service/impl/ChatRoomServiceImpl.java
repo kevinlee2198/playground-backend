@@ -74,13 +74,12 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     private final FriendshipService friendshipService;
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
-    private final BlockedUserContext blockedUserContext;
 
     private static final String CHAT_ROOM_RESOURCE_NAME = "chat-room";
 
     private static final Map<String, AttributeMapping<ChatRoom>> CHAT_ROOM_ATTR_MAP = Map.of(
             "request.resource.attr.chat_room_member_ids",
-            new AttributeMapping.PredicateMapping<>((cb, root, operator, value) -> {
+            new AttributeMapping.PredicateMapping<>((cb, root, _, value) -> {
                 Subquery<Long> subquery = cb.createQuery().subquery(Long.class);
                 Root<ChatRoomMember> memberRoot = subquery.from(ChatRoomMember.class);
                 subquery.select(cb.literal(1L));
@@ -99,8 +98,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             PlaygroundUserRepository playgroundUserRepository,
             FriendshipService friendshipService,
             ChatEventPublisher chatEventPublisher,
-            PermissionService permissionService,
-            BlockedUserContext blockedUserContext) {
+            PermissionService permissionService) {
         this.chatRoomRepository = chatRoomRepository;
         this.directMessageChatRoomRepository = directMessageChatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
@@ -109,7 +107,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         this.friendshipService = friendshipService;
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
-        this.blockedUserContext = blockedUserContext;
     }
 
     private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
@@ -152,15 +149,16 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<ChatRoom> getChatRooms(
+            Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, CHAT_ROOM_RESOURCE_NAME, "read");
         QueryPlanResult<ChatRoom> result = JpaQueryPlanAdapter.toSpecification(plan, CHAT_ROOM_ATTR_MAP);
 
         Specification<ChatRoom> spec =
                 switch (result) {
-                    case QueryPlanResult.AlwaysDenied<?> denied -> null;
-                    case QueryPlanResult.AlwaysAllowed<?> allowed -> (root, query, cb) -> cb.conjunction();
+                    case QueryPlanResult.AlwaysDenied<?> _ -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> _ -> (_, _, cb) -> cb.conjunction();
                     case QueryPlanResult.Conditional<ChatRoom> c -> c.specification();
                 };
 

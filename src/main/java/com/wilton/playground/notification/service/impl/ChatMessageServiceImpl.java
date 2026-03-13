@@ -66,7 +66,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
     private final ResourceService resourceService;
-    private final BlockedUserContext blockedUserContext;
 
     private static final String CHAT_MESSAGE_RESOURCE_NAME = "chat-message";
 
@@ -92,8 +91,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             PlaygroundUserRepository playgroundUserRepository,
             ChatEventPublisher chatEventPublisher,
             PermissionService permissionService,
-            ResourceService resourceService,
-            BlockedUserContext blockedUserContext) {
+            ResourceService resourceService) {
         this.chatMessageRepository = chatMessageRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
@@ -101,7 +99,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
         this.resourceService = resourceService;
-        this.blockedUserContext = blockedUserContext;
     }
 
     private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
@@ -155,7 +152,11 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     }
 
     @Override
-    public Window<ChatMessage> getChatMessages(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<ChatMessage> getChatMessages(
+            Set<Long> ids,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
         PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, CHAT_MESSAGE_RESOURCE_NAME, "read");
         QueryPlanResult<ChatMessage> result = JpaQueryPlanAdapter.toSpecification(plan, CHAT_MESSAGE_ATTR_MAP);

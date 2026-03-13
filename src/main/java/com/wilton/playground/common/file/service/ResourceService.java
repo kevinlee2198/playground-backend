@@ -6,6 +6,7 @@ import com.wilton.playground.common.file.domain.ResourceOwnerType;
 import com.wilton.playground.common.file.service.dto.PresignedUrlResponse;
 import com.wilton.playground.common.file.service.dto.RequestUploadRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.time.Instant;
 import java.util.Collection;
 import org.springframework.data.domain.Window;
@@ -129,10 +130,12 @@ public interface ResourceService {
      * Return PERMANENT game media resources, filtered by Cerbos PlanResources to exclude content
      * uploaded by users that the principal has blocked.
      *
-     * @param gameId     the game whose media to fetch
-     * @param scrollable pagination parameters
-     * @param principal  the authenticated user (may be null for anonymous access)
+     * @param gameId             the game whose media to fetch
+     * @param scrollable         pagination parameters
+     * @param principal          the authenticated user (may be null for anonymous access)
+     * @param blockedUserContext the blocked-user context for the current request
      * @return window of visible resources
      */
-    Window<ResourceMetadata> getGameMedia(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<ResourceMetadata> getGameMedia(
+            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 }

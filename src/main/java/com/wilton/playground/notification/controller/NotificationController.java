@@ -17,6 +17,7 @@ import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,13 +67,15 @@ public class NotificationController {
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public Window<NotificationGraphQLDto> notifications(
-            ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Sort sort = Sort.by("createdDate").descending();
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
-        Window<Notification> notifications =
-                notificationService.getNotifications(new Scrollable(position, limit, sort), principal);
+        Window<Notification> notifications = notificationService.getNotifications(
+                new Scrollable(position, limit, sort), principal, blockedUserContext);
         return notifications.map(notification -> conversionService.convert(notification, NotificationGraphQLDto.class));
     }
 

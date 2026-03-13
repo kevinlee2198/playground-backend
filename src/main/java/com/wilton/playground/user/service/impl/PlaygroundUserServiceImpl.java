@@ -31,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final EntityManager entityManager;
-    private final BlockedUserContext blockedUserContext;
 
     private static final String SEARCH_USERS_QUERY = """
                     SELECT
@@ -82,13 +81,9 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
             .build();
 
     @Autowired
-    public PlaygroundUserServiceImpl(
-            PlaygroundUserRepository playgroundUserRepository,
-            EntityManager entityManager,
-            BlockedUserContext blockedUserContext) {
+    public PlaygroundUserServiceImpl(PlaygroundUserRepository playgroundUserRepository, EntityManager entityManager) {
         this.playgroundUserRepository = playgroundUserRepository;
         this.entityManager = entityManager;
-        this.blockedUserContext = blockedUserContext;
     }
 
     @Override
@@ -134,9 +129,10 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<PlaygroundUser> searchUsers(String query, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<PlaygroundUser> searchUsers(
+            String query, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         String currentUserId = principal != null ? principal.id() : "";
-        Set<String> blockedIds = principal != null ? blockedUserContext.getBlockedUserIds(principal.id()) : Set.of();
+        Set<String> blockedIds = BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
 
         List<String> excludedUserIds = new ArrayList<>();
         excludedUserIds.add(currentUserId);
