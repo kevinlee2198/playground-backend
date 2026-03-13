@@ -193,7 +193,7 @@ public class GameController {
 
     @BatchMapping(typeName = "Game", field = "viewerFriendPlayers")
     public Map<GameGraphQLDto, ViewerFriendPlayersGraphQLDto> viewerFriendPlayers(
-            List<GameGraphQLDto> games, @ContextValue PlaygroundPrincipal principal) {
+            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         if (principal == null) {
             ViewerFriendPlayersGraphQLDto empty = new ViewerFriendPlayersGraphQLDto(List.of(), 0);
             return games.stream().collect(Collectors.toMap(Function.identity(), g -> empty));

@@ -7,10 +7,12 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TennisIndividualMetadataRepository extends JpaRepository<TennisIndividualMetadata, Long> {
     Optional<TennisIndividualMetadata> findByIndividualParticipantId(Long individualParticipantId);
 
+    @EntityGraph(attributePaths = "sets")
     Window<TennisIndividualMetadata> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 }

@@ -38,8 +38,13 @@ public class LocationController {
         Sort sort = Sort.by("id").ascending();
 
         Map<HasLocationGraphQLDto, LocationGraphQLDto> response = new HashMap<>();
-        Map<Long, HasLocationGraphQLDto> dtosByLocationId =
-                dtos.stream().collect(Collectors.toMap(HasLocationGraphQLDto::getLocationId, Function.identity()));
+        Map<Long, HasLocationGraphQLDto> dtosByLocationId = dtos.stream()
+                .filter(dto -> dto.getLocationId() != null)
+                .collect(Collectors.toMap(HasLocationGraphQLDto::getLocationId, Function.identity()));
+
+        if (dtosByLocationId.isEmpty()) {
+            return response;
+        }
 
         boolean hasNext;
         do {
