@@ -42,8 +42,8 @@ dependencies {
 	implementation("org.springframework.modulith:spring-modulith-starter-jpa")
 	implementation("org.springframework.security:spring-security-messaging")
 
-    implementation("dev.cerbos:cerbos-sdk-java:0.16.0")
-    implementation("com.google.protobuf:protobuf-java:4.31.1")
+    implementation("dev.cerbos:cerbos-sdk-java:0.18.0")
+    implementation("com.google.protobuf:protobuf-java:4.33.5")
     implementation("org.apache.commons:commons-collections4:4.5.0")
 	implementation("org.hibernate.orm:hibernate-spatial") {
 		exclude(group = "org.geolatte", module = "geom")
