@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Spring Boot 4.0.1 GraphQL backend for a sports app that organizes and manages games with friends. Uses Java 21, Spring Modulith for modular architecture, and PostgreSQL for persistence.
+Spring Boot 4.0.3 GraphQL backend for a sports app that organizes and manages games with friends. Uses Java 25, Spring Modulith for modular architecture, and PostgreSQL for persistence.
 
 ## Build & Run Commands
 

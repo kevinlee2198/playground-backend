@@ -1,11 +1,11 @@
 ---
 name: java-best-practice
-description: "Java 21 coding standards for this Spring Boot 4 project: naming, immutability, records, sealed classes, pattern matching, Optional, streams, exceptions, and Spring Modulith package layout. Formatted with Palantir Java Format."
+description: "Java 25 coding standards for this Spring Boot 4 project: naming, immutability, records, sealed classes, pattern matching, unnamed variables, Optional, streams, exceptions, and Spring Modulith package layout. Formatted with Palantir Java Format."
 ---
 
 # Java Coding Standards
 
-Standards for readable, maintainable Java 21 code in this Spring Boot 4 project.
+Standards for readable, maintainable Java 25 code in this Spring Boot 4 project.
 
 ## Core Principles
 
@@ -37,7 +37,7 @@ private static final int MAX_PAGE_SIZE = 100;
 // Converters: *InputGraphQLDtoTo*Request, *To*GraphQLDto
 ```
 
-## Java 21 Features
+## Java 25 Features
 
 ### Records
 
@@ -64,6 +64,19 @@ return switch (metadata) {
     case TennisGameMetadata m -> conversionService.convert(m, TennisGameMetadataGraphQLDto.class);
     case FootballGameMetadata m -> conversionService.convert(m, FootballGameMetadataGraphQLDto.class);
 };
+
+// ✅ Pattern matching instanceof (avoid separate casts)
+if (error instanceof BearerTokenError bearerTokenError) {
+    problemDetail = ProblemDetail.forStatusAndDetail(bearerTokenError.getHttpStatus(), e.getMessage());
+}
+```
+
+### Unnamed Variables
+
+```java
+// ✅ Use _ for intentionally unused lambda parameters, catch variables, and for-each variables
+return _ -> {};
+return _ -> supplier.get();
 ```
 
 ## Immutability

@@ -1,8 +1,8 @@
 # ==============================================================================
 # Stage 1: Builder
-# Build the application using a Gradle image with Java 21
+# Build the application using Eclipse Temurin JDK 25
 # ==============================================================================
-FROM gradle:8.5-jdk21-alpine AS builder
+FROM eclipse-temurin:25-jdk-alpine AS builder
 
 # Set the working directory inside the builder container
 WORKDIR /app
@@ -30,7 +30,7 @@ RUN ./gradlew bootJar --no-daemon -x test
 # Stage 2: Runtime
 # Create the final lightweight image
 # ==============================================================================
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 
 # Create a non-root user for security
 RUN addgroup -S spring && adduser -S spring -G spring
@@ -50,9 +50,9 @@ EXPOSE 8080
 # Activate the 'prod' profile by default
 ENV SPRING_PROFILES_ACTIVE=prod
 
-# JVM options for container awareness (memory limits, etc.)
+# JVM options for container-optimized performance
 # You can override these at runtime if needed
-ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseCompactObjectHeaders -XX:+UseZGC -XX:+ExitOnOutOfMemoryError"
 
 # Run the application
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
