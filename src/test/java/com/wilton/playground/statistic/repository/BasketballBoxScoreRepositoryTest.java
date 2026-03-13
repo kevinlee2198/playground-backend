@@ -31,9 +31,9 @@ class BasketballBoxScoreRepositoryTest extends AbstractDataJpaTest {
         insertUser("user-2", "bob", "Bob", "Jones");
         insertUser("user-3", "carol", "Carol", "White");
 
-        player1Id = insertPlayer("user-1", "Alice", "Smith");
-        player2Id = insertPlayer("user-2", "Bob", "Jones");
-        player3Id = insertPlayer("user-3", "Carol", "White");
+        player1Id = insertPlayer("user-1");
+        player2Id = insertPlayer("user-2");
+        player3Id = insertPlayer("user-3");
 
         gameId = insertGame();
 
@@ -144,12 +144,9 @@ class BasketballBoxScoreRepositoryTest extends AbstractDataJpaTest {
                 .executeUpdate();
     }
 
-    private long insertPlayer(String userId, String firstName, String lastName) {
+    private long insertPlayer(String userId) {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO player (first_name, last_name, user_id) "
-                                + "VALUES (:firstName, :lastName, :userId) RETURNING id")
-                        .setParameter("firstName", firstName)
-                        .setParameter("lastName", lastName)
+                        .createNativeQuery("INSERT INTO player (user_id) VALUES (:userId) RETURNING id")
                         .setParameter("userId", userId)
                         .getSingleResult())
                 .longValue();

@@ -42,8 +42,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
         PlayerGraphQLDto dto = new PlayerGraphQLDto();
         dto.setId(1L);
-        dto.setFirstName("John");
-        dto.setLastName("Doe");
+        dto.setAge(25);
         dto.setUserId("some-user");
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
@@ -55,8 +54,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                         query {
                           player(id: 1) {
                             id
-                            firstName
-                            lastName
+                            age
                           }
                         }
                         """)
@@ -64,12 +62,9 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("player.id")
                 .entity(String.class)
                 .isEqualTo("1")
-                .path("player.firstName")
-                .entity(String.class)
-                .isEqualTo("John")
-                .path("player.lastName")
-                .entity(String.class)
-                .isEqualTo("Doe");
+                .path("player.age")
+                .entity(Integer.class)
+                .isEqualTo(25);
     }
 
     @Test
@@ -82,7 +77,6 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
         PlayerGraphQLDto dto = new PlayerGraphQLDto();
         dto.setId(1L);
-        dto.setFirstName("John");
         dto.setUserId("blocked-user");
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
@@ -93,7 +87,6 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                         query {
                           player(id: 1) {
                             id
-                            firstName
                           }
                         }
                         """).execute().path("player").valueIsNull();
@@ -109,7 +102,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
         PlayerGraphQLDto dto = new PlayerGraphQLDto();
         dto.setId(42L);
-        dto.setFirstName("Jane");
+        dto.setAge(30);
 
         when(playerService.getPlayer(principal)).thenReturn(Optional.of(player));
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
@@ -119,7 +112,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                         query {
                           currentPlayer {
                             id
-                            firstName
+                            age
                           }
                         }
                         """)
@@ -127,9 +120,9 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("currentPlayer.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("currentPlayer.firstName")
-                .entity(String.class)
-                .isEqualTo("Jane");
+                .path("currentPlayer.age")
+                .entity(Integer.class)
+                .isEqualTo(30);
     }
 
     // =========================================================================
@@ -146,7 +139,6 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
         PlayerGraphQLDto playerDto = new PlayerGraphQLDto();
         playerDto.setId(10L);
-        playerDto.setFirstName("Alice");
 
         when(conversionService.convert(any(), eq(CreatePlayerRequest.class))).thenReturn(null);
         when(playerService.createPlayer(any(), eq(principal))).thenReturn(player);
@@ -155,11 +147,10 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          createPlayer(input: { firstName: "Alice", lastName: "Smith" }) {
+                          createPlayer(input: { age: 22 }) {
                             ... on CreatePlayerResponse {
                               player {
                                 id
-                                firstName
                               }
                             }
                           }
@@ -168,10 +159,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .execute()
                 .path("createPlayer.player.id")
                 .entity(String.class)
-                .isEqualTo("10")
-                .path("createPlayer.player.firstName")
-                .entity(String.class)
-                .isEqualTo("Alice");
+                .isEqualTo("10");
     }
 
     @Test
@@ -186,7 +174,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          createPlayer(input: { firstName: "Bob", lastName: "Jones" }) {
+                          createPlayer(input: {}) {
                             ... on PlayerAlreadyExistsError {
                               message
                             }
@@ -213,7 +201,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
         PlayerGraphQLDto playerDto = new PlayerGraphQLDto();
         playerDto.setId(20L);
-        playerDto.setFirstName("Updated");
+        playerDto.setAge(28);
 
         when(conversionService.convert(any(), eq(UpdatePlayerRequest.class))).thenReturn(null);
         when(playerService.updatePlayer(any(), eq(principal))).thenReturn(player);
@@ -222,11 +210,11 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          updatePlayer(input: { id: 20, firstName: "Updated" }) {
+                          updatePlayer(input: { id: 20, age: 28 }) {
                             ... on UpdatePlayerResponse {
                               player {
                                 id
-                                firstName
+                                age
                               }
                             }
                           }
@@ -236,9 +224,9 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("updatePlayer.player.id")
                 .entity(String.class)
                 .isEqualTo("20")
-                .path("updatePlayer.player.firstName")
-                .entity(String.class)
-                .isEqualTo("Updated");
+                .path("updatePlayer.player.age")
+                .entity(Integer.class)
+                .isEqualTo(28);
     }
 
     @Test

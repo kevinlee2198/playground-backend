@@ -29,8 +29,7 @@ class PlayerRepositoryTest extends AbstractDataJpaTest {
                 .executeUpdate();
 
         playerId = ((Number) entityManager
-                        .createNativeQuery("INSERT INTO player (first_name, last_name, user_id) "
-                                + "VALUES ('Test', 'Player', 'user-test') RETURNING id")
+                        .createNativeQuery("INSERT INTO player (user_id) VALUES ('user-test') RETURNING id")
                         .getSingleResult())
                 .longValue();
 
@@ -66,8 +65,6 @@ class PlayerRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(result).isPresent();
             assertThat(result.get().getId()).isEqualTo(playerId);
-            assertThat(result.get().getFirstName()).isEqualTo("Test");
-            assertThat(result.get().getLastName()).isEqualTo("Player");
         }
 
         @Test

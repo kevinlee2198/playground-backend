@@ -1,6 +1,5 @@
 package com.wilton.playground.core.controller;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.when;
@@ -46,7 +45,6 @@ class PlayerControllerTest {
         PlayerGraphQLDto dto = new PlayerGraphQLDto();
         dto.setId(1L);
         dto.setUserId("blocked-user");
-        dto.setFirstName("John");
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
@@ -65,7 +63,6 @@ class PlayerControllerTest {
         PlayerGraphQLDto dto = new PlayerGraphQLDto();
         dto.setId(1L);
         dto.setUserId("other-user");
-        dto.setFirstName("John");
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
@@ -74,7 +71,7 @@ class PlayerControllerTest {
         PlayerGraphQLDto result = controller.player(1L, principal, blockedUserContext);
 
         assertNotNull(result);
-        assertEquals("John", result.getFirstName());
+        assertNotNull(result.getUserId());
     }
 
     @Test
@@ -84,7 +81,6 @@ class PlayerControllerTest {
         PlayerGraphQLDto dto = new PlayerGraphQLDto();
         dto.setId(1L);
         dto.setUserId("some-user");
-        dto.setFirstName("John");
 
         when(playerService.getPlayerStrict(1L, null)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
@@ -92,7 +88,7 @@ class PlayerControllerTest {
         PlayerGraphQLDto result = controller.player(1L, null, null);
 
         assertNotNull(result);
-        assertEquals("John", result.getFirstName());
+        assertNotNull(result.getUserId());
     }
 
     private PlaygroundPrincipal createPrincipal(String userId) {

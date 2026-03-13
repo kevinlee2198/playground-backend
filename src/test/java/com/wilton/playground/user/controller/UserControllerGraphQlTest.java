@@ -9,6 +9,7 @@ import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -168,6 +169,17 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = createPrincipal("current-user-id");
         setAuthentication(principal);
 
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId("current-user-id");
+        user.setUsername("testuser");
+        user.setFirstName("Test");
+        user.setLastName("User");
+        user.setDisplayName("Test User");
+        user.setBiography("A biography");
+
+        when(playgroundUserService.getUserStrict(eq("current-user-id"), eq(principal)))
+                .thenReturn(user);
+
         graphQlTester
                 .document("""
                         query {
@@ -175,6 +187,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                             id
                             username
                             email
+                            biography
                           }
                         }
                         """)
@@ -187,7 +200,48 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("testuser")
                 .path("me.email")
                 .entity(String.class)
-                .isEqualTo("test@example.com");
+                .isEqualTo("test@example.com")
+                .path("me.biography")
+                .entity(String.class)
+                .isEqualTo("A biography");
+    }
+
+    // =========================================================================
+    // Mutation: updateUser
+    // =========================================================================
+
+    @Test
+    void updateUser_returnsBiography() {
+        var principal = createPrincipal("current-user-id");
+        setAuthentication(principal);
+
+        PlaygroundUser updatedUser = new PlaygroundUser();
+        updatedUser.setId("current-user-id");
+        updatedUser.setBiography("Updated biography");
+
+        when(conversionService.convert(any(), eq(UpdateUserRequest.class))).thenReturn(null);
+        when(playgroundUserService.updateUser(any(), eq(principal))).thenReturn(updatedUser);
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          updateUser(input: { biography: "Updated biography" }) {
+                            ... on UpdateUserResponse {
+                              user {
+                                id
+                                biography
+                              }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("updateUser.user.id")
+                .entity(String.class)
+                .isEqualTo("current-user-id")
+                .path("updateUser.user.biography")
+                .entity(String.class)
+                .isEqualTo("Updated biography");
     }
 
     // =========================================================================
