@@ -200,7 +200,10 @@ public class FriendController {
 
     @BatchMapping(typeName = "User", field = "friendship")
     public Map<UserGraphQLDto, FriendshipGraphQLDto> friendship(
-            List<UserGraphQLDto> users, @ContextValue PlaygroundPrincipal principal) {
+            List<UserGraphQLDto> users, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        if (principal == null) {
+            return Map.of();
+        }
         ScrollPosition position = ScrollPosition.offset();
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();

@@ -206,6 +206,10 @@ When performing an update, only fields specified in the input will be updated
 """
 type Mutation {
   """
+  Update the current user's profile.
+  """
+  updateUser(input: UpdateUserInput!): UpdateUserResult!
+  """
   Create a new player.
   """
   createPlayer(input: CreatePlayerInput!): CreatePlayerResult!

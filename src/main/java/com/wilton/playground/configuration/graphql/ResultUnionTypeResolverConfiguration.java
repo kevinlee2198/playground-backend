@@ -44,6 +44,8 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("StartLivestreamResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("EndLivestreamResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UpdateLivestreamResult", b -> b.typeResolver(resolver));
+            // User unions
+            wiringBuilder.type("UpdateUserResult", b -> b.typeResolver(resolver));
             // Friendship unions
             wiringBuilder.type("SendFriendRequestResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("AcceptFriendRequestResult", b -> b.typeResolver(resolver));

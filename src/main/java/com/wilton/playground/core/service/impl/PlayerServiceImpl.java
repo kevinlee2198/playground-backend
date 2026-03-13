@@ -2,7 +2,6 @@ package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
-import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -106,12 +105,9 @@ public class PlayerServiceImpl implements PlayerService {
 
         Player player = new Player();
         player.setPlaygroundUser(playgroundUserRepository.getReferenceById(principal.id()));
-        player.setFirstName(request.getFirstName());
-        player.setLastName(request.getLastName());
         player.setAge(request.getAge());
         player.setHeight(request.getHeight());
         player.setWeight(request.getWeight());
-        player.setBiography(request.getBiography());
 
         return playerRepository.save(player);
     }
@@ -128,12 +124,9 @@ public class PlayerServiceImpl implements PlayerService {
                 PlaygroundResourceAction.UPDATE,
                 ResourceAttributeEnrichers.subjectUser(existingPlayer.getCreatedBy()));
 
-        callIfNotOmittedRejectNull(request.getFirstName(), existingPlayer::setFirstName, "firstName");
-        callIfNotOmittedRejectNull(request.getLastName(), existingPlayer::setLastName, "lastName");
         callIfNotOmitted(request.getAge(), existingPlayer::setAge);
         callIfNotOmitted(request.getHeight(), existingPlayer::setHeight);
         callIfNotOmitted(request.getWeight(), existingPlayer::setWeight);
-        callIfNotOmitted(request.getBiography(), existingPlayer::setBiography);
 
         return playerRepository.save(existingPlayer);
     }

@@ -9,12 +9,9 @@ public class PlayerToPlayerGraphQLDto implements Converter<Player, PlayerGraphQL
     public PlayerGraphQLDto convert(Player source) {
         PlayerGraphQLDto destination = new PlayerGraphQLDto();
         destination.setId(source.getId());
-        destination.setFirstName(source.getFirstName());
-        destination.setLastName(source.getLastName());
         destination.setAge(source.getAge());
         destination.setHeight(source.getHeight());
         destination.setWeight(source.getWeight());
-        destination.setBiography(source.getBiography());
         destination.setUserId(source.getPlaygroundUser().getId());
         return destination;
     }

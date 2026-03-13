@@ -4,12 +4,9 @@ import org.springframework.graphql.data.ArgumentValue;
 
 public class UpdatePlayerRequest {
     private Long id;
-    private ArgumentValue<String> firstName = ArgumentValue.omitted();
-    private ArgumentValue<String> lastName = ArgumentValue.omitted();
     private ArgumentValue<Integer> age = ArgumentValue.omitted();
     private ArgumentValue<Float> height = ArgumentValue.omitted();
     private ArgumentValue<Float> weight = ArgumentValue.omitted();
-    private ArgumentValue<String> biography = ArgumentValue.omitted();
 
     public UpdatePlayerRequest() {}
 
@@ -19,22 +16,6 @@ public class UpdatePlayerRequest {
 
     public void setId(Long id) {
         this.id = id;
-    }
-
-    public ArgumentValue<String> getFirstName() {
-        return firstName;
-    }
-
-    public void setFirstName(ArgumentValue<String> firstName) {
-        this.firstName = firstName;
-    }
-
-    public ArgumentValue<String> getLastName() {
-        return lastName;
-    }
-
-    public void setLastName(ArgumentValue<String> lastName) {
-        this.lastName = lastName;
     }
 
     public ArgumentValue<Integer> getAge() {
@@ -59,13 +40,5 @@ public class UpdatePlayerRequest {
 
     public void setWeight(ArgumentValue<Float> weight) {
         this.weight = weight;
-    }
-
-    public ArgumentValue<String> getBiography() {
-        return biography;
-    }
-
-    public void setBiography(ArgumentValue<String> biography) {
-        this.biography = biography;
     }
 }

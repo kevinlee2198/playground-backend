@@ -62,7 +62,7 @@ class AbstractStatisticControllerTest {
         void blockedPlayer_fieldsRedacted() {
             PlaygroundPrincipal principal = createPrincipal("viewer");
             Player blockedPlayer = createPlayer(1L, "blocked-user");
-            PlayerGraphQLDto fullDto = createPlayerDto(1L, "blocked-user", "John", "Doe");
+            PlayerGraphQLDto fullDto = createPlayerDto(1L, "blocked-user");
 
             TestStatisticDto scoreDto = new TestStatisticDto(1L, 99L);
 
@@ -78,8 +78,6 @@ class AbstractStatisticControllerTest {
             PlayerGraphQLDto player = result.get(scoreDto);
             assertNotNull(player);
             assertEquals(1L, player.getId());
-            assertNull(player.getFirstName());
-            assertNull(player.getLastName());
             assertNull(player.getUserId());
         }
 
@@ -87,7 +85,7 @@ class AbstractStatisticControllerTest {
         void nonBlockedPlayer_fieldsPreserved() {
             PlaygroundPrincipal principal = createPrincipal("viewer");
             Player normalPlayer = createPlayer(2L, "friend-user");
-            PlayerGraphQLDto fullDto = createPlayerDto(2L, "friend-user", "Jane", "Smith");
+            PlayerGraphQLDto fullDto = createPlayerDto(2L, "friend-user");
 
             TestStatisticDto scoreDto = new TestStatisticDto(2L, 99L);
 
@@ -102,14 +100,13 @@ class AbstractStatisticControllerTest {
 
             PlayerGraphQLDto player = result.get(scoreDto);
             assertNotNull(player);
-            assertEquals("Jane", player.getFirstName());
-            assertEquals("Smith", player.getLastName());
+            assertNotNull(player.getUserId());
         }
 
         @Test
         void anonymousPrincipal_noRedaction() {
             Player player = createPlayer(1L, "some-user");
-            PlayerGraphQLDto fullDto = createPlayerDto(1L, "some-user", "John", "Doe");
+            PlayerGraphQLDto fullDto = createPlayerDto(1L, "some-user");
 
             TestStatisticDto scoreDto = new TestStatisticDto(1L, 99L);
 
@@ -121,7 +118,7 @@ class AbstractStatisticControllerTest {
                     controller.exposedBatchMapPlayer(List.of(scoreDto), null, null);
 
             PlayerGraphQLDto resultDto = result.get(scoreDto);
-            assertEquals("John", resultDto.getFirstName());
+            assertNotNull(resultDto.getUserId());
         }
     }
 
@@ -143,17 +140,13 @@ class AbstractStatisticControllerTest {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(userId);
         player.setPlaygroundUser(user);
-        player.setFirstName("Test");
-        player.setLastName("Player");
         return player;
     }
 
-    private PlayerGraphQLDto createPlayerDto(Long id, String userId, String firstName, String lastName) {
+    private PlayerGraphQLDto createPlayerDto(Long id, String userId) {
         PlayerGraphQLDto dto = new PlayerGraphQLDto();
         dto.setId(id);
         dto.setUserId(userId);
-        dto.setFirstName(firstName);
-        dto.setLastName(lastName);
         return dto;
     }
 

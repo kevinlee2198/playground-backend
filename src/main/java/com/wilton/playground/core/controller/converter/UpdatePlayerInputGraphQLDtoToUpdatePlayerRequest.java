@@ -11,12 +11,9 @@ public class UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest
     public @Nullable UpdatePlayerRequest convert(UpdatePlayerInputGraphQLDto source) {
         UpdatePlayerRequest destination = new UpdatePlayerRequest();
         destination.setId(source.id());
-        destination.setFirstName(source.firstName());
-        destination.setLastName(source.lastName());
         destination.setAge(source.age());
         destination.setHeight(source.height());
         destination.setWeight(source.weight());
-        destination.setBiography(source.biography());
         return destination;
     }
 }

@@ -789,8 +789,6 @@ class GameParticipantServiceImplTest {
             Player playerWithoutUser = new Player();
             playerWithoutUser.setId(10L);
             playerWithoutUser.setPlaygroundUser(null);
-            playerWithoutUser.setFirstName("No");
-            playerWithoutUser.setLastName("User");
             TeamInstance ti = createTeamInstance(20L, game);
             ti.setPlayers(new HashSet<>(Set.of(playerWithoutUser)));
             when(teamInstanceRepository.findWithPlayersAndUsersById(20L)).thenReturn(Optional.of(ti));
@@ -999,8 +997,6 @@ class GameParticipantServiceImplTest {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(userId);
         player.setPlaygroundUser(user);
-        player.setFirstName("Test");
-        player.setLastName("Player");
         return player;
     }
 

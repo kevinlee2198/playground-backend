@@ -34,6 +34,9 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
     @Column(name = "display_name")
     private String displayName;
 
+    @Column(name = "biography")
+    private String biography;
+
     @OneToOne(mappedBy = "playgroundUser")
     private Player player;
 
@@ -88,6 +91,14 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
 
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
+    }
+
+    public String getBiography() {
+        return biography;
+    }
+
+    public void setBiography(String biography) {
+        this.biography = biography;
     }
 
     public Player getPlayer() {

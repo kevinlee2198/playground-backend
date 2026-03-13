@@ -511,8 +511,6 @@ class BasketballBoxScoreServiceImplTest {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(userId);
         player.setPlaygroundUser(user);
-        player.setFirstName("Test");
-        player.setLastName("Player");
         return player;
     }
 
