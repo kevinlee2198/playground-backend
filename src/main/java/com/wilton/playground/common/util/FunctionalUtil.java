@@ -30,7 +30,7 @@ public final class FunctionalUtil {
      * @return A {@link Consumer} that does nothing.
      */
     public static <T> Consumer<T> noOpConsumer() {
-        return ignored -> {};
+        return _ -> {};
     }
 
     /**
@@ -109,7 +109,7 @@ public final class FunctionalUtil {
     }
 
     public static <I, O> Function<I, O> toFunction(Supplier<O> supplier) {
-        return ignore -> supplier.get();
+        return _ -> supplier.get();
     }
 
     public static <T> T invokeSafely(UnsafeSupplier<T> unsafeSupplier) {
@@ -153,11 +153,11 @@ public final class FunctionalUtil {
     }
 
     private static RuntimeException asRuntimeException(Exception exception) {
-        if (exception instanceof RuntimeException) {
-            return (RuntimeException) exception;
+        if (exception instanceof RuntimeException runtimeException) {
+            return runtimeException;
         }
-        if (exception instanceof IOException) {
-            return new UncheckedIOException((IOException) exception);
+        if (exception instanceof IOException ioException) {
+            return new UncheckedIOException(ioException);
         }
         if (exception instanceof InterruptedException) {
             Thread.currentThread().interrupt();

@@ -2,7 +2,7 @@ plugins {
 	java
 	id("org.springframework.boot") version "4.0.3"
 	id("io.spring.dependency-management") version "1.1.7"
-    id("com.diffplug.spotless") version "6.25.0"
+    id("com.diffplug.spotless") version "8.3.0"
 }
 
 group = "com.wilton"
@@ -95,7 +95,7 @@ tasks.withType<Test> {
 spotless {
     java {
         // Use palantir-java-format engine
-        palantirJavaFormat("2.73.0")
+        palantirJavaFormat("2.89.0")
         // Optionally, you can enforce removing unused imports and final newlines
         removeUnusedImports()
         endWithNewline()

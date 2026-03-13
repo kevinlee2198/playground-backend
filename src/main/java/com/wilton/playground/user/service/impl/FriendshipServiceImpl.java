@@ -50,9 +50,11 @@ public class FriendshipServiceImpl implements FriendshipService {
     public Window<Friendship> getFriendships(
             FriendshipFilterInput filter, Scrollable scrollable, PlaygroundPrincipal principal) {
         Specification<Friendship> spec = FriendshipSpecificationBuilder.withFilter(filter, principal.id());
-        return friendshipRepository.findBy(spec, query -> query.sortBy(scrollable.sort())
-                .limit(scrollable.limit().max())
-                .scroll(scrollable.position()));
+        return friendshipRepository.findBy(
+                spec,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     @Override

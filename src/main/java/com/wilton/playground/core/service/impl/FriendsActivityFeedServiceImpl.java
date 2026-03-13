@@ -35,8 +35,7 @@ public class FriendsActivityFeedServiceImpl implements FriendsActivityFeedServic
     private final GameRepository gameRepository;
     private final PlayerRepository playerRepository;
 
-    private static final String FEED_QUERY =
-            """
+    private static final String FEED_QUERY = """
             SELECT DISTINCT g.id, g.start_date AS startDate
             FROM game g
             WHERE EXISTS (
@@ -84,8 +83,7 @@ public class FriendsActivityFeedServiceImpl implements FriendsActivityFeedServic
             .done()
             .build();
 
-    private static final String VIEWER_FRIEND_PLAYERS_QUERY =
-            """
+    private static final String VIEWER_FRIEND_PLAYERS_QUERY = """
             SELECT player_id, game_id, total_count
             FROM (
                 SELECT p.id AS player_id,
@@ -120,7 +118,9 @@ public class FriendsActivityFeedServiceImpl implements FriendsActivityFeedServic
     public Window<Game> getFriendsActivityFeed(Scrollable scrollable, PlaygroundPrincipal principal) {
         // 1. Run keyset-paginated native query for lightweight projections
         Window<FeedGameResult> feedWindow = KeysetWindows.execute(
-                scrollable, FEED_KEYSET, (condition, fetchLimit) -> KeysetQueryBuilder.create(entityManager)
+                scrollable,
+                FEED_KEYSET,
+                (condition, fetchLimit) -> KeysetQueryBuilder.create(entityManager)
                         .sql(FEED_QUERY)
                         .keysetCondition(condition)
                         .orderBy(FEED_KEYSET)

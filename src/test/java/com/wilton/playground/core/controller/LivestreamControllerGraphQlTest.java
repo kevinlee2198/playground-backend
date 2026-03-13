@@ -106,8 +106,7 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(livestream, LivestreamGraphQLDto.class)).thenReturn(livestreamDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           game(id: 1) {
                             livestreams(first: 10) {
@@ -175,8 +174,7 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(livestream, LivestreamGraphQLDto.class)).thenReturn(livestreamDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           startLivestream(input: {
                             gameId: 1,
@@ -221,8 +219,7 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           startLivestream(input: {
                             gameId: 99,
@@ -275,8 +272,7 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(livestream, LivestreamGraphQLDto.class)).thenReturn(livestreamDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           endLivestream(input: { id: 30 }) {
                             ... on EndLivestreamResponse {
@@ -335,8 +331,7 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(livestream, LivestreamGraphQLDto.class)).thenReturn(livestreamDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           updateLivestream(input: { id: 40, title: "Updated Title" }) {
                             ... on UpdateLivestreamResponse {

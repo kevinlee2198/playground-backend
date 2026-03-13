@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.service.dto;
 
-public abstract class UpdateChatMessageRequest {
+public abstract sealed class UpdateChatMessageRequest permits UpdateTextChatMessageRequest {
     private Long id;
 
     public Long getId() {

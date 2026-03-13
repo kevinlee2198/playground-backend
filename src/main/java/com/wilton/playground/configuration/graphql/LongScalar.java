@@ -21,39 +21,32 @@ public class LongScalar implements Coercing<Long, Object> {
     public @Nullable Object serialize(
             @NonNull Object dataFetcherResult, @NonNull GraphQLContext graphQLContext, @NonNull Locale locale)
             throws CoercingSerializeException {
-        if (dataFetcherResult instanceof Long longValue) {
-            if (longValue >= JS_MIN_SAFE_INTEGER && longValue <= JS_MAX_SAFE_INTEGER) {
-                return longValue;
-            } else {
-                return longValue.toString();
+        return switch (dataFetcherResult) {
+            case Long longValue ->
+                longValue >= JS_MIN_SAFE_INTEGER && longValue <= JS_MAX_SAFE_INTEGER ? longValue : longValue.toString();
+            case Number numberValue -> {
+                long l = numberValue.longValue();
+                yield l >= JS_MIN_SAFE_INTEGER && l <= JS_MAX_SAFE_INTEGER ? l : Long.toString(l);
             }
-        } else if (dataFetcherResult instanceof Number numberValue) {
-            long longValue = numberValue.longValue();
-            if (longValue >= JS_MIN_SAFE_INTEGER && longValue <= JS_MAX_SAFE_INTEGER) {
-                return longValue;
-            } else {
-                return Long.toString(longValue);
-            }
-        } else {
-            return Coercing.super.serialize(dataFetcherResult, graphQLContext, locale);
-        }
+            default -> Coercing.super.serialize(dataFetcherResult, graphQLContext, locale);
+        };
     }
 
     @Override
     public @Nullable Long parseValue(
             @NonNull Object input, @NonNull GraphQLContext graphQLContext, @NonNull Locale locale)
             throws CoercingParseValueException {
-        if (input instanceof Number numberValue) {
-            return numberValue.longValue();
-        } else if (input instanceof String stringValue) {
-            try {
-                return Long.parseLong(stringValue);
-            } catch (NumberFormatException e) {
-                throw new CoercingParseValueException("Unable to parse value to Long: " + stringValue, e);
+        return switch (input) {
+            case Number n -> n.longValue();
+            case String s -> {
+                try {
+                    yield Long.parseLong(s);
+                } catch (NumberFormatException e) {
+                    throw new CoercingParseValueException("Unable to parse value to Long: " + s, e);
+                }
             }
-        } else {
-            throw new CoercingParseValueException("Unable to parse value to Long: " + input);
-        }
+            default -> throw new CoercingParseValueException("Unable to parse value to Long: " + input);
+        };
     }
 
     @Override
@@ -63,17 +56,16 @@ public class LongScalar implements Coercing<Long, Object> {
             @NonNull GraphQLContext graphQLContext,
             @NonNull Locale locale)
             throws CoercingParseLiteralException {
-        if (input instanceof IntValue intValue) {
-            return intValue.getValue().longValue();
-        } else if (input instanceof StringValue stringValue) {
-            try {
-                return Long.parseLong(stringValue.getValue());
-            } catch (NumberFormatException e) {
-                throw new CoercingParseLiteralException(
-                        "Unable to parse literal to Long: " + stringValue.getValue(), e);
+        return switch (input) {
+            case IntValue iv -> iv.getValue().longValue();
+            case StringValue sv -> {
+                try {
+                    yield Long.parseLong(sv.getValue());
+                } catch (NumberFormatException e) {
+                    throw new CoercingParseLiteralException("Unable to parse literal to Long: " + sv.getValue(), e);
+                }
             }
-        } else {
-            return Coercing.super.parseLiteral(input, variables, graphQLContext, locale);
-        }
+            default -> Coercing.super.parseLiteral(input, variables, graphQLContext, locale);
+        };
     }
 }

@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.service.dto;
 
-public abstract class SendChatMessageRequest {
+public abstract sealed class SendChatMessageRequest permits SendTextChatMessageRequest, SendMediaChatMessageRequest {
     private Long chatRoomId;
     private Long replyToId;
 

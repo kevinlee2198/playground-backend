@@ -54,8 +54,8 @@ public final class SecurityUtil {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null) {
             Object principal = authentication.getPrincipal();
-            if (principal instanceof PlaygroundPrincipal) {
-                return Optional.of((PlaygroundPrincipal) principal);
+            if (principal instanceof PlaygroundPrincipal playgroundPrincipal) {
+                return Optional.of(playgroundPrincipal);
             }
         }
 
@@ -112,9 +112,9 @@ public final class SecurityUtil {
 
         return resourceAccess.values().stream()
                 .filter(Objects::nonNull)
-                .filter(client -> client instanceof Map)
+                .filter(Map.class::isInstance)
                 .map(client -> ((Map<?, ?>) client).get("roles"))
-                .filter(roles -> roles instanceof List<?>)
+                .filter(List.class::isInstance)
                 .flatMap(roles ->
                         ((List<?>) roles).stream().filter(Objects::nonNull).map(Object::toString))
                 .collect(Collectors.toSet());

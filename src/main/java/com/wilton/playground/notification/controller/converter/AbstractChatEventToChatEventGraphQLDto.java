@@ -12,23 +12,16 @@ import org.springframework.core.convert.converter.Converter;
 public class AbstractChatEventToChatEventGraphQLDto implements Converter<AbstractChatEvent, ChatEventGraphQLDto> {
     @Override
     public ChatEventGraphQLDto convert(AbstractChatEvent source) {
-        ChatEventGraphQLDto destination = null;
-        if (source instanceof ChatMessageSentEvent) {
-            destination =
-                    new ChatMessageSentEventToChatMessageSentEventGraphQLDto().convert((ChatMessageSentEvent) source);
-        } else if (source instanceof ChatMessageUpdatedEvent) {
-            destination = new ChatMessageUpdatedEventToChatMessageUpdatedEventGraphQLDto()
-                    .convert((ChatMessageUpdatedEvent) source);
-        } else if (source instanceof ChatMessageDeletedEvent) {
-            destination = new ChatMessageDeletedEventToChatMessageDeletedEventGraphQLDto()
-                    .convert((ChatMessageDeletedEvent) source);
-        } else if (source instanceof ChatRoomMemberAddedEvent) {
-            destination = new ChatRoomMemberAddedEventToChatRoomMemberAddedEventGraphQLDto()
-                    .convert((ChatRoomMemberAddedEvent) source);
-        } else if (source instanceof ChatRoomMemberRemovedEvent) {
-            destination = new ChatRoomMemberRemovedEventToChatRoomMemberRemovedEventGraphQLDto()
-                    .convert((ChatRoomMemberRemovedEvent) source);
-        }
-        return destination;
+        return switch (source) {
+            case ChatMessageSentEvent e -> new ChatMessageSentEventToChatMessageSentEventGraphQLDto().convert(e);
+            case ChatMessageUpdatedEvent e ->
+                new ChatMessageUpdatedEventToChatMessageUpdatedEventGraphQLDto().convert(e);
+            case ChatMessageDeletedEvent e ->
+                new ChatMessageDeletedEventToChatMessageDeletedEventGraphQLDto().convert(e);
+            case ChatRoomMemberAddedEvent e ->
+                new ChatRoomMemberAddedEventToChatRoomMemberAddedEventGraphQLDto().convert(e);
+            case ChatRoomMemberRemovedEvent e ->
+                new ChatRoomMemberRemovedEventToChatRoomMemberRemovedEventGraphQLDto().convert(e);
+        };
     }
 }

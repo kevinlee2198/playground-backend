@@ -79,8 +79,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMetadataService.getSubtype(game)).thenReturn(null);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           game(id: 1) {
                             id
@@ -140,8 +139,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMetadataService.getSubtype(game)).thenReturn(null);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           games(input: { sportType: BASKETBALL }, first: 10) {
                             edges {
@@ -203,8 +201,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMetadataService.getSubtype(game)).thenReturn(null);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           createGame(input: {
                             basketball: {
@@ -244,8 +241,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new IllegalArgumentException("Invalid sport configuration"));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           createGame(input: {
                             basketball: {
@@ -300,8 +296,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMetadataService.getSubtype(game)).thenReturn(null);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           updateGame(input: { id: 30, description: "Updated description" }) {
                             ... on UpdateGameResponse {
@@ -332,8 +327,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           updateGame(input: { id: 99 }) {
                             ... on GameNotFoundError {
@@ -362,8 +356,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           deleteGame(input: { id: 40 }) {
                             ... on DeleteGameResponse {
@@ -387,8 +380,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           deleteGame(input: { id: 99 }) {
                             ... on GameNotFoundError {
@@ -440,8 +432,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMetadataService.getSubtype(game)).thenReturn(null);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           startGame(input: { id: 50 }) {
                             ... on StartGameResponse {
@@ -471,8 +462,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new InvalidGameStatusTransitionException(GameStatus.COMPLETE));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           startGame(input: { id: 60 }) {
                             ... on InvalidGameStatusTransitionError {
@@ -526,8 +516,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMetadataService.getSubtype(game)).thenReturn(null);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           endGame(input: { id: 70, endDate: "2026-03-09T12:00:00Z" }) {
                             ... on EndGameResponse {
@@ -580,8 +569,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMetadataService.getSubtype(game)).thenReturn(null);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           finalizeGameResults(input: { id: 80 }) {
                             ... on FinalizeGameResultsResponse {
@@ -634,8 +622,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameMetadataService.getSubtype(game)).thenReturn(null);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           unfinalizeGameResults(input: { id: 90 }) {
                             ... on UnfinalizeGameResultsResponse {

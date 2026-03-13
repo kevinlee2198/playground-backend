@@ -58,8 +58,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         when(blockedUserContext.isBlocked("viewer-1", "uid1")).thenReturn(false);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           user(input: { id: "uid1" }) {
                             id
@@ -110,8 +109,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         when(blockedUserContext.isBlocked("viewer-2", "uid2")).thenReturn(false);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           user(input: { username: "janedoe" }) {
                             id
@@ -155,19 +153,14 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
         when(blockedUserContext.isBlocked("viewer-3", "blocked-user")).thenReturn(true);
 
-        graphQlTester
-                .document(
-                        """
+        graphQlTester.document("""
                         query {
                           user(input: { id: "blocked-user" }) {
                             id
                             username
                           }
                         }
-                        """)
-                .execute()
-                .path("user")
-                .valueIsNull();
+                        """).execute().path("user").valueIsNull();
     }
 
     // =========================================================================
@@ -180,8 +173,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           me {
                             id
@@ -238,8 +230,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(eq(user2), eq(UserGraphQLDto.class))).thenReturn(dto2);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           searchUsers(input: { query: "ali" }, first: 10) {
                             edges {

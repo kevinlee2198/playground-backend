@@ -55,8 +55,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         when(blockedUserContext.isBlocked("user-1", "some-user")).thenReturn(false);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           player(id: 1) {
                             id
@@ -94,19 +93,14 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
         when(blockedUserContext.isBlocked("viewer-1", "blocked-user")).thenReturn(true);
 
-        graphQlTester
-                .document(
-                        """
+        graphQlTester.document("""
                         query {
                           player(id: 1) {
                             id
                             firstName
                           }
                         }
-                        """)
-                .execute()
-                .path("player")
-                .valueIsNull();
+                        """).execute().path("player").valueIsNull();
     }
 
     @Test
@@ -125,8 +119,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         query {
                           currentPlayer {
                             id
@@ -164,8 +157,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(playerDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           createPlayer(input: { firstName: "Alice", lastName: "Smith" }) {
                             ... on CreatePlayerResponse {
@@ -196,8 +188,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new DataIntegrityViolationException("Player already exists"));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           createPlayer(input: { firstName: "Bob", lastName: "Jones" }) {
                             ... on PlayerAlreadyExistsError {
@@ -233,8 +224,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(playerDto);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           updatePlayer(input: { id: 20, firstName: "Updated" }) {
                             ... on UpdatePlayerResponse {
@@ -265,8 +255,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new ResourceNotFoundException("player", "id", 20L));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           updatePlayer(input: { id: 20 }) {
                             ... on PlayerNotFoundError {
@@ -295,8 +284,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           deletePlayer(input: { id: 30 }) {
                             ... on DeletePlayerResponse {
@@ -321,8 +309,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .deletePlayer(eq(99L), eq(principal));
 
         graphQlTester
-                .document(
-                        """
+                .document("""
                         mutation {
                           deletePlayer(input: { id: 99 }) {
                             ... on PlayerNotFoundError {

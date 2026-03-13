@@ -55,8 +55,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(eventDto);
 
         Flux<ChatMessageSentEventGraphQLDto> result = graphQlTester
-                .document(
-                        """
+                .document("""
                         subscription {
                           chatEvents {
                             __typename
@@ -80,8 +79,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         when(eventPublisher.events(any())).thenReturn(Flux.empty());
 
         Flux<ChatMessageSentEventGraphQLDto> result = graphQlTester
-                .document(
-                        """
+                .document("""
                         subscription {
                           chatEvents {
                             __typename
@@ -117,8 +115,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(eventDto2);
 
         Flux<ChatMessageSentEventGraphQLDto> result = graphQlTester
-                .document(
-                        """
+                .document("""
                         subscription {
                           chatEvents {
                             __typename

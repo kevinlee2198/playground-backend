@@ -30,8 +30,7 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
 
     boolean existsByGame_IdAndPlayers_Id(Long gameId, Long playerId);
 
-    @Query(
-            """
+    @Query("""
                         SELECT DISTINCT p.id
                         FROM TeamInstance ti
                         JOIN ti.players p
@@ -50,22 +49,17 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     boolean existsByIdAndPlayers_Id(Long id, Long playerId);
 
     @Modifying
-    @Query(
-            value =
-                    """
+    @Query(value = """
                     INSERT INTO team_player (team_id, player_id)
                     SELECT :teamId, :playerId
                     WHERE (SELECT COUNT(*) FROM team_player WHERE team_id = :teamId) < :maxTeamSize
                     ON CONFLICT DO NOTHING
-                    """,
-            nativeQuery = true)
+                    """, nativeQuery = true)
     int addPlayerToTeamInstance(
             @Param("teamId") Long teamId, @Param("playerId") Long playerId, @Param("maxTeamSize") int maxTeamSize);
 
     @Modifying
-    @Query(
-            value =
-                    """
+    @Query(value = """
                     INSERT INTO team_player (team_id, player_id)
                     SELECT :teamId, p.id FROM player p
                     WHERE p.id IN :playerIds
@@ -75,8 +69,7 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
                                AND p2.id NOT IN (SELECT player_id FROM team_player WHERE team_id = :teamId))
                           <= :maxTeamSize
                     ON CONFLICT DO NOTHING
-                    """,
-            nativeQuery = true)
+                    """, nativeQuery = true)
     int addPlayersToTeamInstance(
             @Param("teamId") Long teamId,
             @Param("playerIds") Set<Long> playerIds,
@@ -90,8 +83,7 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @Query(value = "DELETE FROM team_player WHERE team_id = :teamId AND player_id IN :playerIds", nativeQuery = true)
     int removePlayersFromTeamInstance(@Param("teamId") Long teamId, @Param("playerIds") Set<Long> playerIds);
 
-    @Query(
-            """
+    @Query("""
             SELECT u.id FROM TeamInstance ti
             JOIN ti.players p
             JOIN p.playgroundUser u

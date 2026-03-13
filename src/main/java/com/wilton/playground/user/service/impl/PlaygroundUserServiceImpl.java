@@ -33,8 +33,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     private final EntityManager entityManager;
     private final BlockedUserContext blockedUserContext;
 
-    private static final String SEARCH_USERS_QUERY =
-            """
+    private static final String SEARCH_USERS_QUERY = """
                     SELECT
                         u.id,
                         u.username,
@@ -144,7 +143,9 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
         excludedUserIds.addAll(blockedIds);
 
         Window<UserSearchResult> searchResults = KeysetWindows.execute(
-                scrollable, USER_SEARCH_KEYSET, (condition, fetchLimit) -> KeysetQueryBuilder.create(entityManager)
+                scrollable,
+                USER_SEARCH_KEYSET,
+                (condition, fetchLimit) -> KeysetQueryBuilder.create(entityManager)
                         .sql(SEARCH_USERS_QUERY)
                         .keysetCondition(condition)
                         .orderBy(USER_SEARCH_KEYSET)

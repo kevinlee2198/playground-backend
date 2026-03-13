@@ -168,9 +168,11 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
         }
 
-        return chatRoomRepository.findBy(spec, query -> query.sortBy(scrollable.sort())
-                .limit(scrollable.limit().max())
-                .scroll(scrollable.position()));
+        return chatRoomRepository.findBy(
+                spec,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     @Override

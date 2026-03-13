@@ -39,9 +39,8 @@ public class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptio
     public ProblemDetail handleOAuth2AuthenticationException(OAuth2AuthenticationException e) {
         OAuth2Error error = e.getError();
         ProblemDetail problemDetail;
-        if (error instanceof BearerTokenError) {
-            problemDetail =
-                    ProblemDetail.forStatusAndDetail(((BearerTokenError) error).getHttpStatus(), e.getMessage());
+        if (error instanceof BearerTokenError bearerTokenError) {
+            problemDetail = ProblemDetail.forStatusAndDetail(bearerTokenError.getHttpStatus(), e.getMessage());
         } else {
             problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
         }

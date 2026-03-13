@@ -139,9 +139,11 @@ public class GameServiceImpl implements GameService {
             return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
         }
 
-        return gameRepository.findBy(finalSpec, query -> query.sortBy(scrollable.sort())
-                .limit(scrollable.limit().max())
-                .scroll(scrollable.position()));
+        return gameRepository.findBy(
+                finalSpec,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     @Override

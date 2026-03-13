@@ -163,15 +163,18 @@ public class BasketballBoxScoreServiceImpl
     protected BasketballBoxScore updateStatisticEntity(BasketballBoxScore entity, BasketballBoxScoreSaveRequest req) {
         callIfNotOmitted(
                 req.getTwoPointersMade(), made -> entity.getTwoPointers().setMade(made));
-        callIfNotOmitted(req.getTwoPointersAttempted(), attempted -> entity.getTwoPointers()
-                .setAttempted(attempted));
+        callIfNotOmitted(
+                req.getTwoPointersAttempted(),
+                attempted -> entity.getTwoPointers().setAttempted(attempted));
         callIfNotOmitted(
                 req.getThreePointersMade(), made -> entity.getThreePointers().setMade(made));
-        callIfNotOmitted(req.getThreePointersAttempted(), attempted -> entity.getThreePointers()
-                .setAttempted(attempted));
+        callIfNotOmitted(
+                req.getThreePointersAttempted(),
+                attempted -> entity.getThreePointers().setAttempted(attempted));
         callIfNotOmitted(req.getFreeThrowsMade(), made -> entity.getFreeThrows().setMade(made));
-        callIfNotOmitted(req.getFreeThrowsAttempted(), attempted -> entity.getFreeThrows()
-                .setAttempted(attempted));
+        callIfNotOmitted(
+                req.getFreeThrowsAttempted(),
+                attempted -> entity.getFreeThrows().setAttempted(attempted));
         callIfNotOmitted(req.getOffensiveRebounds(), entity::setOffensiveRebounds);
         callIfNotOmitted(req.getDefensiveRebounds(), entity::setDefensiveRebounds);
         callIfNotOmitted(req.getAssists(), entity::setAssists);

@@ -101,9 +101,11 @@ public class LivestreamServiceImpl implements LivestreamService {
             return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
         }
 
-        return livestreamRepository.findBy(finalSpec, query -> query.sortBy(scrollable.sort())
-                .limit(scrollable.limit().max())
-                .scroll(scrollable.position()));
+        return livestreamRepository.findBy(
+                finalSpec,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     @Override

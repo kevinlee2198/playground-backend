@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.service.dto.event;
 
-public class ChatRoomMemberRemovedEvent extends AbstractChatEvent {
+public final class ChatRoomMemberRemovedEvent extends AbstractChatEvent {
     private String userId;
 
     public String getUserId() {
