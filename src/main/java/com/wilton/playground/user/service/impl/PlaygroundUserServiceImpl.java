@@ -1,5 +1,8 @@
 package com.wilton.playground.user.service.impl;
 
+import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
+import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
+
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
@@ -11,6 +14,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import com.wilton.playground.user.service.dto.UserSearchResult;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
@@ -171,5 +175,16 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
         playgroundUser.setDisplayName(playgroundUser.getUsername());
 
         return playgroundUserRepository.save(playgroundUser);
+    }
+
+    @Override
+    @Transactional
+    public PlaygroundUser updateUser(UpdateUserRequest request, PlaygroundPrincipal principal) {
+        PlaygroundUser user = playgroundUserRepository
+                .findById(principal.id())
+                .orElseThrow(() -> new ResourceNotFoundException("user", "id", principal.id()));
+        callIfNotOmitted(request.getBiography(), user::setBiography);
+        callIfNotOmittedRejectNull(request.getDisplayName(), user::setDisplayName, "displayName");
+        return playgroundUserRepository.save(user);
     }
 }

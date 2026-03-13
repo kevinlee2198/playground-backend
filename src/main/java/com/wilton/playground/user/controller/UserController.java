@@ -9,11 +9,14 @@ import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.QueryUserInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.UpdateUserInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.UpdateUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserSearchInputGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,6 +34,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -70,14 +74,31 @@ public class UserController {
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public CurrentUserGraphQLDto me(@AuthenticationPrincipal PlaygroundPrincipal principal) {
-        CurrentUserGraphQLDto response = new CurrentUserGraphQLDto();
-        response.setId(principal.id());
-        response.setUsername(principal.username());
-        response.setFirstName(principal.firstName());
-        response.setLastName(principal.lastName());
-        response.setDisplayName(principal.displayName());
-        response.setEmail(principal.email());
+        PlaygroundUser user = playgroundUserService.getUserStrict(principal.id(), principal);
+        return toCurrentUserDto(user, principal.email());
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public UpdateUserResponseGraphQLDto updateUser(
+            @Argument UpdateUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        UpdateUserRequest request = conversionService.convert(input, UpdateUserRequest.class);
+        PlaygroundUser user = playgroundUserService.updateUser(request, principal);
+        UpdateUserResponseGraphQLDto response = new UpdateUserResponseGraphQLDto();
+        response.setUser(toCurrentUserDto(user, principal.email()));
         return response;
+    }
+
+    private CurrentUserGraphQLDto toCurrentUserDto(PlaygroundUser user, String email) {
+        CurrentUserGraphQLDto dto = new CurrentUserGraphQLDto();
+        dto.setId(user.getId());
+        dto.setUsername(user.getUsername());
+        dto.setFirstName(user.getFirstName());
+        dto.setLastName(user.getLastName());
+        dto.setDisplayName(user.getDisplayName());
+        dto.setBiography(user.getBiography());
+        dto.setEmail(email);
+        return dto;
     }
 
     @QueryMapping

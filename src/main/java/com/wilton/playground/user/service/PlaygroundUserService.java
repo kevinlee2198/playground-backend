@@ -4,6 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.domain.Window;
@@ -67,4 +68,13 @@ public interface PlaygroundUserService {
      * @return the created user
      */
     PlaygroundUser createUser(Jwt jwt);
+
+    /**
+     * Update the current user's profile fields.
+     *
+     * @param request the update request
+     * @param principal the authenticated user
+     * @return the updated user
+     */
+    PlaygroundUser updateUser(UpdateUserRequest request, PlaygroundPrincipal principal);
 }

@@ -10,12 +10,9 @@ public class CreatePlayerInputGraphQLDtoToCreatePlayerRequest
     @Override
     public @Nullable CreatePlayerRequest convert(CreatePlayerInputGraphQLDto source) {
         CreatePlayerRequest destination = new CreatePlayerRequest();
-        destination.setFirstName(source.firstName());
-        destination.setLastName(source.lastName());
         destination.setAge(source.age());
         destination.setHeight(source.height());
         destination.setWeight(source.weight());
-        destination.setBiography(source.biography());
         return destination;
     }
 }

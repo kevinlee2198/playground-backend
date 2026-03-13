@@ -7,6 +7,7 @@ type User implements Node {
     firstName: String!
     lastName: String!
     displayName: String!
+    biography: String
     player: Player
     friendship: Friendship
     """
@@ -24,6 +25,7 @@ type CurrentUser implements Node {
     firstName: String!
     lastName: String!
     displayName: String!
+    biography: String
     email: String!
     player: Player
     """
@@ -236,6 +238,27 @@ input UserSearchInput {
 #    hasFriendshipStatus: FriendshipStatus
 #    hasPlayer: Boolean
 }
+
+"""
+Update the current user's profile fields.
+Fields not specified will not be updated.
+"""
+input UpdateUserInput {
+    """
+    Omit to leave unchanged. Setting to null will clear the biography.
+    """
+    biography: String
+    """
+    Omit to leave unchanged. Cannot be set to null.
+    """
+    displayName: String
+}
+
+type UpdateUserResponse {
+    user: CurrentUser!
+}
+
+union UpdateUserResult = UpdateUserResponse
 
 # ============================================================================
 # Friendship Result Unions

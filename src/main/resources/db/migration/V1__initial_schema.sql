@@ -33,6 +33,7 @@ CREATE TABLE playground_user
     first_name         TEXT,
     last_name          TEXT,
     display_name       TEXT,
+    biography          TEXT,
     email              TEXT,
     username           TEXT,
     locale             TEXT NOT NULL,
@@ -49,12 +50,9 @@ CREATE INDEX playground_user_search_idx ON playground_user
 CREATE TABLE player
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('player_seq'),
-    first_name         TEXT NOT NULL,
-    last_name          TEXT NOT NULL,
     age                INTEGER,
     height             REAL,
     weight             REAL,
-    biography          TEXT,
     user_id            TEXT NOT NULL,
     created_by         TEXT,
     last_modified_by   TEXT,

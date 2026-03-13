@@ -11,7 +11,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 @Entity
@@ -28,14 +27,6 @@ public class Player extends AbstractAuditingEntity<Long> {
     @JoinColumn(name = "user_id")
     private PlaygroundUser playgroundUser;
 
-    @NotBlank
-    @Column(name = "first_name")
-    private String firstName;
-
-    @NotBlank
-    @Column(name = "last_name")
-    private String lastName;
-
     @Column(name = "age")
     private Integer age;
 
@@ -44,9 +35,6 @@ public class Player extends AbstractAuditingEntity<Long> {
 
     @Column(name = "weight")
     private Float weight; // in kg
-
-    @Column(name = "biography")
-    private String biography;
 
     public Player() {}
 
@@ -68,22 +56,6 @@ public class Player extends AbstractAuditingEntity<Long> {
 
     public void setPlaygroundUser(PlaygroundUser playgroundUser) {
         this.playgroundUser = playgroundUser;
-    }
-
-    public String getFirstName() {
-        return firstName;
-    }
-
-    public void setFirstName(String firstName) {
-        this.firstName = firstName;
-    }
-
-    public String getLastName() {
-        return lastName;
-    }
-
-    public void setLastName(String lastName) {
-        this.lastName = lastName;
     }
 
     public Integer getAge() {
@@ -108,13 +80,5 @@ public class Player extends AbstractAuditingEntity<Long> {
 
     public void setWeight(Float weight) {
         this.weight = weight;
-    }
-
-    public String getBiography() {
-        return biography;
-    }
-
-    public void setBiography(String biography) {
-        this.biography = biography;
     }
 }
