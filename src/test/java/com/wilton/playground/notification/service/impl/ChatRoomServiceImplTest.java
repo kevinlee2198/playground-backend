@@ -108,8 +108,7 @@ class ChatRoomServiceImplTest {
                 playgroundUserRepository,
                 friendshipService,
                 chatEventPublisher,
-                permissionService,
-                blockedUserContext);
+                permissionService);
         TransactionSynchronizationManager.initSynchronization();
     }
 
@@ -897,7 +896,7 @@ class ChatRoomServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Window<ChatRoom> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
             when(chatRoomRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
@@ -905,7 +904,8 @@ class ChatRoomServiceImplTest {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "createdDate"));
 
-            Window<ChatRoom> result = chatRoomService.getChatRooms(scrollable, createPrincipal("user1"));
+            Window<ChatRoom> result =
+                    chatRoomService.getChatRooms(scrollable, createPrincipal("user1"), blockedUserContext);
 
             assertEquals(emptyWindow, result);
             verify(chatRoomRepository).findBy(any(Specification.class), any());
@@ -918,12 +918,13 @@ class ChatRoomServiceImplTest {
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "createdDate"));
 
-            Window<ChatRoom> result = chatRoomService.getChatRooms(scrollable, createPrincipal("user1"));
+            Window<ChatRoom> result =
+                    chatRoomService.getChatRooms(scrollable, createPrincipal("user1"), blockedUserContext);
 
             assertTrue(result.getContent().isEmpty());
             verify(chatRoomRepository, never()).findBy(any(Specification.class), any());
@@ -954,7 +955,7 @@ class ChatRoomServiceImplTest {
             when(plan.getCondition()).thenReturn(Optional.of(condition));
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Window<ChatRoom> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
             when(chatRoomRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
@@ -962,7 +963,7 @@ class ChatRoomServiceImplTest {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "createdDate"));
 
-            chatRoomService.getChatRooms(scrollable, createPrincipal("user1"));
+            chatRoomService.getChatRooms(scrollable, createPrincipal("user1"), blockedUserContext);
 
             verify(chatRoomRepository).findBy(any(Specification.class), any());
         }

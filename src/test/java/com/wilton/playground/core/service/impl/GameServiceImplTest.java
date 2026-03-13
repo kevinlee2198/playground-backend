@@ -97,7 +97,6 @@ class GameServiceImplTest {
                 permissionService,
                 locationService,
                 gameMetadataService,
-                blockedUserContext,
                 gameOwnershipResolver,
                 gameMemberRepository,
                 playgroundUserRepository);
@@ -112,7 +111,7 @@ class GameServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Game game = createGame(1L, "organizer1");
             Window<Game> expectedWindow = Window.from(List.of(game), i -> ScrollPosition.offset(), false);
@@ -122,7 +121,8 @@ class GameServiceImplTest {
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "startDate"));
             QueryGameRequest request = new QueryGameRequest();
 
-            Window<Game> result = gameService.getGames(request, scrollable, createPrincipal("user1"));
+            Window<Game> result =
+                    gameService.getGames(request, scrollable, createPrincipal("user1"), blockedUserContext);
 
             assertEquals(1, result.getContent().size());
             verify(gameRepository).findBy(any(Specification.class), any());
@@ -135,13 +135,14 @@ class GameServiceImplTest {
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "startDate"));
             QueryGameRequest request = new QueryGameRequest();
 
-            Window<Game> result = gameService.getGames(request, scrollable, createPrincipal("user1"));
+            Window<Game> result =
+                    gameService.getGames(request, scrollable, createPrincipal("user1"), blockedUserContext);
 
             assertTrue(result.getContent().isEmpty());
             verify(gameRepository, never()).findBy(any(Specification.class), any());
@@ -153,7 +154,7 @@ class GameServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds("user1")).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Window<Game> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
             when(gameRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
@@ -162,9 +163,9 @@ class GameServiceImplTest {
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "startDate"));
             QueryGameRequest request = new QueryGameRequest();
 
-            gameService.getGames(request, scrollable, createPrincipal("user1"));
+            gameService.getGames(request, scrollable, createPrincipal("user1"), blockedUserContext);
 
-            verify(blockedUserContext).getBlockedUserIds("user1");
+            verify(blockedUserContext).getBlockedUserIds();
         }
 
         @Test
@@ -173,7 +174,7 @@ class GameServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Window<Game> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
             when(gameRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
@@ -182,7 +183,7 @@ class GameServiceImplTest {
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "startDate"));
             QueryGameRequest request = new QueryGameRequest();
 
-            gameService.getGames(request, scrollable, createPrincipal("user1"));
+            gameService.getGames(request, scrollable, createPrincipal("user1"), blockedUserContext);
 
             verify(gameRepository).findBy(any(Specification.class), any());
         }

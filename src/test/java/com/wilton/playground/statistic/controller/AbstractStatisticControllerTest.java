@@ -52,8 +52,7 @@ class AbstractStatisticControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new TestStatisticController(
-                playerService, gameService, gameMetadataService, conversionService, blockedUserContext);
+        controller = new TestStatisticController(playerService, gameService, gameMetadataService, conversionService);
     }
 
     @Nested
@@ -71,10 +70,10 @@ class AbstractStatisticControllerTest {
                     .thenReturn(Window.from(List.of(blockedPlayer), i -> ScrollPosition.offset(), false));
             when(conversionService.convert(blockedPlayer, PlayerGraphQLDto.class))
                     .thenReturn(fullDto);
-            when(blockedUserContext.isBlocked("viewer", "blocked-user")).thenReturn(true);
+            when(blockedUserContext.isBlocked("blocked-user")).thenReturn(true);
 
             Map<TestStatisticDto, PlayerGraphQLDto> result =
-                    controller.exposedBatchMapPlayer(List.of(scoreDto), principal);
+                    controller.exposedBatchMapPlayer(List.of(scoreDto), principal, blockedUserContext);
 
             PlayerGraphQLDto player = result.get(scoreDto);
             assertNotNull(player);
@@ -96,10 +95,10 @@ class AbstractStatisticControllerTest {
                     .thenReturn(Window.from(List.of(normalPlayer), i -> ScrollPosition.offset(), false));
             when(conversionService.convert(normalPlayer, PlayerGraphQLDto.class))
                     .thenReturn(fullDto);
-            when(blockedUserContext.isBlocked("viewer", "friend-user")).thenReturn(false);
+            when(blockedUserContext.isBlocked("friend-user")).thenReturn(false);
 
             Map<TestStatisticDto, PlayerGraphQLDto> result =
-                    controller.exposedBatchMapPlayer(List.of(scoreDto), principal);
+                    controller.exposedBatchMapPlayer(List.of(scoreDto), principal, blockedUserContext);
 
             PlayerGraphQLDto player = result.get(scoreDto);
             assertNotNull(player);
@@ -118,7 +117,8 @@ class AbstractStatisticControllerTest {
                     .thenReturn(Window.from(List.of(player), i -> ScrollPosition.offset(), false));
             when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(fullDto);
 
-            Map<TestStatisticDto, PlayerGraphQLDto> result = controller.exposedBatchMapPlayer(List.of(scoreDto), null);
+            Map<TestStatisticDto, PlayerGraphQLDto> result =
+                    controller.exposedBatchMapPlayer(List.of(scoreDto), null, null);
 
             PlayerGraphQLDto resultDto = result.get(scoreDto);
             assertEquals("John", resultDto.getFirstName());
@@ -163,14 +163,13 @@ class AbstractStatisticControllerTest {
                 PlayerService playerService,
                 GameService gameService,
                 GameMetadataService gameMetadataService,
-                ConversionService conversionService,
-                BlockedUserContext blockedUserContext) {
-            super(playerService, gameService, gameMetadataService, conversionService, blockedUserContext);
+                ConversionService conversionService) {
+            super(playerService, gameService, gameMetadataService, conversionService);
         }
 
         <T extends AbstractStatisticGraphQLDto> Map<T, PlayerGraphQLDto> exposedBatchMapPlayer(
-                List<T> scoreDtos, PlaygroundPrincipal principal) {
-            return batchMapPlayer(scoreDtos, principal);
+                List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+            return batchMapPlayer(scoreDtos, principal, blockedUserContext);
         }
     }
 

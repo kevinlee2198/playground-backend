@@ -69,8 +69,7 @@ class ResourceServiceImplGameMediaTest {
                 s3StorageClient,
                 configProperties,
                 playgroundUserRepository,
-                permissionService,
-                blockedUserContext);
+                permissionService);
     }
 
     @Test
@@ -79,7 +78,7 @@ class ResourceServiceImplGameMediaTest {
         when(plan.isAlwaysAllowed()).thenReturn(true);
         when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                 .thenReturn(plan);
-        when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+        when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
         ResourceMetadata resource = new ResourceMetadata();
         resource.setId(1L);
@@ -89,7 +88,7 @@ class ResourceServiceImplGameMediaTest {
         PlaygroundPrincipal principal = createPrincipal("viewer1");
         Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
-        Window<ResourceMetadata> result = service.getGameMedia(1L, scrollable, principal);
+        Window<ResourceMetadata> result = service.getGameMedia(1L, scrollable, principal, blockedUserContext);
 
         assertEquals(1, result.getContent().size());
     }
@@ -101,12 +100,12 @@ class ResourceServiceImplGameMediaTest {
         when(plan.isAlwaysDenied()).thenReturn(true);
         when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                 .thenReturn(plan);
-        when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+        when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
         PlaygroundPrincipal principal = createPrincipal("viewer1");
         Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
-        Window<ResourceMetadata> result = service.getGameMedia(1L, scrollable, principal);
+        Window<ResourceMetadata> result = service.getGameMedia(1L, scrollable, principal, blockedUserContext);
 
         assertTrue(result.isEmpty());
         verify(resourceMetadataRepository, never()).findBy(any(Specification.class), any());
@@ -118,7 +117,7 @@ class ResourceServiceImplGameMediaTest {
         when(plan.isAlwaysAllowed()).thenReturn(true);
         when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                 .thenReturn(plan);
-        when(blockedUserContext.getBlockedUserIds("anonymous")).thenReturn(Set.of());
+        when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
         ResourceMetadata resource = new ResourceMetadata();
         resource.setId(1L);
@@ -127,7 +126,7 @@ class ResourceServiceImplGameMediaTest {
 
         Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
-        Window<ResourceMetadata> result = service.getGameMedia(1L, scrollable, null);
+        Window<ResourceMetadata> result = service.getGameMedia(1L, scrollable, null, blockedUserContext);
 
         assertEquals(1, result.getContent().size());
     }
@@ -138,7 +137,7 @@ class ResourceServiceImplGameMediaTest {
         when(plan.isAlwaysAllowed()).thenReturn(true);
         when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                 .thenReturn(plan);
-        when(blockedUserContext.getBlockedUserIds("viewer1")).thenReturn(Set.of("blocked1"));
+        when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of("blocked1"));
 
         Window<ResourceMetadata> emptyWindow =
                 Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
@@ -147,9 +146,9 @@ class ResourceServiceImplGameMediaTest {
         PlaygroundPrincipal principal = createPrincipal("viewer1");
         Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
-        service.getGameMedia(1L, scrollable, principal);
+        service.getGameMedia(1L, scrollable, principal, blockedUserContext);
 
-        verify(blockedUserContext).getBlockedUserIds("viewer1");
+        verify(blockedUserContext).getBlockedUserIds();
     }
 
     private PlaygroundPrincipal createPrincipal(String userId) {

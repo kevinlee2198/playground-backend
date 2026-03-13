@@ -93,7 +93,6 @@ class LivestreamServiceImplTest {
                 gameRepository,
                 permissionService,
                 gameParticipantUserIdResolver,
-                blockedUserContext,
                 gameOwnershipResolver);
     }
 
@@ -477,7 +476,7 @@ class LivestreamServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Livestream ls = createLivestream(1L, createGame(1L, "org"), "streamer1");
             Window<Livestream> expectedWindow = Window.from(List.of(ls), i -> ScrollPosition.offset(), false);
@@ -486,7 +485,7 @@ class LivestreamServiceImplTest {
             PlaygroundPrincipal principal = createPrincipal("viewer1");
             Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
-            Window<Livestream> result = service.getLivestreamsForGame(1L, scrollable, principal);
+            Window<Livestream> result = service.getLivestreamsForGame(1L, scrollable, principal, blockedUserContext);
 
             assertEquals(1, result.getContent().size());
         }
@@ -498,12 +497,12 @@ class LivestreamServiceImplTest {
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             PlaygroundPrincipal principal = createPrincipal("viewer1");
             Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
-            Window<Livestream> result = service.getLivestreamsForGame(1L, scrollable, principal);
+            Window<Livestream> result = service.getLivestreamsForGame(1L, scrollable, principal, blockedUserContext);
 
             assertTrue(result.isEmpty());
             verify(livestreamRepository, never()).findBy(any(Specification.class), any());
@@ -515,7 +514,6 @@ class LivestreamServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds("anonymous")).thenReturn(Set.of());
 
             Livestream ls = createLivestream(1L, createGame(1L, "org"), "streamer1");
             Window<Livestream> expectedWindow = Window.from(List.of(ls), i -> ScrollPosition.offset(), false);
@@ -523,7 +521,7 @@ class LivestreamServiceImplTest {
 
             Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
-            Window<Livestream> result = service.getLivestreamsForGame(1L, scrollable, null);
+            Window<Livestream> result = service.getLivestreamsForGame(1L, scrollable, null, null);
 
             assertEquals(1, result.getContent().size());
         }
@@ -534,7 +532,7 @@ class LivestreamServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds("viewer1")).thenReturn(Set.of("blocked1"));
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of("blocked1"));
 
             Window<Livestream> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
             when(livestreamRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
@@ -542,9 +540,9 @@ class LivestreamServiceImplTest {
             PlaygroundPrincipal principal = createPrincipal("viewer1");
             Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
-            service.getLivestreamsForGame(1L, scrollable, principal);
+            service.getLivestreamsForGame(1L, scrollable, principal, blockedUserContext);
 
-            verify(blockedUserContext).getBlockedUserIds("viewer1");
+            verify(blockedUserContext).getBlockedUserIds();
         }
     }
 

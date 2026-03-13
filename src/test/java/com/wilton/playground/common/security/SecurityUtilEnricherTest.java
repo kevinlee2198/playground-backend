@@ -16,9 +16,11 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -186,6 +188,28 @@ class SecurityUtilEnricherTest {
                 permissionService, principal, "game", entity, PlaygroundResourceAction.READ, enricher);
 
         assertTrue(result);
+    }
+
+    // ---------------------------------------------------------------------------
+    // buildPrincipalWithBlockedIds
+    // ---------------------------------------------------------------------------
+
+    @Test
+    void buildPrincipalWithBlockedIds_emptySet_omitsAttribute() {
+        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, Set.of());
+        assertFalse(result.getAttributes().containsKey("blocked_user_ids"));
+    }
+
+    @Test
+    void buildPrincipalWithBlockedIds_nonEmptySet_includesAttribute() {
+        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, Set.of("user-x"));
+        assertTrue(result.getAttributes().containsKey("blocked_user_ids"));
+    }
+
+    @Test
+    void buildPrincipalWithBlockedIds_nullContext_omitsAttribute() {
+        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, (BlockedUserContext) null);
+        assertFalse(result.getAttributes().containsKey("blocked_user_ids"));
     }
 
     @Test

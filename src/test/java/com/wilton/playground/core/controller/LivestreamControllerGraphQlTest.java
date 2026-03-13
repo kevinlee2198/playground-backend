@@ -101,7 +101,7 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
         when(gameMetadataService.getSubtype(game)).thenReturn(null);
-        when(livestreamService.getLivestreamsForGame(eq(1L), any(), eq(principal)))
+        when(livestreamService.getLivestreamsForGame(eq(1L), any(), eq(principal), any()))
                 .thenReturn(livestreamsWindow);
         when(conversionService.convert(livestream, LivestreamGraphQLDto.class)).thenReturn(livestreamDto);
 

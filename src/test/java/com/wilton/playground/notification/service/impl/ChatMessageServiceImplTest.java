@@ -98,8 +98,7 @@ class ChatMessageServiceImplTest {
                 playgroundUserRepository,
                 chatEventPublisher,
                 permissionService,
-                resourceService,
-                blockedUserContext);
+                resourceService);
         TransactionSynchronizationManager.initSynchronization();
     }
 
@@ -374,7 +373,7 @@ class ChatMessageServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             TextChatMessage msg = createTextMessage(100L, "sender-user", chatRoom);
@@ -384,8 +383,8 @@ class ChatMessageServiceImplTest {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
 
-            Window<ChatMessage> result =
-                    chatMessageService.getChatMessages(Set.of(100L), scrollable, createPrincipal("user1"));
+            Window<ChatMessage> result = chatMessageService.getChatMessages(
+                    Set.of(100L), scrollable, createPrincipal("user1"), blockedUserContext);
 
             assertNotNull(result);
             assertTrue(result.getContent().size() == 1);
@@ -399,13 +398,13 @@ class ChatMessageServiceImplTest {
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
 
-            Window<ChatMessage> result =
-                    chatMessageService.getChatMessages(Set.of(100L), scrollable, createPrincipal("user1"));
+            Window<ChatMessage> result = chatMessageService.getChatMessages(
+                    Set.of(100L), scrollable, createPrincipal("user1"), blockedUserContext);
 
             assertTrue(result.getContent().isEmpty());
             verify(chatMessageRepository, never()).findBy(any(Specification.class), any());
@@ -436,7 +435,7 @@ class ChatMessageServiceImplTest {
             when(plan.getCondition()).thenReturn(Optional.of(condition));
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Window<ChatMessage> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
             when(chatMessageRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
@@ -444,7 +443,7 @@ class ChatMessageServiceImplTest {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
 
-            chatMessageService.getChatMessages(Set.of(100L), scrollable, createPrincipal("user1"));
+            chatMessageService.getChatMessages(Set.of(100L), scrollable, createPrincipal("user1"), blockedUserContext);
 
             verify(chatMessageRepository).findBy(any(Specification.class), any());
         }

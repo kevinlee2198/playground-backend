@@ -2,7 +2,7 @@ package com.wilton.playground.user.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -38,7 +38,7 @@ class BlockedUserContextTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        blockedUserContext = new BlockedUserContext(friendshipRepository);
+        blockedUserContext = new BlockedUserContext(PRINCIPAL_ID, friendshipRepository);
     }
 
     private Friendship friendship(String requesterId, String addresseeId) {
@@ -74,7 +74,7 @@ class BlockedUserContextTest {
         void returnsEmptySetWhenNoBlockedUsers() {
             mockSingleWindow(List.of());
 
-            Set<String> result = blockedUserContext.getBlockedUserIds(PRINCIPAL_ID);
+            Set<String> result = blockedUserContext.getBlockedUserIds();
 
             assertTrue(result.isEmpty());
         }
@@ -83,7 +83,7 @@ class BlockedUserContextTest {
         void returnBlockedUserIdWhenPrincipalIsRequester() {
             mockSingleWindow(List.of(friendship(PRINCIPAL_ID, "blocked-user-1")));
 
-            Set<String> result = blockedUserContext.getBlockedUserIds(PRINCIPAL_ID);
+            Set<String> result = blockedUserContext.getBlockedUserIds();
 
             assertEquals(Set.of("blocked-user-1"), result);
         }
@@ -92,7 +92,7 @@ class BlockedUserContextTest {
         void returnBlockedUserIdWhenPrincipalIsAddressee() {
             mockSingleWindow(List.of(friendship("blocker-user-1", PRINCIPAL_ID)));
 
-            Set<String> result = blockedUserContext.getBlockedUserIds(PRINCIPAL_ID);
+            Set<String> result = blockedUserContext.getBlockedUserIds();
 
             assertEquals(Set.of("blocker-user-1"), result);
         }
@@ -102,7 +102,7 @@ class BlockedUserContextTest {
             mockSingleWindow(
                     List.of(friendship(PRINCIPAL_ID, "blocked-by-me"), friendship("blocked-me", PRINCIPAL_ID)));
 
-            Set<String> result = blockedUserContext.getBlockedUserIds(PRINCIPAL_ID);
+            Set<String> result = blockedUserContext.getBlockedUserIds();
 
             assertEquals(Set.of("blocked-by-me", "blocked-me"), result);
         }
@@ -111,8 +111,8 @@ class BlockedUserContextTest {
         void lazilyLoadsOnlyOnce() {
             mockSingleWindow(List.of(friendship(PRINCIPAL_ID, "blocked-user-1")));
 
-            blockedUserContext.getBlockedUserIds(PRINCIPAL_ID);
-            blockedUserContext.getBlockedUserIds(PRINCIPAL_ID);
+            blockedUserContext.getBlockedUserIds();
+            blockedUserContext.getBlockedUserIds();
 
             verify(friendshipRepository, times(1))
                     .findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
@@ -138,21 +138,41 @@ class BlockedUserContextTest {
                     .thenReturn(firstWindow)
                     .thenReturn(secondWindow);
 
-            Set<String> result = blockedUserContext.getBlockedUserIds(PRINCIPAL_ID);
+            Set<String> result = blockedUserContext.getBlockedUserIds();
 
             assertEquals(Set.of("blocked-user-1", "blocked-user-2"), result);
             verify(friendshipRepository, times(2))
                     .findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
                             any(), any(), any(), any(), any(), any(), any());
         }
+    }
+
+    @Nested
+    class Empty {
 
         @Test
-        void throwsWhenCalledWithDifferentPrincipalId() {
-            mockSingleWindow(List.of(friendship(PRINCIPAL_ID, "blocked-user-1")));
+        void returnsEmptyBlockedIds() {
+            assertTrue(BlockedUserContext.empty().getBlockedUserIds().isEmpty());
+        }
 
-            blockedUserContext.getBlockedUserIds(PRINCIPAL_ID);
+        @Test
+        void isNotBlocked() {
+            assertFalse(BlockedUserContext.empty().isBlocked("any-user"));
+        }
+    }
 
-            assertThrows(IllegalStateException.class, () -> blockedUserContext.getBlockedUserIds("user-B"));
+    @Nested
+    class OrEmpty {
+
+        @Test
+        void returnsContextWhenNonNull() {
+            assertSame(blockedUserContext, BlockedUserContext.orEmpty(blockedUserContext));
+        }
+
+        @Test
+        void returnsEmptyWhenNull() {
+            BlockedUserContext result = BlockedUserContext.orEmpty(null);
+            assertTrue(result.getBlockedUserIds().isEmpty());
         }
     }
 
@@ -163,14 +183,14 @@ class BlockedUserContextTest {
         void returnsTrueForBlockedUser() {
             mockSingleWindow(List.of(friendship(PRINCIPAL_ID, "blocked-user-1")));
 
-            assertTrue(blockedUserContext.isBlocked(PRINCIPAL_ID, "blocked-user-1"));
+            assertTrue(blockedUserContext.isBlocked("blocked-user-1"));
         }
 
         @Test
         void returnsFalseForNonBlockedUser() {
             mockSingleWindow(List.of(friendship(PRINCIPAL_ID, "blocked-user-1")));
 
-            assertFalse(blockedUserContext.isBlocked(PRINCIPAL_ID, "other-user"));
+            assertFalse(blockedUserContext.isBlocked("other-user"));
         }
     }
 }

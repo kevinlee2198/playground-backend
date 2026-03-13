@@ -73,7 +73,7 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
         Window<Notification> notificationWindow =
                 Window.from(List.of(notification1, notification2, notification3), ScrollPosition::offset, false);
 
-        when(notificationService.getNotifications(any(), any())).thenReturn(notificationWindow);
+        when(notificationService.getNotifications(any(), any(), any())).thenReturn(notificationWindow);
         when(conversionService.convert(eq(notification1), eq(NotificationGraphQLDto.class)))
                 .thenReturn(dto1);
         when(conversionService.convert(eq(notification2), eq(NotificationGraphQLDto.class)))

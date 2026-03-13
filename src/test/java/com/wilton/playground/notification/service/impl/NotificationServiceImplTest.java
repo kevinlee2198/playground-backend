@@ -47,7 +47,7 @@ class NotificationServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new NotificationServiceImpl(
-                notificationRepository, notificationEventPublisher, playgroundUserRepository, blockedUserContext);
+                notificationRepository, notificationEventPublisher, playgroundUserRepository);
     }
 
     // -------------------------------------------------------------------------
@@ -68,11 +68,11 @@ class NotificationServiceImplTest {
             Window<Notification> window = Window.from(List.of(blocked, allowed), i -> ScrollPosition.offset(), false);
             when(notificationRepository.findByUser_Id(any(), any(), any(), any()))
                     .thenReturn(window);
-            when(blockedUserContext.isBlocked("user-a", "user-b")).thenReturn(true);
-            when(blockedUserContext.isBlocked("user-a", "user-c")).thenReturn(false);
+            when(blockedUserContext.isBlocked("user-b")).thenReturn(true);
+            when(blockedUserContext.isBlocked("user-c")).thenReturn(false);
 
             Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.unsorted());
-            Window<Notification> result = service.getNotifications(scrollable, principal);
+            Window<Notification> result = service.getNotifications(scrollable, principal, blockedUserContext);
 
             assertEquals(1, result.getContent().size());
             assertEquals(allowed, result.getContent().get(0));
@@ -89,11 +89,11 @@ class NotificationServiceImplTest {
             Window<Notification> window = Window.from(List.of(blocked, allowed), i -> ScrollPosition.offset(), false);
             when(notificationRepository.findByUser_Id(any(), any(), any(), any()))
                     .thenReturn(window);
-            when(blockedUserContext.isBlocked("user-a", "user-b")).thenReturn(true);
-            when(blockedUserContext.isBlocked("user-a", "user-c")).thenReturn(false);
+            when(blockedUserContext.isBlocked("user-b")).thenReturn(true);
+            when(blockedUserContext.isBlocked("user-c")).thenReturn(false);
 
             Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.unsorted());
-            Window<Notification> result = service.getNotifications(scrollable, principal);
+            Window<Notification> result = service.getNotifications(scrollable, principal, blockedUserContext);
 
             assertEquals(1, result.getContent().size());
             assertEquals(allowed, result.getContent().get(0));
@@ -109,7 +109,7 @@ class NotificationServiceImplTest {
                     .thenReturn(window);
 
             Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.unsorted());
-            Window<Notification> result = service.getNotifications(scrollable, principal);
+            Window<Notification> result = service.getNotifications(scrollable, principal, blockedUserContext);
 
             assertEquals(1, result.getContent().size());
             assertEquals(gameStarted, result.getContent().get(0));
@@ -127,10 +127,10 @@ class NotificationServiceImplTest {
             Window<Notification> window = Window.from(List.of(n1, n2, n3), i -> ScrollPosition.offset(), false);
             when(notificationRepository.findByUser_Id(any(), any(), any(), any()))
                     .thenReturn(window);
-            when(blockedUserContext.isBlocked(any(), any())).thenReturn(false);
+            when(blockedUserContext.isBlocked(any())).thenReturn(false);
 
             Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.unsorted());
-            Window<Notification> result = service.getNotifications(scrollable, principal);
+            Window<Notification> result = service.getNotifications(scrollable, principal, blockedUserContext);
 
             assertEquals(3, result.getContent().size());
         }

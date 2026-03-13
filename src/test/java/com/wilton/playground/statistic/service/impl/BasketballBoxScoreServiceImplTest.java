@@ -108,7 +108,6 @@ class BasketballBoxScoreServiceImplTest {
                 publisher,
                 permissionService,
                 gameParticipantUserIdResolver,
-                blockedUserContext,
                 gameOwnershipResolver);
         Field emField = BasketballBoxScoreServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
@@ -131,7 +130,7 @@ class BasketballBoxScoreServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             BasketballBoxScore boxScore = createBoxScore(
                     100L, createGame(1L, "organizer1", StatEntryMode.OPEN, false), createPlayer(10L, "player-user-1"));
@@ -143,8 +142,8 @@ class BasketballBoxScoreServiceImplTest {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
 
-            Window<BasketballBoxScore> result =
-                    service.getBoxScores(Set.of(1L), Set.of(), scrollable, createPrincipal("user1"));
+            Window<BasketballBoxScore> result = service.getBoxScores(
+                    Set.of(1L), Set.of(), scrollable, createPrincipal("user1"), blockedUserContext);
 
             assertEquals(1, result.getContent().size());
         }
@@ -156,13 +155,13 @@ class BasketballBoxScoreServiceImplTest {
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
 
-            Window<BasketballBoxScore> result =
-                    service.getBoxScores(Set.of(1L), Set.of(), scrollable, createPrincipal("user1"));
+            Window<BasketballBoxScore> result = service.getBoxScores(
+                    Set.of(1L), Set.of(), scrollable, createPrincipal("user1"), blockedUserContext);
 
             assertTrue(result.getContent().isEmpty());
         }
@@ -175,14 +174,15 @@ class BasketballBoxScoreServiceImplTest {
             when(plan.getCondition()).thenReturn(java.util.Optional.empty());
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds(any())).thenReturn(Set.of());
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
 
             assertThrows(
                     IllegalStateException.class,
-                    () -> service.getBoxScores(Set.of(1L), Set.of(), scrollable, createPrincipal("user1")));
+                    () -> service.getBoxScores(
+                            Set.of(1L), Set.of(), scrollable, createPrincipal("user1"), blockedUserContext));
         }
 
         @Test
@@ -191,7 +191,7 @@ class BasketballBoxScoreServiceImplTest {
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
 
             Window<BasketballBoxScore> result =
-                    service.getBoxScores(Set.of(), Set.of(), scrollable, createPrincipal("user1"));
+                    service.getBoxScores(Set.of(), Set.of(), scrollable, createPrincipal("user1"), null);
 
             assertTrue(result.getContent().isEmpty());
             verify(permissionService, never()).planResources(any(), any(), any());

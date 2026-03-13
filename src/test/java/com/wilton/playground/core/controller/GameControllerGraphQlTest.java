@@ -133,7 +133,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         Window<Game> gamesWindow = Window.from(List.of(game), ScrollPosition::offset, false);
 
         when(conversionService.convert(any(), eq(QueryGameRequest.class))).thenReturn(new QueryGameRequest());
-        when(gameService.getGames(any(QueryGameRequest.class), any(), eq(principal)))
+        when(gameService.getGames(any(QueryGameRequest.class), any(), eq(principal), any()))
                 .thenReturn(gamesWindow);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
         when(gameMetadataService.getSubtype(game)).thenReturn(null);

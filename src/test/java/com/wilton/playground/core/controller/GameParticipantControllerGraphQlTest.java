@@ -29,7 +29,6 @@ import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -67,9 +66,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
-
-    @MockitoBean
-    private BlockedUserContext blockedUserContext;
 
     // =========================================================================
     // SchemaMapping: Game.participants (team sport)

@@ -13,7 +13,6 @@ import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreGraphQLD
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -40,9 +39,6 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ConversionService conversionService;
 
-    @MockitoBean
-    private BlockedUserContext blockedUserContext;
-
     // =========================================================================
     // Query: basketballBoxScores
     // =========================================================================
@@ -66,7 +62,8 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<BasketballBoxScore> window = Window.from(List.of(boxScore), ScrollPosition::offset, false);
 
-        when(basketballBoxScoreService.getBoxScores(any(), any(), any(), any())).thenReturn(window);
+        when(basketballBoxScoreService.getBoxScores(any(), any(), any(), any(), any()))
+                .thenReturn(window);
         when(conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class))
                 .thenReturn(dto);
 

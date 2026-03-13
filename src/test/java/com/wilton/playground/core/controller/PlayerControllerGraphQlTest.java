@@ -12,7 +12,6 @@ import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.CreatePlayerRequest;
 import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -28,9 +27,6 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
-
-    @MockitoBean
-    private BlockedUserContext blockedUserContext;
 
     // =========================================================================
     // Query: player
@@ -52,7 +48,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
-        when(blockedUserContext.isBlocked("user-1", "some-user")).thenReturn(false);
+        stubNoBlockedUsers("user-1");
 
         graphQlTester
                 .document("""
@@ -91,7 +87,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
-        when(blockedUserContext.isBlocked("viewer-1", "blocked-user")).thenReturn(true);
+        stubBlockedUser("viewer-1", "blocked-user");
 
         graphQlTester.document("""
                         query {

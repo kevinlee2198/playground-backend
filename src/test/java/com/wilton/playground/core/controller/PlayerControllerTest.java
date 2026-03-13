@@ -35,7 +35,7 @@ class PlayerControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new PlayerController(playerService, conversionService, blockedUserContext);
+        controller = new PlayerController(playerService, conversionService);
     }
 
     @Test
@@ -50,9 +50,9 @@ class PlayerControllerTest {
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
-        when(blockedUserContext.isBlocked("viewer1", "blocked-user")).thenReturn(true);
+        when(blockedUserContext.isBlocked("blocked-user")).thenReturn(true);
 
-        PlayerGraphQLDto result = controller.player(1L, principal);
+        PlayerGraphQLDto result = controller.player(1L, principal, blockedUserContext);
 
         assertNull(result);
     }
@@ -69,9 +69,9 @@ class PlayerControllerTest {
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
-        when(blockedUserContext.isBlocked("viewer1", "other-user")).thenReturn(false);
+        when(blockedUserContext.isBlocked("other-user")).thenReturn(false);
 
-        PlayerGraphQLDto result = controller.player(1L, principal);
+        PlayerGraphQLDto result = controller.player(1L, principal, blockedUserContext);
 
         assertNotNull(result);
         assertEquals("John", result.getFirstName());
@@ -89,7 +89,7 @@ class PlayerControllerTest {
         when(playerService.getPlayerStrict(1L, null)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
 
-        PlayerGraphQLDto result = controller.player(1L, null);
+        PlayerGraphQLDto result = controller.player(1L, null, null);
 
         assertNotNull(result);
         assertEquals("John", result.getFirstName());

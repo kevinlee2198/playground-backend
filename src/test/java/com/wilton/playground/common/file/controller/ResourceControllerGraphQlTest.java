@@ -315,7 +315,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
         when(gameMetadataService.getSubtype(game)).thenReturn(null);
-        when(resourceService.getGameMedia(eq(1L), any(), eq(principal))).thenReturn(resourceWindow);
+        when(resourceService.getGameMedia(eq(1L), any(), eq(principal), any())).thenReturn(resourceWindow);
         when(conversionService.convert(
                         resourceMetadata, com.wilton.playground.common.file.controller.dto.ResourceGraphQLDto.class))
                 .thenReturn(imageDto);

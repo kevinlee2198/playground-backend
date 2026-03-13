@@ -8,7 +8,6 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -29,9 +28,6 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
-
-    @MockitoBean
-    private BlockedUserContext blockedUserContext;
 
     // =========================================================================
     // Query: user (by ID)
@@ -55,7 +51,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(playgroundUserService.getUserStrict(eq("uid1"), any())).thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
-        when(blockedUserContext.isBlocked("viewer-1", "uid1")).thenReturn(false);
+        stubNoBlockedUsers("viewer-1");
 
         graphQlTester
                 .document("""
@@ -106,7 +102,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         when(playgroundUserService.getUserByUsernameStrict(eq("janedoe"), any()))
                 .thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
-        when(blockedUserContext.isBlocked("viewer-2", "uid2")).thenReturn(false);
+        stubNoBlockedUsers("viewer-2");
 
         graphQlTester
                 .document("""
@@ -151,7 +147,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(playgroundUserService.getUserStrict(eq("blocked-user"), any())).thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
-        when(blockedUserContext.isBlocked("viewer-3", "blocked-user")).thenReturn(true);
+        stubBlockedUser("viewer-3", "blocked-user");
 
         graphQlTester.document("""
                         query {
@@ -225,7 +221,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<PlaygroundUser> userWindow = Window.from(List.of(user1, user2), ScrollPosition::offset, false);
 
-        when(playgroundUserService.searchUsers(eq("ali"), any(), any())).thenReturn(userWindow);
+        when(playgroundUserService.searchUsers(eq("ali"), any(), any(), any())).thenReturn(userWindow);
         when(conversionService.convert(eq(user1), eq(UserGraphQLDto.class))).thenReturn(dto1);
         when(conversionService.convert(eq(user2), eq(UserGraphQLDto.class))).thenReturn(dto2);
 
