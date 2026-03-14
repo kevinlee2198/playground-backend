@@ -54,10 +54,10 @@ type Location implements Node {
 }
 
 type Address {
-  street: String!
+  street: String
   city: String!
   state: String!
-  postalCode: String!
+  postalCode: String
   country: String!
 }
 
@@ -73,10 +73,10 @@ input LocationInput {
 }
 
 input AddressInput {
-  street: String!
+  street: String
   city: String!
   state: String!
-  postalCode: String!
+  postalCode: String
   country: String!
 }
 

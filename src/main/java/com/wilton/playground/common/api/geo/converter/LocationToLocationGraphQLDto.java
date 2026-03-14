@@ -14,11 +14,11 @@ public class LocationToLocationGraphQLDto implements Converter<Location, Locatio
         destination.setName(source.getName());
 
         AddressGraphQLDto address = new AddressGraphQLDto();
-        address.setStreet(source.getAddress().getStreet());
+        address.setStreet(emptyToNull(source.getAddress().getStreet()));
         address.setCity(source.getAddress().getCity());
         address.setState(source.getAddress().getState());
         address.setCountry(source.getAddress().getCountry());
-        address.setPostalCode(source.getAddress().getPostalCode());
+        address.setPostalCode(emptyToNull(source.getAddress().getPostalCode()));
         destination.setAddress(address);
 
         if (source.getGeo() != null) {
@@ -29,5 +29,9 @@ public class LocationToLocationGraphQLDto implements Converter<Location, Locatio
         }
 
         return destination;
+    }
+
+    private static String emptyToNull(String value) {
+        return value == null || value.isEmpty() ? null : value;
     }
 }

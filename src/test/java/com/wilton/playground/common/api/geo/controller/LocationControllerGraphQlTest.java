@@ -146,4 +146,94 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(Double.class)
                 .isEqualTo(-89.6501);
     }
+
+    @Test
+    void location_returnsNullForOptionalAddressFields() {
+        var principal = createPrincipal("user-1");
+        setAuthentication(principal);
+
+        Game game = new Game();
+        game.setId(2L);
+        game.setSportType(SportType.BASKETBALL);
+        game.setGameStatus(GameStatus.SCHEDULED);
+        game.setStartDate(Instant.parse("2026-03-14T03:00:00Z"));
+        game.setVisibility(GameVisibility.PUBLIC);
+        game.setResultsFinalized(false);
+        game.setStatEntryMode(StatEntryMode.OPEN);
+
+        GameGraphQLDto gameDto = new GameGraphQLDto();
+        gameDto.setId(2L);
+        gameDto.setSportType(SportType.BASKETBALL);
+        gameDto.setGameStatus(GameStatus.SCHEDULED);
+        gameDto.setStartDate(Instant.parse("2026-03-14T03:00:00Z"));
+        gameDto.setVisibility(GameVisibility.PUBLIC);
+        gameDto.setResultsFinalized(false);
+        gameDto.setStatEntryMode(StatEntryMode.OPEN);
+        gameDto.setLocationId(20L);
+
+        Location location = new Location();
+        location.setId(20L);
+        location.setName("Palo Alto Court");
+
+        AddressGraphQLDto addressDto = new AddressGraphQLDto();
+        addressDto.setCity("Palo Alto");
+        addressDto.setState("California");
+        addressDto.setCountry("United States");
+
+        CoordinatesGraphQLDto coordinatesDto = new CoordinatesGraphQLDto();
+        coordinatesDto.setLatitude(37.4211047);
+        coordinatesDto.setLongitude(-122.1147444);
+
+        LocationGraphQLDto locationDto = new LocationGraphQLDto();
+        locationDto.setId(20L);
+        locationDto.setName("Palo Alto Court");
+        locationDto.setAddress(addressDto);
+        locationDto.setCoordinates(coordinatesDto);
+
+        Window<Location> locationWindow = Window.from(List.of(location), ScrollPosition::offset, false);
+
+        when(gameService.getGameStrict(eq(2L), eq(principal))).thenReturn(game);
+        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
+        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        when(locationService.getLocations(eq(Set.of(20L)), any(Scrollable.class)))
+                .thenReturn(locationWindow);
+        when(conversionService.convert(location, LocationGraphQLDto.class)).thenReturn(locationDto);
+
+        graphQlTester
+                .document("""
+                        query {
+                          game(id: 2) {
+                            location {
+                              id
+                              name
+                              address {
+                                street
+                                city
+                                state
+                                postalCode
+                                country
+                              }
+                              coordinates {
+                                latitude
+                                longitude
+                              }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("game.location.address.street")
+                .valueIsNull()
+                .path("game.location.address.city")
+                .entity(String.class)
+                .isEqualTo("Palo Alto")
+                .path("game.location.address.state")
+                .entity(String.class)
+                .isEqualTo("California")
+                .path("game.location.address.postalCode")
+                .valueIsNull()
+                .path("game.location.address.country")
+                .entity(String.class)
+                .isEqualTo("United States");
+    }
 }
