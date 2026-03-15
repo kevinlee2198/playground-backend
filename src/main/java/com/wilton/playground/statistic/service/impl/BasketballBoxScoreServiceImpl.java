@@ -14,7 +14,7 @@ import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.domain.basketball.GenericShotGroup;
-import com.wilton.playground.statistic.listener.dto.BasketballScoreChangeEvent;
+import com.wilton.playground.statistic.listener.dto.BasketballScoreChangeApplicationEvent;
 import com.wilton.playground.statistic.repository.BasketballBoxScoreRepository;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
@@ -90,8 +90,8 @@ public class BasketballBoxScoreServiceImpl
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                publisher.publishEvent(
-                        new BasketballScoreChangeEvent(boxScore.getGame().getId()));
+                publisher.publishEvent(new BasketballScoreChangeApplicationEvent(
+                        boxScore.getGame().getId()));
             }
         });
         return boxScore;
@@ -107,8 +107,8 @@ public class BasketballBoxScoreServiceImpl
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                boxScores.forEach(boxScore -> publisher.publishEvent(
-                        new BasketballScoreChangeEvent(boxScore.getGame().getId())));
+                boxScores.forEach(boxScore -> publisher.publishEvent(new BasketballScoreChangeApplicationEvent(
+                        boxScore.getGame().getId())));
             }
         });
 

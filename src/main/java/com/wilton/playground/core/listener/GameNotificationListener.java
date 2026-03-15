@@ -8,8 +8,8 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.listener.dto.GameFinishedEvent;
-import com.wilton.playground.core.listener.dto.GameStartedEvent;
+import com.wilton.playground.core.listener.dto.GameFinishedApplicationEvent;
+import com.wilton.playground.core.listener.dto.GameStartedApplicationEvent;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
@@ -66,7 +66,7 @@ public class GameNotificationListener {
     @Async
     @EventListener
     @Transactional
-    public void onGameStart(GameStartedEvent event) {
+    public void onGameStart(GameStartedApplicationEvent event) {
         Game game = gameService.getGameStrict(event.id(), SecurityUtil.getSystemUser());
         SportSubtype sportSubtype = gameMetadataService.getSubtype(game);
 
@@ -136,7 +136,7 @@ public class GameNotificationListener {
     @Async
     @EventListener
     @Transactional
-    public void onGameEnd(GameFinishedEvent event) {
+    public void onGameEnd(GameFinishedApplicationEvent event) {
         log.info("Game finished: {}", event.id());
         livestreamService.endLivestreamsByGame(event.id(), SecurityUtil.getSystemUser());
     }

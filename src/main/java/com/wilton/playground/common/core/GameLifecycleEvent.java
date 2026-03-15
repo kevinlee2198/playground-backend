@@ -1,6 +1,6 @@
 package com.wilton.playground.common.core;
 
-public enum GameEvent {
+public enum GameLifecycleEvent {
     START,
     FINISH
 }
