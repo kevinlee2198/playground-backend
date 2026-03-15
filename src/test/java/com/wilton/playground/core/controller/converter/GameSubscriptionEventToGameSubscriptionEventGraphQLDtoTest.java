@@ -1,0 +1,102 @@
+package com.wilton.playground.core.controller.converter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.wilton.playground.common.core.SportType.ParticipationType;
+import com.wilton.playground.core.controller.dto.event.BoxScoreSavedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameParticipantRemovedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameResultsFinalizedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameResultsUnfinalizedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
+import com.wilton.playground.core.service.dto.event.BoxScoreSavedEvent;
+import com.wilton.playground.core.service.dto.event.GameEndedEvent;
+import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
+import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
+import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
+import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class GameSubscriptionEventToGameSubscriptionEventGraphQLDtoTest {
+    private final GameSubscriptionEventToGameSubscriptionEventGraphQLDto converter =
+            new GameSubscriptionEventToGameSubscriptionEventGraphQLDto();
+
+    @Test
+    void convertsGameStartedEvent() {
+        var event = new GameStartedEvent(1L, Instant.now());
+        var result = converter.convert(event);
+        assertThat(result).isInstanceOf(GameStartedEventGraphQLDto.class);
+        assertThat(result.gameId()).isEqualTo(1L);
+    }
+
+    @Test
+    void convertsGameEndedEvent() {
+        var event = new GameEndedEvent(1L, Instant.now());
+        assertThat(converter.convert(event)).isInstanceOf(GameEndedEventGraphQLDto.class);
+    }
+
+    @Test
+    void convertsGameResultsFinalizedEvent() {
+        var event = new GameResultsFinalizedEvent(1L, Instant.now());
+        assertThat(converter.convert(event)).isInstanceOf(GameResultsFinalizedEventGraphQLDto.class);
+    }
+
+    @Test
+    void convertsGameResultsUnfinalizedEvent() {
+        var event = new GameResultsUnfinalizedEvent(1L, Instant.now());
+        assertThat(converter.convert(event)).isInstanceOf(GameResultsUnfinalizedEventGraphQLDto.class);
+    }
+
+    @Test
+    void convertsGameScoreUpdatedEvent() {
+        var event = new GameScoreUpdatedEvent(1L, Instant.now(), 10L, ParticipationType.TEAM);
+        var result = converter.convert(event);
+        assertThat(result).isInstanceOf(GameScoreUpdatedEventGraphQLDto.class);
+        var dto = (GameScoreUpdatedEventGraphQLDto) result;
+        assertThat(dto.participantId()).isEqualTo(10L);
+        assertThat(dto.participationType()).isEqualTo(ParticipationType.TEAM);
+    }
+
+    @Test
+    void convertsGameParticipantAddedEvent() {
+        var event = new GameParticipantAddedEvent(1L, Instant.now(), 5L, ParticipationType.INDIVIDUAL);
+        var result = converter.convert(event);
+        assertThat(result).isInstanceOf(GameParticipantAddedEventGraphQLDto.class);
+        var dto = (GameParticipantAddedEventGraphQLDto) result;
+        assertThat(dto.participantId()).isEqualTo(5L);
+        assertThat(dto.participationType()).isEqualTo(ParticipationType.INDIVIDUAL);
+    }
+
+    @Test
+    void convertsGameParticipantRemovedEvent() {
+        var event = new GameParticipantRemovedEvent(1L, Instant.now(), 5L);
+        var result = converter.convert(event);
+        assertThat(result).isInstanceOf(GameParticipantRemovedEventGraphQLDto.class);
+        assertThat(((GameParticipantRemovedEventGraphQLDto) result).participantId())
+                .isEqualTo(5L);
+    }
+
+    @Test
+    void convertsTeamRosterUpdatedEvent() {
+        var event = new TeamRosterUpdatedEvent(1L, Instant.now(), 3L);
+        var result = converter.convert(event);
+        assertThat(result).isInstanceOf(TeamRosterUpdatedEventGraphQLDto.class);
+        assertThat(((TeamRosterUpdatedEventGraphQLDto) result).teamInstanceId()).isEqualTo(3L);
+    }
+
+    @Test
+    void convertsBoxScoreSavedEvent() {
+        var event = new BoxScoreSavedEvent(1L, Instant.now(), List.of(100L, 200L));
+        var result = converter.convert(event);
+        assertThat(result).isInstanceOf(BoxScoreSavedEventGraphQLDto.class);
+        assertThat(((BoxScoreSavedEventGraphQLDto) result).boxScoreIds()).containsExactly(100L, 200L);
+    }
+}
