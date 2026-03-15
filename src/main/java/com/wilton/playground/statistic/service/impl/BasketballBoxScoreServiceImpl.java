@@ -91,7 +91,7 @@ public class BasketballBoxScoreServiceImpl
             @Override
             public void afterCommit() {
                 publisher.publishEvent(new BasketballScoreChangeApplicationEvent(
-                        boxScore.getGame().getId()));
+                        boxScore.getGame().getId(), List.of(boxScore.getId())));
             }
         });
         return boxScore;
@@ -104,11 +104,13 @@ public class BasketballBoxScoreServiceImpl
         List<BasketballBoxScore> boxScoresToSave = super.convertSaveRequestsToEntities(requests, principal);
         List<BasketballBoxScore> boxScores = basketballBoxScoreRepository.saveAll(boxScoresToSave);
 
+        List<Long> boxScoreIds =
+                boxScores.stream().map(BasketballBoxScore::getId).toList();
+        Long gameId = boxScores.getFirst().getGame().getId();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                boxScores.forEach(boxScore -> publisher.publishEvent(new BasketballScoreChangeApplicationEvent(
-                        boxScore.getGame().getId())));
+                publisher.publishEvent(new BasketballScoreChangeApplicationEvent(gameId, boxScoreIds));
             }
         });
 

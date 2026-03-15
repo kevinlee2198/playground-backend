@@ -20,7 +20,6 @@ import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
-import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,15 +31,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 @Service
 public class GameLifecycleServiceImpl implements GameLifecycleService {
-
-    private static void publishAfterCommit(GameEventPublisher publisher, GameSubscriptionEvent event) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                publisher.publish(event);
-            }
-        });
-    }
 
     private final GameRepository gameRepository;
     private final ApplicationEventPublisher publisher; // todo - switch the an external queue
@@ -90,7 +80,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 publisher.publishEvent(new GameStartedApplicationEvent(id));
             }
         });
-        publishAfterCommit(gameEventPublisher, new GameStartedEvent(id, eventTime));
+        gameEventPublisher.publishAfterCommit(new GameStartedEvent(id, eventTime));
 
         return game;
     }
@@ -129,7 +119,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 publisher.publishEvent(new GameFinishedApplicationEvent(id));
             }
         });
-        publishAfterCommit(gameEventPublisher, new GameEndedEvent(id, eventTime));
+        gameEventPublisher.publishAfterCommit(new GameEndedEvent(id, eventTime));
 
         return game;
     }
@@ -150,7 +140,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
         game.setResultsFinalized(true);
         Game saved = gameRepository.save(game);
-        publishAfterCommit(gameEventPublisher, new GameResultsFinalizedEvent(gameId, Instant.now()));
+        gameEventPublisher.publishAfterCommit(new GameResultsFinalizedEvent(gameId, Instant.now()));
         return saved;
     }
 
@@ -170,7 +160,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
         game.setResultsFinalized(false);
         Game saved = gameRepository.save(game);
-        publishAfterCommit(gameEventPublisher, new GameResultsUnfinalizedEvent(gameId, Instant.now()));
+        gameEventPublisher.publishAfterCommit(new GameResultsUnfinalizedEvent(gameId, Instant.now()));
         return saved;
     }
 }
