@@ -143,6 +143,7 @@ public class PlayerServiceImpl implements PlayerService {
                     foundPlayer,
                     PlaygroundResourceAction.DELETE,
                     ResourceAttributeEnrichers.subjectUser(foundPlayer.getCreatedBy()));
+            foundPlayer.getPlaygroundUser().setPlayer(null);
             playerRepository.deleteById(id);
         });
         return player;
