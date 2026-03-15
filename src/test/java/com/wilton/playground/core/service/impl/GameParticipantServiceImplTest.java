@@ -30,6 +30,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -49,6 +50,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -60,6 +62,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class GameParticipantServiceImplTest {
 
@@ -92,6 +95,9 @@ class GameParticipantServiceImplTest {
     @Mock
     private GameOwnershipResolver gameOwnershipResolver;
 
+    @Mock
+    private GameEventPublisher gameEventPublisher;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -104,7 +110,14 @@ class GameParticipantServiceImplTest {
                 gameMetadataService,
                 participantMetadataService,
                 livestreamService,
-                gameOwnershipResolver);
+                gameOwnershipResolver,
+                gameEventPublisher);
+        TransactionSynchronizationManager.initSynchronization();
+    }
+
+    @AfterEach
+    void tearDown() {
+        TransactionSynchronizationManager.clearSynchronization();
     }
 
     @Nested

@@ -18,6 +18,7 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.user.PlaygroundPrincipal;
@@ -54,11 +55,14 @@ class GameLifecycleServiceImplTest {
     @Mock
     private GameOwnershipResolver gameOwnershipResolver;
 
+    @Mock
+    private GameEventPublisher gameEventPublisher;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        lifecycleService =
-                new GameLifecycleServiceImpl(gameRepository, publisher, permissionService, gameOwnershipResolver);
+        lifecycleService = new GameLifecycleServiceImpl(
+                gameRepository, publisher, permissionService, gameOwnershipResolver, gameEventPublisher);
         TransactionSynchronizationManager.initSynchronization();
     }
 

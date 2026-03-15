@@ -3,18 +3,23 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
 
-import com.wilton.playground.common.core.GameEvent;
+import com.wilton.playground.common.core.GameLifecycleEvent;
 import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.listener.dto.GameFinishedEvent;
-import com.wilton.playground.core.listener.dto.GameStartedEvent;
+import com.wilton.playground.core.listener.dto.GameFinishedApplicationEvent;
+import com.wilton.playground.core.listener.dto.GameStartedApplicationEvent;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.dto.event.GameEndedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
+import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,21 +31,25 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 @Service
 public class GameLifecycleServiceImpl implements GameLifecycleService {
+
     private final GameRepository gameRepository;
     private final ApplicationEventPublisher publisher; // todo - switch the an external queue
     private final PermissionService permissionService;
     private final GameOwnershipResolver gameOwnershipResolver;
+    private final GameEventPublisher gameEventPublisher;
 
     @Autowired
     public GameLifecycleServiceImpl(
             GameRepository gameRepository,
             ApplicationEventPublisher publisher,
             PermissionService permissionService,
-            GameOwnershipResolver gameOwnershipResolver) {
+            GameOwnershipResolver gameOwnershipResolver,
+            GameEventPublisher gameEventPublisher) {
         this.gameRepository = gameRepository;
         this.publisher = publisher;
         this.permissionService = permissionService;
         this.gameOwnershipResolver = gameOwnershipResolver;
+        this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
@@ -58,7 +67,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 PlaygroundResourceAction.START,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
 
-        GameStatus nextState = game.getGameStatus().next(GameEvent.START);
+        GameStatus nextState = game.getGameStatus().next(GameLifecycleEvent.START);
         game.setGameStatus(nextState);
         game.setStartDate(eventTime);
 
@@ -68,9 +77,10 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
             @Override
             public void afterCommit() {
                 // This runs AFTER the transaction is successfully written to disk
-                publisher.publishEvent(new GameStartedEvent(id));
+                publisher.publishEvent(new GameStartedApplicationEvent(id));
             }
         });
+        gameEventPublisher.publishAfterCommit(new GameStartedEvent(id, eventTime));
 
         return game;
     }
@@ -90,7 +100,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 PlaygroundResourceAction.END,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
 
-        GameStatus nextState = game.getGameStatus().next(GameEvent.FINISH);
+        GameStatus nextState = game.getGameStatus().next(GameLifecycleEvent.FINISH);
         game.setGameStatus(nextState);
 
         if (eventTime.isBefore(game.getStartDate())) {
@@ -106,9 +116,10 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
             @Override
             public void afterCommit() {
                 // This runs AFTER the transaction is successfully written to disk
-                publisher.publishEvent(new GameFinishedEvent(id));
+                publisher.publishEvent(new GameFinishedApplicationEvent(id));
             }
         });
+        gameEventPublisher.publishAfterCommit(new GameEndedEvent(id, eventTime));
 
         return game;
     }
@@ -128,7 +139,9 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 PlaygroundResourceAction.UPDATE,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
         game.setResultsFinalized(true);
-        return gameRepository.save(game);
+        Game saved = gameRepository.save(game);
+        gameEventPublisher.publishAfterCommit(new GameResultsFinalizedEvent(gameId, Instant.now()));
+        return saved;
     }
 
     @Override
@@ -146,6 +159,8 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 PlaygroundResourceAction.UPDATE,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
         game.setResultsFinalized(false);
-        return gameRepository.save(game);
+        Game saved = gameRepository.save(game);
+        gameEventPublisher.publishAfterCommit(new GameResultsUnfinalizedEvent(gameId, Instant.now()));
+        return saved;
     }
 }

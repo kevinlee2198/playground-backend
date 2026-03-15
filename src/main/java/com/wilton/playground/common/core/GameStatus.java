@@ -5,8 +5,8 @@ import com.wilton.playground.common.exception.InvalidGameStatusTransitionExcepti
 public enum GameStatus {
     SCHEDULED {
         @Override
-        public GameStatus next(GameEvent event) {
-            if (GameEvent.START == event) {
+        public GameStatus next(GameLifecycleEvent event) {
+            if (GameLifecycleEvent.START == event) {
                 return IN_PROGRESS;
             } else {
                 throw new InvalidGameStatusTransitionException(this);
@@ -15,8 +15,8 @@ public enum GameStatus {
     },
     IN_PROGRESS {
         @Override
-        public GameStatus next(GameEvent event) {
-            if (GameEvent.FINISH == event) {
+        public GameStatus next(GameLifecycleEvent event) {
+            if (GameLifecycleEvent.FINISH == event) {
                 return COMPLETE;
             } else {
                 throw new InvalidGameStatusTransitionException(this);
@@ -25,11 +25,11 @@ public enum GameStatus {
     },
     COMPLETE {
         @Override
-        public GameStatus next(GameEvent event) {
+        public GameStatus next(GameLifecycleEvent event) {
             throw new InvalidGameStatusTransitionException(this);
         }
     };
 
     // Abstract method forces every state to define its transitions
-    public abstract GameStatus next(GameEvent event);
+    public abstract GameStatus next(GameLifecycleEvent event);
 }
