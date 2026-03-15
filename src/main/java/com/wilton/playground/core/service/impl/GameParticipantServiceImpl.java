@@ -104,6 +104,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
+    public IndividualParticipant getIndividualParticipantStrict(Long id, PlaygroundPrincipal principal)
+            throws ResourceNotFoundException {
+        return individualParticipantRepository
+                .findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(INDIVIDUAL_PARTICIPANT_RESOURCE_NAME, "id", id));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isPlayerInGame(Long playerId, Long gameId, PlaygroundPrincipal principal) {
         Game game =
                 gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
