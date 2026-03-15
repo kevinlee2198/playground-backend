@@ -70,15 +70,15 @@ CREATE TABLE location
     name               TEXT,
     street             TEXT NOT NULL DEFAULT '',
     city               TEXT NOT NULL DEFAULT '',
-    state              TEXT NOT NULL DEFAULT '',
+    state              TEXT,
     postal_code        TEXT NOT NULL DEFAULT '',
     country            TEXT NOT NULL DEFAULT '',
     geo                geography(Point, 4326),
     created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
-
-    CONSTRAINT location_address_uq UNIQUE (street, city, state, postal_code, country)
+    last_modified_date TIMESTAMPTZ
 );
+
+CREATE UNIQUE INDEX location_address_uq ON location (street, city, COALESCE(state, ''), postal_code, country);
 
 CREATE INDEX location_geo_idx ON location USING GIST (geo);
 

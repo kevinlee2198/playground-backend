@@ -52,4 +52,40 @@ class LocationToLocationGraphQLDtoTest {
         assertThat(result.getAddress().getStreet()).isEqualTo("123 Main St");
         assertThat(result.getAddress().getPostalCode()).isEqualTo("62701");
     }
+
+    @Test
+    void convert_nullState_returnsDtoWithNullState() {
+        Location location = new Location();
+        location.setId(3L);
+
+        Address address = new Address();
+        address.setStreet("456 Oak Ave");
+        address.setCity("London");
+        address.setState(null);
+        address.setPostalCode("SW1A 1AA");
+        address.setCountry("United Kingdom");
+        location.setAddress(address);
+
+        LocationGraphQLDto result = converter.convert(location);
+
+        assertThat(result.getAddress().getState()).isNull();
+    }
+
+    @Test
+    void convert_emptyState_returnsDtoWithNullState() {
+        Location location = new Location();
+        location.setId(4L);
+
+        Address address = new Address();
+        address.setStreet("789 Elm St");
+        address.setCity("Paris");
+        address.setState("");
+        address.setPostalCode("75001");
+        address.setCountry("France");
+        location.setAddress(address);
+
+        LocationGraphQLDto result = converter.convert(location);
+
+        assertThat(result.getAddress().getState()).isNull();
+    }
 }

@@ -11,13 +11,10 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import org.locationtech.jts.geom.Point;
 
 @Entity
-@Table(
-        name = "location",
-        uniqueConstraints = {@UniqueConstraint(columnNames = {"street", "city", "state", "postal_code", "country"})})
+@Table(name = "location")
 public class Location extends AbstractTimestampEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "location_seq_gen")
@@ -32,7 +29,7 @@ public class Location extends AbstractTimestampEntity<Long> {
     @AttributeOverrides({
         @AttributeOverride(name = "street", column = @Column(name = "street", nullable = false)),
         @AttributeOverride(name = "city", column = @Column(name = "city", nullable = false)),
-        @AttributeOverride(name = "state", column = @Column(name = "state", nullable = false)),
+        @AttributeOverride(name = "state", column = @Column(name = "state")),
         @AttributeOverride(name = "postalCode", column = @Column(name = "postal_code", nullable = false)),
         @AttributeOverride(name = "country", column = @Column(name = "country", nullable = false))
     })

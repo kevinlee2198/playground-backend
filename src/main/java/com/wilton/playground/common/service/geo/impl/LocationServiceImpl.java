@@ -34,7 +34,7 @@ public class LocationServiceImpl implements LocationService {
     public Location saveLocation(Location location) {
         Address addr = location.getAddress();
         return locationRepository
-                .findByAddress_StreetAndAddress_CityAndAddress_StateAndAddress_PostalCodeAndAddress_Country(
+                .findByAddress(
                         addr.getStreet(), addr.getCity(), addr.getState(), addr.getPostalCode(), addr.getCountry())
                 .orElseGet(() -> locationRepository.save(location));
     }

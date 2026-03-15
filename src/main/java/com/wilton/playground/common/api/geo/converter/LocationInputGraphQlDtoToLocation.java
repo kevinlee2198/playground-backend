@@ -21,7 +21,7 @@ public class LocationInputGraphQlDtoToLocation implements Converter<LocationInpu
             Address address = new Address();
             address.setStreet(nullToEmpty(source.address().street()));
             address.setCity(nullToEmpty(source.address().city()));
-            address.setState(nullToEmpty(source.address().state()));
+            address.setState(source.address().state());
             address.setCountry(nullToEmpty(source.address().country()));
             address.setPostalCode(nullToEmpty(source.address().postalCode()));
             location.setAddress(address);

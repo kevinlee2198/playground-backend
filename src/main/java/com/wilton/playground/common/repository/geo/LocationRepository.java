@@ -8,10 +8,24 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface LocationRepository extends JpaRepository<Location, Long> {
-    Optional<Location> findByAddress_StreetAndAddress_CityAndAddress_StateAndAddress_PostalCodeAndAddress_Country(
-            String street, String city, String state, String postalCode, String country);
+    @Query("""
+            SELECT l FROM Location l
+            WHERE l.address.street = :street
+              AND l.address.city = :city
+              AND COALESCE(l.address.state, '') = COALESCE(:state, '')
+              AND l.address.postalCode = :postalCode
+              AND l.address.country = :country
+            """)
+    Optional<Location> findByAddress(
+            @Param("street") String street,
+            @Param("city") String city,
+            @Param("state") String state,
+            @Param("postalCode") String postalCode,
+            @Param("country") String country);
 
     Window<Location> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 }

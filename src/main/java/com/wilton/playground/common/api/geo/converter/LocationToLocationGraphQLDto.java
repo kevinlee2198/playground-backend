@@ -16,7 +16,7 @@ public class LocationToLocationGraphQLDto implements Converter<Location, Locatio
         AddressGraphQLDto address = new AddressGraphQLDto();
         address.setStreet(emptyToNull(source.getAddress().getStreet()));
         address.setCity(source.getAddress().getCity());
-        address.setState(source.getAddress().getState());
+        address.setState(emptyToNull(source.getAddress().getState()));
         address.setCountry(source.getAddress().getCountry());
         address.setPostalCode(emptyToNull(source.getAddress().getPostalCode()));
         destination.setAddress(address);
