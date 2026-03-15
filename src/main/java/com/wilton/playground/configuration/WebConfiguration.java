@@ -16,6 +16,7 @@ import com.wilton.playground.core.controller.converter.FootballGameMetadataToFoo
 import com.wilton.playground.core.controller.converter.FootballIndividualMetadataToFootballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.FootballTeamMetadataToFootballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.GameFilterInputGraphQLDtoToQueryGameRequest;
+import com.wilton.playground.core.controller.converter.GameSubscriptionEventToGameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.converter.GameToGameGraphQLDto;
 import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.converter.LivestreamToLivestreamGraphQLDto;
@@ -74,7 +75,9 @@ public class WebConfiguration implements WebMvcConfigurer {
         // converters are used to convert between contract obj/dtos of different modules
         // alphabetical order
         registry.addConverter(new AbstractChatEventToChatEventGraphQLDto());
+        registry.addConverter(new AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest());
         registry.addConverter(new AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest());
+        registry.addConverter(new AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest());
         registry.addConverter(new BasketballBoxScoreToBasketballBoxScoreGraphQLDto());
         registry.addConverter(new BasketballGameMetadataToBasketballGameMetadataGraphQLDto());
         registry.addConverter(new BasketballIndividualMetadataToBasketballParticipantMetadataGraphQLDto());
@@ -83,17 +86,16 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new ChatRoomMemberToChatRoomMemberGraphQLDto());
         registry.addConverter(new ChatRoomToChatRoomGraphQLDto());
         registry.addConverter(new CreateDirectMessageInputGraphQLDtoToCreateDirectMessageRequest());
-        registry.addConverter(new CreateGroupChatInputGraphQLDtoToCreateGroupChatRequest());
         registry.addConverter(new CreateGameInputGraphQLDtoToCreateGameRequest());
-        registry.addConverter(new AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest());
+        registry.addConverter(new CreateGroupChatInputGraphQLDtoToCreateGroupChatRequest());
         registry.addConverter(new CreatePlayerInputGraphQLDtoToCreatePlayerRequest());
-        registry.addConverter(new AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest());
         registry.addConverter(new EndLivestreamInputGraphQLDtoToEndLivestreamRequest());
         registry.addConverter(new FootballGameMetadataToFootballGameMetadataGraphQLDto());
         registry.addConverter(new FootballIndividualMetadataToFootballParticipantMetadataGraphQLDto());
         registry.addConverter(new FootballTeamMetadataToFootballParticipantMetadataGraphQLDto());
         registry.addConverter(new FriendshipToFriendshipGraphQLDto());
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
+        registry.addConverter(new GameSubscriptionEventToGameSubscriptionEventGraphQLDto());
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new IndividualParticipantToIndividualParticipantGraphQLDto());
         registry.addConverter(new LivestreamToLivestreamGraphQLDto());
@@ -102,8 +104,8 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new NotificationEventToNotificationEventGraphQLDto());
         registry.addConverter(new NotificationToNotificationGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
-        registry.addConverter(new ResourceMetadataToResourceGraphQLDto());
         registry.addConverter(new PlaygroundUserToUserGraphQLDto());
+        registry.addConverter(new ResourceMetadataToResourceGraphQLDto());
         registry.addConverter(new SaveBasketballBoxScoreDataGraphQLDtoToBasketballBoxScoreSaveRequest());
         registry.addConverter(new SaveBasketballBoxScoreInputGraphQLDtoToBasketballBoxScoreSaveRequest());
         registry.addConverter(new SendChatMessageInputGraphQLDtoToSendChatMessageRequest());
@@ -113,13 +115,13 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new TennisIndividualMetadataToTennisParticipantMetadataGraphQLDto());
         registry.addConverter(new TennisSetScoreToTennisSetScoreGraphQLDto());
         registry.addConverter(new TennisTeamMetadataToTennisParticipantMetadataGraphQLDto());
+        registry.addConverter(new UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest());
         registry.addConverter(new UpdateGameInputGraphQLDtoToUpdateGameRequest());
         registry.addConverter(new UpdateIndividualParticipantInputGraphQLDtoToUpdateIndividualParticipantRequest());
         registry.addConverter(new UpdateLivestreamInputGraphQLDtoToUpdateLivestreamRequest());
         registry.addConverter(new UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest());
-        registry.addConverter(new UpdateUserInputGraphQLDtoToUpdateUserRequest());
         registry.addConverter(new UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest());
-        registry.addConverter(new UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest());
+        registry.addConverter(new UpdateUserInputGraphQLDtoToUpdateUserRequest());
     }
 
     @Bean

@@ -4,6 +4,15 @@ import com.wilton.playground.common.file.controller.dto.FileResourceGraphQLDto;
 import com.wilton.playground.common.file.controller.dto.ImageResourceGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.BoxScoreSavedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameParticipantRemovedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameResultsFinalizedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameResultsUnfinalizedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.BasketballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.BasketballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.FootballGameMetadataGraphQLDto;
@@ -138,6 +147,32 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("MemberJoinedChatMessage");
                                 case MemberLeftChatMessageGraphQLDto ignored ->
                                     env.getSchema().getObjectType("MemberLeftChatMessage");
+                                case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "GameEvent",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            return switch (javaObject) {
+                                case GameStartedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameStartedEvent");
+                                case GameEndedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameEndedEvent");
+                                case GameResultsFinalizedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameResultsFinalizedEvent");
+                                case GameResultsUnfinalizedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameResultsUnfinalizedEvent");
+                                case GameScoreUpdatedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameScoreUpdatedEvent");
+                                case GameParticipantAddedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameParticipantAddedEvent");
+                                case GameParticipantRemovedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameParticipantRemovedEvent");
+                                case TeamRosterUpdatedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("TeamRosterUpdatedEvent");
+                                case BoxScoreSavedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("BoxScoreSavedEvent");
                                 case null, default -> null;
                             };
                         }))
