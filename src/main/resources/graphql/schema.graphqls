@@ -444,4 +444,10 @@ type Subscription {
   User must be authenticated.
   """
   notificationEvents: NotificationEvent!
+  """
+  Subscribe to real-time events for a specific game.
+  Receives score updates, status changes, participant/roster changes, and box score updates.
+  Does not require the subscriber to be a participant — anyone viewing the game can subscribe.
+  """
+  gameEvents(gameId: ID!): GameEvent!
 }

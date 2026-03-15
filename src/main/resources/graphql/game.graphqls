@@ -886,3 +886,80 @@ type TransferGameOwnershipResponse {
 union AddGameEditorResult = AddGameEditorResponse | GameNotFoundError | UserNotFoundError
 union RemoveGameEditorResult = RemoveGameEditorResponse | GameNotFoundError | UserNotFoundError
 union TransferGameOwnershipResult = TransferGameOwnershipResponse | GameNotFoundError | UserNotFoundError
+
+# ============================================================================
+# Game Subscription Events
+# ============================================================================
+
+interface GameEvent {
+  """The game this event belongs to."""
+  game: Game!
+  """When the event occurred."""
+  occurredAt: DateTime!
+}
+
+# --- Status events ---
+
+type GameStartedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+}
+
+type GameEndedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+}
+
+type GameResultsFinalizedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+}
+
+type GameResultsUnfinalizedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+}
+
+# --- Score events ---
+
+"""
+Emitted when a participant's score/metadata is updated.
+"""
+type GameScoreUpdatedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+  """The participant whose score changed."""
+  participant: GameParticipant!
+}
+
+# --- Participant events ---
+
+type GameParticipantAddedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+  participant: GameParticipant!
+}
+
+type GameParticipantRemovedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+  """The ID of the removed participant."""
+  participantId: ID!
+}
+
+# --- Roster events ---
+
+type TeamRosterUpdatedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+  """The team instance whose roster changed."""
+  teamInstance: TeamInstance!
+}
+
+# --- Box score events ---
+
+type BoxScoreSavedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+  basketballBoxScores: [BasketballBoxScore!]!
+}

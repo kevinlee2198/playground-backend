@@ -1,0 +1,18 @@
+package com.wilton.playground.core.service.dto.event;
+
+import java.time.Instant;
+
+public sealed interface GameSubscriptionEvent
+        permits GameStartedEvent,
+                GameEndedEvent,
+                GameResultsFinalizedEvent,
+                GameResultsUnfinalizedEvent,
+                GameScoreUpdatedEvent,
+                GameParticipantAddedEvent,
+                GameParticipantRemovedEvent,
+                TeamRosterUpdatedEvent,
+                BoxScoreSavedEvent {
+    Long gameId();
+
+    Instant occurredAt();
+}
