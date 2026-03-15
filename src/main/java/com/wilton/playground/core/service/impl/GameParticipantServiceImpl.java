@@ -21,6 +21,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -30,7 +31,13 @@ import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
+import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
+import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
+import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -47,11 +54,23 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
 
 @Service
 public class GameParticipantServiceImpl implements GameParticipantService {
+
     private static final Logger log = LoggerFactory.getLogger(GameParticipantServiceImpl.class);
+
+    private static void publishAfterCommit(GameEventPublisher publisher, GameSubscriptionEvent event) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                publisher.publish(event);
+            }
+        });
+    }
 
     private static final String TEAM_INSTANCE_RESOURCE_NAME = "team-instance";
     private static final String INDIVIDUAL_PARTICIPANT_RESOURCE_NAME = "individual-participant";
@@ -65,6 +84,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final ParticipantMetadataService participantMetadataService;
     private final LivestreamService livestreamService;
     private final GameOwnershipResolver gameOwnershipResolver;
+    private final GameEventPublisher gameEventPublisher;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -76,7 +96,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameMetadataService gameMetadataService,
             ParticipantMetadataService participantMetadataService,
             LivestreamService livestreamService,
-            GameOwnershipResolver gameOwnershipResolver) {
+            GameOwnershipResolver gameOwnershipResolver,
+            GameEventPublisher gameEventPublisher) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -86,6 +107,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.participantMetadataService = participantMetadataService;
         this.livestreamService = livestreamService;
         this.gameOwnershipResolver = gameOwnershipResolver;
+        this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
@@ -170,6 +192,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         IndividualParticipant saved = individualParticipantRepository.save(individualParticipant);
         participantMetadataService.createIndividualMetadata(saved);
+        publishAfterCommit(
+                gameEventPublisher,
+                new GameParticipantAddedEvent(
+                        game.getId(), Instant.now(), saved.getId(), ParticipationType.INDIVIDUAL));
         return saved;
     }
 
@@ -192,6 +218,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         TeamInstance teamInstanceToSave = createTeamInstanceFromRequest(request, game);
         TeamInstance saved = teamInstanceRepository.save(teamInstanceToSave);
         participantMetadataService.createTeamMetadata(saved);
+        publishAfterCommit(
+                gameEventPublisher,
+                new GameParticipantAddedEvent(game.getId(), Instant.now(), saved.getId(), ParticipationType.TEAM));
         return saved;
     }
 
@@ -224,6 +253,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 .toList();
         List<TeamInstance> savedTeamInstances = teamInstanceRepository.saveAll(teamInstancesToSave);
         savedTeamInstances.forEach(participantMetadataService::createTeamMetadata);
+        for (TeamInstance saved : savedTeamInstances) {
+            publishAfterCommit(
+                    gameEventPublisher,
+                    new GameParticipantAddedEvent(gameId, Instant.now(), saved.getId(), ParticipationType.TEAM));
+        }
         return savedTeamInstances;
     }
 
@@ -247,7 +281,19 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             participantMetadataService.updateTeamMetadata(
                     teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
         });
-        return teamInstanceRepository.save(teamInstance);
+        TeamInstance saved = teamInstanceRepository.save(teamInstance);
+        Long savedGameId = saved.getGame().getId();
+        Long savedTeamInstanceId = saved.getId();
+        if (!request.getMetadata().isOmitted()) {
+            publishAfterCommit(
+                    gameEventPublisher,
+                    new GameScoreUpdatedEvent(savedGameId, Instant.now(), savedTeamInstanceId, ParticipationType.TEAM));
+        }
+        if (!request.getPlayerIds().isOmitted()) {
+            publishAfterCommit(
+                    gameEventPublisher, new TeamRosterUpdatedEvent(savedGameId, Instant.now(), savedTeamInstanceId));
+        }
+        return saved;
     }
 
     @Override
@@ -286,6 +332,16 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     participantMetadataService.updateTeamMetadata(
                             teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
                 });
+                Long tiGameId = teamInstance.getGame().getId();
+                Long tiId = teamInstance.getId();
+                if (!request.getMetadata().isOmitted()) {
+                    publishAfterCommit(
+                            gameEventPublisher,
+                            new GameScoreUpdatedEvent(tiGameId, Instant.now(), tiId, ParticipationType.TEAM));
+                }
+                if (!request.getPlayerIds().isOmitted()) {
+                    publishAfterCommit(gameEventPublisher, new TeamRosterUpdatedEvent(tiGameId, Instant.now(), tiId));
+                }
             }
         }
 
@@ -344,6 +400,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     individualParticipant.getGame().getSportType(),
                     metadataInput);
         });
+        if (!request.getMetadata().isOmitted()) {
+            publishAfterCommit(
+                    gameEventPublisher,
+                    new GameScoreUpdatedEvent(
+                            individualParticipant.getGame().getId(),
+                            Instant.now(),
+                            individualParticipant.getId(),
+                            ParticipationType.INDIVIDUAL));
+        }
         return individualParticipant;
     }
 
@@ -383,6 +448,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     participantMetadataService.updateIndividualMetadata(
                             participant.getId(), participant.getGame().getSportType(), metadataInput);
                 });
+                if (!request.getMetadata().isOmitted()) {
+                    publishAfterCommit(
+                            gameEventPublisher,
+                            new GameScoreUpdatedEvent(
+                                    participant.getGame().getId(),
+                                    Instant.now(),
+                                    participant.getId(),
+                                    ParticipationType.INDIVIDUAL));
+                }
             }
         }
 
@@ -410,6 +484,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 PlaygroundResourceAction.DELETE,
                 individualParticipantEnricher(game, ownership, player));
 
+        Long deletedParticipantId = participant.getId();
         individualParticipantRepository.delete(participant);
 
         if (player.getPlaygroundUser() != null) {
@@ -417,6 +492,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     player.getPlaygroundUser().getId(), game.getId(), principal);
         }
 
+        publishAfterCommit(
+                gameEventPublisher, new GameParticipantRemovedEvent(game.getId(), Instant.now(), deletedParticipantId));
         return participantOptional;
     }
 
@@ -453,6 +530,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             }
         });
 
+        for (IndividualParticipant p : participants) {
+            publishAfterCommit(
+                    gameEventPublisher,
+                    new GameParticipantRemovedEvent(p.getGame().getId(), Instant.now(), p.getId()));
+        }
         individualParticipantRepository.deleteAll(participants);
         return participants;
     }
@@ -483,6 +565,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             }
         });
 
+        publishAfterCommit(
+                gameEventPublisher, new GameParticipantRemovedEvent(game.getId(), Instant.now(), teamInstance.getId()));
         teamInstanceRepository.deleteById(id);
         return Optional.of(teamInstance);
     }
@@ -520,6 +604,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             });
         });
 
+        for (TeamInstance ti : teamInstances) {
+            publishAfterCommit(
+                    gameEventPublisher,
+                    new GameParticipantRemovedEvent(ti.getGame().getId(), Instant.now(), ti.getId()));
+        }
         teamInstanceRepository.deleteAllById(
                 teamInstances.stream().map(TeamInstance::getId).collect(Collectors.toSet()));
         return teamInstances;
@@ -566,6 +655,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     "Team instance " + teamInstanceId + " is full (max " + maxTeamSize + " players)");
         }
 
+        publishAfterCommit(
+                gameEventPublisher,
+                new TeamRosterUpdatedEvent(teamInstance.getGame().getId(), Instant.now(), teamInstanceId));
         return getTeamInstanceStrict(teamInstanceId, principal);
     }
 
@@ -589,6 +681,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     teamInstanceId);
         }
 
+        publishAfterCommit(
+                gameEventPublisher,
+                new TeamRosterUpdatedEvent(teamInstance.getGame().getId(), Instant.now(), teamInstanceId));
         return getTeamInstanceStrict(teamInstanceId, principal);
     }
 
@@ -606,6 +701,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             livestreamService.endLivestreamByUserAndGame(userId, gameId, principal);
         });
 
+        publishAfterCommit(gameEventPublisher, new TeamRosterUpdatedEvent(gameId, Instant.now(), teamInstanceId));
         return getTeamInstanceStrict(teamInstanceId, principal);
     }
 
@@ -633,6 +729,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     }
                 });
 
+        publishAfterCommit(gameEventPublisher, new TeamRosterUpdatedEvent(gameId, Instant.now(), teamInstanceId));
         return getTeamInstanceStrict(teamInstanceId, principal);
     }
 

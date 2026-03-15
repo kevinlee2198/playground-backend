@@ -13,8 +13,14 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.listener.dto.GameFinishedApplicationEvent;
 import com.wilton.playground.core.listener.dto.GameStartedApplicationEvent;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.dto.event.GameEndedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
+import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,21 +32,34 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 @Service
 public class GameLifecycleServiceImpl implements GameLifecycleService {
+
+    private static void publishAfterCommit(GameEventPublisher publisher, GameSubscriptionEvent event) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                publisher.publish(event);
+            }
+        });
+    }
+
     private final GameRepository gameRepository;
     private final ApplicationEventPublisher publisher; // todo - switch the an external queue
     private final PermissionService permissionService;
     private final GameOwnershipResolver gameOwnershipResolver;
+    private final GameEventPublisher gameEventPublisher;
 
     @Autowired
     public GameLifecycleServiceImpl(
             GameRepository gameRepository,
             ApplicationEventPublisher publisher,
             PermissionService permissionService,
-            GameOwnershipResolver gameOwnershipResolver) {
+            GameOwnershipResolver gameOwnershipResolver,
+            GameEventPublisher gameEventPublisher) {
         this.gameRepository = gameRepository;
         this.publisher = publisher;
         this.permissionService = permissionService;
         this.gameOwnershipResolver = gameOwnershipResolver;
+        this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
@@ -71,6 +90,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 publisher.publishEvent(new GameStartedApplicationEvent(id));
             }
         });
+        publishAfterCommit(gameEventPublisher, new GameStartedEvent(id, eventTime));
 
         return game;
     }
@@ -109,6 +129,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 publisher.publishEvent(new GameFinishedApplicationEvent(id));
             }
         });
+        publishAfterCommit(gameEventPublisher, new GameEndedEvent(id, eventTime));
 
         return game;
     }
@@ -128,7 +149,9 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 PlaygroundResourceAction.UPDATE,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
         game.setResultsFinalized(true);
-        return gameRepository.save(game);
+        Game saved = gameRepository.save(game);
+        publishAfterCommit(gameEventPublisher, new GameResultsFinalizedEvent(gameId, Instant.now()));
+        return saved;
     }
 
     @Override
@@ -146,6 +169,8 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 PlaygroundResourceAction.UPDATE,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
         game.setResultsFinalized(false);
-        return gameRepository.save(game);
+        Game saved = gameRepository.save(game);
+        publishAfterCommit(gameEventPublisher, new GameResultsUnfinalizedEvent(gameId, Instant.now()));
+        return saved;
     }
 }
