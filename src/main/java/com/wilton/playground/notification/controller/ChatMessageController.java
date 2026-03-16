@@ -29,7 +29,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -149,9 +148,8 @@ public class ChatMessageController {
         try {
             ChatMessage chatMessage = chatMessageService.sendChatMessage(
                     conversionService.convert(input, SendChatMessageRequest.class), principal);
-            SendChatMessageResponseGraphQLDto response = new SendChatMessageResponseGraphQLDto();
-            response.setChatMessage(conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
-            return response;
+            return new SendChatMessageResponseGraphQLDto(
+                    conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         }
@@ -164,9 +162,8 @@ public class ChatMessageController {
         try {
             ChatMessage chatMessage = chatMessageService.updateChatMessage(
                     conversionService.convert(input, UpdateChatMessageRequest.class), principal);
-            UpdateChatMessageResponseGraphQLDto response = new UpdateChatMessageResponseGraphQLDto();
-            response.setChatMessage(conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
-            return response;
+            return new UpdateChatMessageResponseGraphQLDto(
+                    conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new ChatMessageNotFoundError(e.getMessage());
         } catch (MessageNotEditableException e) {
@@ -179,10 +176,8 @@ public class ChatMessageController {
     public Object deleteChatMessage(
             @Argument DeleteChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            Optional<ChatMessage> chatMessage = chatMessageService.deleteMessage(input.id(), principal);
-            DeleteChatMessageResponseGraphQLDto response = new DeleteChatMessageResponseGraphQLDto();
-            response.setId(input.id());
-            return response;
+            chatMessageService.deleteMessage(input.id(), principal);
+            return new DeleteChatMessageResponseGraphQLDto(input.id());
         } catch (ResourceNotFoundException e) {
             return new ChatMessageNotFoundError(e.getMessage());
         }

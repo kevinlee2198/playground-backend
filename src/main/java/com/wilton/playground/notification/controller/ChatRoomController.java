@@ -181,9 +181,8 @@ public class ChatRoomController {
         try {
             ChatRoom chatRoom = chatRoomService.createDirectMessage(
                     conversionService.convert(input, CreateDirectMessageRequest.class), principal);
-            CreateDirectMessageResponseGraphQLDto response = new CreateDirectMessageResponseGraphQLDto();
-            response.setChatRoom(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
-            return response;
+            return new CreateDirectMessageResponseGraphQLDto(
+                    conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
         } catch (AccessDeniedException e) {
             return new UserBlockedError(e.getMessage());
         }
@@ -196,9 +195,7 @@ public class ChatRoomController {
         try {
             ChatRoom chatRoom = chatRoomService.createGroupChat(
                     conversionService.convert(input, CreateGroupChatRequest.class), principal);
-            CreateGroupChatResponseGraphQLDto response = new CreateGroupChatResponseGraphQLDto();
-            response.setChatRoom(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
-            return response;
+            return new CreateGroupChatResponseGraphQLDto(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
         } catch (IllegalArgumentException e) {
             return new EmptyChatRoomError(e.getMessage());
         }
@@ -211,9 +208,8 @@ public class ChatRoomController {
         try {
             ChatRoomMember chatRoomMember =
                     chatRoomService.addChatRoomMember(input.chatRoomId(), input.userId(), principal);
-            AddChatRoomMemberResponseGraphQLDto response = new AddChatRoomMemberResponseGraphQLDto();
-            response.setMember(conversionService.convert(chatRoomMember, ChatRoomMemberGraphQLDto.class));
-            return response;
+            return new AddChatRoomMemberResponseGraphQLDto(
+                    conversionService.convert(chatRoomMember, ChatRoomMemberGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (DirectMessageNotAllowedException e) {
@@ -229,10 +225,7 @@ public class ChatRoomController {
         try {
             Optional<ChatRoomMember> chatRoomMember =
                     chatRoomService.removeChatRoomMember(input.chatRoomId(), input.userId(), principal);
-            RemoveChatRoomMemberResponseGraphQLDto response = new RemoveChatRoomMemberResponseGraphQLDto();
-            response.setChatRoomId(input.chatRoomId());
-            response.setUserId(input.userId());
-            return response;
+            return new RemoveChatRoomMemberResponseGraphQLDto(input.chatRoomId(), input.userId());
         } catch (ResourceNotFoundException e) {
             if ("chat-room".equals(e.getResourceName())) {
                 return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
@@ -256,9 +249,7 @@ public class ChatRoomController {
             @Argument RenameChatRoomInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             ChatRoom chatRoom = chatRoomService.renameChatRoom(input.chatRoomId(), input.name(), principal);
-            RenameChatRoomResponseGraphQLDto response = new RenameChatRoomResponseGraphQLDto();
-            response.setChatRoom(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
-            return response;
+            return new RenameChatRoomResponseGraphQLDto(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (DirectMessageNotAllowedException e) {
@@ -272,9 +263,7 @@ public class ChatRoomController {
             @Argument LeaveChatRoomInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             chatRoomService.leaveChatRoom(input.chatRoomId(), principal);
-            LeaveChatRoomResponseGraphQLDto response = new LeaveChatRoomResponseGraphQLDto();
-            response.setChatRoomId(input.chatRoomId());
-            return response;
+            return new LeaveChatRoomResponseGraphQLDto(input.chatRoomId());
         } catch (ResourceNotFoundException e) {
             if ("chat-room".equals(e.getResourceName())) {
                 return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
@@ -298,13 +287,11 @@ public class ChatRoomController {
         try {
             UpdateChatRoomMemberRoleResult result = chatRoomService.updateChatRoomMemberRole(
                     input.chatRoomId(), input.userId(), input.role(), principal);
-            UpdateChatRoomMemberRoleResponseGraphQLDto response = new UpdateChatRoomMemberRoleResponseGraphQLDto();
-            response.setMember(conversionService.convert(result.member(), ChatRoomMemberGraphQLDto.class));
-            if (result.previousOwner() != null) {
-                response.setPreviousOwner(
-                        conversionService.convert(result.previousOwner(), ChatRoomMemberGraphQLDto.class));
-            }
-            return response;
+            ChatRoomMemberGraphQLDto previousOwner = result.previousOwner() != null
+                    ? conversionService.convert(result.previousOwner(), ChatRoomMemberGraphQLDto.class)
+                    : null;
+            return new UpdateChatRoomMemberRoleResponseGraphQLDto(
+                    conversionService.convert(result.member(), ChatRoomMemberGraphQLDto.class), previousOwner);
         } catch (ResourceNotFoundException e) {
             if ("chat-room".equals(e.getResourceName())) {
                 return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
