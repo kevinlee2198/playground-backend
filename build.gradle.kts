@@ -50,7 +50,7 @@ dependencies {
 	}
 
 	// AWS
-	implementation(platform("software.amazon.awssdk:bom:2.41.23"))
+	implementation(platform("software.amazon.awssdk:bom:2.42.13"))
 	implementation("software.amazon.awssdk:s3")
 
 	developmentOnly("org.springframework.boot:spring-boot-devtools")
