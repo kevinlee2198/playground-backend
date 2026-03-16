@@ -194,6 +194,39 @@ type Query {
     last: Int
     before: String
   ): BasketballBoxScoreConnection!
+  """
+  Query and filter football offensive stats
+  """
+  footballOffensiveStats(
+    input: FootballOffensiveStatsFilterInput!
+    sort: [FootballOffensiveStatsSortInput!]
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): FootballOffensiveStatsConnection!
+  """
+  Query and filter football defensive stats
+  """
+  footballDefensiveStats(
+    input: FootballDefensiveStatsFilterInput!
+    sort: [FootballDefensiveStatsSortInput!]
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): FootballDefensiveStatsConnection!
+  """
+  Query and filter football special teams stats
+  """
+  footballSpecialTeamsStats(
+    input: FootballSpecialTeamsStatsFilterInput!
+    sort: [FootballSpecialTeamsStatsSortInput!]
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): FootballSpecialTeamsStatsConnection!
 }
 
 """
@@ -400,6 +433,48 @@ type Mutation {
   saveBasketballBoxScores(
     input: SaveBasketballBoxScoresInput!
   ): SaveBasketballBoxScoresResult!
+  """
+  Save offensive stats for a football game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveFootballOffensiveStats(
+    input: SaveFootballOffensiveStatsInput!
+  ): SaveFootballOffensiveStatsResult!
+  """
+  Save offensive stats for multiple players in a football game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveFootballOffensiveStatsBulk(
+    input: SaveFootballOffensiveStatsBulkInput!
+  ): SaveFootballOffensiveStatsBulkResult!
+  """
+  Save defensive stats for a football game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveFootballDefensiveStats(
+    input: SaveFootballDefensiveStatsInput!
+  ): SaveFootballDefensiveStatsResult!
+  """
+  Save defensive stats for multiple players in a football game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveFootballDefensiveStatsBulk(
+    input: SaveFootballDefensiveStatsBulkInput!
+  ): SaveFootballDefensiveStatsBulkResult!
+  """
+  Save special teams stats for a football game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveFootballSpecialTeamsStats(
+    input: SaveFootballSpecialTeamsStatsInput!
+  ): SaveFootballSpecialTeamsStatsResult!
+  """
+  Save special teams stats for multiple players in a football game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveFootballSpecialTeamsStatsBulk(
+    input: SaveFootballSpecialTeamsStatsBulkInput!
+  ): SaveFootballSpecialTeamsStatsBulkResult!
   """
   Request a presigned upload URL. Phase 1 of the upload flow.
   """
