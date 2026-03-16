@@ -48,6 +48,10 @@ Each module follows: `controller → service → repository → domain`
 - **Virtual threads**: Enabled (`spring.threads.virtual.enabled=true`)
 - **Spring Events**: Event-driven communication between modules (listeners in `core` and `statistic` modules)
 
+## Skills
+
+- **Adding a new sport type**: Use the `add-sport-type` skill (`.claude/skills/add-sport-type/`) for a step-by-step guide covering all ~20 files that need updating (enums, GraphQL schema, entities, sealed interfaces, repositories, services, converters, controllers, DTOs, migrations, statistics, Cerbos policies, tests).
+
 ## Key Patterns
 
 - **GraphQL-first**: Schemas in `src/main/resources/graphql/*.graphqls`
