@@ -98,6 +98,15 @@ public abstract class AbstractIntegrationTest {
     }
 
     /**
+     * Provisions a user by executing the {@code me} query, which triggers auto-creation
+     * of the user record from the JWT claims. Use this when a test needs a second (or third)
+     * user to already exist before the main action under test.
+     */
+    protected void provisionUser(HttpGraphQlTester tester) {
+        tester.document("query { me { id } }").execute().path("me.id").hasValue();
+    }
+
+    /**
      * Returns an {@link HttpGraphQlTester} with a Bearer token for the given user ID and username.
      * Stubs the mocked {@link JwtDecoder} to return the corresponding JWT.
      */

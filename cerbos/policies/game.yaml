@@ -25,8 +25,6 @@ resourcePolicy:
         - start
         - end
       effect: EFFECT_ALLOW
-      roles:
-        - user
       derivedRoles:
         - game_owner
         - game_editor
@@ -38,8 +36,6 @@ resourcePolicy:
         - remove_editor
         - transfer_ownership
       effect: EFFECT_ALLOW
-      roles:
-        - user
       derivedRoles:
         - game_owner
 
