@@ -16,8 +16,6 @@ resourcePolicy:
     - actions:
         - create
       effect: EFFECT_ALLOW
-      roles:
-        - user
       derivedRoles:
         - game_owner
         - game_editor
@@ -34,8 +32,6 @@ resourcePolicy:
     - actions:
         - update
       effect: EFFECT_ALLOW
-      roles:
-        - user
       derivedRoles:
         - game_owner
         - game_editor
@@ -52,8 +48,6 @@ resourcePolicy:
     - actions:
         - delete
       effect: EFFECT_ALLOW
-      roles:
-        - user
       derivedRoles:
         - game_owner
         - game_editor

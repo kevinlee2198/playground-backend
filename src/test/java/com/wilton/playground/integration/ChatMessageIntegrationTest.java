@@ -1,0 +1,259 @@
+package com.wilton.playground.integration;
+
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+
+class ChatMessageIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String USER1_ID = "chat-msg-user1";
+    private static final String USER2_ID = "chat-msg-user2";
+
+    private String createDirectMessageAndGetId(HttpGraphQlTester tester, String otherUserId) {
+        return tester.document("""
+                        mutation {
+                          createDirectMessage(input: { userId: "%s" }) {
+                            ... on CreateDirectMessageResponse {
+                              chatRoom { id }
+                            }
+                          }
+                        }
+                        """.formatted(otherUserId))
+                .execute()
+                .path("createDirectMessage.chatRoom.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private String sendTextMessageAndGetId(HttpGraphQlTester tester, String chatRoomId, String content) {
+        return tester.document("""
+                        mutation {
+                          sendChatMessage(input: {
+                            textMessage: { chatRoomId: %s, content: "%s" }
+                          }) {
+                            ... on SendChatMessageResponse {
+                              chatMessage {
+                                id
+                              }
+                            }
+                          }
+                        }
+                        """.formatted(chatRoomId, content))
+                .execute()
+                .path("sendChatMessage.chatMessage.id")
+                .entity(String.class)
+                .get();
+    }
+
+    @Nested
+    class SendMessage {
+
+        @Test
+        void sendTextMessage_returnsMessage() {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
+            HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
+            provisionUser(user2);
+
+            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID);
+
+            user1.document("""
+                            mutation {
+                              sendChatMessage(input: {
+                                textMessage: { chatRoomId: %s, content: "Hello!" }
+                              }) {
+                                ... on SendChatMessageResponse {
+                                  chatMessage {
+                                    ... on TextChatMessage {
+                                      id
+                                      content
+                                      user { id }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(chatRoomId))
+                    .execute()
+                    .path("sendChatMessage.chatMessage.content")
+                    .entity(String.class)
+                    .isEqualTo("Hello!")
+                    .path("sendChatMessage.chatMessage.user.id")
+                    .entity(String.class)
+                    .isEqualTo(USER1_ID);
+        }
+
+        @Test
+        void sendTextMessage_withReply() {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-reply");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-reply");
+            provisionUser(user2);
+
+            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-reply");
+            String messageId = sendTextMessageAndGetId(user1, chatRoomId, "Original message");
+
+            user2.document("""
+                            mutation {
+                              sendChatMessage(input: {
+                                textMessage: { chatRoomId: %s, content: "Reply!", replyToId: %s }
+                              }) {
+                                ... on SendChatMessageResponse {
+                                  chatMessage {
+                                    ... on TextChatMessage {
+                                      content
+                                      replyTo {
+                                        ... on TextChatMessage {
+                                          id
+                                          content
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(chatRoomId, messageId))
+                    .execute()
+                    .path("sendChatMessage.chatMessage.content")
+                    .entity(String.class)
+                    .isEqualTo("Reply!")
+                    .path("sendChatMessage.chatMessage.replyTo.id")
+                    .entity(String.class)
+                    .isEqualTo(messageId);
+        }
+    }
+
+    @Nested
+    class UpdateMessage {
+
+        @Test
+        void updateTextMessage_changesContent() {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-upd");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-upd");
+            provisionUser(user2);
+
+            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-upd");
+            String messageId = sendTextMessageAndGetId(user1, chatRoomId, "Original");
+
+            user1.document("""
+                            mutation {
+                              updateChatMessage(input: {
+                                textMessage: { id: %s, content: "Updated content" }
+                              }) {
+                                ... on UpdateChatMessageResponse {
+                                  chatMessage {
+                                    ... on TextChatMessage {
+                                      id
+                                      content
+                                      updatedDate
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(messageId))
+                    .execute()
+                    .path("updateChatMessage.chatMessage.content")
+                    .entity(String.class)
+                    .isEqualTo("Updated content")
+                    .path("updateChatMessage.chatMessage.updatedDate")
+                    .hasValue();
+        }
+    }
+
+    @Nested
+    class DeleteMessage {
+
+        @Test
+        void deleteChatMessage_softDeletes() {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-del");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-del");
+            provisionUser(user2);
+
+            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-del");
+            String messageId = sendTextMessageAndGetId(user1, chatRoomId, "To be deleted");
+
+            user1.document("""
+                            mutation {
+                              deleteChatMessage(input: { id: %s }) {
+                                ... on DeleteChatMessageResponse {
+                                  id
+                                }
+                              }
+                            }
+                            """.formatted(messageId))
+                    .execute()
+                    .path("deleteChatMessage.id")
+                    .entity(String.class)
+                    .isEqualTo(messageId);
+
+            // Query messages — deleted message should have null content and a deletedDate
+            user1.document("""
+                            query {
+                              chatRoom(id: %s) {
+                                chatMessages(last: 10) {
+                                  edges {
+                                    node {
+                                      ... on TextChatMessage {
+                                        id
+                                        content
+                                        deletedDate
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(chatRoomId))
+                    .execute()
+                    .path("chatRoom.chatMessages.edges[0].node.content")
+                    .valueIsNull()
+                    .path("chatRoom.chatMessages.edges[0].node.deletedDate")
+                    .hasValue();
+        }
+    }
+
+    @Nested
+    class ChatMessagesPagination {
+
+        @Test
+        void chatMessages_bottomUpPagination() {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-page");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-page");
+            provisionUser(user2);
+
+            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-page");
+
+            // Send 3 messages
+            sendTextMessageAndGetId(user1, chatRoomId, "Message 1");
+            sendTextMessageAndGetId(user1, chatRoomId, "Message 2");
+            sendTextMessageAndGetId(user1, chatRoomId, "Message 3");
+
+            // Query first 2 messages (ASC order — oldest first)
+            user1.document("""
+                            query {
+                              chatRoom(id: %s) {
+                                chatMessages(first: 2) {
+                                  edges {
+                                    node {
+                                      ... on TextChatMessage {
+                                        content
+                                      }
+                                    }
+                                  }
+                                  pageInfo {
+                                    hasNextPage
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(chatRoomId))
+                    .execute()
+                    .path("chatRoom.chatMessages.edges")
+                    .entityList(Object.class)
+                    .hasSize(2)
+                    .path("chatRoom.chatMessages.pageInfo.hasNextPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(true);
+        }
+    }
+}

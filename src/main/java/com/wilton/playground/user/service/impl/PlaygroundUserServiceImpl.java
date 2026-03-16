@@ -48,13 +48,13 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                             similarity(:query, COALESCE(u.last_name, '')),
                             similarity(:query, COALESCE(u.display_name, '')),
                             similarity(:query, COALESCE(u.username, ''))
-                        ) AS similarityScore,
-                        GREATEST(
+                        )::double precision AS similarityScore,
+                        (GREATEST(
                             similarity(:query, COALESCE(u.first_name, '')),
                             similarity(:query, COALESCE(u.last_name, '')),
                             similarity(:query, COALESCE(u.display_name, '')),
                             similarity(:query, COALESCE(u.username, ''))
-                        ) + CASE WHEN f.id IS NOT NULL THEN 0.3 ELSE 0.0 END AS weightedScore
+                        ) + CASE WHEN f.id IS NOT NULL THEN 0.3 ELSE 0.0 END)::double precision AS weightedScore
                     FROM playground_user u
                     LEFT JOIN friendship f ON (
                         (f.requester_id = :currentUserId AND f.addressee_id = u.id)
