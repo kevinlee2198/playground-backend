@@ -84,9 +84,7 @@ public class UserController {
             @Argument UpdateUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         UpdateUserRequest request = conversionService.convert(input, UpdateUserRequest.class);
         PlaygroundUser user = playgroundUserService.updateUser(request, principal);
-        UpdateUserResponseGraphQLDto response = new UpdateUserResponseGraphQLDto();
-        response.setUser(toCurrentUserDto(user, principal.email()));
-        return response;
+        return new UpdateUserResponseGraphQLDto(toCurrentUserDto(user, principal.email()));
     }
 
     private CurrentUserGraphQLDto toCurrentUserDto(PlaygroundUser user, String email) {
@@ -160,7 +158,7 @@ public class UserController {
     public Map<PlayerGraphQLDto, UserGraphQLDto> playerUser(
             List<PlayerGraphQLDto> players, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<String> userIds = players.stream()
-                .map(PlayerGraphQLDto::getUserId)
+                .map(PlayerGraphQLDto::userId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
@@ -177,9 +175,9 @@ public class UserController {
 
         Map<String, List<PlayerGraphQLDto>> playersByUserId = new HashMap<>();
         for (PlayerGraphQLDto player : players) {
-            if (player.getUserId() != null) {
+            if (player.userId() != null) {
                 playersByUserId
-                        .computeIfAbsent(player.getUserId(), unused -> new ArrayList<>())
+                        .computeIfAbsent(player.userId(), unused -> new ArrayList<>())
                         .add(player);
             } else {
                 response.put(player, null);
