@@ -16,6 +16,7 @@ import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import com.wilton.playground.user.service.dto.UserSearchResult;
+import com.wilton.playground.user.service.dto.event.UserCreatedApplicationEvent;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -26,6 +27,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -35,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher eventPublisher;
 
     private static final String SEARCH_USERS_QUERY = """
                     SELECT
@@ -85,9 +88,13 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
             .build();
 
     @Autowired
-    public PlaygroundUserServiceImpl(PlaygroundUserRepository playgroundUserRepository, EntityManager entityManager) {
+    public PlaygroundUserServiceImpl(
+            PlaygroundUserRepository playgroundUserRepository,
+            EntityManager entityManager,
+            ApplicationEventPublisher eventPublisher) {
         this.playgroundUserRepository = playgroundUserRepository;
         this.entityManager = entityManager;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -174,7 +181,9 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
         playgroundUser.setLastName(SecurityUtil.getPrincipalLastName(jwt));
         playgroundUser.setDisplayName(playgroundUser.getUsername());
 
-        return playgroundUserRepository.save(playgroundUser);
+        PlaygroundUser saved = playgroundUserRepository.save(playgroundUser);
+        eventPublisher.publishEvent(new UserCreatedApplicationEvent(saved.getId()));
+        return saved;
     }
 
     @Override
