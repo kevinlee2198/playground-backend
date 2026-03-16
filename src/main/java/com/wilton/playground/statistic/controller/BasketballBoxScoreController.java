@@ -110,9 +110,8 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
             BasketballBoxScoreSaveRequest request =
                     conversionService.convert(input, BasketballBoxScoreSaveRequest.class);
             BasketballBoxScore boxScore = basketballBoxScoreService.saveBoxScore(request, principal);
-            SaveBasketballBoxScoreResponseGraphQLDto response = new SaveBasketballBoxScoreResponseGraphQLDto();
-            response.setBasketballBoxScore(conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class));
-            return response;
+            return new SaveBasketballBoxScoreResponseGraphQLDto(
+                    conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidSportTypeException e) {
@@ -132,11 +131,9 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
                     .peek(req -> req.setGameId(gameId))
                     .collect(Collectors.toSet());
             List<BasketballBoxScore> boxScores = basketballBoxScoreService.saveBoxScores(saveRequests, principal);
-            SaveBasketballBoxScoresResponseGraphQLDto response = new SaveBasketballBoxScoresResponseGraphQLDto();
-            response.setBasketballBoxScores(boxScores.stream()
+            return new SaveBasketballBoxScoresResponseGraphQLDto(boxScores.stream()
                     .map(boxScore -> conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class))
                     .toList());
-            return response;
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidSportTypeException e) {

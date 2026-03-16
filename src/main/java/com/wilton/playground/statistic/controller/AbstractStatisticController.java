@@ -78,7 +78,7 @@ public abstract class AbstractStatisticController {
 
         if (blockedUserContext != null) {
             response.replaceAll((key, player) -> {
-                if (player != null && player.getUserId() != null && blockedUserContext.isBlocked(player.getUserId())) {
+                if (player != null && player.userId() != null && blockedUserContext.isBlocked(player.userId())) {
                     return player.withFieldsRedacted();
                 }
                 return player;
