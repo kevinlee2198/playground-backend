@@ -150,6 +150,33 @@ class UserIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class SearchUsers {
+
+        private static final String USER1_ID = "user-search-user1";
+        private static final String USER2_ID = "user-search-user2";
+
+        @Test
+        void searchUsers_findsByUsername() {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_ID, "searchalpha");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_ID, "searchbeta");
+            provisionUser(user1);
+            provisionUser(user2);
+
+            user1.document("""
+                            query {
+                              searchUsers(input: { query: "searchb" }, first: 10) {
+                                edges { node { id username } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("searchUsers.edges[0].node.username")
+                    .entity(String.class)
+                    .isEqualTo("searchbeta");
+        }
+    }
+
+    @Nested
     class UserPlayerBatchMapping {
 
         private static final String USER_ID = "user-player-batch";
