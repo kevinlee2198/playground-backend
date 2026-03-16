@@ -156,7 +156,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         void addPlayerToTeamInstance_thenVerifyRoster() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-roster-add");
 
-            String playerId = createPlayerAndGetId(tester);
+            String playerId = getPlayerIdForUser(tester);
             String gameId = createBasketball5v5GameAndGetId(tester);
             String teamInstanceId = addTeamInstanceAndGetId(tester, gameId, "Team Beta");
 
@@ -194,7 +194,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         void removePlayerFromTeamInstance_updatesRoster() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-roster-remove");
 
-            String playerId = createPlayerAndGetId(tester);
+            String playerId = getPlayerIdForUser(tester);
             String gameId = createBasketball5v5GameAndGetId(tester);
             String teamInstanceId = addTeamInstanceAndGetId(tester, gameId, "Team Gamma");
             addPlayerToTeamInstance(tester, teamInstanceId, playerId);
@@ -239,7 +239,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         void addIndividualParticipant_returnsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            String playerId = createPlayerAndGetId(tester);
+            String playerId = getPlayerIdForUser(tester);
             String gameId = createTennisSinglesGameAndGetId(tester);
 
             tester.document("""
@@ -277,7 +277,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         void addIndividualParticipant_duplicatePlayer_returnsError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-dup");
 
-            String playerId = createPlayerAndGetId(tester);
+            String playerId = getPlayerIdForUser(tester);
             String gameId = createTennisSinglesGameAndGetId(tester);
             addIndividualParticipantAndGetId(tester, gameId, playerId);
 
@@ -404,7 +404,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         @Test
         void addTeamInstance_toSinglesGame_returnsInvalidParticipantTypeError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
-            createPlayerAndGetId(tester);
+            getPlayerIdForUser(tester);
 
             String gameId = createTennisSinglesGameAndGetId(tester);
 

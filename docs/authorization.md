@@ -71,14 +71,15 @@ Derived roles are computed per-request based on the relationship between the aut
 
 ## Player Profile
 
-A player profile represents a user's identity in games.
+A player profile represents a user's identity in games. Players are **auto-created** when a user is first provisioned — there is no `createPlayer` or `deletePlayer` mutation. Every user always has exactly one player.
 
 | Operation | Who Can Do It | GraphQL |
 |---|---|---|
-| Create | Any authenticated user (one per user) | `createPlayer` |
-| Read (direct query) | Any user or anonymous | `player(id)`, `currentPlayer` |
-| Update | Owner only (via system `owner` role) | `updatePlayer` |
-| Delete | Owner only (via system `owner` role) | `deletePlayer` |
+| Read (direct query) | Any user or anonymous | `player(id)` |
+| Read (own, via current user) | Any authenticated user | `me { player { ... } }` |
+| Update (own) | Owner only (via `self` derived role) | `updatePlayer` |
+
+`updatePlayer` always operates on the current user's player — no player ID is required in the input.
 
 For blocking behavior on player reads, see [Blocking Behavior by Query](#blocking-behavior-by-query).
 
@@ -347,7 +348,7 @@ This section documents the **exact behavior** for every query and nested field w
 - This is a social content query (direct profile lookup), so the blocked player is invisible
 - Anonymous (unauthenticated) users see the full player — blocking only applies to authenticated viewers
 
-**`currentPlayer`** — Current user's own player
+**`me { player { ... } }`** — Current user's own player (via `CurrentUser`)
 - **Behavior:** Always returns the full unredacted player. Blocking never affects your own data.
 
 #### User Queries
@@ -481,7 +482,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | Query / Context | Behavior |
 |---|---|
 | `player(id)` | **Hidden** — returns `null` for blocked players |
-| `currentPlayer` | **Unaffected** — always returns your own full player |
+| `me { player }` | **Unaffected** — always returns your own full player |
 | `user(id)` / `user(username)` | **Hidden** — returns `null` for blocked users |
 | `searchUsers` | **Hidden** — blocked users excluded from results |
 | `game(id)` | **Unaffected** — always returns the game |

@@ -122,10 +122,6 @@ type Query {
   """
   player(id: ID!): Player
   """
-  Get the player for the current logged-in user
-  """
-  currentPlayer: Player
-  """
   Get a game by ID
   """
   game(id: ID!): Game
@@ -210,17 +206,9 @@ type Mutation {
   """
   updateUser(input: UpdateUserInput!): UpdateUserResult!
   """
-  Create a new player.
+  Update the current user's player profile.
   """
-  createPlayer(input: CreatePlayerInput!): CreatePlayerResult!
-  """
-  Update an existing player.
-  """
-  updatePlayer(input: UpdatePlayerInput!): UpdatePlayerResult!
-  """
-  Delete a player.
-  """
-  deletePlayer(input: DeletePlayerInput!): DeletePlayerResult!
+  updatePlayer(input: UpdatePlayerInput!): UpdatePlayerResponse!
   """
   Create a game.
   """

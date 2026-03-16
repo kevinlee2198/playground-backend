@@ -107,20 +107,13 @@ public abstract class AbstractIntegrationTest {
     }
 
     /**
-     * Creates a player with default fields and returns its ID.
+     * Returns the player ID for the authenticated user.
+     * Players are auto-created with users, so this always succeeds for provisioned users.
      */
-    protected String createPlayerAndGetId(HttpGraphQlTester tester) {
-        return tester.document("""
-                        mutation {
-                          createPlayer(input: { age: 25 }) {
-                            ... on CreatePlayerResponse {
-                              player { id }
-                            }
-                          }
-                        }
-                        """)
+    protected String getPlayerIdForUser(HttpGraphQlTester tester) {
+        return tester.document("query { me { player { id } } }")
                 .execute()
-                .path("createPlayer.player.id")
+                .path("me.player.id")
                 .entity(String.class)
                 .get();
     }

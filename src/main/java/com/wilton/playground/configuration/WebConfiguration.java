@@ -10,7 +10,6 @@ import com.wilton.playground.core.controller.converter.BasketballGameMetadataToB
 import com.wilton.playground.core.controller.converter.BasketballIndividualMetadataToBasketballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.BasketballTeamMetadataToBasketballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.CreateGameInputGraphQLDtoToCreateGameRequest;
-import com.wilton.playground.core.controller.converter.CreatePlayerInputGraphQLDtoToCreatePlayerRequest;
 import com.wilton.playground.core.controller.converter.EndLivestreamInputGraphQLDtoToEndLivestreamRequest;
 import com.wilton.playground.core.controller.converter.FootballGameMetadataToFootballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.FootballIndividualMetadataToFootballParticipantMetadataGraphQLDto;
@@ -88,7 +87,6 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new CreateDirectMessageInputGraphQLDtoToCreateDirectMessageRequest());
         registry.addConverter(new CreateGameInputGraphQLDtoToCreateGameRequest());
         registry.addConverter(new CreateGroupChatInputGraphQLDtoToCreateGroupChatRequest());
-        registry.addConverter(new CreatePlayerInputGraphQLDtoToCreatePlayerRequest());
         registry.addConverter(new EndLivestreamInputGraphQLDtoToEndLivestreamRequest());
         registry.addConverter(new FootballGameMetadataToFootballGameMetadataGraphQLDto());
         registry.addConverter(new FootballIndividualMetadataToFootballParticipantMetadataGraphQLDto());

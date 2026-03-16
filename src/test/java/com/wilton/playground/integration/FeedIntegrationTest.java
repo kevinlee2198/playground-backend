@@ -38,7 +38,7 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
 
             makeFriends(user1, USER1_ID, user2, USER2_ID);
 
-            String playerId = createPlayerAndGetId(user2);
+            String playerId = getPlayerIdForUser(user2);
             String gameId = createTennisSinglesGameAndGetId(user2);
             addIndividualParticipant(user2, gameId, playerId);
 
@@ -67,7 +67,7 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             provisionUser(user3);
 
             // user3 creates game and joins as participant — but is NOT user1's friend
-            String playerId = createPlayerAndGetId(user3);
+            String playerId = getPlayerIdForUser(user3);
             String gameId = createTennisSinglesGameAndGetId(user3);
             addIndividualParticipant(user3, gameId, playerId);
 

@@ -10,7 +10,6 @@ public class UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest
     @Override
     public @Nullable UpdatePlayerRequest convert(UpdatePlayerInputGraphQLDto source) {
         UpdatePlayerRequest destination = new UpdatePlayerRequest();
-        destination.setId(source.id());
         destination.setAge(source.age());
         destination.setHeight(source.height());
         destination.setWeight(source.weight());

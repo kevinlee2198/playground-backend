@@ -3,20 +3,11 @@ package com.wilton.playground.core.service.dto;
 import org.springframework.graphql.data.ArgumentValue;
 
 public class UpdatePlayerRequest {
-    private Long id;
     private ArgumentValue<Integer> age = ArgumentValue.omitted();
     private ArgumentValue<Float> height = ArgumentValue.omitted();
     private ArgumentValue<Float> weight = ArgumentValue.omitted();
 
     public UpdatePlayerRequest() {}
-
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
-    }
 
     public ArgumentValue<Integer> getAge() {
         return age;

@@ -8,7 +8,7 @@ type User implements Node {
     lastName: String!
     displayName: String!
     biography: String
-    player: Player
+    player: Player!
     friendship: Friendship
     """
     The user's profile picture. Null if no profile picture has been set.
@@ -27,7 +27,7 @@ type CurrentUser implements Node {
     displayName: String!
     biography: String
     email: String!
-    player: Player
+    player: Player!
     """
     The user's profile picture. Null if no profile picture has been set.
     """
