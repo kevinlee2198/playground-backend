@@ -1,0 +1,146 @@
+package com.wilton.playground.statistic.controller;
+
+import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.InvalidSportTypeError;
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
+import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.PlayerService;
+import com.wilton.playground.statistic.controller.dto.FootballOffensiveStatsFilterInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.FootballOffensiveStatsGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.FootballOffensiveStatsSortInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveFootballOffensiveStatsBulkInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveFootballOffensiveStatsBulkResponseGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveFootballOffensiveStatsInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveFootballOffensiveStatsResponseGraphQLDto;
+import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
+import com.wilton.playground.statistic.exception.InvalidSportTypeException;
+import com.wilton.playground.statistic.service.FootballOffensiveStatsService;
+import com.wilton.playground.statistic.service.dto.FootballOffensiveStatsSaveRequest;
+import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class FootballOffensiveStatsController extends AbstractStatisticController {
+    private final FootballOffensiveStatsService footballOffensiveStatsService;
+
+    @Autowired
+    public FootballOffensiveStatsController(
+            FootballOffensiveStatsService footballOffensiveStatsService,
+            PlayerService playerService,
+            GameService gameService,
+            GameMetadataService gameMetadataService,
+            ConversionService conversionService) {
+        super(playerService, gameService, gameMetadataService, conversionService);
+        this.footballOffensiveStatsService = footballOffensiveStatsService;
+    }
+
+    @QueryMapping
+    public Window<FootballOffensiveStatsGraphQLDto> footballOffensiveStats(
+            @Argument FootballOffensiveStatsFilterInputGraphQLDto input,
+            @Argument List<FootballOffensiveStatsSortInputGraphQLDto> sort,
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        if ((input.gameIds() == null || input.gameIds().isEmpty())
+                && (input.playerIds() == null || input.playerIds().isEmpty())) {
+            throw new IllegalArgumentException("At least one of gameIds or playerIds must be provided");
+        }
+
+        Sort sortObj = buildSort(sort);
+        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+
+        Window<FootballOffensiveStats> stats = footballOffensiveStatsService.getStats(
+                input.gameIds(),
+                input.playerIds(),
+                new Scrollable(position, limit, sortObj),
+                principal,
+                blockedUserContext);
+        return stats.map(s -> conversionService.convert(s, FootballOffensiveStatsGraphQLDto.class));
+    }
+
+    @BatchMapping(typeName = "FootballOffensiveStats", field = "player")
+    public Map<FootballOffensiveStatsGraphQLDto, PlayerGraphQLDto> player(
+            List<FootballOffensiveStatsGraphQLDto> statDtos,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return super.batchMapPlayer(statDtos, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "FootballOffensiveStats", field = "game")
+    public Map<FootballOffensiveStatsGraphQLDto, GameGraphQLDto> game(
+            List<FootballOffensiveStatsGraphQLDto> statDtos,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return super.batchMapGame(statDtos, principal);
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object saveFootballOffensiveStats(
+            @Argument SaveFootballOffensiveStatsInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            FootballOffensiveStatsSaveRequest request =
+                    conversionService.convert(input, FootballOffensiveStatsSaveRequest.class);
+            FootballOffensiveStats stats = footballOffensiveStatsService.saveStats(request, principal);
+            SaveFootballOffensiveStatsResponseGraphQLDto response = new SaveFootballOffensiveStatsResponseGraphQLDto();
+            response.setFootballOffensiveStats(
+                    conversionService.convert(stats, FootballOffensiveStatsGraphQLDto.class));
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (InvalidSportTypeException e) {
+            return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
+        }
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object saveFootballOffensiveStatsBulk(
+            @Argument SaveFootballOffensiveStatsBulkInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            Long gameId = input.gameId();
+            Set<FootballOffensiveStatsSaveRequest> saveRequests = input.offensiveStats().stream()
+                    .map(dto -> conversionService.convert(dto, FootballOffensiveStatsSaveRequest.class))
+                    .peek(req -> req.setGameId(gameId))
+                    .collect(Collectors.toSet());
+            List<FootballOffensiveStats> statsList =
+                    footballOffensiveStatsService.saveStatsBulk(saveRequests, principal);
+            SaveFootballOffensiveStatsBulkResponseGraphQLDto response =
+                    new SaveFootballOffensiveStatsBulkResponseGraphQLDto();
+            response.setOffensiveStats(statsList.stream()
+                    .map(s -> conversionService.convert(s, FootballOffensiveStatsGraphQLDto.class))
+                    .toList());
+            return response;
+        } catch (ResourceNotFoundException e) {
+            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (InvalidSportTypeException e) {
+            return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
+        }
+    }
+}
