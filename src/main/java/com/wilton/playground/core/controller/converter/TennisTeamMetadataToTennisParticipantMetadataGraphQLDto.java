@@ -15,11 +15,8 @@ public class TennisTeamMetadataToTennisParticipantMetadataGraphQLDto
 
     @Override
     public @Nullable TennisParticipantMetadataGraphQLDto convert(TennisTeamMetadata source) {
-        TennisParticipantMetadataGraphQLDto destination = new TennisParticipantMetadataGraphQLDto();
-        destination.setSetsWon(source.getSetsWon());
         List<TennisSetScoreGraphQLDto> sets =
                 source.getSets().stream().map(setScoreConverter::convert).toList();
-        destination.setSets(sets);
-        return destination;
+        return new TennisParticipantMetadataGraphQLDto(source.getSetsWon(), sets);
     }
 }

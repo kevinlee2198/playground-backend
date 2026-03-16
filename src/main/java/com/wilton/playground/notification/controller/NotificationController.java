@@ -84,11 +84,9 @@ public class NotificationController {
     public Object readNotifications(
             @Argument ReadNotificationsInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         List<Notification> notifications = notificationService.readNotifications(input.ids(), principal);
-        ReadNotificationsResponseGraphQLDto response = new ReadNotificationsResponseGraphQLDto();
-        response.setNotifications(notifications.stream()
+        return new ReadNotificationsResponseGraphQLDto(notifications.stream()
                 .map(notification -> conversionService.convert(notification, NotificationGraphQLDto.class))
                 .toList());
-        return response;
     }
 
     @BatchMapping(typeName = "FriendRequestReceivedNotification", field = "sender")

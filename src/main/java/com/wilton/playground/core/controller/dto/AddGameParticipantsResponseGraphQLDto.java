@@ -2,14 +2,4 @@ package com.wilton.playground.core.controller.dto;
 
 import java.util.List;
 
-public class AddGameParticipantsResponseGraphQLDto {
-    private List<GameParticipantGraphQLDto> participants;
-
-    public List<GameParticipantGraphQLDto> getParticipants() {
-        return participants;
-    }
-
-    public void setParticipants(List<GameParticipantGraphQLDto> participants) {
-        this.participants = participants;
-    }
-}
+public record AddGameParticipantsResponseGraphQLDto(List<GameParticipantGraphQLDto> participants) {}

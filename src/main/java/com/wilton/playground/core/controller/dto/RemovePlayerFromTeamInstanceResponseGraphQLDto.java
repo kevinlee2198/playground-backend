@@ -1,13 +1,3 @@
 package com.wilton.playground.core.controller.dto;
 
-public class RemovePlayerFromTeamInstanceResponseGraphQLDto {
-    private TeamInstanceGraphQLDto teamInstance;
-
-    public TeamInstanceGraphQLDto getTeamInstance() {
-        return teamInstance;
-    }
-
-    public void setTeamInstance(TeamInstanceGraphQLDto teamInstance) {
-        this.teamInstance = teamInstance;
-    }
-}
+public record RemovePlayerFromTeamInstanceResponseGraphQLDto(TeamInstanceGraphQLDto teamInstance) {}

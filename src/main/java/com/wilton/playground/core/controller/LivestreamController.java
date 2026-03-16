@@ -69,9 +69,8 @@ public class LivestreamController {
         try {
             Livestream livestream = livestreamService.startLivestream(
                     conversionService.convert(input, StartLivestreamRequest.class), playgroundPrincipal);
-            StartLivestreamResponseGraphQLDto response = new StartLivestreamResponseGraphQLDto();
-            response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
-            return response;
+            return new StartLivestreamResponseGraphQLDto(
+                    conversionService.convert(livestream, LivestreamGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             if ("game".equals(e.getResourceName())) {
                 return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
@@ -88,9 +87,8 @@ public class LivestreamController {
         try {
             Livestream livestream = livestreamService.endLivestream(
                     conversionService.convert(input, EndLivestreamRequest.class), playgroundPrincipal);
-            EndLivestreamResponseGraphQLDto response = new EndLivestreamResponseGraphQLDto();
-            response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
-            return response;
+            return new EndLivestreamResponseGraphQLDto(
+                    conversionService.convert(livestream, LivestreamGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new LivestreamNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         }
@@ -104,9 +102,8 @@ public class LivestreamController {
         try {
             Livestream livestream = livestreamService.updateLivestream(
                     conversionService.convert(input, UpdateLivestreamRequest.class), playgroundPrincipal);
-            UpdateLivestreamResponseGraphQLDto response = new UpdateLivestreamResponseGraphQLDto();
-            response.setLivestream(conversionService.convert(livestream, LivestreamGraphQLDto.class));
-            return response;
+            return new UpdateLivestreamResponseGraphQLDto(
+                    conversionService.convert(livestream, LivestreamGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new LivestreamNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         }

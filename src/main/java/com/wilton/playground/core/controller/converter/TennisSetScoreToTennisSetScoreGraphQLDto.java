@@ -8,9 +8,6 @@ import org.springframework.core.convert.converter.Converter;
 public class TennisSetScoreToTennisSetScoreGraphQLDto implements Converter<TennisSetScore, TennisSetScoreGraphQLDto> {
     @Override
     public @Nullable TennisSetScoreGraphQLDto convert(TennisSetScore source) {
-        TennisSetScoreGraphQLDto destination = new TennisSetScoreGraphQLDto();
-        destination.setGamesWon(source.getGamesWon());
-        destination.setTiebreakPoints(source.getTiebreakPoints());
-        return destination;
+        return new TennisSetScoreGraphQLDto(source.getGamesWon(), source.getTiebreakPoints());
     }
 }

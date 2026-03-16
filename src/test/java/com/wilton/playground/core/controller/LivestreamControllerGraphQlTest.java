@@ -89,12 +89,15 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
         livestream.setStatus(LivestreamStatus.LIVE);
         livestream.setStreamUrl(URI.create("https://youtube.com/live/abc"));
 
-        LivestreamGraphQLDto livestreamDto = new LivestreamGraphQLDto();
-        livestreamDto.setId(10L);
-        livestreamDto.setProvider(LivestreamProvider.YOUTUBE);
-        livestreamDto.setTitle("My Stream");
-        livestreamDto.setStatus(LivestreamStatus.LIVE);
-        livestreamDto.setStreamUrl(URI.create("https://youtube.com/live/abc"));
+        LivestreamGraphQLDto livestreamDto = new LivestreamGraphQLDto(
+                10L,
+                null,
+                null,
+                LivestreamProvider.YOUTUBE,
+                "My Stream",
+                null,
+                URI.create("https://youtube.com/live/abc"),
+                LivestreamStatus.LIVE);
 
         Window<Livestream> livestreamsWindow = Window.from(List.of(livestream), ScrollPosition::offset, false);
 
@@ -160,12 +163,15 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
         livestream.setStatus(LivestreamStatus.LIVE);
         livestream.setStreamUrl(URI.create("https://youtube.com/live/abc"));
 
-        LivestreamGraphQLDto livestreamDto = new LivestreamGraphQLDto();
-        livestreamDto.setId(20L);
-        livestreamDto.setProvider(LivestreamProvider.YOUTUBE);
-        livestreamDto.setTitle("My Stream");
-        livestreamDto.setStatus(LivestreamStatus.LIVE);
-        livestreamDto.setStreamUrl(URI.create("https://youtube.com/live/abc"));
+        LivestreamGraphQLDto livestreamDto = new LivestreamGraphQLDto(
+                20L,
+                null,
+                null,
+                LivestreamProvider.YOUTUBE,
+                "My Stream",
+                null,
+                URI.create("https://youtube.com/live/abc"),
+                LivestreamStatus.LIVE);
 
         when(conversionService.convert(any(), eq(StartLivestreamRequest.class)))
                 .thenReturn(new StartLivestreamRequest());
@@ -259,12 +265,15 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
         livestream.setStatus(LivestreamStatus.COMPLETE);
         livestream.setStreamUrl(URI.create("https://twitch.tv/live/xyz"));
 
-        LivestreamGraphQLDto livestreamDto = new LivestreamGraphQLDto();
-        livestreamDto.setId(30L);
-        livestreamDto.setProvider(LivestreamProvider.TWITCH);
-        livestreamDto.setTitle("Twitch Stream");
-        livestreamDto.setStatus(LivestreamStatus.COMPLETE);
-        livestreamDto.setStreamUrl(URI.create("https://twitch.tv/live/xyz"));
+        LivestreamGraphQLDto livestreamDto = new LivestreamGraphQLDto(
+                30L,
+                null,
+                null,
+                LivestreamProvider.TWITCH,
+                "Twitch Stream",
+                null,
+                URI.create("https://twitch.tv/live/xyz"),
+                LivestreamStatus.COMPLETE);
 
         when(conversionService.convert(any(), eq(EndLivestreamRequest.class))).thenReturn(new EndLivestreamRequest());
         when(livestreamService.endLivestream(any(EndLivestreamRequest.class), eq(principal)))
@@ -317,12 +326,15 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
         livestream.setStatus(LivestreamStatus.LIVE);
         livestream.setStreamUrl(URI.create("https://youtube.com/live/def"));
 
-        LivestreamGraphQLDto livestreamDto = new LivestreamGraphQLDto();
-        livestreamDto.setId(40L);
-        livestreamDto.setProvider(LivestreamProvider.YOUTUBE);
-        livestreamDto.setTitle("Updated Title");
-        livestreamDto.setStatus(LivestreamStatus.LIVE);
-        livestreamDto.setStreamUrl(URI.create("https://youtube.com/live/def"));
+        LivestreamGraphQLDto livestreamDto = new LivestreamGraphQLDto(
+                40L,
+                null,
+                null,
+                LivestreamProvider.YOUTUBE,
+                "Updated Title",
+                null,
+                URI.create("https://youtube.com/live/def"),
+                LivestreamStatus.LIVE);
 
         when(conversionService.convert(any(), eq(UpdateLivestreamRequest.class)))
                 .thenReturn(new UpdateLivestreamRequest());

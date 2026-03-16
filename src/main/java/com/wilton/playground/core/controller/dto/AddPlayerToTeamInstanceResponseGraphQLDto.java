@@ -1,13 +1,3 @@
 package com.wilton.playground.core.controller.dto;
 
-public class AddPlayerToTeamInstanceResponseGraphQLDto {
-    private TeamInstanceGraphQLDto teamInstance;
-
-    public TeamInstanceGraphQLDto getTeamInstance() {
-        return teamInstance;
-    }
-
-    public void setTeamInstance(TeamInstanceGraphQLDto teamInstance) {
-        this.teamInstance = teamInstance;
-    }
-}
+public record AddPlayerToTeamInstanceResponseGraphQLDto(TeamInstanceGraphQLDto teamInstance) {}

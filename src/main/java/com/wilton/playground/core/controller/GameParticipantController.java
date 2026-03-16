@@ -162,9 +162,7 @@ public class GameParticipantController {
                 dto.setSportType(getSportType(input.teamInstance().gameId(), principal));
                 participant = dto;
             }
-            AddGameParticipantResponseGraphQLDto response = new AddGameParticipantResponseGraphQLDto();
-            response.setParticipant(participant);
-            return response;
+            return new AddGameParticipantResponseGraphQLDto(participant);
         } catch (ResourceNotFoundException e) {
             return mapParticipantResourceNotFound(e);
         } catch (IllegalArgumentException e) {
@@ -214,9 +212,7 @@ public class GameParticipantController {
                     participants.add(dto);
                 }
             }
-            AddGameParticipantsResponseGraphQLDto response = new AddGameParticipantsResponseGraphQLDto();
-            response.setParticipants(participants);
-            return response;
+            return new AddGameParticipantsResponseGraphQLDto(participants);
         } catch (ResourceNotFoundException e) {
             return mapParticipantResourceNotFound(e);
         } catch (IllegalArgumentException e) {
@@ -249,9 +245,7 @@ public class GameParticipantController {
                 dto.setSportType(getSportType(individualParticipant.getGame().getId(), principal));
                 participant = dto;
             }
-            UpdateGameParticipantResponseGraphQLDto response = new UpdateGameParticipantResponseGraphQLDto();
-            response.setParticipant(participant);
-            return response;
+            return new UpdateGameParticipantResponseGraphQLDto(participant);
         } catch (ResourceNotFoundException e) {
             return mapUpdateParticipantResourceNotFound(e);
         }
@@ -303,9 +297,7 @@ public class GameParticipantController {
                         })
                         .forEach(participants::add);
             }
-            UpdateGameParticipantsResponseGraphQLDto response = new UpdateGameParticipantsResponseGraphQLDto();
-            response.setParticipants(participants);
-            return response;
+            return new UpdateGameParticipantsResponseGraphQLDto(participants);
         } catch (ResourceNotFoundException e) {
             return mapUpdateParticipantResourceNotFound(e);
         }
@@ -321,9 +313,7 @@ public class GameParticipantController {
                     gameParticipantService.addPlayerToTeamInstance(input.teamInstanceId(), input.playerId(), principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
             dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
-            AddPlayerToTeamInstanceResponseGraphQLDto response = new AddPlayerToTeamInstanceResponseGraphQLDto();
-            response.setTeamInstance(dto);
-            return response;
+            return new AddPlayerToTeamInstanceResponseGraphQLDto(dto);
         } catch (ResourceNotFoundException e) {
             return switch (e.getResourceName()) {
                 case "team-instance" -> new TeamInstanceNotFoundError(e.getMessage(), (Long) e.getFieldValue());
@@ -343,9 +333,7 @@ public class GameParticipantController {
                     input.teamInstanceId(), input.playerIds(), principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
             dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
-            AddPlayersToTeamInstanceResponseGraphQLDto response = new AddPlayersToTeamInstanceResponseGraphQLDto();
-            response.setTeamInstance(dto);
-            return response;
+            return new AddPlayersToTeamInstanceResponseGraphQLDto(dto);
         } catch (ResourceNotFoundException e) {
             return switch (e.getResourceName()) {
                 case "team-instance" -> new TeamInstanceNotFoundError(e.getMessage(), (Long) e.getFieldValue());
@@ -365,10 +353,7 @@ public class GameParticipantController {
                     input.teamInstanceId(), input.playerId(), principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
             dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
-            RemovePlayerFromTeamInstanceResponseGraphQLDto response =
-                    new RemovePlayerFromTeamInstanceResponseGraphQLDto();
-            response.setTeamInstance(dto);
-            return response;
+            return new RemovePlayerFromTeamInstanceResponseGraphQLDto(dto);
         } catch (ResourceNotFoundException e) {
             return switch (e.getResourceName()) {
                 case "team-instance" -> new TeamInstanceNotFoundError(e.getMessage(), (Long) e.getFieldValue());
@@ -388,10 +373,7 @@ public class GameParticipantController {
                     input.teamInstanceId(), input.playerIds(), principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
             dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
-            RemovePlayersFromTeamInstanceResponseGraphQLDto response =
-                    new RemovePlayersFromTeamInstanceResponseGraphQLDto();
-            response.setTeamInstance(dto);
-            return response;
+            return new RemovePlayersFromTeamInstanceResponseGraphQLDto(dto);
         } catch (ResourceNotFoundException e) {
             return switch (e.getResourceName()) {
                 case "team-instance" -> new TeamInstanceNotFoundError(e.getMessage(), (Long) e.getFieldValue());
@@ -421,9 +403,7 @@ public class GameParticipantController {
                     id = deleted.get().getId();
                 }
             }
-            RemoveGameParticipantResponseGraphQLDto response = new RemoveGameParticipantResponseGraphQLDto();
-            response.setId(id);
-            return response;
+            return new RemoveGameParticipantResponseGraphQLDto(id);
         } catch (ResourceNotFoundException e) {
             return switch (e.getResourceName()) {
                 case "game" -> new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
@@ -449,9 +429,7 @@ public class GameParticipantController {
                         input.teamInstances().ids(), principal);
                 ids.addAll(deleted.stream().map(TeamInstance::getId).toList());
             }
-            RemoveGameParticipantsResponseGraphQLDto response = new RemoveGameParticipantsResponseGraphQLDto();
-            response.setIds(ids);
-            return response;
+            return new RemoveGameParticipantsResponseGraphQLDto(ids);
         } catch (ResourceNotFoundException e) {
             return switch (e.getResourceName()) {
                 case "game" -> new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
@@ -520,7 +498,7 @@ public class GameParticipantController {
 
         if (blockedUserContext != null) {
             response.replaceAll((key, player) -> {
-                if (player != null && player.getUserId() != null && blockedUserContext.isBlocked(player.getUserId())) {
+                if (player != null && player.userId() != null && blockedUserContext.isBlocked(player.userId())) {
                     return player.withFieldsRedacted();
                 }
                 return player;
@@ -623,7 +601,7 @@ public class GameParticipantController {
         if (blockedUserContext != null) {
             result.replaceAll((key, playerList) -> playerList.stream()
                     .map(player -> {
-                        if (player.getUserId() != null && blockedUserContext.isBlocked(player.getUserId())) {
+                        if (player.userId() != null && blockedUserContext.isBlocked(player.userId())) {
                             return player.withFieldsRedacted();
                         }
                         return player;

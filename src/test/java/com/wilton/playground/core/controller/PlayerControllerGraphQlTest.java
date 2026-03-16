@@ -35,10 +35,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         Player player = new Player();
         player.setId(1L);
 
-        PlayerGraphQLDto dto = new PlayerGraphQLDto();
-        dto.setId(1L);
-        dto.setAge(25);
-        dto.setUserId("some-user");
+        PlayerGraphQLDto dto = new PlayerGraphQLDto(1L, 25, null, null, "some-user");
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
@@ -70,9 +67,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         Player player = new Player();
         player.setId(1L);
 
-        PlayerGraphQLDto dto = new PlayerGraphQLDto();
-        dto.setId(1L);
-        dto.setUserId("blocked-user");
+        PlayerGraphQLDto dto = new PlayerGraphQLDto(1L, null, null, null, "blocked-user");
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
@@ -99,9 +94,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
         Player player = new Player();
         player.setId(20L);
 
-        PlayerGraphQLDto playerDto = new PlayerGraphQLDto();
-        playerDto.setId(20L);
-        playerDto.setAge(28);
+        PlayerGraphQLDto playerDto = new PlayerGraphQLDto(20L, 28, null, null, null);
 
         when(conversionService.convert(any(), eq(UpdatePlayerRequest.class))).thenReturn(null);
         when(playerService.updatePlayer(any(), eq(principal))).thenReturn(player);

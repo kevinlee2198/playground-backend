@@ -8,11 +8,7 @@ import org.springframework.core.convert.converter.Converter;
 public class ChatRoomMemberToChatRoomMemberGraphQLDto implements Converter<ChatRoomMember, ChatRoomMemberGraphQLDto> {
     @Override
     public @Nullable ChatRoomMemberGraphQLDto convert(ChatRoomMember source) {
-        ChatRoomMemberGraphQLDto destination = new ChatRoomMemberGraphQLDto();
-        destination.setId(source.getId());
-        destination.setUserId(source.getUser().getId());
-        destination.setRole(source.getRole());
-        destination.setJoinedDate(source.getCreatedDate());
-        return destination;
+        return new ChatRoomMemberGraphQLDto(
+                source.getId(), source.getUser().getId(), source.getRole(), source.getCreatedDate());
     }
 }

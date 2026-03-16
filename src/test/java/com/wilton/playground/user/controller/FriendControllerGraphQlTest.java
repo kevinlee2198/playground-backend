@@ -50,13 +50,8 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         friendship2.setId(11L);
         friendship2.setFriendshipStatus(FriendshipStatus.ACCEPTED);
 
-        FriendshipGraphQLDto dto1 = new FriendshipGraphQLDto();
-        dto1.setId(10L);
-        dto1.setStatus(FriendshipStatus.ACCEPTED);
-
-        FriendshipGraphQLDto dto2 = new FriendshipGraphQLDto();
-        dto2.setId(11L);
-        dto2.setStatus(FriendshipStatus.ACCEPTED);
+        FriendshipGraphQLDto dto1 = new FriendshipGraphQLDto(10L, null, null, FriendshipStatus.ACCEPTED, null);
+        FriendshipGraphQLDto dto2 = new FriendshipGraphQLDto(11L, null, null, FriendshipStatus.ACCEPTED, null);
 
         Window<Friendship> window = Window.from(List.of(friendship1, friendship2), ScrollPosition::offset, false);
 
@@ -112,9 +107,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         friendship.setId(20L);
         friendship.setFriendshipStatus(FriendshipStatus.PENDING);
 
-        FriendshipGraphQLDto dto = new FriendshipGraphQLDto();
-        dto.setId(20L);
-        dto.setStatus(FriendshipStatus.PENDING);
+        FriendshipGraphQLDto dto = new FriendshipGraphQLDto(20L, null, null, FriendshipStatus.PENDING, null);
 
         when(friendshipService.friend(eq("user2"), any())).thenReturn(friendship);
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
@@ -226,9 +219,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         friendship.setId(30L);
         friendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
 
-        FriendshipGraphQLDto dto = new FriendshipGraphQLDto();
-        dto.setId(30L);
-        dto.setStatus(FriendshipStatus.ACCEPTED);
+        FriendshipGraphQLDto dto = new FriendshipGraphQLDto(30L, null, null, FriendshipStatus.ACCEPTED, null);
 
         when(friendshipService.acceptFriendRequest(eq("requester-1"), any())).thenReturn(friendship);
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
@@ -292,9 +283,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         friendship.setId(40L);
         friendship.setFriendshipStatus(FriendshipStatus.DECLINED);
 
-        FriendshipGraphQLDto dto = new FriendshipGraphQLDto();
-        dto.setId(40L);
-        dto.setStatus(FriendshipStatus.DECLINED);
+        FriendshipGraphQLDto dto = new FriendshipGraphQLDto(40L, null, null, FriendshipStatus.DECLINED, null);
 
         when(friendshipService.declineFriendRequest(eq("requester-2"), any())).thenReturn(friendship);
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
@@ -334,9 +323,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         friendship.setId(50L);
         friendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
 
-        FriendshipGraphQLDto dto = new FriendshipGraphQLDto();
-        dto.setId(50L);
-        dto.setStatus(FriendshipStatus.ACCEPTED);
+        FriendshipGraphQLDto dto = new FriendshipGraphQLDto(50L, null, null, FriendshipStatus.ACCEPTED, null);
 
         when(friendshipService.unfriend(eq("user2"), any())).thenReturn(Optional.of(friendship));
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
@@ -376,9 +363,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         friendship.setId(60L);
         friendship.setFriendshipStatus(FriendshipStatus.PENDING);
 
-        FriendshipGraphQLDto dto = new FriendshipGraphQLDto();
-        dto.setId(60L);
-        dto.setStatus(FriendshipStatus.PENDING);
+        FriendshipGraphQLDto dto = new FriendshipGraphQLDto(60L, null, null, FriendshipStatus.PENDING, null);
 
         when(friendshipService.cancelFriendRequest(eq("addressee-1"), any())).thenReturn(friendship);
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
@@ -442,9 +427,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         friendship.setId(70L);
         friendship.setFriendshipStatus(FriendshipStatus.BLOCKED);
 
-        FriendshipGraphQLDto dto = new FriendshipGraphQLDto();
-        dto.setId(70L);
-        dto.setStatus(FriendshipStatus.BLOCKED);
+        FriendshipGraphQLDto dto = new FriendshipGraphQLDto(70L, null, null, FriendshipStatus.BLOCKED, null);
 
         when(friendshipService.blockUser(eq("user2"), any())).thenReturn(friendship);
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);
@@ -508,9 +491,7 @@ class FriendControllerGraphQlTest extends AbstractGraphQlTest {
         friendship.setId(80L);
         friendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
 
-        FriendshipGraphQLDto dto = new FriendshipGraphQLDto();
-        dto.setId(80L);
-        dto.setStatus(FriendshipStatus.ACCEPTED);
+        FriendshipGraphQLDto dto = new FriendshipGraphQLDto(80L, null, null, FriendshipStatus.ACCEPTED, null);
 
         when(friendshipService.unblockUser(eq("user2"), any())).thenReturn(Optional.of(friendship));
         when(conversionService.convert(friendship, FriendshipGraphQLDto.class)).thenReturn(dto);

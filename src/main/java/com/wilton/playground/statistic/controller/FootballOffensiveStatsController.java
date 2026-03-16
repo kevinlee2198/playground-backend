@@ -107,10 +107,8 @@ public class FootballOffensiveStatsController extends AbstractStatisticControlle
             FootballOffensiveStatsSaveRequest request =
                     conversionService.convert(input, FootballOffensiveStatsSaveRequest.class);
             FootballOffensiveStats stats = footballOffensiveStatsService.saveStats(request, principal);
-            SaveFootballOffensiveStatsResponseGraphQLDto response = new SaveFootballOffensiveStatsResponseGraphQLDto();
-            response.setFootballOffensiveStats(
+            return new SaveFootballOffensiveStatsResponseGraphQLDto(
                     conversionService.convert(stats, FootballOffensiveStatsGraphQLDto.class));
-            return response;
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidSportTypeException e) {
@@ -131,12 +129,9 @@ public class FootballOffensiveStatsController extends AbstractStatisticControlle
                     .collect(Collectors.toSet());
             List<FootballOffensiveStats> statsList =
                     footballOffensiveStatsService.saveStatsBulk(saveRequests, principal);
-            SaveFootballOffensiveStatsBulkResponseGraphQLDto response =
-                    new SaveFootballOffensiveStatsBulkResponseGraphQLDto();
-            response.setOffensiveStats(statsList.stream()
+            return new SaveFootballOffensiveStatsBulkResponseGraphQLDto(statsList.stream()
                     .map(s -> conversionService.convert(s, FootballOffensiveStatsGraphQLDto.class))
                     .toList());
-            return response;
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidSportTypeException e) {

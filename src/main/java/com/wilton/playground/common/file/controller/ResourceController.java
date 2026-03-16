@@ -94,10 +94,7 @@ public class ResourceController {
                     ResourceStorageType.REMOTE);
 
             PresignedUrlResponse response = resourceService.requestUpload(request, principal);
-            RequestUploadResponseGraphQLDto dto = new RequestUploadResponseGraphQLDto();
-            dto.setUploadUrl(response.url());
-            dto.setResourceId(response.resourceId());
-            return dto;
+            return new RequestUploadResponseGraphQLDto(response.url(), response.resourceId());
         } catch (IllegalArgumentException e) {
             return new InvalidUploadContextError(e.getMessage());
         }
@@ -109,9 +106,8 @@ public class ResourceController {
             @Argument ConfirmUploadInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             ResourceMetadata resourceMetadata = resourceService.confirmUpload(input.resourceId(), principal);
-            ConfirmUploadResponseGraphQLDto response = new ConfirmUploadResponseGraphQLDto();
-            response.setResource(conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
-            return response;
+            return new ConfirmUploadResponseGraphQLDto(
+                    conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new ResourceNotFoundError(e.getMessage());
         }
@@ -123,9 +119,7 @@ public class ResourceController {
             @Argument DeleteResourceInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             resourceService.deleteResource(input.resourceId(), principal);
-            DeleteResourceResponseGraphQLDto response = new DeleteResourceResponseGraphQLDto();
-            response.setId(input.resourceId());
-            return response;
+            return new DeleteResourceResponseGraphQLDto(input.resourceId());
         } catch (ResourceNotFoundException e) {
             return new ResourceNotFoundError(e.getMessage());
         }

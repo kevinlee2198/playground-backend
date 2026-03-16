@@ -107,11 +107,8 @@ public class FootballSpecialTeamsStatsController extends AbstractStatisticContro
             FootballSpecialTeamsStatsSaveRequest request =
                     conversionService.convert(input, FootballSpecialTeamsStatsSaveRequest.class);
             FootballSpecialTeamsStats stats = footballSpecialTeamsStatsService.saveStats(request, principal);
-            SaveFootballSpecialTeamsStatsResponseGraphQLDto response =
-                    new SaveFootballSpecialTeamsStatsResponseGraphQLDto();
-            response.setFootballSpecialTeamsStats(
+            return new SaveFootballSpecialTeamsStatsResponseGraphQLDto(
                     conversionService.convert(stats, FootballSpecialTeamsStatsGraphQLDto.class));
-            return response;
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidSportTypeException e) {
@@ -132,12 +129,9 @@ public class FootballSpecialTeamsStatsController extends AbstractStatisticContro
                     .collect(Collectors.toSet());
             List<FootballSpecialTeamsStats> statsList =
                     footballSpecialTeamsStatsService.saveStatsBulk(saveRequests, principal);
-            SaveFootballSpecialTeamsStatsBulkResponseGraphQLDto response =
-                    new SaveFootballSpecialTeamsStatsBulkResponseGraphQLDto();
-            response.setSpecialTeamsStats(statsList.stream()
+            return new SaveFootballSpecialTeamsStatsBulkResponseGraphQLDto(statsList.stream()
                     .map(s -> conversionService.convert(s, FootballSpecialTeamsStatsGraphQLDto.class))
                     .toList());
-            return response;
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidSportTypeException e) {

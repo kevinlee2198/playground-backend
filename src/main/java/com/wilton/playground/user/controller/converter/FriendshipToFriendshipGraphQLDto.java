@@ -8,14 +8,12 @@ import org.springframework.core.convert.converter.Converter;
 public class FriendshipToFriendshipGraphQLDto implements Converter<Friendship, FriendshipGraphQLDto> {
     @Override
     public @Nullable FriendshipGraphQLDto convert(Friendship source) {
-        FriendshipGraphQLDto destination = new FriendshipGraphQLDto();
-        destination.setId(source.getId());
         PlaygroundUserToUserGraphQLDto userConverter = new PlaygroundUserToUserGraphQLDto();
-
-        destination.setAddressee(userConverter.convert(source.getAddressee()));
-        destination.setRequester(userConverter.convert(source.getRequester()));
-        destination.setStatus(source.getFriendshipStatus());
-        destination.setCreatedDate(source.getCreatedDate());
-        return destination;
+        return new FriendshipGraphQLDto(
+                source.getId(),
+                userConverter.convert(source.getRequester()),
+                userConverter.convert(source.getAddressee()),
+                source.getFriendshipStatus(),
+                source.getCreatedDate());
     }
 }

@@ -85,9 +85,7 @@ public class GameMemberController {
             @Argument AddGameEditorInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             GameMember member = gameMemberService.addEditor(input.gameId(), input.userId(), principal);
-            AddGameEditorResponseGraphQLDto response = new AddGameEditorResponseGraphQLDto();
-            response.setGameMember(toDto(member));
-            return response;
+            return new AddGameEditorResponseGraphQLDto(toDto(member));
         } catch (ResourceNotFoundException e) {
             return e.getResourceName().equals(GAME_RESOURCE_NAME)
                     ? new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue())
@@ -101,9 +99,7 @@ public class GameMemberController {
             @Argument RemoveGameEditorInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             GameMember member = gameMemberService.removeEditor(input.gameId(), input.userId(), principal);
-            RemoveGameEditorResponseGraphQLDto response = new RemoveGameEditorResponseGraphQLDto();
-            response.setId(member.getId());
-            return response;
+            return new RemoveGameEditorResponseGraphQLDto(member.getId());
         } catch (ResourceNotFoundException e) {
             return e.getResourceName().equals(GAME_RESOURCE_NAME)
                     ? new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue())
@@ -118,9 +114,7 @@ public class GameMemberController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             GameMember member = gameMemberService.transferOwnership(input.gameId(), input.userId(), principal);
-            TransferGameOwnershipResponseGraphQLDto response = new TransferGameOwnershipResponseGraphQLDto();
-            response.setGameMember(toDto(member));
-            return response;
+            return new TransferGameOwnershipResponseGraphQLDto(toDto(member));
         } catch (ResourceNotFoundException e) {
             return e.getResourceName().equals(GAME_RESOURCE_NAME)
                     ? new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue())
@@ -129,10 +123,6 @@ public class GameMemberController {
     }
 
     private GameMemberGraphQLDto toDto(GameMember member) {
-        GameMemberGraphQLDto dto = new GameMemberGraphQLDto();
-        dto.setId(member.getId());
-        dto.setUserId(member.getUser().getId());
-        dto.setRole(member.getRole());
-        return dto;
+        return new GameMemberGraphQLDto(member.getId(), member.getUser().getId(), member.getRole());
     }
 }

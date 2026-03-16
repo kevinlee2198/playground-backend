@@ -188,8 +188,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         DirectMessageChatRoomGraphQLDto chatRoomDto = new DirectMessageChatRoomGraphQLDto();
         chatRoomDto.setId(100L);
 
-        CreateDirectMessageResponseGraphQLDto response = new CreateDirectMessageResponseGraphQLDto();
-        response.setChatRoom(chatRoomDto);
+        CreateDirectMessageResponseGraphQLDto response = new CreateDirectMessageResponseGraphQLDto(chatRoomDto);
 
         when(conversionService.convert(
                         any(), eq(com.wilton.playground.notification.service.dto.CreateDirectMessageRequest.class)))
@@ -280,9 +279,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         ChatRoomMember member = new ChatRoomMember();
         member.setId(300L);
 
-        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto();
-        memberDto.setId(300L);
-        memberDto.setUserId("user-2");
+        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(300L, "user-2", null, null);
 
         when(chatRoomService.addChatRoomMember(eq(1L), eq("user-2"), any())).thenReturn(member);
         when(conversionService.convert(eq(member), eq(ChatRoomMemberGraphQLDto.class)))
@@ -443,9 +440,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         ChatRoomMember member = new ChatRoomMember();
         member.setId(500L);
 
-        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto();
-        memberDto.setId(500L);
-        memberDto.setUserId("user-2");
+        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(500L, "user-2", null, null);
 
         UpdateChatRoomMemberRoleResult result = new UpdateChatRoomMemberRoleResult(member, null);
 

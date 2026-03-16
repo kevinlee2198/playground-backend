@@ -77,8 +77,8 @@ class AbstractStatisticControllerTest {
 
             PlayerGraphQLDto player = result.get(scoreDto);
             assertNotNull(player);
-            assertEquals(1L, player.getId());
-            assertNull(player.getUserId());
+            assertEquals(1L, player.id());
+            assertNull(player.userId());
         }
 
         @Test
@@ -100,7 +100,7 @@ class AbstractStatisticControllerTest {
 
             PlayerGraphQLDto player = result.get(scoreDto);
             assertNotNull(player);
-            assertNotNull(player.getUserId());
+            assertNotNull(player.userId());
         }
 
         @Test
@@ -118,7 +118,7 @@ class AbstractStatisticControllerTest {
                     controller.exposedBatchMapPlayer(List.of(scoreDto), null, null);
 
             PlayerGraphQLDto resultDto = result.get(scoreDto);
-            assertNotNull(resultDto.getUserId());
+            assertNotNull(resultDto.userId());
         }
     }
 
@@ -144,10 +144,7 @@ class AbstractStatisticControllerTest {
     }
 
     private PlayerGraphQLDto createPlayerDto(Long id, String userId) {
-        PlayerGraphQLDto dto = new PlayerGraphQLDto();
-        dto.setId(id);
-        dto.setUserId(userId);
-        return dto;
+        return new PlayerGraphQLDto(id, null, null, null, userId);
     }
 
     // Test subclass to expose the protected method
