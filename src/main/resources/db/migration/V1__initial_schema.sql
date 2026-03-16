@@ -22,6 +22,9 @@ CREATE SEQUENCE location_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE tennis_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE football_offensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE football_defensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE football_special_teams_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 
 -- ===============================
@@ -369,6 +372,112 @@ CREATE TABLE pickleball_statistics
 
 CREATE INDEX pickleball_game_id_idx ON pickleball_statistics (game_id);
 CREATE INDEX pickleball_player_id_idx ON pickleball_statistics (player_id);
+
+
+CREATE TABLE football_offensive_stats
+(
+    id                        BIGINT PRIMARY KEY DEFAULT nextval('football_offensive_stats_seq'),
+    game_id                   BIGINT NOT NULL,
+    player_id                 BIGINT NOT NULL,
+
+    completions               INTEGER,
+    pass_attempts             INTEGER,
+    passing_yards             INTEGER,
+    passing_touchdowns        INTEGER,
+    interceptions_thrown      INTEGER,
+    sacks_taken               INTEGER,
+    sack_yards_lost           INTEGER,
+    rush_attempts             INTEGER,
+    rushing_yards             INTEGER,
+    rushing_touchdowns        INTEGER,
+    fumbles                   INTEGER,
+    fumbles_lost              INTEGER,
+    receptions                INTEGER,
+    targets                   INTEGER,
+    receiving_yards           INTEGER,
+    receiving_touchdowns      INTEGER,
+
+    created_by                TEXT,
+    last_modified_by          TEXT,
+    created_date              TIMESTAMPTZ,
+    last_modified_date        TIMESTAMPTZ,
+
+    CONSTRAINT uq_football_offensive_player_game UNIQUE (player_id, game_id),
+    CONSTRAINT fk_football_offensive_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_football_offensive_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX football_offensive_game_id_idx ON football_offensive_stats (game_id);
+CREATE INDEX football_offensive_player_id_idx ON football_offensive_stats (player_id);
+
+
+CREATE TABLE football_defensive_stats
+(
+    id                                BIGINT PRIMARY KEY DEFAULT nextval('football_defensive_stats_seq'),
+    game_id                           BIGINT NOT NULL,
+    player_id                         BIGINT NOT NULL,
+
+    solo_tackles                      INTEGER,
+    assisted_tackles                  INTEGER,
+    sacks                             INTEGER,
+    tackles_for_loss                  INTEGER,
+    passes_defended                   INTEGER,
+    interceptions                     INTEGER,
+    interception_return_yards         INTEGER,
+    interception_return_touchdowns    INTEGER,
+    forced_fumbles                    INTEGER,
+    fumble_recoveries                 INTEGER,
+    fumble_return_yards               INTEGER,
+    fumble_return_touchdowns          INTEGER,
+    safeties                          INTEGER,
+
+    created_by                        TEXT,
+    last_modified_by                  TEXT,
+    created_date                      TIMESTAMPTZ,
+    last_modified_date                TIMESTAMPTZ,
+
+    CONSTRAINT uq_football_defensive_player_game UNIQUE (player_id, game_id),
+    CONSTRAINT fk_football_defensive_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_football_defensive_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX football_defensive_game_id_idx ON football_defensive_stats (game_id);
+CREATE INDEX football_defensive_player_id_idx ON football_defensive_stats (player_id);
+
+
+CREATE TABLE football_special_teams_stats
+(
+    id                        BIGINT PRIMARY KEY DEFAULT nextval('football_special_teams_stats_seq'),
+    game_id                   BIGINT NOT NULL,
+    player_id                 BIGINT NOT NULL,
+
+    field_goals_made          INTEGER,
+    field_goals_attempted     INTEGER,
+    longest_field_goal        INTEGER,
+    extra_points_made         INTEGER,
+    extra_points_attempted    INTEGER,
+    punts                     INTEGER,
+    punt_yards                INTEGER,
+    longest_punt              INTEGER,
+    punt_returns              INTEGER,
+    punt_return_yards         INTEGER,
+    punt_return_touchdowns    INTEGER,
+    kick_returns              INTEGER,
+    kick_return_yards         INTEGER,
+    kick_return_touchdowns    INTEGER,
+
+    created_by                TEXT,
+    last_modified_by          TEXT,
+    created_date              TIMESTAMPTZ,
+    last_modified_date        TIMESTAMPTZ,
+
+    CONSTRAINT uq_football_special_teams_player_game UNIQUE (player_id, game_id),
+    CONSTRAINT fk_football_special_teams_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_football_special_teams_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX football_special_teams_game_id_idx ON football_special_teams_stats (game_id);
+CREATE INDEX football_special_teams_player_id_idx ON football_special_teams_stats (player_id);
 
 
 -- ===============================
