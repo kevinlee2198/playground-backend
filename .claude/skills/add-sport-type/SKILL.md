@@ -32,12 +32,14 @@ The dependencies flow like this:
 8. Converters
 9. Service implementations (switch statements)
 10. Controllers (switch statements)
-11. Statistics module (if needed)
-12. Cerbos policies (if statistics)
+11. Statistics module
+12. Cerbos policies
 13. Tests
 ```
 
 Steps 1-6 are foundational. Steps 7-8 can be done in parallel. Steps 9-10 depend on everything above. Steps 11-12 are required for every sport.
+
+**Tests are not optional.** Step 13 is a hard requirement, not a "nice to have." Every new sport needs service unit tests, converter unit tests, and GraphQL integration tests. Write tests alongside the implementation - do not treat them as a separate follow-up task.
 
 ## Key Architectural Patterns
 

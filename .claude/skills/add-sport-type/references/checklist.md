@@ -446,24 +446,43 @@ Copy `cerbos/policies/basketball_box_score.yaml` and change:
 
 ---
 
-## Step 13: Tests
+## Step 13: Tests (Required)
 
-### Unit tests to create/update:
+Tests are a hard requirement - do not skip this step or defer it. Write tests as part of the same implementation pass, not as a follow-up task. The sport type is not done until tests exist and pass.
 
-1. **Converter tests** in `src/test/java/com/wilton/playground/core/controller/converter/`
-   - Test `CreateGameInputGraphQLDtoToCreateGameRequest` with {sport} input
-   - Test `UpdateGameInputGraphQLDtoToUpdateGameRequest` with {sport} metadata
-   - Test each new entity-to-DTO converter
+### Service unit tests (1 per statistics entity):
 
-2. **Service tests** - verify the new switch branches
+Follow `BasketballBoxScoreServiceImplTest` pattern. For each statistics entity, test:
+- Save (create new + update existing)
+- Get with filters (by game, by player, by both)
+- Delete
+- Sport type validation (rejects wrong sport type)
 
-### Integration tests:
+**Files to create:**
+- `src/test/java/com/wilton/playground/statistic/service/impl/{Sport}OffensiveStatsServiceImplTest.java`
+- `src/test/java/com/wilton/playground/statistic/service/impl/{Sport}DefensiveStatsServiceImplTest.java`
+- (etc. for each statistics entity)
 
-3. **GraphQL integration test** following `BasketballBoxScoreIntegrationTest` pattern
-   - Test creating a game with the new sport type
-   - Test querying game metadata
-   - Test updating participant metadata
-   - Test statistics CRUD (if statistics module was added)
+### Converter unit tests (1 per converter):
+
+Test that every field maps correctly. Follow existing converter test patterns.
+
+**Files to create/update:**
+- `src/test/java/com/wilton/playground/statistic/controller/converter/` - test each entity→DTO and input→request converter
+- `src/test/java/com/wilton/playground/core/controller/converter/CreateGameInputGraphQLDtoToCreateGameRequestTest.java` - add test for {sport} input
+- `src/test/java/com/wilton/playground/core/controller/converter/UpdateGameInputGraphQLDtoToUpdateGameRequestTest.java` - add test for {sport} metadata
+
+### Integration tests (1 per statistics entity):
+
+Follow `BasketballBoxScoreIntegrationTest` pattern using `HttpGraphQlTester` + Testcontainers. Test:
+- Creating a game with the new sport type
+- Querying game metadata
+- Updating participant metadata
+- Statistics CRUD (save single, save bulk, query, delete)
+
+**Files to create:**
+- `src/test/java/com/wilton/playground/integration/{Sport}OffensiveStatsIntegrationTest.java`
+- (etc. for each statistics entity)
 
 ---
 
@@ -510,3 +529,6 @@ The Java compiler is your best friend here - sealed interfaces mean any missed `
 - [ ] Database tables are created with correct FK relationships
 - [ ] Cerbos policy exists for the sport's statistics
 - [ ] Statistics entity covers the sport's standard stat categories
+- [ ] Service unit tests exist and pass for each statistics entity
+- [ ] Converter unit tests exist and pass for each converter
+- [ ] Integration tests exist and pass for each statistics entity
