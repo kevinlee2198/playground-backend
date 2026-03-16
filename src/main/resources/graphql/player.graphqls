@@ -11,61 +11,19 @@ type Player implements Node {
     height: Float
     """Null when the viewer has a blocking relationship with this player's user."""
     weight: Float
-    """Null when the viewer has a blocking relationship with this player's user."""
-    user: User
+    user: User!
 }
 
 """
-Creates a new player. All fields are optional — the player's identity comes from the linked User.
-"""
-input CreatePlayerInput {
-    age: Int
-    height: Float
-    weight: Float
-}
-
-"""
-Updates an existing player.
-Fields not specified will not be updated.
+Updates the current user's player profile.
+Omit a field to leave it unchanged. Setting a field to null will clear it.
 """
 input UpdatePlayerInput {
-    id: ID!
-    """
-    Omit a field to leave it unchanged.
-    Setting to null here will set it to null on the database.
-    """
     age: Int
-    """
-    Omit a field to leave it unchanged.
-    Setting to null here will set it to null on the database.
-    """
     height: Float
-    """
-    Omit a field to leave it unchanged.
-    Setting to null here will set it to null on the database.
-    """
     weight: Float
-}
-
-"""
-Deletes a player
-"""
-input DeletePlayerInput {
-    id: ID!
-}
-
-type CreatePlayerResponse {
-    player: Player!
 }
 
 type UpdatePlayerResponse {
     player: Player!
 }
-
-type DeletePlayerResponse implements DeleteResponse{
-    id: ID!
-}
-
-union CreatePlayerResult = CreatePlayerResponse | PlayerAlreadyExistsError
-union UpdatePlayerResult = UpdatePlayerResponse | PlayerNotFoundError
-union DeletePlayerResult = DeletePlayerResponse | PlayerNotFoundError
