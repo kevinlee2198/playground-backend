@@ -90,8 +90,8 @@ class BasketballBoxScoreIntegrationTest extends AbstractIntegrationTest {
         void owner_canSaveBoxScore_whenPlayerIsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            // 1. Create player
-            String playerId = createPlayerAndGetId(tester);
+            // 1. Get player ID (auto-created with user)
+            String playerId = getPlayerIdForUser(tester);
 
             // 2. Create basketball 5v5 game
             String gameId = createBasketball5v5GameAndGetId(tester);
@@ -150,7 +150,7 @@ class BasketballBoxScoreIntegrationTest extends AbstractIntegrationTest {
         void saveBoxScore_withoutParticipant_failsWithError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-participant");
 
-            String playerId = createPlayerAndGetId(tester);
+            String playerId = getPlayerIdForUser(tester);
             String gameId = createBasketball5v5GameAndGetId(tester);
             startGame(tester, gameId);
 
@@ -179,7 +179,7 @@ class BasketballBoxScoreIntegrationTest extends AbstractIntegrationTest {
         void saveBoxScore_wrongSportType_returnsInvalidSportTypeError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-wrong-sport");
 
-            String playerId = createPlayerAndGetId(tester);
+            String playerId = getPlayerIdForUser(tester);
             String gameId = createTennisSinglesGameAndGetId(tester);
 
             tester.document("""

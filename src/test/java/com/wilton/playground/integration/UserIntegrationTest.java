@@ -185,15 +185,13 @@ class UserIntegrationTest extends AbstractIntegrationTest {
         void user_player_resolvesCorrectly() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            createPlayerAndGetId(tester);
-
-            // Query me.player to test the batch mapping
+            // Query me.player to test the batch mapping (player is auto-created)
             tester.document("""
                             query {
                               me {
                                 id
                                 player {
-                                  age
+                                  id
                                   user {
                                     id
                                   }
@@ -202,9 +200,8 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                             }
                             """)
                     .execute()
-                    .path("me.player.age")
-                    .entity(Integer.class)
-                    .isEqualTo(25)
+                    .path("me.player.id")
+                    .hasValue()
                     .path("me.player.user.id")
                     .entity(String.class)
                     .isEqualTo(USER_ID);
