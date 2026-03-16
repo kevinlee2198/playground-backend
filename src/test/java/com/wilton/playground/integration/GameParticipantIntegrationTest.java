@@ -6,51 +6,12 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class GameParticipantIntegrationTest extends AbstractIntegrationTest {
 
-    private String createPlayerAndGetId(HttpGraphQlTester tester) {
-        return tester.document("""
-                        mutation {
-                          createPlayer(input: { age: 25 }) {
-                            ... on CreatePlayerResponse {
-                              player {
-                                id
-                              }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createPlayer.player.id")
-                .entity(String.class)
-                .get();
-    }
-
     private String createBasketball5v5GameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { subtype: FIVE_ON_FIVE }
-                          }}) {
-                            ... on CreateGameResponse {
-                              game {
-                                id
-                              }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGame.game.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private String createTennisSinglesGameAndGetId(HttpGraphQlTester tester) {
-        return tester.document("""
-                        mutation {
-                          createGame(input: { tennis: {
-                            startDate: "2026-04-01T18:00:00Z",
-                            metadata: { subtype: SINGLES, bestOf: 3 }
                           }}) {
                             ... on CreateGameResponse {
                               game {

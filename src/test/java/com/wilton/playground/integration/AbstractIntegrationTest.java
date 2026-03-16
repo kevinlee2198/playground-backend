@@ -107,6 +107,83 @@ public abstract class AbstractIntegrationTest {
     }
 
     /**
+     * Creates a player with default fields and returns its ID.
+     */
+    protected String createPlayerAndGetId(HttpGraphQlTester tester) {
+        return tester.document("""
+                        mutation {
+                          createPlayer(input: { age: 25 }) {
+                            ... on CreatePlayerResponse {
+                              player { id }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createPlayer.player.id")
+                .entity(String.class)
+                .get();
+    }
+
+    /**
+     * Creates a tennis singles game and returns its ID.
+     */
+    protected String createTennisSinglesGameAndGetId(HttpGraphQlTester tester) {
+        return tester.document("""
+                        mutation {
+                          createGame(input: { tennis: {
+                            startDate: "2026-04-01T18:00:00Z",
+                            metadata: { subtype: SINGLES }
+                          }}) {
+                            ... on CreateGameResponse {
+                              game { id }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+    }
+
+    /**
+     * Sends a friend request and accepts it, establishing a friendship between two users.
+     */
+    protected void makeFriends(
+            HttpGraphQlTester requester, String requesterId, HttpGraphQlTester addressee, String addresseeId) {
+        requester
+                .document("""
+                        mutation {
+                          sendFriendRequest(input: { userId: "%s" }) {
+                            ... on SendFriendRequestResponse {
+                              friendship { status }
+                            }
+                          }
+                        }
+                        """.formatted(addresseeId))
+                .execute()
+                .path("sendFriendRequest.friendship.status")
+                .entity(String.class)
+                .isEqualTo("PENDING");
+
+        addressee
+                .document("""
+                        mutation {
+                          acceptFriendRequest(input: { requesterId: "%s" }) {
+                            ... on AcceptFriendRequestResponse {
+                              friendship { status }
+                            }
+                          }
+                        }
+                        """.formatted(requesterId))
+                .execute()
+                .path("acceptFriendRequest.friendship.status")
+                .entity(String.class)
+                .isEqualTo("ACCEPTED");
+    }
+
+    /**
      * Returns an {@link HttpGraphQlTester} with a Bearer token for the given user ID and username.
      * Stubs the mocked {@link JwtDecoder} to return the corresponding JWT.
      */
