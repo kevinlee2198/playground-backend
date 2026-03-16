@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "software.amazon.awssdk:bom"
+      - dependency-name: "com.google.protobuf:protobuf-java"
+      - dependency-name: "gradle-wrapper"
 
   - package-ecosystem: github-actions
     directory: /
