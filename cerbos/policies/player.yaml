@@ -7,12 +7,6 @@ resourcePolicy:
   resource: "player"
   rules:
     - actions:
-        - create
-      effect: EFFECT_ALLOW
-      roles:
-        - user
-
-    - actions:
         - read
       effect: EFFECT_ALLOW
       roles:

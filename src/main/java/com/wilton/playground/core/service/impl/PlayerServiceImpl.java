@@ -6,22 +6,17 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.PlayerService;
-import com.wilton.playground.core.service.dto.CreatePlayerRequest;
 import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,16 +25,11 @@ public class PlayerServiceImpl implements PlayerService {
     private static final String PLAYER_RESOURCE_NAME = "player";
 
     private final PlayerRepository playerRepository;
-    private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
 
     @Autowired
-    public PlayerServiceImpl(
-            PlayerRepository playerRepository,
-            PlaygroundUserRepository playgroundUserRepository,
-            PermissionService permissionService) {
+    public PlayerServiceImpl(PlayerRepository playerRepository, PermissionService permissionService) {
         this.playerRepository = playerRepository;
-        this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
     }
 
@@ -66,25 +56,6 @@ public class PlayerServiceImpl implements PlayerService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Player> getPlayer(PlaygroundPrincipal principal) {
-        Optional<Player> player = playerRepository.findByPlaygroundUserId(principal.id());
-        player.ifPresent(value -> {
-            if (!SecurityUtil.canUserPerformAction(
-                    permissionService,
-                    principal,
-                    PLAYER_RESOURCE_NAME,
-                    value,
-                    PlaygroundResourceAction.READ,
-                    ResourceAttributeEnrichers.playerUser(
-                            value.getPlaygroundUser().getId()))) {
-                throw new AccessDeniedException("User cannot read " + PLAYER_RESOURCE_NAME);
-            }
-        });
-        return player;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Window<Player> getPlayers(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
         return playerRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
@@ -99,53 +70,23 @@ public class PlayerServiceImpl implements PlayerService {
 
     @Override
     @Transactional
-    public Player createPlayer(CreatePlayerRequest request, PlaygroundPrincipal principal) {
-        canUserPerformActionStrict(
-                permissionService, principal, PLAYER_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
-
-        Player player = new Player();
-        player.setPlaygroundUser(playgroundUserRepository.getReferenceById(principal.id()));
-        player.setAge(request.getAge());
-        player.setHeight(request.getHeight());
-        player.setWeight(request.getWeight());
-
-        return playerRepository.save(player);
-    }
-
-    @Override
-    @Transactional
     public Player updatePlayer(UpdatePlayerRequest request, PlaygroundPrincipal principal) {
-        Player existingPlayer = getPlayerStrict(request.getId(), principal);
+        Player existingPlayer = playerRepository
+                .findByPlaygroundUserId(principal.id())
+                .orElseThrow(() -> new ResourceNotFoundException(PLAYER_RESOURCE_NAME, "id", principal.id()));
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 PLAYER_RESOURCE_NAME,
                 existingPlayer,
                 PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.subjectUser(existingPlayer.getCreatedBy()));
+                ResourceAttributeEnrichers.subjectUser(
+                        existingPlayer.getPlaygroundUser().getId()));
 
         callIfNotOmitted(request.getAge(), existingPlayer::setAge);
         callIfNotOmitted(request.getHeight(), existingPlayer::setHeight);
         callIfNotOmitted(request.getWeight(), existingPlayer::setWeight);
 
         return playerRepository.save(existingPlayer);
-    }
-
-    @Override
-    @Transactional
-    public Optional<Player> deletePlayer(Long id, PlaygroundPrincipal principal) {
-        Optional<Player> player = getPlayer(id, principal);
-        player.ifPresent(foundPlayer -> {
-            canUserPerformActionStrict(
-                    permissionService,
-                    principal,
-                    PLAYER_RESOURCE_NAME,
-                    foundPlayer,
-                    PlaygroundResourceAction.DELETE,
-                    ResourceAttributeEnrichers.subjectUser(foundPlayer.getCreatedBy()));
-            foundPlayer.getPlaygroundUser().setPlayer(null);
-            playerRepository.deleteById(id);
-        });
-        return player;
     }
 }
