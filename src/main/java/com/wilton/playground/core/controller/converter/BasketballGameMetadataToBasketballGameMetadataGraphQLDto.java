@@ -9,9 +9,6 @@ public class BasketballGameMetadataToBasketballGameMetadataGraphQLDto
         implements Converter<BasketballGameMetadata, BasketballGameMetadataGraphQLDto> {
     @Override
     public @Nullable BasketballGameMetadataGraphQLDto convert(BasketballGameMetadata source) {
-        BasketballGameMetadataGraphQLDto destination = new BasketballGameMetadataGraphQLDto();
-        destination.setSubtype(source.getSubtype());
-        destination.setPeriods(source.getPeriods());
-        return destination;
+        return new BasketballGameMetadataGraphQLDto(source.getSubtype(), source.getPeriods());
     }
 }

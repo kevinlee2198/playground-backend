@@ -7,12 +7,11 @@ import org.springframework.core.convert.converter.Converter;
 public class PlayerToPlayerGraphQLDto implements Converter<Player, PlayerGraphQLDto> {
     @Override
     public PlayerGraphQLDto convert(Player source) {
-        PlayerGraphQLDto destination = new PlayerGraphQLDto();
-        destination.setId(source.getId());
-        destination.setAge(source.getAge());
-        destination.setHeight(source.getHeight());
-        destination.setWeight(source.getWeight());
-        destination.setUserId(source.getPlaygroundUser().getId());
-        return destination;
+        return new PlayerGraphQLDto(
+                source.getId(),
+                source.getAge(),
+                source.getHeight(),
+                source.getWeight(),
+                source.getPlaygroundUser().getId());
     }
 }

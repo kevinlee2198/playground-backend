@@ -129,9 +129,7 @@ public class GameController {
             @Argument CreateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Game game = gameService.createGame(conversionService.convert(input, CreateGameRequest.class), principal);
-            CreateGameResponseGraphQLDto response = new CreateGameResponseGraphQLDto();
-            response.setGame(toGameGraphQLDto(game));
-            return response;
+            return new CreateGameResponseGraphQLDto(toGameGraphQLDto(game));
         } catch (IllegalArgumentException e) {
             return new InvalidSportConfigError(e.getMessage());
         }
@@ -143,9 +141,7 @@ public class GameController {
             @Argument UpdateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Game game = gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), principal);
-            UpdateGameResponseGraphQLDto response = new UpdateGameResponseGraphQLDto();
-            response.setGame(toGameGraphQLDto(game));
-            return response;
+            return new UpdateGameResponseGraphQLDto(toGameGraphQLDto(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (IllegalArgumentException e) {
@@ -161,9 +157,7 @@ public class GameController {
             @Argument DeleteGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             gameService.deleteGame(input.id(), principal);
-            DeleteGameResponseGraphQLDto response = new DeleteGameResponseGraphQLDto();
-            response.setId(input.id());
-            return response;
+            return new DeleteGameResponseGraphQLDto(input.id());
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         }
@@ -232,9 +226,7 @@ public class GameController {
         try {
             Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
             Game game = gameLifecycleService.startGame(input.id(), startDate, principal);
-            StartGameResponseGraphQLDto response = new StartGameResponseGraphQLDto();
-            response.setGame(toGameGraphQLDto(game));
-            return response;
+            return new StartGameResponseGraphQLDto(toGameGraphQLDto(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidGameStatusTransitionException e) {
@@ -249,9 +241,7 @@ public class GameController {
         try {
             Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
             Game game = gameLifecycleService.endGame(input.id(), endDate, principal);
-            EndGameResponseGraphQLDto response = new EndGameResponseGraphQLDto();
-            response.setGame(toGameGraphQLDto(game));
-            return response;
+            return new EndGameResponseGraphQLDto(toGameGraphQLDto(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidGameStatusTransitionException e) {
@@ -266,9 +256,7 @@ public class GameController {
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         try {
             Game game = gameLifecycleService.finalizeGameResults(input.id(), playgroundPrincipal);
-            FinalizeGameResultsResponseGraphQLDto response = new FinalizeGameResultsResponseGraphQLDto();
-            response.setGame(toGameGraphQLDto(game));
-            return response;
+            return new FinalizeGameResultsResponseGraphQLDto(toGameGraphQLDto(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         }
@@ -281,9 +269,7 @@ public class GameController {
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         try {
             Game game = gameLifecycleService.unfinalizeGameResults(input.id(), playgroundPrincipal);
-            UnfinalizeGameResultsResponseGraphQLDto response = new UnfinalizeGameResultsResponseGraphQLDto();
-            response.setGame(toGameGraphQLDto(game));
-            return response;
+            return new UnfinalizeGameResultsResponseGraphQLDto(toGameGraphQLDto(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         }

@@ -1,13 +1,3 @@
 package com.wilton.playground.core.controller.dto.sport;
 
-public class FootballParticipantMetadataGraphQLDto {
-    private int score;
-
-    public int getScore() {
-        return score;
-    }
-
-    public void setScore(int score) {
-        this.score = score;
-    }
-}
+public record FootballParticipantMetadataGraphQLDto(int score) {}

@@ -9,8 +9,6 @@ public class BasketballTeamMetadataToBasketballParticipantMetadataGraphQLDto
         implements Converter<BasketballTeamMetadata, BasketballParticipantMetadataGraphQLDto> {
     @Override
     public @Nullable BasketballParticipantMetadataGraphQLDto convert(BasketballTeamMetadata source) {
-        BasketballParticipantMetadataGraphQLDto destination = new BasketballParticipantMetadataGraphQLDto();
-        destination.setScore(source.getScore());
-        return destination;
+        return new BasketballParticipantMetadataGraphQLDto(source.getScore());
     }
 }

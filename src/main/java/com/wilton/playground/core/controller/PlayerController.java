@@ -36,7 +36,7 @@ public class PlayerController {
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Player player = playerService.getPlayerStrict(id, playgroundPrincipal);
         PlayerGraphQLDto dto = conversionService.convert(player, PlayerGraphQLDto.class);
-        if (blockedUserContext != null && dto.getUserId() != null && blockedUserContext.isBlocked(dto.getUserId())) {
+        if (blockedUserContext != null && dto.userId() != null && blockedUserContext.isBlocked(dto.userId())) {
             return null;
         }
         return dto;
@@ -49,8 +49,6 @@ public class PlayerController {
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         UpdatePlayerRequest saveRequest = conversionService.convert(input, UpdatePlayerRequest.class);
         Player player = playerService.updatePlayer(saveRequest, playgroundPrincipal);
-        UpdatePlayerResponseGraphQLDto response = new UpdatePlayerResponseGraphQLDto();
-        response.setPlayer(conversionService.convert(player, PlayerGraphQLDto.class));
-        return response;
+        return new UpdatePlayerResponseGraphQLDto(conversionService.convert(player, PlayerGraphQLDto.class));
     }
 }
