@@ -7,10 +7,10 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -22,6 +22,18 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
+        with:
+          dependency-graph: generate-and-submit
+
+      - name: Check formatting
+        run: ./gradlew spotlessCheck
+
+      - name: Validate Cerbos policies
+        run: >
+          docker run --rm
+          -v ./cerbos/policies:/policies
+          ghcr.io/cerbos/cerbos:0.50.0
+          compile /policies
 
       - name: Run tests
         run: ./gradlew test
