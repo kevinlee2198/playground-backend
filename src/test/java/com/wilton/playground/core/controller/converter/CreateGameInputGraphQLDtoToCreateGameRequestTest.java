@@ -12,8 +12,11 @@ import com.wilton.playground.core.controller.dto.sport.CreateBasketballGameInput
 import com.wilton.playground.core.controller.dto.sport.CreateBasketballGameMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.CreateFootballGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.CreateFootballGameMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.CreatePickleballGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.CreatePickleballGameMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.CreateTennisGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.CreateTennisGameMetadataInputGraphQLDto;
+import com.wilton.playground.core.domain.PickleballScoringType;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -110,6 +113,22 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
 
         assertNotNull(result);
         assertEquals(SportType.TENNIS, result.getSportType());
+        assertEquals(GameVisibility.PRIVATE, result.getVisibility());
+        assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
+    }
+
+    @Test
+    void convert_pickleball_setsVisibilityAndStatEntryMode() {
+        CreatePickleballGameMetadataInputGraphQLDto metadata = new CreatePickleballGameMetadataInputGraphQLDto(
+                SportSubtype.DOUBLES, 3, 11, true, PickleballScoringType.RALLY);
+        CreatePickleballGameInputGraphQLDto pickleball = new CreatePickleballGameInputGraphQLDto(
+                START, null, metadata, null, GameVisibility.PRIVATE, StatEntryMode.SELF_REPORT);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, null, pickleball);
+
+        CreateGameRequest result = converter.convert(input);
+
+        assertNotNull(result);
+        assertEquals(SportType.PICKLEBALL, result.getSportType());
         assertEquals(GameVisibility.PRIVATE, result.getVisibility());
         assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
     }
