@@ -8,6 +8,7 @@ import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.FootballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.PickleballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.TennisGameMetadataRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
@@ -62,6 +63,24 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
             }
             applyGameSettings(
                     destination, source.tennis().visibility(), source.tennis().statEntryMode());
+        } else if (source.pickleball() != null) {
+            destination.setSportType(SportType.PICKLEBALL);
+            destination.setStartDate(source.pickleball().startDate());
+            destination.setDescription(source.pickleball().description());
+            destination.setMetadata(new PickleballGameMetadataRequest(
+                    source.pickleball().metadata().subtype(),
+                    source.pickleball().metadata().bestOf(),
+                    source.pickleball().metadata().pointsPerGame(),
+                    source.pickleball().metadata().winByTwo(),
+                    source.pickleball().metadata().scoringType()));
+            if (source.pickleball().location() != null) {
+                destination.setLocation(
+                        locationConverter.convert(source.pickleball().location()));
+            }
+            applyGameSettings(
+                    destination,
+                    source.pickleball().visibility(),
+                    source.pickleball().statEntryMode());
         }
         return destination;
     }

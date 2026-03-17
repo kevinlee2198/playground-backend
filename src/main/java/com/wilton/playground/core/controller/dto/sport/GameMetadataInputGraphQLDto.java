@@ -3,4 +3,5 @@ package com.wilton.playground.core.controller.dto.sport;
 public record GameMetadataInputGraphQLDto(
         BasketballGameMetadataInputGraphQLDto basketball,
         TennisGameMetadataInputGraphQLDto tennis,
-        FootballGameMetadataInputGraphQLDto football) {}
+        FootballGameMetadataInputGraphQLDto football,
+        PickleballGameMetadataInputGraphQLDto pickleball) {}

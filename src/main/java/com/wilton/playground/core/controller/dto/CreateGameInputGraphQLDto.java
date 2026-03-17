@@ -2,9 +2,11 @@ package com.wilton.playground.core.controller.dto;
 
 import com.wilton.playground.core.controller.dto.sport.CreateBasketballGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.CreateFootballGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.CreatePickleballGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.CreateTennisGameInputGraphQLDto;
 
 public record CreateGameInputGraphQLDto(
         CreateBasketballGameInputGraphQLDto basketball,
         CreateFootballGameInputGraphQLDto football,
-        CreateTennisGameInputGraphQLDto tennis) {}
+        CreateTennisGameInputGraphQLDto tennis,
+        CreatePickleballGameInputGraphQLDto pickleball) {}
