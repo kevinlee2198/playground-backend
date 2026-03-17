@@ -943,3 +943,85 @@ type SaveBaseballPitchingStatsBulkResponse {
 
 union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | GameNotFoundError | InvalidSportTypeError
 union SaveBaseballPitchingStatsBulkResult = SaveBaseballPitchingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+
+# ============================================================================
+# Baseball Fielding Stats
+# ============================================================================
+
+"""
+Filter for baseball fielding stats by game and/or player.
+At least one of gameIds or playerIds must be provided.
+"""
+input BaseballFieldingStatsFilterInput {
+    gameIds: [ID!]
+    playerIds: [ID!]
+}
+
+"""
+Baseball fielding statistics for a single player in a game.
+"""
+type BaseballFieldingStats implements Node {
+    id: ID!
+    player: Player!
+    game: Game!
+    putouts: Int
+    assists: Int
+    errors: Int
+    fieldingPercentage: Float
+}
+
+type BaseballFieldingStatsEdge implements Edge {
+    node: BaseballFieldingStats!
+    cursor: String!
+}
+
+type BaseballFieldingStatsConnection implements Connection {
+    edges: [BaseballFieldingStatsEdge!]!
+    pageInfo: PageInfo!
+}
+
+enum BaseballFieldingStatsSortField {
+    PUTOUTS
+    ASSISTS
+    ERRORS
+    FIELDING_PERCENTAGE
+}
+
+input BaseballFieldingStatsSortInput {
+    field: BaseballFieldingStatsSortField!
+    direction: SortDirection = ASC
+}
+
+input SaveBaseballFieldingStatsInput {
+    playerId: ID!
+    gameId: ID!
+    putouts: Int
+    assists: Int
+    errors: Int
+}
+
+"""
+Fielding stats data for a single player within a bulk save (gameId is at parent level).
+"""
+input SaveBaseballFieldingStatsData {
+    playerId: ID!
+    putouts: Int
+    assists: Int
+    errors: Int
+}
+
+input SaveBaseballFieldingStatsBulkInput {
+    gameId: ID!
+    fieldingStats: [SaveBaseballFieldingStatsData!]!
+}
+
+type SaveBaseballFieldingStatsResponse {
+    baseballFieldingStats: BaseballFieldingStats!
+}
+
+type SaveBaseballFieldingStatsBulkResponse {
+    fieldingStats: [BaseballFieldingStats!]!
+}
+
+union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBaseballFieldingStatsBulkResult = SaveBaseballFieldingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError

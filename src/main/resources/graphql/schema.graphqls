@@ -271,6 +271,17 @@ type Query {
     last: Int
     before: String
   ): BaseballPitchingStatsConnection!
+  """
+  Query and filter baseball fielding stats
+  """
+  baseballFieldingStats(
+    input: BaseballFieldingStatsFilterInput!
+    sort: [BaseballFieldingStatsSortInput!]
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): BaseballFieldingStatsConnection!
 }
 
 """
@@ -575,6 +586,20 @@ type Mutation {
   saveBaseballPitchingStatsBulk(
     input: SaveBaseballPitchingStatsBulkInput!
   ): SaveBaseballPitchingStatsBulkResult!
+  """
+  Save fielding stats for a baseball game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveBaseballFieldingStats(
+    input: SaveBaseballFieldingStatsInput!
+  ): SaveBaseballFieldingStatsResult!
+  """
+  Save fielding stats for multiple players in a baseball game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveBaseballFieldingStatsBulk(
+    input: SaveBaseballFieldingStatsBulkInput!
+  ): SaveBaseballFieldingStatsBulkResult!
   """
   Request a presigned upload URL. Phase 1 of the upload flow.
   """

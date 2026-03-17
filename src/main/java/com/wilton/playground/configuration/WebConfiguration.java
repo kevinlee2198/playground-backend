@@ -49,6 +49,7 @@ import com.wilton.playground.notification.controller.converter.NotificationToNot
 import com.wilton.playground.notification.controller.converter.SendChatMessageInputGraphQLDtoToSendChatMessageRequest;
 import com.wilton.playground.notification.controller.converter.UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest;
 import com.wilton.playground.statistic.controller.converter.BaseballBattingStatsToBaseballBattingStatsGraphQLDto;
+import com.wilton.playground.statistic.controller.converter.BaseballFieldingStatsToBaseballFieldingStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.BaseballPitchingStatsToBaseballPitchingStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.BasketballBoxScoreToBasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.FootballDefensiveStatsToFootballDefensiveStatsGraphQLDto;
@@ -57,6 +58,8 @@ import com.wilton.playground.statistic.controller.converter.FootballSpecialTeams
 import com.wilton.playground.statistic.controller.converter.PickleballStatisticsToPickleballStatisticsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.SaveBaseballBattingStatsDataGraphQLDtoToBaseballBattingStatsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SaveBaseballBattingStatsInputGraphQLDtoToBaseballBattingStatsSaveRequest;
+import com.wilton.playground.statistic.controller.converter.SaveBaseballFieldingStatsDataGraphQLDtoToBaseballFieldingStatsSaveRequest;
+import com.wilton.playground.statistic.controller.converter.SaveBaseballFieldingStatsInputGraphQLDtoToBaseballFieldingStatsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SaveBaseballPitchingStatsDataGraphQLDtoToBaseballPitchingStatsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SaveBaseballPitchingStatsInputGraphQLDtoToBaseballPitchingStatsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreDataGraphQLDtoToBasketballBoxScoreSaveRequest;
@@ -106,6 +109,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest());
         registry.addConverter(new AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest());
         registry.addConverter(new BaseballBattingStatsToBaseballBattingStatsGraphQLDto());
+        registry.addConverter(new BaseballFieldingStatsToBaseballFieldingStatsGraphQLDto());
         registry.addConverter(new BaseballGameMetadataToBaseballGameMetadataGraphQLDto());
         registry.addConverter(new BaseballIndividualMetadataToBaseballParticipantMetadataGraphQLDto());
         registry.addConverter(new BaseballPitchingStatsToBaseballPitchingStatsGraphQLDto());
@@ -147,6 +151,8 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new ResourceMetadataToResourceGraphQLDto());
         registry.addConverter(new SaveBaseballBattingStatsDataGraphQLDtoToBaseballBattingStatsSaveRequest());
         registry.addConverter(new SaveBaseballBattingStatsInputGraphQLDtoToBaseballBattingStatsSaveRequest());
+        registry.addConverter(new SaveBaseballFieldingStatsDataGraphQLDtoToBaseballFieldingStatsSaveRequest());
+        registry.addConverter(new SaveBaseballFieldingStatsInputGraphQLDtoToBaseballFieldingStatsSaveRequest());
         registry.addConverter(new SaveBaseballPitchingStatsDataGraphQLDtoToBaseballPitchingStatsSaveRequest());
         registry.addConverter(new SaveBaseballPitchingStatsInputGraphQLDtoToBaseballPitchingStatsSaveRequest());
         registry.addConverter(new SaveBasketballBoxScoreDataGraphQLDtoToBasketballBoxScoreSaveRequest());
