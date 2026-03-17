@@ -5,10 +5,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.core.GameStatus;
+import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.domain.BasketballFormat;
+import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.FriendsActivityFeedService;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -53,13 +55,16 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setSportType(SportType.BASKETBALL);
         dto.setGameStatus(GameStatus.SCHEDULED);
         dto.setStartDate(Instant.parse("2026-03-15T18:00:00Z"));
-        dto.setSportSubtype(SportSubtype.FIVE_ON_FIVE);
+        dto.setParticipationType(ParticipationType.TEAM);
+
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
 
         Window<Game> gameWindow = Window.from(List.of(game), ScrollPosition::offset, false);
 
         when(feedService.getFriendsActivityFeed(any(), any())).thenReturn(gameWindow);
         when(conversionService.convert(eq(game), eq(GameGraphQLDto.class))).thenReturn(dto);
-        when(gameMetadataService.getSubtype(eq(game))).thenReturn(SportSubtype.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(eq(game))).thenReturn(mockMetadata);
 
         graphQlTester
                 .document("""

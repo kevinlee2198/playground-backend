@@ -17,6 +17,8 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.core.controller.GameController;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.domain.BasketballFormat;
+import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.FriendsActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -106,7 +108,9 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
         when(locationService.getLocations(eq(Set.of(10L)), any(Scrollable.class)))
                 .thenReturn(locationWindow);
         when(conversionService.convert(location, LocationGraphQLDto.class)).thenReturn(locationDto);
@@ -194,7 +198,9 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(gameService.getGameStrict(eq(2L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
         when(locationService.getLocations(eq(Set.of(20L)), any(Scrollable.class)))
                 .thenReturn(locationWindow);
         when(conversionService.convert(location, LocationGraphQLDto.class)).thenReturn(locationDto);

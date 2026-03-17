@@ -14,6 +14,8 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.LivestreamGraphQLDto;
+import com.wilton.playground.core.domain.BasketballFormat;
+import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Livestream;
 import com.wilton.playground.core.service.FriendsActivityFeedService;
@@ -101,9 +103,11 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<Livestream> livestreamsWindow = Window.from(List.of(livestream), ScrollPosition::offset, false);
 
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
         when(livestreamService.getLivestreamsForGame(eq(1L), any(), eq(principal), any()))
                 .thenReturn(livestreamsWindow);
         when(conversionService.convert(livestream, LivestreamGraphQLDto.class)).thenReturn(livestreamDto);

@@ -21,6 +21,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
+import com.wilton.playground.core.domain.BasketballFormat;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
@@ -522,7 +523,7 @@ class GameServiceImplTest {
         CreateGameRequest request = new CreateGameRequest();
         request.setSportType(SportType.BASKETBALL);
         request.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
-        request.setMetadata(new BasketballGameMetadataRequest(SportType.SportSubtype.FIVE_ON_FIVE, 4));
+        request.setMetadata(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
         request.setVisibility(GameVisibility.PUBLIC);
         request.setStatEntryMode(StatEntryMode.OPEN);
         return request;

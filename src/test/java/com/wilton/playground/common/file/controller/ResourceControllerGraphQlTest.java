@@ -17,6 +17,8 @@ import com.wilton.playground.common.file.service.dto.PresignedUrlResponse;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.GameController;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.domain.BasketballFormat;
+import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.FriendsActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -312,9 +314,11 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<ResourceMetadata> resourceWindow = Window.from(List.of(resourceMetadata), ScrollPosition::offset, false);
 
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
         when(resourceService.getGameMedia(eq(1L), any(), eq(principal), any())).thenReturn(resourceWindow);
         when(conversionService.convert(
                         resourceMetadata, com.wilton.playground.common.file.controller.dto.ResourceGraphQLDto.class))

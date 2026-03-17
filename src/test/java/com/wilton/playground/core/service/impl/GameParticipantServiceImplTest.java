@@ -22,10 +22,14 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.domain.BasketballFormat;
+import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.TennisFormat;
+import com.wilton.playground.core.domain.TennisGameMetadata;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.PlayerRepository;
@@ -172,7 +176,9 @@ class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             Player player = createPlayer(10L, "player-user-1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
+            TennisGameMetadata tennisMetadata = new TennisGameMetadata();
+            tennisMetadata.setFormat(TennisFormat.SINGLES);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
             when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
@@ -200,7 +206,9 @@ class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             Player player = createPlayer(10L, "player-user-1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
+            TennisGameMetadata tennisMetadata = new TennisGameMetadata();
+            tennisMetadata.setFormat(TennisFormat.SINGLES);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
             when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
             stubOwnershipResolve(1L, "organizer1");
 
@@ -233,7 +241,9 @@ class GameParticipantServiceImplTest {
             Game game = createGame(1L, "organizer1");
             Player player = createPlayer(10L, "player-user-1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
+            TennisGameMetadata tennisMetadata = new TennisGameMetadata();
+            tennisMetadata.setFormat(TennisFormat.SINGLES);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
             when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
@@ -264,7 +274,9 @@ class GameParticipantServiceImplTest {
         void playerNotFound_throwsResourceNotFound() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.SINGLES);
+            TennisGameMetadata tennisMetadata = new TennisGameMetadata();
+            tennisMetadata.setFormat(TennisFormat.SINGLES);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
             when(playerRepository.findWithUserById(999L)).thenReturn(Optional.empty());
 
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -280,7 +292,9 @@ class GameParticipantServiceImplTest {
         void teamSport_throwsIllegalArgument() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
+            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
 
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
             request.setGameId(1L);
@@ -299,7 +313,9 @@ class GameParticipantServiceImplTest {
         void createsTeam() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
+            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> {
@@ -323,7 +339,9 @@ class GameParticipantServiceImplTest {
         void authorizationCheck_passesTeamInstanceEnricher() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
+            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
             stubOwnershipResolve(1L, "organizer1");
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
@@ -378,7 +396,9 @@ class GameParticipantServiceImplTest {
         void createsAll() {
             Game game = createGame(1L, "organizer1");
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
+            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
@@ -881,7 +901,9 @@ class GameParticipantServiceImplTest {
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.ADD_PLAYER);
             when(playerRepository.existsById(20L)).thenReturn(true);
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
+            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
             when(teamInstanceRepository.addPlayerToTeamInstance(eq(10L), eq(20L), anyInt()))
                     .thenReturn(1);
             when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
@@ -903,7 +925,9 @@ class GameParticipantServiceImplTest {
             when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
                     .thenReturn(Map.of(PlaygroundResourceAction.ADD_PLAYER, true));
             when(playerRepository.existsById(20L)).thenReturn(true);
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
+            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
             when(teamInstanceRepository.addPlayerToTeamInstance(eq(10L), eq(20L), anyInt()))
                     .thenReturn(1);
             when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
@@ -937,7 +961,9 @@ class GameParticipantServiceImplTest {
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.ADD_PLAYER);
             when(playerRepository.existsById(20L)).thenReturn(true);
-            when(gameMetadataService.getSubtype(game)).thenReturn(SportType.SportSubtype.FIVE_ON_FIVE);
+            TennisGameMetadata tennisMetadata = new TennisGameMetadata();
+            tennisMetadata.setFormat(TennisFormat.DOUBLES);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
             when(teamInstanceRepository.addPlayerToTeamInstance(eq(10L), eq(20L), anyInt()))
                     .thenReturn(0);
             when(teamInstanceRepository.existsByIdAndPlayers_Id(10L, 20L)).thenReturn(false);

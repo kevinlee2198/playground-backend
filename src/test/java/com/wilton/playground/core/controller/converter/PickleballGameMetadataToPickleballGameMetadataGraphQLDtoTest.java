@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.core.controller.dto.sport.PickleballGameMetadataGraphQLDto;
+import com.wilton.playground.core.domain.PickleballFormat;
 import com.wilton.playground.core.domain.PickleballGameMetadata;
 import com.wilton.playground.core.domain.PickleballScoringType;
 import org.junit.jupiter.api.Test;
@@ -18,7 +18,7 @@ class PickleballGameMetadataToPickleballGameMetadataGraphQLDtoTest {
     @Test
     void convert_mapsAllFieldsCorrectly() {
         PickleballGameMetadata source = new PickleballGameMetadata();
-        source.setSubtype(SportSubtype.DOUBLES);
+        source.setFormat(PickleballFormat.DOUBLES);
         source.setBestOf(3);
         source.setPointsPerGame(11);
         source.setWinByTwo(true);
@@ -27,7 +27,7 @@ class PickleballGameMetadataToPickleballGameMetadataGraphQLDtoTest {
         PickleballGameMetadataGraphQLDto result = converter.convert(source);
 
         assertNotNull(result);
-        assertEquals(SportSubtype.DOUBLES, result.subtype());
+        assertEquals(PickleballFormat.DOUBLES, result.format());
         assertEquals(3, result.bestOf());
         assertEquals(11, result.pointsPerGame());
         assertEquals(true, result.winByTwo());
@@ -37,12 +37,12 @@ class PickleballGameMetadataToPickleballGameMetadataGraphQLDtoTest {
     @Test
     void convert_nullOptionalFields_mapsNullValues() {
         PickleballGameMetadata source = new PickleballGameMetadata();
-        source.setSubtype(SportSubtype.SINGLES);
+        source.setFormat(PickleballFormat.SINGLES);
 
         PickleballGameMetadataGraphQLDto result = converter.convert(source);
 
         assertNotNull(result);
-        assertEquals(SportSubtype.SINGLES, result.subtype());
+        assertEquals(PickleballFormat.SINGLES, result.format());
         assertNull(result.bestOf());
         assertNull(result.pointsPerGame());
         assertNull(result.winByTwo());
@@ -52,7 +52,7 @@ class PickleballGameMetadataToPickleballGameMetadataGraphQLDtoTest {
     @Test
     void convert_sideOutScoringType_mapsCorrectly() {
         PickleballGameMetadata source = new PickleballGameMetadata();
-        source.setSubtype(SportSubtype.SINGLES);
+        source.setFormat(PickleballFormat.SINGLES);
         source.setBestOf(5);
         source.setPointsPerGame(15);
         source.setWinByTwo(false);

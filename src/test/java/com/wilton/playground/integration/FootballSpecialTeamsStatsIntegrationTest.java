@@ -12,7 +12,7 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractIntegrationTest {
                           createGame(input: { football: {
                             startDate: "2026-04-01T18:00:00Z",
                             description: "Flag football game",
-                            metadata: { subtype: FLAG_FOOTBALL }
+                            metadata: { format: FLAG_FOOTBALL }
                           }}) {
                             ... on CreateGameResponse {
                               game { id }
