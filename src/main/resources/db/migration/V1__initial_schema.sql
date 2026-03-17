@@ -647,18 +647,6 @@ CREATE TABLE baseball_team_metadata
     CONSTRAINT fk_baseball_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
 );
 
-CREATE TABLE baseball_individual_metadata
-(
-    individual_participant_id BIGINT PRIMARY KEY,
-    score                    INTEGER NOT NULL,
-    created_by               TEXT,
-    last_modified_by         TEXT,
-    created_date             TIMESTAMPTZ,
-    last_modified_date       TIMESTAMPTZ,
-
-    CONSTRAINT fk_baseball_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
-);
-
 -- Basketball
 CREATE TABLE basketball_game_metadata
 (
@@ -721,18 +709,6 @@ CREATE TABLE football_team_metadata
     last_modified_date TIMESTAMPTZ,
 
     CONSTRAINT fk_football_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
-);
-
-CREATE TABLE football_individual_metadata
-(
-    individual_participant_id BIGINT PRIMARY KEY,
-    score                    INTEGER NOT NULL,
-    created_by               TEXT,
-    last_modified_by         TEXT,
-    created_date             TIMESTAMPTZ,
-    last_modified_date       TIMESTAMPTZ,
-
-    CONSTRAINT fk_football_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
 );
 
 -- Tennis

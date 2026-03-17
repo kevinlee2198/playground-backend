@@ -40,11 +40,9 @@ import com.wilton.playground.core.controller.dto.sport.BasketballParticipantMeta
 import com.wilton.playground.core.controller.dto.sport.FootballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.PickleballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisParticipantMetadataGraphQLDto;
-import com.wilton.playground.core.domain.BaseballIndividualMetadata;
 import com.wilton.playground.core.domain.BaseballTeamMetadata;
 import com.wilton.playground.core.domain.BasketballIndividualMetadata;
 import com.wilton.playground.core.domain.BasketballTeamMetadata;
-import com.wilton.playground.core.domain.FootballIndividualMetadata;
 import com.wilton.playground.core.domain.FootballTeamMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
@@ -578,13 +576,9 @@ public class GameParticipantController {
 
     private Object convertIndividualMetadata(IndividualParticipantMetadataEntity metadata) {
         return switch (metadata) {
-            case BaseballIndividualMetadata m ->
-                conversionService.convert(m, BaseballParticipantMetadataGraphQLDto.class);
             case BasketballIndividualMetadata m ->
                 conversionService.convert(m, BasketballParticipantMetadataGraphQLDto.class);
             case TennisIndividualMetadata m -> conversionService.convert(m, TennisParticipantMetadataGraphQLDto.class);
-            case FootballIndividualMetadata m ->
-                conversionService.convert(m, FootballParticipantMetadataGraphQLDto.class);
             case PickleballIndividualMetadata m ->
                 conversionService.convert(m, PickleballParticipantMetadataGraphQLDto.class);
         };
