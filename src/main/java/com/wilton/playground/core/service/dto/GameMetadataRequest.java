@@ -7,7 +7,10 @@ import com.wilton.playground.common.core.SportType;
  * Used for both creating and updating game metadata.
  */
 public sealed interface GameMetadataRequest
-        permits BasketballGameMetadataRequest, TennisGameMetadataRequest, FootballGameMetadataRequest {
+        permits BasketballGameMetadataRequest,
+                TennisGameMetadataRequest,
+                FootballGameMetadataRequest,
+                PickleballGameMetadataRequest {
 
     SportType.SportSubtype getSubtype();
 }

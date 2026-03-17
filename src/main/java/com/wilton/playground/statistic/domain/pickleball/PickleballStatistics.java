@@ -23,6 +23,33 @@ public class PickleballStatistics extends AbstractStatistic {
     @Column(name = "double_faults")
     private Integer doubleFaults;
 
+    @Column(name = "winners")
+    private Integer winners;
+
+    @Column(name = "unforced_errors")
+    private Integer unforcedErrors;
+
+    @Column(name = "forced_errors")
+    private Integer forcedErrors;
+
+    @Column(name = "dinks")
+    private Integer dinks;
+
+    @Column(name = "drives")
+    private Integer drives;
+
+    @Column(name = "drops")
+    private Integer drops;
+
+    @Column(name = "lobs")
+    private Integer lobs;
+
+    @Column(name = "volleys")
+    private Integer volleys;
+
+    @Column(name = "overheads")
+    private Integer overheads;
+
     public Integer getPointsWon() {
         return pointsWon;
     }
@@ -53,5 +80,77 @@ public class PickleballStatistics extends AbstractStatistic {
 
     public void setDoubleFaults(Integer doubleFaults) {
         this.doubleFaults = doubleFaults;
+    }
+
+    public Integer getWinners() {
+        return winners;
+    }
+
+    public void setWinners(Integer winners) {
+        this.winners = winners;
+    }
+
+    public Integer getUnforcedErrors() {
+        return unforcedErrors;
+    }
+
+    public void setUnforcedErrors(Integer unforcedErrors) {
+        this.unforcedErrors = unforcedErrors;
+    }
+
+    public Integer getForcedErrors() {
+        return forcedErrors;
+    }
+
+    public void setForcedErrors(Integer forcedErrors) {
+        this.forcedErrors = forcedErrors;
+    }
+
+    public Integer getDinks() {
+        return dinks;
+    }
+
+    public void setDinks(Integer dinks) {
+        this.dinks = dinks;
+    }
+
+    public Integer getDrives() {
+        return drives;
+    }
+
+    public void setDrives(Integer drives) {
+        this.drives = drives;
+    }
+
+    public Integer getDrops() {
+        return drops;
+    }
+
+    public void setDrops(Integer drops) {
+        this.drops = drops;
+    }
+
+    public Integer getLobs() {
+        return lobs;
+    }
+
+    public void setLobs(Integer lobs) {
+        this.lobs = lobs;
+    }
+
+    public Integer getVolleys() {
+        return volleys;
+    }
+
+    public void setVolleys(Integer volleys) {
+        this.volleys = volleys;
+    }
+
+    public Integer getOverheads() {
+        return overheads;
+    }
+
+    public void setOverheads(Integer overheads) {
+        this.overheads = overheads;
     }
 }

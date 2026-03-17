@@ -227,6 +227,17 @@ type Query {
     last: Int
     before: String
   ): FootballSpecialTeamsStatsConnection!
+  """
+  Query and filter pickleball statistics
+  """
+  pickleballStatistics(
+    input: PickleballStatisticsFilterInput!
+    sort: [PickleballStatisticsSortInput!]
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): PickleballStatisticsConnection!
 }
 
 """
@@ -475,6 +486,20 @@ type Mutation {
   saveFootballSpecialTeamsStatsBulk(
     input: SaveFootballSpecialTeamsStatsBulkInput!
   ): SaveFootballSpecialTeamsStatsBulkResult!
+  """
+  Save statistics for a pickleball game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  savePickleballStatistics(
+    input: SavePickleballStatisticsInput!
+  ): SavePickleballStatisticsResult!
+  """
+  Save statistics for multiple players in a pickleball game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  savePickleballStatisticsBulk(
+    input: SavePickleballStatisticsBulkInput!
+  ): SavePickleballStatisticsBulkResult!
   """
   Request a presigned upload URL. Phase 1 of the upload flow.
   """

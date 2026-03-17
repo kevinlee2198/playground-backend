@@ -8,6 +8,7 @@ import com.wilton.playground.core.controller.dto.sport.GameMetadataInputGraphQLD
 import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.GameMetadataRequest;
+import com.wilton.playground.core.service.dto.PickleballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import org.jspecify.annotations.Nullable;
@@ -69,6 +70,13 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         } else if (input.football() != null) {
             return new FootballGameMetadataRequest(
                     input.football().subtype(), input.football().periods());
+        } else if (input.pickleball() != null) {
+            return new PickleballGameMetadataRequest(
+                    input.pickleball().subtype(),
+                    input.pickleball().bestOf(),
+                    input.pickleball().pointsPerGame(),
+                    input.pickleball().winByTwo(),
+                    input.pickleball().scoringType());
         } else {
             return null;
         }

@@ -57,6 +57,7 @@ enum SportType {
   BASKETBALL
   FOOTBALL
   TENNIS
+  PICKLEBALL
 }
 
 """
@@ -77,6 +78,16 @@ enum FootballSubtype {
   AMERICAN_FOOTBALL
 }
 
+enum PickleballSubtype {
+  SINGLES
+  DOUBLES
+}
+
+enum PickleballScoringType {
+  SIDE_OUT
+  RALLY
+}
+
 # ============================================================================
 # Game Metadata
 # ============================================================================
@@ -85,7 +96,7 @@ enum FootballSubtype {
 Sport-specific game configuration and rules.
 Clients branch on Game.sportType and use inline fragments for sport-specific fields.
 """
-union GameMetadata = BasketballGameMetadata | TennisGameMetadata | FootballGameMetadata
+union GameMetadata = BasketballGameMetadata | TennisGameMetadata | FootballGameMetadata | PickleballGameMetadata
 
 type BasketballGameMetadata {
   subtype: BasketballSubtype!
@@ -115,6 +126,26 @@ type FootballGameMetadata {
   periods: Int
 }
 
+type PickleballGameMetadata {
+  subtype: PickleballSubtype!
+  """
+  Number of games in match (1, 3, or 5)
+  """
+  bestOf: Int
+  """
+  Target score per game (11, 15, or 21)
+  """
+  pointsPerGame: Int
+  """
+  Whether win-by-two rule applies
+  """
+  winByTwo: Boolean
+  """
+  Scoring format (side-out or rally)
+  """
+  scoringType: PickleballScoringType
+}
+
 # ============================================================================
 # Participant Metadata
 # ============================================================================
@@ -123,7 +154,7 @@ type FootballGameMetadata {
 Sport-specific participant result data (scores, set wins, etc.).
 Clients branch on Game.sportType and use inline fragments for sport-specific fields.
 """
-union ParticipantMetadata = BasketballParticipantMetadata | TennisParticipantMetadata | FootballParticipantMetadata
+union ParticipantMetadata = BasketballParticipantMetadata | TennisParticipantMetadata | FootballParticipantMetadata | PickleballParticipantMetadata
 
 type BasketballParticipantMetadata {
   score: Int!
@@ -141,6 +172,15 @@ type TennisSetScore {
 
 type FootballParticipantMetadata {
   score: Int!
+}
+
+type PickleballParticipantMetadata {
+  gamesWon: Int!
+  games: [PickleballGameScore!]!
+}
+
+type PickleballGameScore {
+  pointsScored: Int!
 }
 
 """
@@ -623,6 +663,14 @@ input CreateFootballGameMetadataInput {
   periods: Int
 }
 
+input CreatePickleballGameMetadataInput {
+  subtype: PickleballSubtype!
+  bestOf: Int
+  pointsPerGame: Int
+  winByTwo: Boolean
+  scoringType: PickleballScoringType
+}
+
 input BasketballGameMetadataInput {
   subtype: BasketballSubtype
   periods: Int
@@ -637,6 +685,14 @@ input TennisGameMetadataInput {
 input FootballGameMetadataInput {
   subtype: FootballSubtype
   periods: Int
+}
+
+input PickleballGameMetadataInput {
+  subtype: PickleballSubtype
+  bestOf: Int
+  pointsPerGame: Int
+  winByTwo: Boolean
+  scoringType: PickleballScoringType
 }
 
 # ============================================================================
@@ -661,6 +717,15 @@ input FootballParticipantMetadataInput {
   score: Int!
 }
 
+input PickleballParticipantMetadataInput {
+  gamesWon: Int!
+  games: [PickleballGameScoreInput!]!
+}
+
+input PickleballGameScoreInput {
+  pointsScored: Int!
+}
+
 """
 Sport-specific participant metadata. Exactly one must be provided.
 Must match the game's sport type.
@@ -669,6 +734,7 @@ input ParticipantMetadataInput @oneOf {
   basketball: BasketballParticipantMetadataInput
   tennis: TennisParticipantMetadataInput
   football: FootballParticipantMetadataInput
+  pickleball: PickleballParticipantMetadataInput
 }
 
 # ============================================================================
@@ -683,6 +749,7 @@ input CreateGameInput @oneOf {
   basketball: CreateBasketballGameInput
   football: CreateFootballGameInput
   tennis: CreateTennisGameInput
+  pickleball: CreatePickleballGameInput
 }
 
 """
@@ -727,6 +794,18 @@ input CreateTennisGameInput {
   statEntryMode: StatEntryMode
 }
 
+"""
+Create a pickleball game
+"""
+input CreatePickleballGameInput {
+  startDate: DateTime!
+  description: String
+  location: LocationInput
+  metadata: CreatePickleballGameMetadataInput!
+  visibility: GameVisibility
+  statEntryMode: StatEntryMode
+}
+
 input UpdateGameInput {
   id: ID!
   description: String
@@ -755,6 +834,7 @@ input GameMetadataInput @oneOf {
   basketball: BasketballGameMetadataInput
   tennis: TennisGameMetadataInput
   football: FootballGameMetadataInput
+  pickleball: PickleballGameMetadataInput
 }
 
 input DeleteGameInput {

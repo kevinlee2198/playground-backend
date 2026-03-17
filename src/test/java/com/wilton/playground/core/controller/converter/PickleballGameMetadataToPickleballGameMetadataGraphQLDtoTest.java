@@ -1,0 +1,69 @@
+package com.wilton.playground.core.controller.converter;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import com.wilton.playground.common.core.SportType.SportSubtype;
+import com.wilton.playground.core.controller.dto.sport.PickleballGameMetadataGraphQLDto;
+import com.wilton.playground.core.domain.PickleballGameMetadata;
+import com.wilton.playground.core.domain.PickleballScoringType;
+import org.junit.jupiter.api.Test;
+
+class PickleballGameMetadataToPickleballGameMetadataGraphQLDtoTest {
+
+    private final PickleballGameMetadataToPickleballGameMetadataGraphQLDto converter =
+            new PickleballGameMetadataToPickleballGameMetadataGraphQLDto();
+
+    @Test
+    void convert_mapsAllFieldsCorrectly() {
+        PickleballGameMetadata source = new PickleballGameMetadata();
+        source.setSubtype(SportSubtype.DOUBLES);
+        source.setBestOf(3);
+        source.setPointsPerGame(11);
+        source.setWinByTwo(true);
+        source.setScoringType(PickleballScoringType.RALLY);
+
+        PickleballGameMetadataGraphQLDto result = converter.convert(source);
+
+        assertNotNull(result);
+        assertEquals(SportSubtype.DOUBLES, result.subtype());
+        assertEquals(3, result.bestOf());
+        assertEquals(11, result.pointsPerGame());
+        assertEquals(true, result.winByTwo());
+        assertEquals(PickleballScoringType.RALLY, result.scoringType());
+    }
+
+    @Test
+    void convert_nullOptionalFields_mapsNullValues() {
+        PickleballGameMetadata source = new PickleballGameMetadata();
+        source.setSubtype(SportSubtype.SINGLES);
+
+        PickleballGameMetadataGraphQLDto result = converter.convert(source);
+
+        assertNotNull(result);
+        assertEquals(SportSubtype.SINGLES, result.subtype());
+        assertNull(result.bestOf());
+        assertNull(result.pointsPerGame());
+        assertNull(result.winByTwo());
+        assertNull(result.scoringType());
+    }
+
+    @Test
+    void convert_sideOutScoringType_mapsCorrectly() {
+        PickleballGameMetadata source = new PickleballGameMetadata();
+        source.setSubtype(SportSubtype.SINGLES);
+        source.setBestOf(5);
+        source.setPointsPerGame(15);
+        source.setWinByTwo(false);
+        source.setScoringType(PickleballScoringType.SIDE_OUT);
+
+        PickleballGameMetadataGraphQLDto result = converter.convert(source);
+
+        assertNotNull(result);
+        assertEquals(PickleballScoringType.SIDE_OUT, result.scoringType());
+        assertEquals(false, result.winByTwo());
+        assertEquals(15, result.pointsPerGame());
+        assertEquals(5, result.bestOf());
+    }
+}

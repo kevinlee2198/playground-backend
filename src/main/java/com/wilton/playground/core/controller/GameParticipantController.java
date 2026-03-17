@@ -36,6 +36,7 @@ import com.wilton.playground.core.controller.dto.UpdateGameParticipantsInputGrap
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.BasketballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.FootballParticipantMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.PickleballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.domain.BasketballIndividualMetadata;
 import com.wilton.playground.core.domain.BasketballTeamMetadata;
@@ -44,6 +45,8 @@ import com.wilton.playground.core.domain.FootballTeamMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.IndividualParticipantMetadataEntity;
+import com.wilton.playground.core.domain.PickleballIndividualMetadata;
+import com.wilton.playground.core.domain.PickleballTeamMetadata;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.TeamParticipantMetadataEntity;
@@ -563,6 +566,8 @@ public class GameParticipantController {
                 conversionService.convert(m, BasketballParticipantMetadataGraphQLDto.class);
             case TennisTeamMetadata m -> conversionService.convert(m, TennisParticipantMetadataGraphQLDto.class);
             case FootballTeamMetadata m -> conversionService.convert(m, FootballParticipantMetadataGraphQLDto.class);
+            case PickleballTeamMetadata m ->
+                conversionService.convert(m, PickleballParticipantMetadataGraphQLDto.class);
         };
     }
 
@@ -573,6 +578,8 @@ public class GameParticipantController {
             case TennisIndividualMetadata m -> conversionService.convert(m, TennisParticipantMetadataGraphQLDto.class);
             case FootballIndividualMetadata m ->
                 conversionService.convert(m, FootballParticipantMetadataGraphQLDto.class);
+            case PickleballIndividualMetadata m ->
+                conversionService.convert(m, PickleballParticipantMetadataGraphQLDto.class);
         };
     }
 
