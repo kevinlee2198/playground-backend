@@ -1,0 +1,26 @@
+package com.wilton.playground.statistic.service;
+
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.statistic.domain.tennis.TennisStatistics;
+import com.wilton.playground.statistic.service.dto.TennisStatisticsSaveRequest;
+import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
+import java.util.List;
+import java.util.Set;
+import org.springframework.data.domain.Window;
+
+public interface TennisStatisticsService {
+
+    Window<TennisStatistics> getStatistics(
+            Set<Long> gameIds,
+            Set<Long> playerIds,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
+
+    TennisStatistics saveStatistics(TennisStatisticsSaveRequest request, PlaygroundPrincipal principal);
+
+    List<TennisStatistics> saveStatisticsBulk(Set<TennisStatisticsSaveRequest> requests, PlaygroundPrincipal principal);
+
+    List<TennisStatistics> deleteStatistics(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
+}
