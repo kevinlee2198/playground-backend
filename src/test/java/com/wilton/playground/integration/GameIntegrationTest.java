@@ -291,8 +291,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """
-                            .formatted(gameId))
+                            """.formatted(gameId))
                     .execute()
                     .path("game.id")
                     .entity(String.class)

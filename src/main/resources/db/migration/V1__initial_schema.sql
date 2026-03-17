@@ -28,6 +28,7 @@ CREATE SEQUENCE football_offensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 
 CREATE SEQUENCE football_defensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_special_teams_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE baseball_batting_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE baseball_pitching_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 
 -- ===============================
@@ -558,6 +559,39 @@ CREATE TABLE baseball_batting_stats
 
 CREATE INDEX baseball_batting_stats_game_id_idx ON baseball_batting_stats (game_id);
 CREATE INDEX baseball_batting_stats_player_id_idx ON baseball_batting_stats (player_id);
+
+
+CREATE TABLE baseball_pitching_stats
+(
+    id                     BIGINT PRIMARY KEY DEFAULT nextval('baseball_pitching_stats_seq'),
+    game_id                BIGINT  NOT NULL,
+    player_id              BIGINT  NOT NULL,
+    innings_pitched_thirds INTEGER,
+    hits_allowed           INTEGER,
+    runs_allowed           INTEGER,
+    earned_runs            INTEGER,
+    walks                  INTEGER,
+    strikeouts             INTEGER,
+    home_runs_allowed      INTEGER,
+    hit_batsmen            INTEGER,
+    wild_pitches           INTEGER,
+    pitch_count            INTEGER,
+    win                    BOOLEAN,
+    loss                   BOOLEAN,
+    credited_save          BOOLEAN,
+    era                    REAL,
+    created_by             TEXT,
+    last_modified_by       TEXT,
+    created_date           TIMESTAMPTZ,
+    last_modified_date     TIMESTAMPTZ,
+
+    CONSTRAINT baseball_pitching_stats_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT fk_baseball_pitching_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_baseball_pitching_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX baseball_pitching_stats_game_id_idx ON baseball_pitching_stats (game_id);
+CREATE INDEX baseball_pitching_stats_player_id_idx ON baseball_pitching_stats (player_id);
 
 
 -- ===============================
