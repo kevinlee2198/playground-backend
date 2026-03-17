@@ -29,11 +29,13 @@ import com.wilton.playground.core.controller.dto.UpdateGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.ViewerFriendPlayersGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.BasketballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.FootballGameMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.PickleballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisGameMetadataGraphQLDto;
 import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.FootballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMetadataEntity;
+import com.wilton.playground.core.domain.PickleballGameMetadata;
 import com.wilton.playground.core.domain.TennisGameMetadata;
 import com.wilton.playground.core.service.FriendsActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -216,6 +218,7 @@ public class GameController {
             case BasketballGameMetadata m -> conversionService.convert(m, BasketballGameMetadataGraphQLDto.class);
             case TennisGameMetadata m -> conversionService.convert(m, TennisGameMetadataGraphQLDto.class);
             case FootballGameMetadata m -> conversionService.convert(m, FootballGameMetadataGraphQLDto.class);
+            case PickleballGameMetadata m -> conversionService.convert(m, PickleballGameMetadataGraphQLDto.class);
         };
     }
 

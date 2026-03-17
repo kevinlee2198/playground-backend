@@ -19,6 +19,10 @@ import com.wilton.playground.core.controller.converter.GameSubscriptionEventToGa
 import com.wilton.playground.core.controller.converter.GameToGameGraphQLDto;
 import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.converter.LivestreamToLivestreamGraphQLDto;
+import com.wilton.playground.core.controller.converter.PickleballGameMetadataToPickleballGameMetadataGraphQLDto;
+import com.wilton.playground.core.controller.converter.PickleballGameScoreToPickleballGameScoreGraphQLDto;
+import com.wilton.playground.core.controller.converter.PickleballIndividualMetadataToPickleballParticipantMetadataGraphQLDto;
+import com.wilton.playground.core.controller.converter.PickleballTeamMetadataToPickleballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.PlayerToPlayerGraphQLDto;
 import com.wilton.playground.core.controller.converter.StartLivestreamInputGraphQLDtoToStartLivestreamRequest;
 import com.wilton.playground.core.controller.converter.TeamInstanceToTeamGraphQLDto;
@@ -113,6 +117,10 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new LocationToLocationGraphQLDto());
         registry.addConverter(new NotificationEventToNotificationEventGraphQLDto());
         registry.addConverter(new NotificationToNotificationGraphQLDto());
+        registry.addConverter(new PickleballGameMetadataToPickleballGameMetadataGraphQLDto());
+        registry.addConverter(new PickleballGameScoreToPickleballGameScoreGraphQLDto());
+        registry.addConverter(new PickleballIndividualMetadataToPickleballParticipantMetadataGraphQLDto());
+        registry.addConverter(new PickleballTeamMetadataToPickleballParticipantMetadataGraphQLDto());
         registry.addConverter(new PlayerToPlayerGraphQLDto());
         registry.addConverter(new PlaygroundUserToUserGraphQLDto());
         registry.addConverter(new ResourceMetadataToResourceGraphQLDto());

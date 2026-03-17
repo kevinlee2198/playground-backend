@@ -31,7 +31,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateBasketballGameMetadataInputGraphQLDto(SportSubtype.FIVE_ON_FIVE, 4);
         CreateBasketballGameInputGraphQLDto basketball =
                 new CreateBasketballGameInputGraphQLDto(START, null, metadata, null, GameVisibility.PRIVATE, null);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(basketball, null, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(basketball, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -46,7 +46,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateBasketballGameMetadataInputGraphQLDto(SportSubtype.FIVE_ON_FIVE, 4);
         CreateBasketballGameInputGraphQLDto basketball =
                 new CreateBasketballGameInputGraphQLDto(START, null, metadata, null, null, null);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(basketball, null, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(basketball, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -60,7 +60,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateBasketballGameMetadataInputGraphQLDto(SportSubtype.FIVE_ON_FIVE, 4);
         CreateBasketballGameInputGraphQLDto basketball =
                 new CreateBasketballGameInputGraphQLDto(START, null, metadata, null, null, StatEntryMode.SELF_REPORT);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(basketball, null, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(basketball, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -74,7 +74,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateBasketballGameMetadataInputGraphQLDto(SportSubtype.FIVE_ON_FIVE, 4);
         CreateBasketballGameInputGraphQLDto basketball =
                 new CreateBasketballGameInputGraphQLDto(START, null, metadata, null, null, null);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(basketball, null, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(basketball, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -88,7 +88,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateFootballGameMetadataInputGraphQLDto(SportSubtype.FLAG_FOOTBALL, 4);
         CreateFootballGameInputGraphQLDto football = new CreateFootballGameInputGraphQLDto(
                 START, null, metadata, null, GameVisibility.PRIVATE, StatEntryMode.SELF_REPORT);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, football, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, football, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -104,7 +104,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateTennisGameMetadataInputGraphQLDto(SportSubtype.SINGLES, 3, true);
         CreateTennisGameInputGraphQLDto tennis = new CreateTennisGameInputGraphQLDto(
                 START, null, metadata, null, GameVisibility.PRIVATE, StatEntryMode.SELF_REPORT);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, tennis);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, tennis, null);
 
         CreateGameRequest result = converter.convert(input);
 

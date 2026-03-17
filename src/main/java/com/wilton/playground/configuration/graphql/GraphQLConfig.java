@@ -17,6 +17,8 @@ import com.wilton.playground.core.controller.dto.sport.BasketballGameMetadataGra
 import com.wilton.playground.core.controller.dto.sport.BasketballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.FootballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.FootballParticipantMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.PickleballGameMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.PickleballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisParticipantMetadataGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
@@ -81,6 +83,8 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("FootballParticipantMetadata");
                                 case TennisParticipantMetadataGraphQLDto ignored ->
                                     env.getSchema().getObjectType("TennisParticipantMetadata");
+                                case PickleballParticipantMetadataGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("PickleballParticipantMetadata");
                                 case null, default -> null;
                             };
                         }))
@@ -95,6 +99,8 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("FootballGameMetadata");
                                 case TennisGameMetadataGraphQLDto ignored ->
                                     env.getSchema().getObjectType("TennisGameMetadata");
+                                case PickleballGameMetadataGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("PickleballGameMetadata");
                                 case null, default -> null;
                             };
                         }))
