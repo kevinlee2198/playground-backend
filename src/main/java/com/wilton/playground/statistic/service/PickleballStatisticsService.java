@@ -1,0 +1,27 @@
+package com.wilton.playground.statistic.service;
+
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.statistic.domain.pickleball.PickleballStatistics;
+import com.wilton.playground.statistic.service.dto.PickleballStatisticsSaveRequest;
+import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
+import java.util.List;
+import java.util.Set;
+import org.springframework.data.domain.Window;
+
+public interface PickleballStatisticsService {
+
+    Window<PickleballStatistics> getStatistics(
+            Set<Long> gameIds,
+            Set<Long> playerIds,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
+
+    PickleballStatistics saveStatistics(PickleballStatisticsSaveRequest request, PlaygroundPrincipal principal);
+
+    List<PickleballStatistics> saveStatisticsBulk(
+            Set<PickleballStatisticsSaveRequest> requests, PlaygroundPrincipal principal);
+
+    List<PickleballStatistics> deleteStatistics(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
+}
