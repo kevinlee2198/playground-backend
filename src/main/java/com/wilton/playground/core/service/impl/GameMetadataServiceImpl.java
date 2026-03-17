@@ -8,14 +8,17 @@ import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.FootballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMetadataEntity;
+import com.wilton.playground.core.domain.PickleballGameMetadata;
 import com.wilton.playground.core.domain.TennisGameMetadata;
 import com.wilton.playground.core.repository.BasketballGameMetadataRepository;
 import com.wilton.playground.core.repository.FootballGameMetadataRepository;
+import com.wilton.playground.core.repository.PickleballGameMetadataRepository;
 import com.wilton.playground.core.repository.TennisGameMetadataRepository;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.GameMetadataRequest;
+import com.wilton.playground.core.service.dto.PickleballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.TennisGameMetadataRequest;
 import java.util.Collection;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,15 +32,18 @@ public class GameMetadataServiceImpl implements GameMetadataService {
     private final BasketballGameMetadataRepository basketballGameMetadataRepository;
     private final TennisGameMetadataRepository tennisGameMetadataRepository;
     private final FootballGameMetadataRepository footballGameMetadataRepository;
+    private final PickleballGameMetadataRepository pickleballGameMetadataRepository;
 
     @Autowired
     public GameMetadataServiceImpl(
             BasketballGameMetadataRepository basketballGameMetadataRepository,
             TennisGameMetadataRepository tennisGameMetadataRepository,
-            FootballGameMetadataRepository footballGameMetadataRepository) {
+            FootballGameMetadataRepository footballGameMetadataRepository,
+            PickleballGameMetadataRepository pickleballGameMetadataRepository) {
         this.basketballGameMetadataRepository = basketballGameMetadataRepository;
         this.tennisGameMetadataRepository = tennisGameMetadataRepository;
         this.footballGameMetadataRepository = footballGameMetadataRepository;
+        this.pickleballGameMetadataRepository = pickleballGameMetadataRepository;
     }
 
     @Override
@@ -59,6 +65,11 @@ public class GameMetadataServiceImpl implements GameMetadataService {
                         .findById(game.getId())
                         .orElseThrow(
                                 () -> new ResourceNotFoundException("football_game_metadata", "game_id", game.getId()));
+            case PICKLEBALL ->
+                pickleballGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("pickleball_game_metadata", "game_id", game.getId()));
             default ->
                 throw new UnsupportedOperationException(
                         "Metadata not supported for sport type: " + game.getSportType());
@@ -80,6 +91,10 @@ public class GameMetadataServiceImpl implements GameMetadataService {
                         .map(m -> m);
             case FOOTBALL ->
                 footballGameMetadataRepository
+                        .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            case PICKLEBALL ->
+                pickleballGameMetadataRepository
                         .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
                         .map(m -> m);
             default -> throw new UnsupportedOperationException("Metadata not supported for sport type: " + sportType);
@@ -117,6 +132,16 @@ public class GameMetadataServiceImpl implements GameMetadataService {
                 metadata.setSubtype(r.subtype());
                 metadata.setPeriods(r.periods());
                 yield footballGameMetadataRepository.save(metadata);
+            }
+            case PickleballGameMetadataRequest r -> {
+                PickleballGameMetadata metadata = new PickleballGameMetadata();
+                metadata.setGame(game);
+                metadata.setSubtype(r.subtype());
+                metadata.setBestOf(r.bestOf());
+                metadata.setPointsPerGame(r.pointsPerGame());
+                metadata.setWinByTwo(r.winByTwo());
+                metadata.setScoringType(r.scoringType());
+                yield pickleballGameMetadataRepository.save(metadata);
             }
         };
     }
@@ -157,6 +182,25 @@ public class GameMetadataServiceImpl implements GameMetadataService {
                     metadata.setPeriods(r.periods());
                 }
                 yield footballGameMetadataRepository.save(metadata);
+            }
+            case PickleballGameMetadataRequest r -> {
+                PickleballGameMetadata metadata = pickleballGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("pickleball_game_metadata", "game_id", game.getId()));
+                if (r.bestOf() != null) {
+                    metadata.setBestOf(r.bestOf());
+                }
+                if (r.pointsPerGame() != null) {
+                    metadata.setPointsPerGame(r.pointsPerGame());
+                }
+                if (r.winByTwo() != null) {
+                    metadata.setWinByTwo(r.winByTwo());
+                }
+                if (r.scoringType() != null) {
+                    metadata.setScoringType(r.scoringType());
+                }
+                yield pickleballGameMetadataRepository.save(metadata);
             }
         };
     }
