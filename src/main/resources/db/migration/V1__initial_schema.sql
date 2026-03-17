@@ -23,6 +23,7 @@ CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_game_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE tennis_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE tennis_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_offensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_defensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_special_teams_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -382,6 +383,42 @@ CREATE TABLE pickleball_statistics
 
 CREATE INDEX pickleball_game_id_idx ON pickleball_statistics (game_id);
 CREATE INDEX pickleball_player_id_idx ON pickleball_statistics (player_id);
+
+
+CREATE TABLE tennis_statistics
+(
+    id                          BIGINT PRIMARY KEY DEFAULT nextval('tennis_statistics_seq'),
+    game_id                     BIGINT NOT NULL,
+    player_id                   BIGINT NOT NULL,
+
+    aces                        INTEGER,
+    double_faults               INTEGER,
+    first_serves_in             INTEGER,
+    first_serve_attempts        INTEGER,
+    first_serve_points_won      INTEGER,
+    first_serve_points_played   INTEGER,
+    second_serve_points_won     INTEGER,
+    second_serve_points_played  INTEGER,
+    break_points_converted      INTEGER,
+    break_points_faced          INTEGER,
+    return_points_won           INTEGER,
+    return_points_played        INTEGER,
+    winners                     INTEGER,
+    unforced_errors             INTEGER,
+    total_points_won            INTEGER,
+
+    created_by                  TEXT,
+    last_modified_by            TEXT,
+    created_date                TIMESTAMPTZ,
+    last_modified_date          TIMESTAMPTZ,
+
+    CONSTRAINT uq_tennis_player_game UNIQUE (player_id, game_id),
+    CONSTRAINT fk_tennis_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_tennis_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX tennis_stats_game_id_idx ON tennis_statistics (game_id);
+CREATE INDEX tennis_stats_player_id_idx ON tennis_statistics (player_id);
 
 
 CREATE TABLE football_offensive_stats

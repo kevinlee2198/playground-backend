@@ -238,6 +238,17 @@ type Query {
     last: Int
     before: String
   ): PickleballStatisticsConnection!
+  """
+  Query and filter tennis match statistics
+  """
+  tennisStatistics(
+    input: TennisStatisticsFilterInput!
+    sort: [TennisStatisticsSortInput!]
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): TennisStatisticsConnection!
 }
 
 """
@@ -500,6 +511,20 @@ type Mutation {
   savePickleballStatisticsBulk(
     input: SavePickleballStatisticsBulkInput!
   ): SavePickleballStatisticsBulkResult!
+  """
+  Save statistics for a tennis match.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveTennisStatistics(
+    input: SaveTennisStatisticsInput!
+  ): SaveTennisStatisticsResult!
+  """
+  Save statistics for multiple players in a tennis match.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveTennisStatisticsBulk(
+    input: SaveTennisStatisticsBulkInput!
+  ): SaveTennisStatisticsBulkResult!
   """
   Request a presigned upload URL. Phase 1 of the upload flow.
   """
