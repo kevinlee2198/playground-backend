@@ -220,7 +220,9 @@ Follow `BasketballTeamMetadata` or `FootballTeamMetadata`:
 - Has `@OneToOne @MapsId @JoinColumn(name = "team_instance_id") TeamInstance teamInstance`
 - Has sport-specific score fields
 
-### 3c. Individual participant metadata entity
+### 3c. Individual participant metadata entity (only if sport has INDIVIDUAL participation)
+
+**Only create this if the sport has at least one format with `ParticipationType.INDIVIDUAL`** (e.g., tennis SINGLES). Team-only sports like baseball and football do NOT need individual metadata -- it would be dead code that never gets instantiated.
 
 **Create:** `src/main/java/com/wilton/playground/core/domain/{Sport}IndividualMetadata.java`
 
@@ -231,7 +233,7 @@ Follow `BasketballIndividualMetadata`:
 
 ### 3d. Update sealed interface permits
 
-**Update these 3 files** to add the new types to `permits`:
+**Update these files** to add the new types to `permits`:
 
 1. `src/main/java/com/wilton/playground/core/domain/GameMetadataEntity.java`
    ```java
@@ -243,7 +245,7 @@ Follow `BasketballIndividualMetadata`:
    permits ..., {Sport}TeamMetadata
    ```
 
-3. `src/main/java/com/wilton/playground/core/domain/IndividualParticipantMetadataEntity.java`
+3. `src/main/java/com/wilton/playground/core/domain/IndividualParticipantMetadataEntity.java` **(only if step 3c applies)**
    ```java
    permits ..., {Sport}IndividualMetadata
    ```
@@ -285,7 +287,7 @@ CREATE TABLE {sport}_game_metadata (
 );
 ```
 
-Also add team and individual metadata tables:
+Also add team metadata table (and individual metadata table only if the sport has INDIVIDUAL participation):
 ```sql
 CREATE TABLE {sport}_team_metadata (
     team_instance_id   BIGINT PRIMARY KEY,
@@ -316,7 +318,7 @@ CREATE TABLE {sport}_individual_metadata (
 
 ## Step 5: Repositories
 
-**Create 3 repository interfaces** in `src/main/java/com/wilton/playground/core/repository/`:
+**Create repository interfaces** in `src/main/java/com/wilton/playground/core/repository/` (2 if team-only, 3 if sport has individual participation):
 
 1. **`{Sport}GameMetadataRepository.java`**
    ```java
@@ -335,7 +337,7 @@ CREATE TABLE {sport}_individual_metadata (
    }
    ```
 
-3. **`{Sport}IndividualMetadataRepository.java`**
+3. **`{Sport}IndividualMetadataRepository.java`** (only if sport has INDIVIDUAL participation)
    ```java
    public interface {Sport}IndividualMetadataRepository extends JpaRepository<{Sport}IndividualMetadata, Long> {
        Optional<{Sport}IndividualMetadata> findByIndividualParticipantId(Long individualParticipantId);
