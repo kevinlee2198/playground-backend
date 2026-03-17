@@ -48,11 +48,14 @@ import com.wilton.playground.notification.controller.converter.NotificationEvent
 import com.wilton.playground.notification.controller.converter.NotificationToNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.converter.SendChatMessageInputGraphQLDtoToSendChatMessageRequest;
 import com.wilton.playground.notification.controller.converter.UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest;
+import com.wilton.playground.statistic.controller.converter.BaseballBattingStatsToBaseballBattingStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.BasketballBoxScoreToBasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.FootballDefensiveStatsToFootballDefensiveStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.FootballOffensiveStatsToFootballOffensiveStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.PickleballStatisticsToPickleballStatisticsGraphQLDto;
+import com.wilton.playground.statistic.controller.converter.SaveBaseballBattingStatsDataGraphQLDtoToBaseballBattingStatsSaveRequest;
+import com.wilton.playground.statistic.controller.converter.SaveBaseballBattingStatsInputGraphQLDtoToBaseballBattingStatsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreDataGraphQLDtoToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SaveBasketballBoxScoreInputGraphQLDtoToBasketballBoxScoreSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SaveFootballDefensiveStatsDataGraphQLDtoToFootballDefensiveStatsSaveRequest;
@@ -99,6 +102,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest());
         registry.addConverter(new AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest());
         registry.addConverter(new AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest());
+        registry.addConverter(new BaseballBattingStatsToBaseballBattingStatsGraphQLDto());
         registry.addConverter(new BaseballGameMetadataToBaseballGameMetadataGraphQLDto());
         registry.addConverter(new BaseballIndividualMetadataToBaseballParticipantMetadataGraphQLDto());
         registry.addConverter(new BaseballTeamMetadataToBaseballParticipantMetadataGraphQLDto());
@@ -137,6 +141,8 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new PlayerToPlayerGraphQLDto());
         registry.addConverter(new PlaygroundUserToUserGraphQLDto());
         registry.addConverter(new ResourceMetadataToResourceGraphQLDto());
+        registry.addConverter(new SaveBaseballBattingStatsDataGraphQLDtoToBaseballBattingStatsSaveRequest());
+        registry.addConverter(new SaveBaseballBattingStatsInputGraphQLDtoToBaseballBattingStatsSaveRequest());
         registry.addConverter(new SaveBasketballBoxScoreDataGraphQLDtoToBasketballBoxScoreSaveRequest());
         registry.addConverter(new SaveBasketballBoxScoreInputGraphQLDtoToBasketballBoxScoreSaveRequest());
         registry.addConverter(new SaveFootballDefensiveStatsDataGraphQLDtoToFootballDefensiveStatsSaveRequest());

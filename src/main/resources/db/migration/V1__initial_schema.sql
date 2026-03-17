@@ -27,6 +27,7 @@ CREATE SEQUENCE tennis_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_offensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_defensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_special_teams_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE baseball_batting_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 
 -- ===============================
@@ -527,6 +528,38 @@ CREATE INDEX football_special_teams_game_id_idx ON football_special_teams_stats 
 CREATE INDEX football_special_teams_player_id_idx ON football_special_teams_stats (player_id);
 
 
+CREATE TABLE baseball_batting_stats
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('baseball_batting_stats_seq'),
+    game_id            BIGINT  NOT NULL,
+    player_id          BIGINT  NOT NULL,
+    at_bats            INTEGER,
+    runs               INTEGER,
+    hits               INTEGER,
+    doubles            INTEGER,
+    triples            INTEGER,
+    home_runs          INTEGER,
+    rbi                INTEGER,
+    walks              INTEGER,
+    strikeouts         INTEGER,
+    stolen_bases       INTEGER,
+    caught_stealing    INTEGER,
+    hit_by_pitch       INTEGER,
+    sacrifices         INTEGER,
+    batting_average    REAL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    CONSTRAINT baseball_batting_stats_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT fk_baseball_batting_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_baseball_batting_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX baseball_batting_stats_game_id_idx ON baseball_batting_stats (game_id);
+CREATE INDEX baseball_batting_stats_player_id_idx ON baseball_batting_stats (player_id);
+
+
 -- ===============================
 -- Sport-Specific Metadata Tables
 -- ===============================
@@ -552,6 +585,7 @@ CREATE TABLE baseball_team_metadata
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
+
     CONSTRAINT fk_baseball_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
 );
 
@@ -563,6 +597,7 @@ CREATE TABLE baseball_individual_metadata
     last_modified_by         TEXT,
     created_date             TIMESTAMPTZ,
     last_modified_date       TIMESTAMPTZ,
+
     CONSTRAINT fk_baseball_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
 );
 

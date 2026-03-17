@@ -8,6 +8,7 @@ import com.wilton.playground.common.controller.dto.error.InvalidSportConfigError
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.CreateGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.DeleteGameInputGraphQLDto;
@@ -96,6 +97,9 @@ public class GameController {
 
     @QueryMapping
     public GameGraphQLDto game(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        if (principal == null) {
+            principal = SecurityUtil.getAnonymousUser();
+        }
         Game game = gameService.getGameStrict(id, principal);
         return toGameGraphQLDto(game);
     }

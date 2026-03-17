@@ -717,3 +717,116 @@ type SaveTennisStatisticsBulkResponse {
 
 union SaveTennisStatisticsResult = SaveTennisStatisticsResponse | GameNotFoundError | InvalidSportTypeError
 union SaveTennisStatisticsBulkResult = SaveTennisStatisticsBulkResponse | GameNotFoundError | InvalidSportTypeError
+
+# ============================================================================
+# Baseball Batting Stats
+# ============================================================================
+
+"""
+Filter for baseball batting stats by game and/or player.
+At least one of gameIds or playerIds must be provided.
+"""
+input BaseballBattingStatsFilterInput {
+    gameIds: [ID!]
+    playerIds: [ID!]
+}
+
+"""
+Baseball batting statistics for a single player in a game.
+"""
+type BaseballBattingStats implements Node {
+    id: ID!
+    player: Player!
+    game: Game!
+    atBats: Int
+    runs: Int
+    hits: Int
+    doubles: Int
+    triples: Int
+    homeRuns: Int
+    rbi: Int
+    walks: Int
+    strikeouts: Int
+    stolenBases: Int
+    caughtStealing: Int
+    hitByPitch: Int
+    sacrifices: Int
+    battingAverage: Float
+}
+
+type BaseballBattingStatsEdge implements Edge {
+    node: BaseballBattingStats!
+    cursor: String!
+}
+
+type BaseballBattingStatsConnection implements Connection {
+    edges: [BaseballBattingStatsEdge!]!
+    pageInfo: PageInfo!
+}
+
+enum BaseballBattingStatsSortField {
+    HITS
+    HOME_RUNS
+    RBI
+    BATTING_AVERAGE
+    RUNS
+}
+
+input BaseballBattingStatsSortInput {
+    field: BaseballBattingStatsSortField!
+    direction: SortDirection = ASC
+}
+
+input SaveBaseballBattingStatsInput {
+    playerId: ID!
+    gameId: ID!
+    atBats: Int
+    runs: Int
+    hits: Int
+    doubles: Int
+    triples: Int
+    homeRuns: Int
+    rbi: Int
+    walks: Int
+    strikeouts: Int
+    stolenBases: Int
+    caughtStealing: Int
+    hitByPitch: Int
+    sacrifices: Int
+}
+
+"""
+Batting stats data for a single player within a bulk save (gameId is at parent level).
+"""
+input SaveBaseballBattingStatsData {
+    playerId: ID!
+    atBats: Int
+    runs: Int
+    hits: Int
+    doubles: Int
+    triples: Int
+    homeRuns: Int
+    rbi: Int
+    walks: Int
+    strikeouts: Int
+    stolenBases: Int
+    caughtStealing: Int
+    hitByPitch: Int
+    sacrifices: Int
+}
+
+input SaveBaseballBattingStatsBulkInput {
+    gameId: ID!
+    battingStats: [SaveBaseballBattingStatsData!]!
+}
+
+type SaveBaseballBattingStatsResponse {
+    baseballBattingStats: BaseballBattingStats!
+}
+
+type SaveBaseballBattingStatsBulkResponse {
+    battingStats: [BaseballBattingStats!]!
+}
+
+union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBaseballBattingStatsBulkResult = SaveBaseballBattingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError

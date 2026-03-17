@@ -1,0 +1,140 @@
+package com.wilton.playground.statistic.controller;
+
+import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.InvalidSportTypeError;
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
+import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.PlayerService;
+import com.wilton.playground.statistic.controller.dto.BaseballBattingStatsFilterInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.BaseballBattingStatsGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.BaseballBattingStatsSortInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveBaseballBattingStatsBulkInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveBaseballBattingStatsBulkResponseGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveBaseballBattingStatsInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveBaseballBattingStatsResponseGraphQLDto;
+import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
+import com.wilton.playground.statistic.exception.InvalidSportTypeException;
+import com.wilton.playground.statistic.service.BaseballBattingStatsService;
+import com.wilton.playground.statistic.service.dto.BaseballBattingStatsSaveRequest;
+import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class BaseballBattingStatsController extends AbstractStatisticController {
+    private final BaseballBattingStatsService baseballBattingStatsService;
+
+    @Autowired
+    public BaseballBattingStatsController(
+            BaseballBattingStatsService baseballBattingStatsService,
+            PlayerService playerService,
+            GameService gameService,
+            GameMetadataService gameMetadataService,
+            ConversionService conversionService) {
+        super(playerService, gameService, gameMetadataService, conversionService);
+        this.baseballBattingStatsService = baseballBattingStatsService;
+    }
+
+    @QueryMapping
+    public Window<BaseballBattingStatsGraphQLDto> baseballBattingStats(
+            @Argument BaseballBattingStatsFilterInputGraphQLDto input,
+            @Argument List<BaseballBattingStatsSortInputGraphQLDto> sort,
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        if ((input.gameIds() == null || input.gameIds().isEmpty())
+                && (input.playerIds() == null || input.playerIds().isEmpty())) {
+            throw new IllegalArgumentException("At least one of gameIds or playerIds must be provided");
+        }
+
+        Sort sortObj = buildSort(sort);
+        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+
+        Window<BaseballBattingStats> stats = baseballBattingStatsService.getStats(
+                input.gameIds(),
+                input.playerIds(),
+                new Scrollable(position, limit, sortObj),
+                principal,
+                blockedUserContext);
+        return stats.map(s -> conversionService.convert(s, BaseballBattingStatsGraphQLDto.class));
+    }
+
+    @BatchMapping(typeName = "BaseballBattingStats", field = "player")
+    public Map<BaseballBattingStatsGraphQLDto, PlayerGraphQLDto> player(
+            List<BaseballBattingStatsGraphQLDto> statDtos,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return super.batchMapPlayer(statDtos, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "BaseballBattingStats", field = "game")
+    public Map<BaseballBattingStatsGraphQLDto, GameGraphQLDto> game(
+            List<BaseballBattingStatsGraphQLDto> statDtos,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return super.batchMapGame(statDtos, principal);
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object saveBaseballBattingStats(
+            @Argument SaveBaseballBattingStatsInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            BaseballBattingStatsSaveRequest request =
+                    conversionService.convert(input, BaseballBattingStatsSaveRequest.class);
+            BaseballBattingStats stats = baseballBattingStatsService.saveStats(request, principal);
+            return new SaveBaseballBattingStatsResponseGraphQLDto(
+                    conversionService.convert(stats, BaseballBattingStatsGraphQLDto.class));
+        } catch (ResourceNotFoundException e) {
+            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (InvalidSportTypeException e) {
+            return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
+        }
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object saveBaseballBattingStatsBulk(
+            @Argument SaveBaseballBattingStatsBulkInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            Long gameId = input.gameId();
+            Set<BaseballBattingStatsSaveRequest> saveRequests = input.battingStats().stream()
+                    .map(dto -> conversionService.convert(dto, BaseballBattingStatsSaveRequest.class))
+                    .peek(req -> req.setGameId(gameId))
+                    .collect(Collectors.toSet());
+            List<BaseballBattingStats> statsList = baseballBattingStatsService.saveStatsBulk(saveRequests, principal);
+            return new SaveBaseballBattingStatsBulkResponseGraphQLDto(statsList.stream()
+                    .map(s -> conversionService.convert(s, BaseballBattingStatsGraphQLDto.class))
+                    .toList());
+        } catch (ResourceNotFoundException e) {
+            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (InvalidSportTypeException e) {
+            return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
+        }
+    }
+}
