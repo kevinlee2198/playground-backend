@@ -5,7 +5,11 @@ package com.wilton.playground.core.domain;
  * Each sport gets its own team metadata table.
  */
 public sealed interface TeamParticipantMetadataEntity extends ParticipantMetadataEntity
-        permits BasketballTeamMetadata, TennisTeamMetadata, FootballTeamMetadata, PickleballTeamMetadata {
+        permits BaseballTeamMetadata,
+                BasketballTeamMetadata,
+                TennisTeamMetadata,
+                FootballTeamMetadata,
+                PickleballTeamMetadata {
 
     TeamInstance getTeamInstance();
 }

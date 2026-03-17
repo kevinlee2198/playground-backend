@@ -159,7 +159,11 @@ type PickleballGameMetadata {
 Sport-specific participant result data (scores, set wins, etc.).
 Clients branch on Game.sportType and use inline fragments for sport-specific fields.
 """
-union ParticipantMetadata = BasketballParticipantMetadata | TennisParticipantMetadata | FootballParticipantMetadata | PickleballParticipantMetadata
+union ParticipantMetadata = BaseballParticipantMetadata | BasketballParticipantMetadata | TennisParticipantMetadata | FootballParticipantMetadata | PickleballParticipantMetadata
+
+type BaseballParticipantMetadata {
+  score: Int!
+}
 
 type BasketballParticipantMetadata {
   score: Int!
@@ -709,6 +713,10 @@ input PickleballGameMetadataInput {
 # Participant Metadata Inputs
 # ============================================================================
 
+input BaseballParticipantMetadataInput {
+  score: Int!
+}
+
 input BasketballParticipantMetadataInput {
   score: Int!
 }
@@ -741,6 +749,7 @@ Sport-specific participant metadata. Exactly one must be provided.
 Must match the game's sport type.
 """
 input ParticipantMetadataInput @oneOf {
+  baseball: BaseballParticipantMetadataInput
   basketball: BasketballParticipantMetadataInput
   tennis: TennisParticipantMetadataInput
   football: FootballParticipantMetadataInput
