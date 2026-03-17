@@ -13,6 +13,8 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.domain.BasketballFormat;
+import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.service.FriendsActivityFeedService;
@@ -89,9 +91,11 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<GameMember> membersWindow = Window.from(List.of(member), ScrollPosition::offset, false);
 
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
         when(gameMemberService.getMembers(eq(1L), any(Scrollable.class))).thenReturn(membersWindow);
         when(gameMemberService.getMembersByGameIds(any(), eq("user-1"))).thenReturn(Map.of());
 
@@ -146,9 +150,11 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setResultsFinalized(false);
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
 
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
         when(gameMemberService.getMembersByGameIds(any(), eq("user-1"))).thenReturn(Map.of(1L, GameRole.OWNER));
 
         graphQlTester

@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.dto;
 
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.ParticipationType;
+import java.util.Optional;
 
 /**
  * Sealed interface for sport-specific game metadata requests.
@@ -10,7 +11,10 @@ public sealed interface GameMetadataRequest
         permits BasketballGameMetadataRequest,
                 TennisGameMetadataRequest,
                 FootballGameMetadataRequest,
-                PickleballGameMetadataRequest {
+                PickleballGameMetadataRequest,
+                BaseballGameMetadataRequest {
 
-    SportType.SportSubtype getSubtype();
+    ParticipationType getParticipationType();
+
+    Optional<Integer> getMaxTeamSize();
 }

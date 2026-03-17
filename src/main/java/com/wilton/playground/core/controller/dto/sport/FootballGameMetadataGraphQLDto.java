@@ -1,5 +1,5 @@
 package com.wilton.playground.core.controller.dto.sport;
 
-import com.wilton.playground.common.core.SportType.SportSubtype;
+import com.wilton.playground.core.domain.FootballFormat;
 
-public record FootballGameMetadataGraphQLDto(SportSubtype subtype, Integer periods) {}
+public record FootballGameMetadataGraphQLDto(FootballFormat format, Integer periods) {}

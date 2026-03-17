@@ -1,5 +1,5 @@
 package com.wilton.playground.core.controller.dto.sport;
 
-import com.wilton.playground.common.core.SportType.SportSubtype;
+import com.wilton.playground.core.domain.TennisFormat;
 
-public record TennisGameMetadataInputGraphQLDto(SportSubtype subtype, Integer bestOf, Boolean tiebreakFinalSet) {}
+public record TennisGameMetadataInputGraphQLDto(TennisFormat format, Integer bestOf, Boolean tiebreakFinalSet) {}

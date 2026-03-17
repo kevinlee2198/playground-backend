@@ -1,0 +1,65 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - game_roles
+  resource: "baseball-game-metadata"
+  rules:
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      roles:
+        - anonymous
+        - user
+
+    # Game owner/editor can always create/update stats regardless of mode or finalization
+    - actions:
+        - create
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+
+    # Participants can create/update in OPEN mode when not finalized
+    - actions:
+        - create
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_participant
+      condition:
+        match:
+          all:
+            of:
+              - expr: request.resource.attr.results_finalized == false
+              - expr: request.resource.attr.stat_entry_mode == "OPEN"
+
+    # Participants can create/update in SELF_REPORT mode when not finalized AND targeting their own stats
+    - actions:
+        - create
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_participant
+      condition:
+        match:
+          all:
+            of:
+              - expr: request.resource.attr.results_finalized == false
+              - expr: request.resource.attr.stat_entry_mode == "SELF_REPORT"
+              - expr: request.resource.attr.target_player_user_id == request.principal.id
+
+    # Only the game owner can delete stats
+    - actions:
+        - delete
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system

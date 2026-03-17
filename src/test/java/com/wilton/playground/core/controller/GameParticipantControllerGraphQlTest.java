@@ -7,8 +7,8 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.GameVisibility;
+import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -16,9 +16,13 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.domain.BasketballFormat;
+import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.TennisFormat;
+import com.wilton.playground.core.domain.TennisGameMetadata;
 import com.wilton.playground.core.service.FriendsActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -93,7 +97,10 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setVisibility(GameVisibility.PUBLIC);
         gameDto.setResultsFinalized(false);
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
-        gameDto.setSportSubtype(SportSubtype.FIVE_ON_FIVE);
+        gameDto.setParticipationType(ParticipationType.TEAM);
+
+        BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
+        basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
 
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setId(10L);
@@ -108,7 +115,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(SportSubtype.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
         when(gameParticipantService.getTeamInstancesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
                 .thenReturn(teamInstanceWindow);
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
@@ -166,7 +173,10 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setVisibility(GameVisibility.PUBLIC);
         gameDto.setResultsFinalized(false);
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
-        gameDto.setSportSubtype(SportSubtype.SINGLES);
+        gameDto.setParticipationType(ParticipationType.INDIVIDUAL);
+
+        TennisGameMetadata tennisMetadata = new TennisGameMetadata();
+        tennisMetadata.setFormat(TennisFormat.SINGLES);
 
         IndividualParticipant individual = new IndividualParticipant();
         individual.setId(20L);
@@ -181,7 +191,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(gameService.getGameStrict(eq(2L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(SportSubtype.SINGLES);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
         when(gameParticipantService.getIndividualParticipantsByGameId(eq(2L), any(Scrollable.class), eq(principal)))
                 .thenReturn(individualWindow);
         when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))

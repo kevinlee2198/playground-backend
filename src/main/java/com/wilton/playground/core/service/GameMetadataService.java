@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMetadataEntity;
@@ -22,15 +21,6 @@ public interface GameMetadataService {
      * @return the game metadata entity
      */
     GameMetadataEntity getGameMetadata(Game game);
-
-    /**
-     * Resolve the SportSubtype for a game by loading its metadata.
-     * Used by GameParticipantServiceImpl for participation type and team size checks.
-     *
-     * @param game the game entity
-     * @return the sport subtype
-     */
-    SportSubtype getSubtype(Game game);
 
     /**
      * Create game metadata from a request. Called during game creation.

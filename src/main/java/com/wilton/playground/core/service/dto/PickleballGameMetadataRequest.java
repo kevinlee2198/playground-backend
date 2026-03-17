@@ -1,10 +1,12 @@
 package com.wilton.playground.core.service.dto;
 
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.ParticipationType;
+import com.wilton.playground.core.domain.PickleballFormat;
 import com.wilton.playground.core.domain.PickleballScoringType;
+import java.util.Optional;
 
 public record PickleballGameMetadataRequest(
-        SportType.SportSubtype subtype,
+        PickleballFormat format,
         Integer bestOf,
         Integer pointsPerGame,
         Boolean winByTwo,
@@ -12,7 +14,12 @@ public record PickleballGameMetadataRequest(
         implements GameMetadataRequest {
 
     @Override
-    public SportType.SportSubtype getSubtype() {
-        return subtype;
+    public ParticipationType getParticipationType() {
+        return format.getParticipationType();
+    }
+
+    @Override
+    public Optional<Integer> getMaxTeamSize() {
+        return format.getMaxTeamSize();
     }
 }

@@ -9,6 +9,6 @@ public class FootballGameMetadataToFootballGameMetadataGraphQLDto
         implements Converter<FootballGameMetadata, FootballGameMetadataGraphQLDto> {
     @Override
     public @Nullable FootballGameMetadataGraphQLDto convert(FootballGameMetadata source) {
-        return new FootballGameMetadataGraphQLDto(source.getSubtype(), source.getPeriods());
+        return new FootballGameMetadataGraphQLDto(source.getFormat(), source.getPeriods());
     }
 }

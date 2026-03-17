@@ -45,7 +45,8 @@ public class FeedController {
                 .getFriendsActivityFeed(new Scrollable(position, limit, Sort.unsorted()), principal)
                 .map(game -> {
                     GameGraphQLDto dto = conversionService.convert(game, GameGraphQLDto.class);
-                    dto.setSportSubtype(gameMetadataService.getSubtype(game));
+                    dto.setParticipationType(
+                            gameMetadataService.getGameMetadata(game).getParticipationType());
                     return dto;
                 });
     }

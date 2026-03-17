@@ -12,7 +12,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                           createGame(input: { basketball: {
                             startDate: "2026-04-01T18:00:00Z",
                             description: "Pickup game",
-                            metadata: { subtype: FIVE_ON_FIVE }
+                            metadata: { format: FIVE_ON_FIVE }
                           }}) {
                             ... on CreateGameResponse {
                               game {
@@ -94,7 +94,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                               createGame(input: { basketball: {
                                 startDate: "2026-04-01T18:00:00Z",
                                 description: "Pickup game",
-                                metadata: { subtype: FIVE_ON_FIVE }
+                                metadata: { format: FIVE_ON_FIVE }
                               }}) {
                                 ... on CreateGameResponse {
                                   game {
@@ -105,7 +105,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                     visibility
                                     metadata {
                                       ... on BasketballGameMetadata {
-                                        subtype
+                                        format
                                       }
                                     }
                                   }
@@ -128,7 +128,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("createGame.game.visibility")
                     .entity(String.class)
                     .isEqualTo("PUBLIC")
-                    .path("createGame.game.metadata.subtype")
+                    .path("createGame.game.metadata.format")
                     .entity(String.class)
                     .isEqualTo("FIVE_ON_FIVE");
         }
@@ -141,7 +141,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               createGame(input: { tennis: {
                                 startDate: "2026-04-01T18:00:00Z",
-                                metadata: { subtype: SINGLES, bestOf: 3 }
+                                metadata: { format: SINGLES, bestOf: 3 }
                               }}) {
                                 ... on CreateGameResponse {
                                   game {
@@ -150,7 +150,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                     gameStatus
                                     metadata {
                                       ... on TennisGameMetadata {
-                                        subtype
+                                        format
                                         bestOf
                                       }
                                     }
@@ -168,7 +168,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("createGame.game.gameStatus")
                     .entity(String.class)
                     .isEqualTo("SCHEDULED")
-                    .path("createGame.game.metadata.subtype")
+                    .path("createGame.game.metadata.format")
                     .entity(String.class)
                     .isEqualTo("SINGLES")
                     .path("createGame.game.metadata.bestOf")
@@ -184,7 +184,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               createGame(input: { football: {
                                 startDate: "2026-04-01T18:00:00Z",
-                                metadata: { subtype: FLAG_FOOTBALL }
+                                metadata: { format: FLAG_FOOTBALL }
                               }}) {
                                 ... on CreateGameResponse {
                                   game {
@@ -193,7 +193,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                     gameStatus
                                     metadata {
                                       ... on FootballGameMetadata {
-                                        subtype
+                                        format
                                       }
                                     }
                                   }
@@ -210,7 +210,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("createGame.game.gameStatus")
                     .entity(String.class)
                     .isEqualTo("SCHEDULED")
-                    .path("createGame.game.metadata.subtype")
+                    .path("createGame.game.metadata.format")
                     .entity(String.class)
                     .isEqualTo("FLAG_FOOTBALL");
         }

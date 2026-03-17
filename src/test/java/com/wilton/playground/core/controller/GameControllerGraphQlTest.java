@@ -12,6 +12,8 @@ import com.wilton.playground.common.exception.InvalidGameStatusTransitionExcepti
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.domain.BasketballFormat;
+import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.FriendsActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -76,7 +78,9 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
 
         graphQlTester
                 .document("""
@@ -136,7 +140,9 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameService.getGames(any(QueryGameRequest.class), any(), eq(principal), any()))
                 .thenReturn(gamesWindow);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
 
         graphQlTester
                 .document("""
@@ -198,7 +204,9 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameService.createGame(any(CreateGameRequest.class), eq(principal)))
                 .thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
 
         graphQlTester
                 .document("""
@@ -206,7 +214,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                           createGame(input: {
                             basketball: {
                               startDate: "2026-03-09T10:00:00Z"
-                              metadata: { subtype: FIVE_ON_FIVE }
+                              metadata: { format: FIVE_ON_FIVE }
                             }
                           }) {
                             ... on CreateGameResponse {
@@ -246,7 +254,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                           createGame(input: {
                             basketball: {
                               startDate: "2026-03-09T10:00:00Z"
-                              metadata: { subtype: FIVE_ON_FIVE }
+                              metadata: { format: FIVE_ON_FIVE }
                             }
                           }) {
                             ... on InvalidSportConfigError {
@@ -293,7 +301,9 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameService.updateGame(any(UpdateGameRequest.class), eq(principal)))
                 .thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
 
         graphQlTester
                 .document("""
@@ -429,7 +439,9 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameLifecycleService.startGame(eq(50L), any(Instant.class), eq(principal)))
                 .thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
 
         graphQlTester
                 .document("""
@@ -513,7 +525,9 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameLifecycleService.endGame(eq(70L), any(Instant.class), eq(principal)))
                 .thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
 
         graphQlTester
                 .document("""
@@ -566,7 +580,9 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(gameLifecycleService.finalizeGameResults(eq(80L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
 
         graphQlTester
                 .document("""
@@ -619,7 +635,9 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(gameLifecycleService.unfinalizeGameResults(eq(90L), eq(principal))).thenReturn(game);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
-        when(gameMetadataService.getSubtype(game)).thenReturn(null);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
 
         graphQlTester
                 .document("""

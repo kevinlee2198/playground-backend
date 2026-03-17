@@ -126,7 +126,7 @@ public abstract class AbstractIntegrationTest {
                         mutation {
                           createGame(input: { tennis: {
                             startDate: "2026-04-01T18:00:00Z",
-                            metadata: { subtype: SINGLES }
+                            metadata: { format: SINGLES }
                           }}) {
                             ... on CreateGameResponse {
                               game { id }

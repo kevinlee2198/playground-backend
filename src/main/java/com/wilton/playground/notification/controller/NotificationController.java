@@ -203,7 +203,8 @@ public class NotificationController {
             Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal);
             for (Game game : window) {
                 GameGraphQLDto gameGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
-                gameGraphQLDto.setSportSubtype(gameMetadataService.getSubtype(game));
+                gameGraphQLDto.setParticipationType(
+                        gameMetadataService.getGameMetadata(game).getParticipationType());
                 List<GameStartedNotificationGraphQLDto> sources = notificationByGameId.get(game.getId());
                 if (sources != null) {
                     sources.forEach(notification -> response.put(notification, gameGraphQLDto));

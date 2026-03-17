@@ -12,7 +12,7 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                           createGame(input: { basketball: {
                             startDate: "2026-04-01T18:00:00Z",
                             description: "Pickup game",
-                            metadata: { subtype: FIVE_ON_FIVE }
+                            metadata: { format: FIVE_ON_FIVE }
                           }}) {
                             ... on CreateGameResponse {
                               game {

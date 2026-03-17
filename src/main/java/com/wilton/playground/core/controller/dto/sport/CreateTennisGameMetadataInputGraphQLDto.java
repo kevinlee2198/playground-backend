@@ -1,7 +1,7 @@
 package com.wilton.playground.core.controller.dto.sport;
 
-import com.wilton.playground.common.core.SportType.SportSubtype;
+import com.wilton.playground.core.domain.TennisFormat;
 import jakarta.validation.constraints.NotNull;
 
 public record CreateTennisGameMetadataInputGraphQLDto(
-        @NotNull SportSubtype subtype, Integer bestOf, Boolean tiebreakFinalSet) {}
+        @NotNull TennisFormat format, Integer bestOf, Boolean tiebreakFinalSet) {}

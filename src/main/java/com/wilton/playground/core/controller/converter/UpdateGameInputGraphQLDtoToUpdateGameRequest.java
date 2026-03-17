@@ -5,6 +5,7 @@ import com.wilton.playground.common.api.geo.dto.LocationInputGraphQLDto;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.GameMetadataInputGraphQLDto;
+import com.wilton.playground.core.service.dto.BaseballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.GameMetadataRequest;
@@ -59,26 +60,27 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
     }
 
     private GameMetadataRequest convertMetadataInput(GameMetadataInputGraphQLDto input) {
-        if (input.basketball() != null) {
+        if (input.baseball() != null) {
+            return new BaseballGameMetadataRequest(input.baseball().innings());
+        } else if (input.basketball() != null) {
             return new BasketballGameMetadataRequest(
-                    input.basketball().subtype(), input.basketball().periods());
+                    input.basketball().format(), input.basketball().periods());
         } else if (input.tennis() != null) {
             return new TennisGameMetadataRequest(
-                    input.tennis().subtype(),
+                    input.tennis().format(),
                     input.tennis().bestOf(),
                     input.tennis().tiebreakFinalSet());
         } else if (input.football() != null) {
             return new FootballGameMetadataRequest(
-                    input.football().subtype(), input.football().periods());
+                    input.football().format(), input.football().periods());
         } else if (input.pickleball() != null) {
             return new PickleballGameMetadataRequest(
-                    input.pickleball().subtype(),
+                    input.pickleball().format(),
                     input.pickleball().bestOf(),
                     input.pickleball().pointsPerGame(),
                     input.pickleball().winByTwo(),
                     input.pickleball().scoringType());
-        } else {
-            return null;
         }
+        throw new IllegalArgumentException("GameMetadataInput must have exactly one sport field set");
     }
 }

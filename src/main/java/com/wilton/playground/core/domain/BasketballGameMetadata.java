@@ -1,6 +1,6 @@
 package com.wilton.playground.core.domain;
 
-import com.wilton.playground.common.core.SportType.SportSubtype;
+import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,6 +13,7 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import java.util.Optional;
 
 /**
  * Basketball-specific game metadata.
@@ -32,8 +33,8 @@ public final class BasketballGameMetadata extends AbstractAuditingEntity<Long> i
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "subtype", updatable = false)
-    private SportSubtype subtype;
+    @Column(name = "format", updatable = false)
+    private BasketballFormat format;
 
     @Column(name = "periods")
     private Integer periods;
@@ -54,12 +55,22 @@ public final class BasketballGameMetadata extends AbstractAuditingEntity<Long> i
         this.game = game;
     }
 
-    public SportSubtype getSubtype() {
-        return subtype;
+    public BasketballFormat getFormat() {
+        return format;
     }
 
-    public void setSubtype(SportSubtype subtype) {
-        this.subtype = subtype;
+    public void setFormat(BasketballFormat format) {
+        this.format = format;
+    }
+
+    @Override
+    public ParticipationType getParticipationType() {
+        return format.getParticipationType();
+    }
+
+    @Override
+    public Optional<Integer> getMaxTeamSize() {
+        return format.getMaxTeamSize();
     }
 
     public Integer getPeriods() {

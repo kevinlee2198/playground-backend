@@ -2,7 +2,7 @@ package com.wilton.playground.core.controller.converter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.core.SportType.ParticipationType;
+import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.core.controller.dto.event.BoxScoreSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;

@@ -6,6 +6,7 @@ import com.wilton.playground.common.controller.dto.error.InvalidParticipantTypeE
 import com.wilton.playground.common.controller.dto.error.ParticipantNotFoundError;
 import com.wilton.playground.common.controller.dto.error.PlayerNotFoundError;
 import com.wilton.playground.common.controller.dto.error.TeamInstanceNotFoundError;
+import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -122,7 +123,7 @@ public class GameParticipantController {
 
         Scrollable scrollable = new Scrollable(position, limit, sort);
 
-        if (SportType.ParticipationType.TEAM == game.getSportSubtype().getParticipationType()) {
+        if (ParticipationType.TEAM == game.getParticipationType()) {
             Window<TeamInstance> teamInstances =
                     gameParticipantService.getTeamInstancesByGameId(game.getId(), scrollable, principal);
             return teamInstances.map(teamInstance -> {
