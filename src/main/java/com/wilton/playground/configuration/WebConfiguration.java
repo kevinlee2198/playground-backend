@@ -60,6 +60,9 @@ import com.wilton.playground.statistic.controller.converter.SaveFootballSpecialT
 import com.wilton.playground.statistic.controller.converter.SaveFootballSpecialTeamsStatsInputGraphQLDtoToFootballSpecialTeamsStatsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SavePickleballStatisticsDataGraphQLDtoToPickleballStatisticsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SavePickleballStatisticsInputGraphQLDtoToPickleballStatisticsSaveRequest;
+import com.wilton.playground.statistic.controller.converter.SaveTennisStatisticsDataGraphQLDtoToTennisStatisticsSaveRequest;
+import com.wilton.playground.statistic.controller.converter.SaveTennisStatisticsInputGraphQLDtoToTennisStatisticsSaveRequest;
+import com.wilton.playground.statistic.controller.converter.TennisStatisticsToTennisStatisticsGraphQLDto;
 import com.wilton.playground.user.controller.converter.FriendshipToFriendshipGraphQLDto;
 import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
 import com.wilton.playground.user.controller.converter.UpdateUserInputGraphQLDtoToUpdateUserRequest;
@@ -138,12 +141,15 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new SaveFootballSpecialTeamsStatsInputGraphQLDtoToFootballSpecialTeamsStatsSaveRequest());
         registry.addConverter(new SavePickleballStatisticsDataGraphQLDtoToPickleballStatisticsSaveRequest());
         registry.addConverter(new SavePickleballStatisticsInputGraphQLDtoToPickleballStatisticsSaveRequest());
+        registry.addConverter(new SaveTennisStatisticsDataGraphQLDtoToTennisStatisticsSaveRequest());
+        registry.addConverter(new SaveTennisStatisticsInputGraphQLDtoToTennisStatisticsSaveRequest());
         registry.addConverter(new SendChatMessageInputGraphQLDtoToSendChatMessageRequest());
         registry.addConverter(new StartLivestreamInputGraphQLDtoToStartLivestreamRequest());
         registry.addConverter(new TeamInstanceToTeamGraphQLDto());
         registry.addConverter(new TennisGameMetadataToTennisGameMetadataGraphQLDto());
         registry.addConverter(new TennisIndividualMetadataToTennisParticipantMetadataGraphQLDto());
         registry.addConverter(new TennisSetScoreToTennisSetScoreGraphQLDto());
+        registry.addConverter(new TennisStatisticsToTennisStatisticsGraphQLDto());
         registry.addConverter(new TennisTeamMetadataToTennisParticipantMetadataGraphQLDto());
         registry.addConverter(new UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest());
         registry.addConverter(new UpdateGameInputGraphQLDtoToUpdateGameRequest());
