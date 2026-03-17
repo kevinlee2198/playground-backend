@@ -10,7 +10,7 @@ public class PickleballGameMetadataToPickleballGameMetadataGraphQLDto
     @Override
     public @Nullable PickleballGameMetadataGraphQLDto convert(PickleballGameMetadata source) {
         return new PickleballGameMetadataGraphQLDto(
-                source.getSubtype(),
+                source.getFormat(),
                 source.getBestOf(),
                 source.getPointsPerGame(),
                 source.getWinByTwo(),

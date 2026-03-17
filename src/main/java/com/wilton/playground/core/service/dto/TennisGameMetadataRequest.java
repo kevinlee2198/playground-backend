@@ -1,12 +1,19 @@
 package com.wilton.playground.core.service.dto;
 
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.core.ParticipationType;
+import com.wilton.playground.core.domain.TennisFormat;
+import java.util.Optional;
 
-public record TennisGameMetadataRequest(SportType.SportSubtype subtype, Integer bestOf, Boolean tiebreakFinalSet)
+public record TennisGameMetadataRequest(TennisFormat format, Integer bestOf, Boolean tiebreakFinalSet)
         implements GameMetadataRequest {
 
     @Override
-    public SportType.SportSubtype getSubtype() {
-        return subtype;
+    public ParticipationType getParticipationType() {
+        return format.getParticipationType();
+    }
+
+    @Override
+    public Optional<Integer> getMaxTeamSize() {
+        return format.getMaxTeamSize();
     }
 }

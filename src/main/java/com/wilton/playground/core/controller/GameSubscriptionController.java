@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller;
 
-import com.wilton.playground.common.core.SportType.ParticipationType;
+import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;

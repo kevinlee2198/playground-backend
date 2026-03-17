@@ -3,8 +3,8 @@ package com.wilton.playground.core.controller.dto;
 import com.wilton.playground.common.api.HasLocationGraphQLDto;
 import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.GameVisibility;
+import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.common.core.StatEntryMode;
 import java.time.Instant;
 
@@ -14,7 +14,7 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
     private Instant startDate;
     private Instant endDate;
     private SportType sportType;
-    private SportSubtype sportSubtype;
+    private ParticipationType participationType;
     private GameStatus gameStatus;
     private Long locationId;
     private GameVisibility visibility;
@@ -61,12 +61,12 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
         this.sportType = sportType;
     }
 
-    public SportSubtype getSportSubtype() {
-        return sportSubtype;
+    public ParticipationType getParticipationType() {
+        return participationType;
     }
 
-    public void setSportSubtype(SportSubtype sportSubtype) {
-        this.sportSubtype = sportSubtype;
+    public void setParticipationType(ParticipationType participationType) {
+        this.participationType = participationType;
     }
 
     public GameStatus getGameStatus() {

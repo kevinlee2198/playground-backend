@@ -1,6 +1,6 @@
 package com.wilton.playground.core.listener;
 
-import com.wilton.playground.common.core.SportType.SportSubtype;
+import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.common.security.SecurityUtil;
@@ -68,9 +68,10 @@ public class GameNotificationListener {
     @Transactional
     public void onGameStart(GameStartedApplicationEvent event) {
         Game game = gameService.getGameStrict(event.id(), SecurityUtil.getSystemUser());
-        SportSubtype sportSubtype = gameMetadataService.getSubtype(game);
+        ParticipationType participationType =
+                gameMetadataService.getGameMetadata(game).getParticipationType();
 
-        switch (sportSubtype.getParticipationType()) {
+        switch (participationType) {
             case TEAM -> sendNotificationsToTeamInstances(game);
             case INDIVIDUAL -> sendNotificationsToIndividuals(game);
         }

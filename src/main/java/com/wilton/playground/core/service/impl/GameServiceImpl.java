@@ -5,7 +5,6 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.core.GameRole;
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -157,7 +156,6 @@ public class GameServiceImpl implements GameService {
         gameToSave.setStartDate(request.getStartDate());
         gameToSave.setSportType(request.getSportType());
         gameToSave.setDescription(request.getDescription());
-        validateSportSubtype(gameToSave.getSportType(), request.getMetadata().getSubtype());
         gameToSave.setVisibility(request.getVisibility());
         gameToSave.setStatEntryMode(request.getStatEntryMode());
 
@@ -178,12 +176,6 @@ public class GameServiceImpl implements GameService {
         gameMetadataService.createGameMetadata(savedGame, request.getMetadata());
 
         return savedGame;
-    }
-
-    private void validateSportSubtype(SportType sportType, SportType.SportSubtype sportSubtype) {
-        if (!sportType.getSubtypes().contains(sportSubtype)) {
-            throw new IllegalArgumentException("Sport " + sportType + " does not support " + sportSubtype);
-        }
     }
 
     @Override

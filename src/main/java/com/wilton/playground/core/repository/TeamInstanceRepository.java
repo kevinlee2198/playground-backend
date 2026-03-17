@@ -76,6 +76,19 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
             @Param("maxTeamSize") int maxTeamSize);
 
     @Modifying
+    @Query(
+            value = "INSERT INTO team_player (team_id, player_id) SELECT :teamId, :playerId ON CONFLICT DO NOTHING",
+            nativeQuery = true)
+    int addPlayerToTeamInstanceUncapped(@Param("teamId") Long teamId, @Param("playerId") Long playerId);
+
+    @Modifying
+    @Query(
+            value =
+                    "INSERT INTO team_player (team_id, player_id) SELECT :teamId, p.id FROM player p WHERE p.id IN :playerIds ON CONFLICT DO NOTHING",
+            nativeQuery = true)
+    int addPlayersToTeamInstanceUncapped(@Param("teamId") Long teamId, @Param("playerIds") Set<Long> playerIds);
+
+    @Modifying
     @Query(value = "DELETE FROM team_player WHERE team_id = :teamId AND player_id = :playerId", nativeQuery = true)
     int removePlayerFromTeamInstance(@Param("teamId") Long teamId, @Param("playerId") Long playerId);
 

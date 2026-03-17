@@ -10,7 +10,7 @@ public class TennisGameMetadataToTennisGameMetadataGraphQLDto
     @Override
     public @Nullable TennisGameMetadataGraphQLDto convert(TennisGameMetadata source) {
         return new TennisGameMetadataGraphQLDto(
-                source.getSubtype(),
+                source.getFormat(),
                 source.getBestOf() != null ? source.getBestOf() : 0,
                 source.getTiebreakFinalSet() != null ? source.getTiebreakFinalSet() : false);
     }

@@ -107,11 +107,12 @@ public abstract class AbstractStatisticController {
         do {
             Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal);
             for (Game game : window) {
-                GameGraphQLDto playerGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
-                playerGraphQLDto.setSportSubtype(gameMetadataService.getSubtype(game));
+                GameGraphQLDto gameGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
+                gameGraphQLDto.setParticipationType(
+                        gameMetadataService.getGameMetadata(game).getParticipationType());
                 List<T> dtos = gameIdToScoreDto.get(game.getId());
                 if (dtos != null) {
-                    dtos.forEach(scoreDto -> response.put(scoreDto, playerGraphQLDto));
+                    dtos.forEach(scoreDto -> response.put(scoreDto, gameGraphQLDto));
                 }
             }
 

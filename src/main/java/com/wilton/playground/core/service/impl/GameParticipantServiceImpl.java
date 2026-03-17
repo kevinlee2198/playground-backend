@@ -5,8 +5,7 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
-import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.SportType.ParticipationType;
+import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
@@ -14,6 +13,7 @@ import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameMetadataEntity;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -126,8 +126,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public boolean isPlayerInGame(Long playerId, Long gameId, PlaygroundPrincipal principal) {
         Game game =
                 gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
-        SportType.SportSubtype subtype = gameMetadataService.getSubtype(game);
-        if (ParticipationType.TEAM == subtype.getParticipationType()) {
+        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
+        if (ParticipationType.TEAM == metadata.getParticipationType()) {
             return teamInstanceRepository.existsByGame_IdAndPlayers_Id(gameId, playerId);
         } else {
             return individualParticipantRepository
@@ -155,10 +155,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Game game = gameRepository
                 .findById(request.getGameId())
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
-        SportType.SportSubtype subtype = gameMetadataService.getSubtype(game);
-        if (ParticipationType.INDIVIDUAL != subtype.getParticipationType()) {
+        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
+        if (ParticipationType.INDIVIDUAL != metadata.getParticipationType()) {
             throw new IllegalArgumentException(
-                    "Sport " + game.getSportType() + " " + subtype + " does not support individual participants");
+                    "Sport " + game.getSportType() + " does not support individual participants");
         }
 
         Player player = playerRepository
@@ -331,10 +331,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private TeamInstance createTeamInstanceFromRequest(CreateTeamInstanceRequest request, Game game) {
-        SportType.SportSubtype subtype = gameMetadataService.getSubtype(game);
-        if (ParticipationType.TEAM != subtype.getParticipationType()) {
-            throw new IllegalArgumentException(
-                    "Sport " + game.getSportType() + " " + subtype + " does not support teams");
+        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
+        if (ParticipationType.TEAM != metadata.getParticipationType()) {
+            throw new IllegalArgumentException("Sport " + game.getSportType() + " does not support teams");
         }
 
         TeamInstance teamInstance = new TeamInstance();
@@ -622,13 +621,16 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 lockTeamInstanceForPlayerAction(teamInstanceId, principal, PlaygroundResourceAction.ADD_PLAYER);
         validatePlayerExists(playerId);
 
-        SportType.SportSubtype subtype = gameMetadataService.getSubtype(teamInstance.getGame());
-        int maxTeamSize = subtype.getMaxTeamSize();
-        int inserted = teamInstanceRepository.addPlayerToTeamInstance(teamInstanceId, playerId, maxTeamSize);
-
-        if (inserted == 0 && !teamInstanceRepository.existsByIdAndPlayers_Id(teamInstanceId, playerId)) {
-            throw new IllegalStateException(
-                    "Team instance " + teamInstanceId + " is full (max " + maxTeamSize + " players)");
+        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
+        Optional<Integer> maxTeamSize = metadata.getMaxTeamSize();
+        if (maxTeamSize.isPresent()) {
+            int inserted = teamInstanceRepository.addPlayerToTeamInstance(teamInstanceId, playerId, maxTeamSize.get());
+            if (inserted == 0 && !teamInstanceRepository.existsByIdAndPlayers_Id(teamInstanceId, playerId)) {
+                throw new IllegalStateException(
+                        "Team instance " + teamInstanceId + " is full (max " + maxTeamSize.get() + " players)");
+            }
+        } else {
+            teamInstanceRepository.addPlayerToTeamInstanceUncapped(teamInstanceId, playerId);
         }
 
         gameEventPublisher.publishAfterCommit(
@@ -644,9 +646,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 lockTeamInstanceForPlayerAction(teamInstanceId, principal, PlaygroundResourceAction.ADD_PLAYER);
         validatePlayersExist(playerIds);
 
-        SportType.SportSubtype subtype = gameMetadataService.getSubtype(teamInstance.getGame());
-        int maxTeamSize = subtype.getMaxTeamSize();
-        int inserted = teamInstanceRepository.addPlayersToTeamInstance(teamInstanceId, playerIds, maxTeamSize);
+        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
+        Optional<Integer> maxTeamSize = metadata.getMaxTeamSize();
+        int inserted;
+        if (maxTeamSize.isPresent()) {
+            inserted = teamInstanceRepository.addPlayersToTeamInstance(teamInstanceId, playerIds, maxTeamSize.get());
+        } else {
+            inserted = teamInstanceRepository.addPlayersToTeamInstanceUncapped(teamInstanceId, playerIds);
+        }
 
         if (inserted != playerIds.size()) {
             log.debug(

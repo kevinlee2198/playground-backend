@@ -5,6 +5,7 @@ import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
+import com.wilton.playground.core.service.dto.BaseballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.FootballGameMetadataRequest;
@@ -19,12 +20,26 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
     public @Nullable CreateGameRequest convert(CreateGameInputGraphQLDto source) {
         CreateGameRequest destination = new CreateGameRequest();
         LocationInputGraphQlDtoToLocation locationConverter = new LocationInputGraphQlDtoToLocation();
-        if (source.basketball() != null) {
+        if (source.baseball() != null) {
+            destination.setSportType(SportType.BASEBALL);
+            destination.setStartDate(source.baseball().startDate());
+            destination.setDescription(source.baseball().description());
+            destination.setMetadata(
+                    new BaseballGameMetadataRequest(source.baseball().metadata().innings()));
+            if (source.baseball().location() != null) {
+                destination.setLocation(
+                        locationConverter.convert(source.baseball().location()));
+            }
+            applyGameSettings(
+                    destination,
+                    source.baseball().visibility(),
+                    source.baseball().statEntryMode());
+        } else if (source.basketball() != null) {
             destination.setSportType(SportType.BASKETBALL);
             destination.setStartDate(source.basketball().startDate());
             destination.setDescription(source.basketball().description());
             destination.setMetadata(new BasketballGameMetadataRequest(
-                    source.basketball().metadata().subtype(),
+                    source.basketball().metadata().format(),
                     source.basketball().metadata().periods()));
             if (source.basketball().location() != null) {
                 destination.setLocation(
@@ -39,7 +54,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
             destination.setStartDate(source.football().startDate());
             destination.setDescription(source.football().description());
             destination.setMetadata(new FootballGameMetadataRequest(
-                    source.football().metadata().subtype(),
+                    source.football().metadata().format(),
                     source.football().metadata().periods()));
             if (source.football().location() != null) {
                 destination.setLocation(
@@ -54,7 +69,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
             destination.setStartDate(source.tennis().startDate());
             destination.setDescription(source.tennis().description());
             destination.setMetadata(new TennisGameMetadataRequest(
-                    source.tennis().metadata().subtype(),
+                    source.tennis().metadata().format(),
                     source.tennis().metadata().bestOf(),
                     source.tennis().metadata().tiebreakFinalSet()));
             if (source.tennis().location() != null) {
@@ -68,7 +83,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
             destination.setStartDate(source.pickleball().startDate());
             destination.setDescription(source.pickleball().description());
             destination.setMetadata(new PickleballGameMetadataRequest(
-                    source.pickleball().metadata().subtype(),
+                    source.pickleball().metadata().format(),
                     source.pickleball().metadata().bestOf(),
                     source.pickleball().metadata().pointsPerGame(),
                     source.pickleball().metadata().winByTwo(),

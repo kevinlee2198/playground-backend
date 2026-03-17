@@ -27,10 +27,12 @@ import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsResponseGr
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.ViewerFriendPlayersGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.BaseballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.BasketballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.FootballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.PickleballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisGameMetadataGraphQLDto;
+import com.wilton.playground.core.domain.BaseballGameMetadata;
 import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.FootballGameMetadata;
 import com.wilton.playground.core.domain.Game;
@@ -215,6 +217,7 @@ public class GameController {
 
     private Object convertGameMetadata(GameMetadataEntity metadata) {
         return switch (metadata) {
+            case BaseballGameMetadata m -> conversionService.convert(m, BaseballGameMetadataGraphQLDto.class);
             case BasketballGameMetadata m -> conversionService.convert(m, BasketballGameMetadataGraphQLDto.class);
             case TennisGameMetadata m -> conversionService.convert(m, TennisGameMetadataGraphQLDto.class);
             case FootballGameMetadata m -> conversionService.convert(m, FootballGameMetadataGraphQLDto.class);
@@ -279,12 +282,12 @@ public class GameController {
     }
 
     /**
-     * Converts a Game entity to a GameGraphQLDto, populating the sportSubtype
+     * Converts a Game entity to a GameGraphQLDto, populating the participationType
      * from the game metadata service.
      */
     private GameGraphQLDto toGameGraphQLDto(Game game) {
         GameGraphQLDto dto = conversionService.convert(game, GameGraphQLDto.class);
-        dto.setSportSubtype(gameMetadataService.getSubtype(game));
+        dto.setParticipationType(gameMetadataService.getGameMetadata(game).getParticipationType());
         return dto;
     }
 }

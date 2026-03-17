@@ -531,11 +531,24 @@ CREATE INDEX football_special_teams_player_id_idx ON football_special_teams_stat
 -- Sport-Specific Metadata Tables
 -- ===============================
 
+-- Baseball
+CREATE TABLE baseball_game_metadata
+(
+    game_id            BIGINT PRIMARY KEY,
+    innings            INTEGER,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_baseball_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);
+
 -- Basketball
 CREATE TABLE basketball_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
-    subtype            TEXT NOT NULL,
+    format             TEXT NOT NULL,
     periods            INTEGER,
     created_by         TEXT,
     last_modified_by   TEXT,
@@ -573,7 +586,7 @@ CREATE TABLE basketball_individual_metadata
 CREATE TABLE football_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
-    subtype            TEXT NOT NULL,
+    format             TEXT NOT NULL,
     periods            INTEGER,
     created_by         TEXT,
     last_modified_by   TEXT,
@@ -611,7 +624,7 @@ CREATE TABLE football_individual_metadata
 CREATE TABLE tennis_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
-    subtype            TEXT NOT NULL,
+    format             TEXT NOT NULL,
     best_of            INTEGER,
     tiebreak_final_set BOOLEAN,
     created_by         TEXT,
@@ -674,7 +687,7 @@ CREATE INDEX idx_tennis_set_score_team ON tennis_set_score (tennis_team_metadata
 CREATE TABLE pickleball_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
-    subtype            TEXT NOT NULL,
+    format             TEXT NOT NULL,
     best_of            INTEGER,
     points_per_game    INTEGER,
     win_by_two         BOOLEAN,

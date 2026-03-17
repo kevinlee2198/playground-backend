@@ -1,20 +1,22 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.SportType.SportSubtype;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.core.domain.BaseballGameMetadata;
 import com.wilton.playground.core.domain.BasketballGameMetadata;
 import com.wilton.playground.core.domain.FootballGameMetadata;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMetadataEntity;
 import com.wilton.playground.core.domain.PickleballGameMetadata;
 import com.wilton.playground.core.domain.TennisGameMetadata;
+import com.wilton.playground.core.repository.BaseballGameMetadataRepository;
 import com.wilton.playground.core.repository.BasketballGameMetadataRepository;
 import com.wilton.playground.core.repository.FootballGameMetadataRepository;
 import com.wilton.playground.core.repository.PickleballGameMetadataRepository;
 import com.wilton.playground.core.repository.TennisGameMetadataRepository;
 import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.dto.BaseballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.GameMetadataRequest;
@@ -29,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class GameMetadataServiceImpl implements GameMetadataService {
 
+    private final BaseballGameMetadataRepository baseballGameMetadataRepository;
     private final BasketballGameMetadataRepository basketballGameMetadataRepository;
     private final TennisGameMetadataRepository tennisGameMetadataRepository;
     private final FootballGameMetadataRepository footballGameMetadataRepository;
@@ -36,10 +39,12 @@ public class GameMetadataServiceImpl implements GameMetadataService {
 
     @Autowired
     public GameMetadataServiceImpl(
+            BaseballGameMetadataRepository baseballGameMetadataRepository,
             BasketballGameMetadataRepository basketballGameMetadataRepository,
             TennisGameMetadataRepository tennisGameMetadataRepository,
             FootballGameMetadataRepository footballGameMetadataRepository,
             PickleballGameMetadataRepository pickleballGameMetadataRepository) {
+        this.baseballGameMetadataRepository = baseballGameMetadataRepository;
         this.basketballGameMetadataRepository = basketballGameMetadataRepository;
         this.tennisGameMetadataRepository = tennisGameMetadataRepository;
         this.footballGameMetadataRepository = footballGameMetadataRepository;
@@ -50,6 +55,11 @@ public class GameMetadataServiceImpl implements GameMetadataService {
     @Transactional(readOnly = true)
     public GameMetadataEntity getGameMetadata(Game game) {
         return switch (game.getSportType()) {
+            case BASEBALL ->
+                baseballGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException("baseball_game_metadata", "game_id", game.getId()));
             case BASKETBALL ->
                 basketballGameMetadataRepository
                         .findById(game.getId())
@@ -81,6 +91,10 @@ public class GameMetadataServiceImpl implements GameMetadataService {
     public Window<GameMetadataEntity> getGameMetadata(
             Collection<Long> gameIds, SportType sportType, Scrollable scrollable) {
         return switch (sportType) {
+            case BASEBALL ->
+                baseballGameMetadataRepository
+                        .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
             case BASKETBALL ->
                 basketballGameMetadataRepository
                         .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
@@ -102,26 +116,26 @@ public class GameMetadataServiceImpl implements GameMetadataService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public SportSubtype getSubtype(Game game) {
-        return getGameMetadata(game).getSubtype();
-    }
-
-    @Override
     @Transactional
     public GameMetadataEntity createGameMetadata(Game game, GameMetadataRequest request) {
         return switch (request) {
+            case BaseballGameMetadataRequest r -> {
+                BaseballGameMetadata metadata = new BaseballGameMetadata();
+                metadata.setGame(game);
+                metadata.setInnings(r.innings());
+                yield baseballGameMetadataRepository.save(metadata);
+            }
             case BasketballGameMetadataRequest r -> {
                 BasketballGameMetadata metadata = new BasketballGameMetadata();
                 metadata.setGame(game);
-                metadata.setSubtype(r.subtype());
+                metadata.setFormat(r.format());
                 metadata.setPeriods(r.periods());
                 yield basketballGameMetadataRepository.save(metadata);
             }
             case TennisGameMetadataRequest r -> {
                 TennisGameMetadata metadata = new TennisGameMetadata();
                 metadata.setGame(game);
-                metadata.setSubtype(r.subtype());
+                metadata.setFormat(r.format());
                 metadata.setBestOf(r.bestOf());
                 metadata.setTiebreakFinalSet(r.tiebreakFinalSet());
                 yield tennisGameMetadataRepository.save(metadata);
@@ -129,14 +143,14 @@ public class GameMetadataServiceImpl implements GameMetadataService {
             case FootballGameMetadataRequest r -> {
                 FootballGameMetadata metadata = new FootballGameMetadata();
                 metadata.setGame(game);
-                metadata.setSubtype(r.subtype());
+                metadata.setFormat(r.format());
                 metadata.setPeriods(r.periods());
                 yield footballGameMetadataRepository.save(metadata);
             }
             case PickleballGameMetadataRequest r -> {
                 PickleballGameMetadata metadata = new PickleballGameMetadata();
                 metadata.setGame(game);
-                metadata.setSubtype(r.subtype());
+                metadata.setFormat(r.format());
                 metadata.setBestOf(r.bestOf());
                 metadata.setPointsPerGame(r.pointsPerGame());
                 metadata.setWinByTwo(r.winByTwo());
@@ -150,6 +164,16 @@ public class GameMetadataServiceImpl implements GameMetadataService {
     @Transactional
     public GameMetadataEntity updateGameMetadata(Game game, GameMetadataRequest request) {
         return switch (request) {
+            case BaseballGameMetadataRequest r -> {
+                BaseballGameMetadata metadata = baseballGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException("baseball_game_metadata", "game_id", game.getId()));
+                if (r.innings() != null) {
+                    metadata.setInnings(r.innings());
+                }
+                yield baseballGameMetadataRepository.save(metadata);
+            }
             case BasketballGameMetadataRequest r -> {
                 BasketballGameMetadata metadata = basketballGameMetadataRepository
                         .findById(game.getId())

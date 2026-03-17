@@ -54,31 +54,29 @@ enum StatEntryMode {
 Different sport types supported by Playground
 """
 enum SportType {
+  BASEBALL
   BASKETBALL
   FOOTBALL
   TENNIS
   PICKLEBALL
 }
 
-"""
-Subtypes of the main sport type
-"""
-enum BasketballSubtype {
+enum BasketballFormat {
   FIVE_ON_FIVE
   THREE_ON_THREE
 }
 
-enum TennisSubtype {
+enum TennisFormat {
   SINGLES
   DOUBLES
 }
 
-enum FootballSubtype {
+enum FootballFormat {
   FLAG_FOOTBALL
   AMERICAN_FOOTBALL
 }
 
-enum PickleballSubtype {
+enum PickleballFormat {
   SINGLES
   DOUBLES
 }
@@ -96,10 +94,17 @@ enum PickleballScoringType {
 Sport-specific game configuration and rules.
 Clients branch on Game.sportType and use inline fragments for sport-specific fields.
 """
-union GameMetadata = BasketballGameMetadata | TennisGameMetadata | FootballGameMetadata | PickleballGameMetadata
+union GameMetadata = BaseballGameMetadata | BasketballGameMetadata | TennisGameMetadata | FootballGameMetadata | PickleballGameMetadata
+
+type BaseballGameMetadata {
+  """
+  Number of innings
+  """
+  innings: Int
+}
 
 type BasketballGameMetadata {
-  subtype: BasketballSubtype!
+  format: BasketballFormat!
   """
   Number of periods (e.g. 4 for quarters, 2 for halves)
   """
@@ -107,7 +112,7 @@ type BasketballGameMetadata {
 }
 
 type TennisGameMetadata {
-  subtype: TennisSubtype!
+  format: TennisFormat!
   """
   Number of sets to win the match (3 or 5)
   """
@@ -119,7 +124,7 @@ type TennisGameMetadata {
 }
 
 type FootballGameMetadata {
-  subtype: FootballSubtype!
+  format: FootballFormat!
   """
   Number of periods (e.g. 4 for quarters, 2 for halves)
   """
@@ -127,7 +132,7 @@ type FootballGameMetadata {
 }
 
 type PickleballGameMetadata {
-  subtype: PickleballSubtype!
+  format: PickleballFormat!
   """
   Number of games in match (1, 3, or 5)
   """
@@ -380,9 +385,9 @@ input AddIndividualParticipantInput {
 
 """
 Add a participant to a game.
-The participant type must match the game's sport subtype:
-- Team sports (5v5 basketball, doubles tennis, football): use teamInstance
-- Individual sports (singles tennis, 3v3 basketball): use individual
+The participant type must match the game's format:
+- Team sports (basketball, football, doubles tennis/pball, baseball): use teamInstance
+- Individual sports (singles tennis, singles pball): use individual
 """
 input AddGameParticipantInput @oneOf {
   teamInstance: AddTeamInstanceInput
@@ -424,7 +429,7 @@ input AddIndividualParticipantsInput {
 
 """
 Add multiple participants to a game.
-The participant type must match the game's sport subtype.
+The participant type must match the game's format.
 Schema enforces that all participants in a batch are the same type.
 """
 input AddGameParticipantsInput @oneOf {
@@ -644,27 +649,32 @@ type RemovePlayersFromTeamInstanceResponse {
 # Game Metadata Inputs
 # ============================================================================
 
-"""
-Create inputs require subtype. Update inputs (below) make subtype optional.
-"""
+input CreateBaseballGameMetadataInput {
+  innings: Int
+}
+
+input BaseballGameMetadataInput {
+  innings: Int
+}
+
 input CreateBasketballGameMetadataInput {
-  subtype: BasketballSubtype!
+  format: BasketballFormat!
   periods: Int
 }
 
 input CreateTennisGameMetadataInput {
-  subtype: TennisSubtype!
+  format: TennisFormat!
   bestOf: Int
   tiebreakFinalSet: Boolean
 }
 
 input CreateFootballGameMetadataInput {
-  subtype: FootballSubtype!
+  format: FootballFormat!
   periods: Int
 }
 
 input CreatePickleballGameMetadataInput {
-  subtype: PickleballSubtype!
+  format: PickleballFormat!
   bestOf: Int
   pointsPerGame: Int
   winByTwo: Boolean
@@ -672,23 +682,23 @@ input CreatePickleballGameMetadataInput {
 }
 
 input BasketballGameMetadataInput {
-  subtype: BasketballSubtype
+  format: BasketballFormat
   periods: Int
 }
 
 input TennisGameMetadataInput {
-  subtype: TennisSubtype
+  format: TennisFormat
   bestOf: Int
   tiebreakFinalSet: Boolean
 }
 
 input FootballGameMetadataInput {
-  subtype: FootballSubtype
+  format: FootballFormat
   periods: Int
 }
 
 input PickleballGameMetadataInput {
-  subtype: PickleballSubtype
+  format: PickleballFormat
   bestOf: Int
   pointsPerGame: Int
   winByTwo: Boolean
@@ -746,10 +756,29 @@ Sport-specific game configuration. Exactly one must be provided.
 The main SportType is derived from the sport config chosen.
 """
 input CreateGameInput @oneOf {
+  baseball: CreateBaseballGameInput
   basketball: CreateBasketballGameInput
   football: CreateFootballGameInput
   tennis: CreateTennisGameInput
   pickleball: CreatePickleballGameInput
+}
+
+"""
+Create a baseball game
+"""
+input CreateBaseballGameInput {
+  startDate: DateTime!
+  description: String
+  location: LocationInput
+  metadata: CreateBaseballGameMetadataInput!
+  """
+  Defaults to PUBLIC if not provided.
+  """
+  visibility: GameVisibility
+  """
+  Defaults to OPEN if not provided.
+  """
+  statEntryMode: StatEntryMode
 }
 
 """
@@ -778,7 +807,13 @@ input CreateFootballGameInput {
   description: String
   location: LocationInput
   metadata: CreateFootballGameMetadataInput!
+  """
+  Defaults to PUBLIC if not provided.
+  """
   visibility: GameVisibility
+  """
+  Defaults to OPEN if not provided.
+  """
   statEntryMode: StatEntryMode
 }
 
@@ -790,7 +825,13 @@ input CreateTennisGameInput {
   description: String
   location: LocationInput
   metadata: CreateTennisGameMetadataInput!
+  """
+  Defaults to PUBLIC if not provided.
+  """
   visibility: GameVisibility
+  """
+  Defaults to OPEN if not provided.
+  """
   statEntryMode: StatEntryMode
 }
 
@@ -802,7 +843,13 @@ input CreatePickleballGameInput {
   description: String
   location: LocationInput
   metadata: CreatePickleballGameMetadataInput!
+  """
+  Defaults to PUBLIC if not provided.
+  """
   visibility: GameVisibility
+  """
+  Defaults to OPEN if not provided.
+  """
   statEntryMode: StatEntryMode
 }
 
@@ -831,6 +878,7 @@ Sport-specific game configuration for updates. Exactly one must be provided.
 Must match the game's sport type.
 """
 input GameMetadataInput @oneOf {
+  baseball: BaseballGameMetadataInput
   basketball: BasketballGameMetadataInput
   tennis: TennisGameMetadataInput
   football: FootballGameMetadataInput
