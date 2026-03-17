@@ -21,6 +21,7 @@ CREATE SEQUENCE livestream_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE location_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE pickleball_game_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE tennis_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_offensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_defensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -359,6 +360,15 @@ CREATE TABLE pickleball_statistics
     double_faults      INTEGER,
     faults             INTEGER,
     points_won         INTEGER,
+    winners            INTEGER,
+    unforced_errors    INTEGER,
+    forced_errors      INTEGER,
+    dinks              INTEGER,
+    drives             INTEGER,
+    drops              INTEGER,
+    lobs               INTEGER,
+    volleys            INTEGER,
+    overheads          INTEGER,
 
     created_by         TEXT,
     last_modified_by   TEXT,
@@ -622,6 +632,70 @@ CREATE TABLE tennis_set_score
 
 CREATE INDEX idx_tennis_set_score_individual ON tennis_set_score (tennis_individual_metadata_id);
 CREATE INDEX idx_tennis_set_score_team ON tennis_set_score (tennis_team_metadata_id);
+
+-- Pickleball
+CREATE TABLE pickleball_game_metadata
+(
+    game_id            BIGINT PRIMARY KEY,
+    subtype            TEXT NOT NULL,
+    best_of            INTEGER,
+    points_per_game    INTEGER,
+    win_by_two         BOOLEAN,
+    scoring_type       TEXT,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_pickleball_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);
+
+CREATE TABLE pickleball_team_metadata
+(
+    team_instance_id   BIGINT PRIMARY KEY,
+    games_won          INTEGER NOT NULL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_pickleball_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
+);
+
+CREATE TABLE pickleball_individual_metadata
+(
+    individual_participant_id BIGINT PRIMARY KEY,
+    games_won                INTEGER NOT NULL,
+    created_by               TEXT,
+    last_modified_by         TEXT,
+    created_date             TIMESTAMPTZ,
+    last_modified_date       TIMESTAMPTZ,
+
+    CONSTRAINT fk_pickleball_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
+);
+
+CREATE TABLE pickleball_game_score
+(
+    id                              BIGINT PRIMARY KEY DEFAULT nextval('pickleball_game_score_seq'),
+    game_number                     INTEGER NOT NULL,
+    points_scored                   INTEGER NOT NULL,
+    pickleball_individual_metadata_id BIGINT,
+    pickleball_team_metadata_id     BIGINT,
+    created_by                      TEXT,
+    last_modified_by                TEXT,
+    created_date                    TIMESTAMPTZ,
+    last_modified_date              TIMESTAMPTZ,
+
+    CONSTRAINT fk_pickleball_game_score_individual FOREIGN KEY (pickleball_individual_metadata_id) REFERENCES pickleball_individual_metadata (individual_participant_id),
+    CONSTRAINT fk_pickleball_game_score_team FOREIGN KEY (pickleball_team_metadata_id) REFERENCES pickleball_team_metadata (team_instance_id),
+    CONSTRAINT chk_pickleball_game_score_exactly_one_parent CHECK (
+        (pickleball_individual_metadata_id IS NOT NULL AND pickleball_team_metadata_id IS NULL) OR
+        (pickleball_individual_metadata_id IS NULL AND pickleball_team_metadata_id IS NOT NULL)
+    )
+);
+
+CREATE INDEX idx_pickleball_game_score_individual ON pickleball_game_score (pickleball_individual_metadata_id);
+CREATE INDEX idx_pickleball_game_score_team ON pickleball_game_score (pickleball_team_metadata_id);
 
 
 CREATE TABLE event_publication
