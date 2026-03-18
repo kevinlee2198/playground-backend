@@ -28,4 +28,6 @@ public interface GameInvitationService {
     GameInvitation getViewerInvitation(Long gameId, String userId);
 
     Map<Long, GameInvitation> getViewerInvitationsByGameIds(Set<Long> gameIds, String userId);
+
+    List<GameInvitation> getInvitationsByIds(Set<Long> ids);
 }

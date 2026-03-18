@@ -11,6 +11,8 @@ public class QueryGameRequest {
     private SportType sportType;
     private GameStatus gameStatus;
     private Boolean organizedByMe;
+    private Boolean invitedToMe;
+    private Boolean myGames;
     private String viewerUserId;
 
     public Long getPlayerId() {
@@ -59,6 +61,22 @@ public class QueryGameRequest {
 
     public void setOrganizedByMe(Boolean organizedByMe) {
         this.organizedByMe = organizedByMe;
+    }
+
+    public Boolean getInvitedToMe() {
+        return invitedToMe;
+    }
+
+    public void setInvitedToMe(Boolean invitedToMe) {
+        this.invitedToMe = invitedToMe;
+    }
+
+    public Boolean getMyGames() {
+        return myGames;
+    }
+
+    public void setMyGames(Boolean myGames) {
+        this.myGames = myGames;
     }
 
     public String getViewerUserId() {

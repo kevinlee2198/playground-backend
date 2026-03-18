@@ -3,11 +3,15 @@ package com.wilton.playground.notification.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameInvitationGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameInvitation;
+import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReadNotificationsInputGraphQLDto;
@@ -48,6 +52,7 @@ public class NotificationController {
     private final PlaygroundUserService playgroundUserService;
     private final GameService gameService;
     private final GameMetadataService gameMetadataService;
+    private final GameInvitationService gameInvitationService;
     private final ConversionService conversionService;
 
     @Autowired
@@ -56,11 +61,13 @@ public class NotificationController {
             PlaygroundUserService playgroundUserService,
             GameService gameService,
             GameMetadataService gameMetadataService,
+            GameInvitationService gameInvitationService,
             ConversionService conversionService) {
         this.notificationService = notificationService;
         this.playgroundUserService = playgroundUserService;
         this.gameService = gameService;
         this.gameMetadataService = gameMetadataService;
+        this.gameInvitationService = gameInvitationService;
         this.conversionService = conversionService;
     }
 
@@ -218,6 +225,86 @@ public class NotificationController {
             }
         } while (hasNext);
 
+        return response;
+    }
+
+    @BatchMapping(typeName = "GameInvitationReceivedNotification", field = "inviter")
+    public Map<GameInvitationReceivedNotificationGraphQLDto, UserGraphQLDto> gameInvitationInviter(
+            List<GameInvitationReceivedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<String> inviterIds = notifications.stream()
+                .map(GameInvitationReceivedNotificationGraphQLDto::getInviterId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, UserGraphQLDto> userCache = new HashMap<>();
+        if (!inviterIds.isEmpty()) {
+            var scrollable = Scrollable.ofSize(inviterIds.size());
+            Window<PlaygroundUser> users = playgroundUserService.getUsers(inviterIds, scrollable, principal);
+            for (PlaygroundUser user : users) {
+                userCache.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
+            }
+        }
+
+        Map<GameInvitationReceivedNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+        for (GameInvitationReceivedNotificationGraphQLDto notification : notifications) {
+            response.put(notification, userCache.get(notification.getInviterId()));
+        }
+        return response;
+    }
+
+    @BatchMapping(typeName = "GameInvitationReceivedNotification", field = "game")
+    public Map<GameInvitationReceivedNotificationGraphQLDto, GameGraphQLDto> gameInvitationGame(
+            List<GameInvitationReceivedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        Set<Long> gameIds = notifications.stream()
+                .map(GameInvitationReceivedNotificationGraphQLDto::getGameId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, GameGraphQLDto> gameCache = new HashMap<>();
+        if (!gameIds.isEmpty()) {
+            var scrollable = Scrollable.ofSize(gameIds.size());
+            gameService
+                    .getGames(gameIds, scrollable, principal, blockedUserContext)
+                    .getContent()
+                    .forEach(g -> {
+                        GameGraphQLDto dto = conversionService.convert(g, GameGraphQLDto.class);
+                        dto.setParticipationType(
+                                gameMetadataService.getGameMetadata(g).getParticipationType());
+                        gameCache.put(g.getId(), dto);
+                    });
+        }
+
+        Map<GameInvitationReceivedNotificationGraphQLDto, GameGraphQLDto> response = new HashMap<>();
+        for (GameInvitationReceivedNotificationGraphQLDto notification : notifications) {
+            response.put(notification, gameCache.get(notification.getGameId()));
+        }
+        return response;
+    }
+
+    @BatchMapping(typeName = "GameInvitationReceivedNotification", field = "invitation")
+    public Map<GameInvitationReceivedNotificationGraphQLDto, GameInvitationGraphQLDto> gameInvitationInvitation(
+            List<GameInvitationReceivedNotificationGraphQLDto> notifications) {
+        Set<Long> invitationIds = notifications.stream()
+                .map(GameInvitationReceivedNotificationGraphQLDto::getInvitationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, GameInvitationGraphQLDto> invitationCache = new HashMap<>();
+        if (!invitationIds.isEmpty()) {
+            List<GameInvitation> invitations = gameInvitationService.getInvitationsByIds(invitationIds);
+            for (GameInvitation invitation : invitations) {
+                invitationCache.put(
+                        invitation.getId(), conversionService.convert(invitation, GameInvitationGraphQLDto.class));
+            }
+        }
+
+        Map<GameInvitationReceivedNotificationGraphQLDto, GameInvitationGraphQLDto> response = new HashMap<>();
+        for (GameInvitationReceivedNotificationGraphQLDto notification : notifications) {
+            response.put(notification, invitationCache.get(notification.getInvitationId()));
+        }
         return response;
     }
 }

@@ -84,6 +84,10 @@ public class NotificationServiceImpl implements NotificationService {
                 yield accepterId instanceof String s && blockedUserContext.isBlocked(s);
             }
             case GAME_STARTED -> false;
+            case GAME_INVITATION_RECEIVED -> {
+                Object inviterId = tokenMap.get("inviterId");
+                yield inviterId instanceof String s && blockedUserContext.isBlocked(s);
+            }
         };
     }
 

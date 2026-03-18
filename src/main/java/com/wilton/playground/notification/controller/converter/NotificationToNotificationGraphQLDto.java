@@ -2,6 +2,7 @@ package com.wilton.playground.notification.controller.converter;
 
 import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
@@ -35,6 +36,16 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 dto.setRead(source.isRead());
                 dto.setCreatedDate(source.getCreatedDate());
                 dto.setGameId(((Number) source.getTokenMap().get("gameId")).longValue());
+                yield dto;
+            }
+            case GAME_INVITATION_RECEIVED -> {
+                GameInvitationReceivedNotificationGraphQLDto dto = new GameInvitationReceivedNotificationGraphQLDto();
+                dto.setId(source.getId());
+                dto.setRead(source.isRead());
+                dto.setCreatedDate(source.getCreatedDate());
+                dto.setGameId(((Number) source.getTokenMap().get("gameId")).longValue());
+                dto.setInviterId(source.getTokenMap().get("inviterId").toString());
+                dto.setInvitationId(((Number) source.getTokenMap().get("invitationId")).longValue());
                 yield dto;
             }
         };

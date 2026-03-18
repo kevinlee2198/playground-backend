@@ -361,6 +361,16 @@ input GameFilterInput {
   When true, only returns games where the current viewer is an OWNER or EDITOR.
   """
   organizedByMe: Boolean
+  """
+  When true, only returns games where the current viewer has a PENDING invitation (i.e., "needs response" filter).
+  Does NOT include ACCEPTED invitations -- use myGames for the broader view.
+  """
+  invitedToMe: Boolean
+  """
+  When true, returns games where the current viewer is a participant, organizer, or has a PENDING/ACCEPTED invitation.
+  Combines the effects of organizedByMe, playerId (for own player), and invitedToMe into a single unified filter.
+  """
+  myGames: Boolean
 }
 
 """

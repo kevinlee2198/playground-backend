@@ -12,6 +12,7 @@ import com.wilton.playground.common.exception.GameCompleteException;
 import com.wilton.playground.common.exception.InvalidInvitationStatusException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.UserBlockedException;
+import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -24,6 +25,8 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult.SendGameInvitationItemServiceResult;
+import com.wilton.playground.notification.service.NotificationService;
+import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.repository.FriendshipRepository;
@@ -50,6 +53,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final FriendshipRepository friendshipRepository;
+    private final NotificationService notificationService;
 
     @Autowired
     public GameInvitationServiceImpl(
@@ -59,7 +63,8 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             PermissionService permissionService,
             GameOwnershipResolver gameOwnershipResolver,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            FriendshipRepository friendshipRepository) {
+            FriendshipRepository friendshipRepository,
+            NotificationService notificationService) {
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -67,6 +72,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.friendshipRepository = friendshipRepository;
+        this.notificationService = notificationService;
     }
 
     @Override
@@ -164,7 +170,9 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             existing.setStatus(GameInvitationStatus.PENDING);
             existing.setInviter(playgroundUserRepository.getReferenceById(principal.id()));
             existing.setAcceptedDate(null);
-            return gameInvitationRepository.save(existing);
+            GameInvitation saved = gameInvitationRepository.save(existing);
+            sendInvitationNotification(saved, inviteeUserId, gameId, principal);
+            return saved;
         }
 
         GameInvitation invitation = new GameInvitation();
@@ -172,7 +180,23 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         invitation.setInviter(playgroundUserRepository.getReferenceById(principal.id()));
         invitation.setInvitee(playgroundUserRepository.getReferenceById(inviteeUserId));
         invitation.setStatus(GameInvitationStatus.PENDING);
-        return gameInvitationRepository.save(invitation);
+        GameInvitation saved = gameInvitationRepository.save(invitation);
+        sendInvitationNotification(saved, inviteeUserId, gameId, principal);
+        return saved;
+    }
+
+    private void sendInvitationNotification(
+            GameInvitation invitation, String inviteeUserId, Long gameId, PlaygroundPrincipal principal) {
+        notificationService.createNotification(
+                CreateNotificationRequest.builder()
+                        .recipientId(inviteeUserId)
+                        .template(NotificationTemplate.GAME_INVITATION_RECEIVED)
+                        .tokenMap(Map.of(
+                                "gameId", gameId,
+                                "inviterId", principal.id(),
+                                "invitationId", invitation.getId()))
+                        .build(),
+                principal);
     }
 
     @Override
@@ -285,6 +309,15 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             }
             return a.getCreatedDate().isAfter(b.getCreatedDate()) ? a : b;
         }));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<GameInvitation> getInvitationsByIds(Set<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return gameInvitationRepository.findAllById(ids);
     }
 
     private void checkBlocked(String principalId, String inviteeUserId) {

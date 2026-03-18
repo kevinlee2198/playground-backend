@@ -268,8 +268,12 @@ public class GameServiceImpl implements GameService {
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        // Set viewer ID BEFORE the anonymous substitution below, so anonymous users get null
-        if (Boolean.TRUE.equals(request.getOrganizedByMe()) && principal != null) {
+        // Set viewer ID BEFORE the anonymous substitution below, so anonymous users get null.
+        // The viewerUserId is needed by organizedByMe, invitedToMe, and myGames filters.
+        boolean needsViewerUserId = Boolean.TRUE.equals(request.getOrganizedByMe())
+                || Boolean.TRUE.equals(request.getInvitedToMe())
+                || Boolean.TRUE.equals(request.getMyGames());
+        if (needsViewerUserId && principal != null) {
             request.setViewerUserId(principal.id());
         }
 
