@@ -13,7 +13,7 @@ final class InningsPitchedConverter {
     private InningsPitchedConverter() {}
 
     static ArgumentValue<Integer> toThirds(ArgumentValue<Float> inningsPitched) {
-        if (!inningsPitched.isPresent()) {
+        if (inningsPitched.isOmitted()) {
             return ArgumentValue.omitted();
         }
         if (inningsPitched.value() == null) {

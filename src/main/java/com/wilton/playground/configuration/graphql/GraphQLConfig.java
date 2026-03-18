@@ -13,6 +13,8 @@ import com.wilton.playground.core.controller.dto.event.GameResultsUnfinalizedEve
 import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.BaseballGameMetadataGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.BaseballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.BasketballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.BasketballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.FootballGameMetadataGraphQLDto;
@@ -77,6 +79,8 @@ public class GraphQLConfig {
                         typeWiring -> typeWiring.typeResolver(env -> {
                             Object javaObject = env.getObject();
                             return switch (javaObject) {
+                                case BaseballParticipantMetadataGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("BaseballParticipantMetadata");
                                 case BasketballParticipantMetadataGraphQLDto ignored ->
                                     env.getSchema().getObjectType("BasketballParticipantMetadata");
                                 case FootballParticipantMetadataGraphQLDto ignored ->
@@ -93,6 +97,8 @@ public class GraphQLConfig {
                         typeWiring -> typeWiring.typeResolver(env -> {
                             Object javaObject = env.getObject();
                             return switch (javaObject) {
+                                case BaseballGameMetadataGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("BaseballGameMetadata");
                                 case BasketballGameMetadataGraphQLDto ignored ->
                                     env.getSchema().getObjectType("BasketballGameMetadata");
                                 case FootballGameMetadataGraphQLDto ignored ->

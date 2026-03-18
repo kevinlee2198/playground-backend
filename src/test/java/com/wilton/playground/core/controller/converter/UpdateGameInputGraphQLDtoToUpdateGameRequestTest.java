@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.BaseballGameMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.GameMetadataInputGraphQLDto;
+import com.wilton.playground.core.service.dto.BaseballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.data.ArgumentValue;
@@ -85,5 +88,29 @@ class UpdateGameInputGraphQLDtoToUpdateGameRequestTest {
 
         assertNotNull(result);
         assertFalse(result.getStatEntryMode().isPresent());
+    }
+
+    @Test
+    void convert_baseballMetadata_mapsInnings() {
+        BaseballGameMetadataInputGraphQLDto baseballMetadata = new BaseballGameMetadataInputGraphQLDto(9);
+        GameMetadataInputGraphQLDto metadata =
+                new GameMetadataInputGraphQLDto(baseballMetadata, null, null, null, null);
+        UpdateGameInputGraphQLDto input = new UpdateGameInputGraphQLDto(
+                1L,
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
+                ArgumentValue.ofNullable(metadata),
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted());
+
+        UpdateGameRequest result = converter.convert(input);
+
+        assertNotNull(result);
+        assertTrue(result.getMetadata().isPresent());
+        assertNotNull(result.getMetadata().value());
+        assertEquals(
+                BaseballGameMetadataRequest.class, result.getMetadata().value().getClass());
+        assertEquals(9, ((BaseballGameMetadataRequest) result.getMetadata().value()).innings());
     }
 }
