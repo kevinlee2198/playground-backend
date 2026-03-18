@@ -18,10 +18,14 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
+import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -30,7 +34,12 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Subquery;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -45,12 +54,90 @@ import org.springframework.transaction.annotation.Transactional;
 public class GameServiceImpl implements GameService {
     public static final String GAME_RESOURCE_NAME = "game";
 
-    // Temporary approximation: game READ is currently ALWAYS_ALLOWED (both user and anonymous
-    // can read), so this mapping is never exercised by planResources. If a CONDITIONAL plan is
-    // introduced for game READ, this must be replaced with a proper join to game_member, as
-    // createdBy != game_owner_id once ownership transfer is used.
-    private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP = Map.of(
-            "request.resource.attr.game_owner_id", new AttributeMapping.PathMapping<>(root -> root.get("createdBy")));
+    /**
+     * Maps Cerbos resource attribute references to JPA predicates for translating
+     * planResources CONDITIONAL results into JPA Specifications.
+     *
+     * <ul>
+     *   <li>{@code game_visibility} - maps to the {@code visibility} column on the game table.</li>
+     *   <li>{@code game_owner_id} - subquery join to {@code game_member} where role = OWNER.</li>
+     *   <li>{@code game_editor_ids} - subquery join to {@code game_member} where role = EDITOR.</li>
+     *   <li>{@code game_participant_ids} - subquery checking both team_player (via team_instance)
+     *       and individual_participant paths.</li>
+     * </ul>
+     *
+     * Note: {@code game_pending_invitee_ids} and {@code game_accepted_invitee_ids} are
+     * placeholder mappings that always evaluate to false until Phase 4 creates the
+     * game_invitation table and wires actual subqueries.
+     */
+    private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP = buildGameAttrMap();
+
+    private static Map<String, AttributeMapping<Game>> buildGameAttrMap() {
+        Map<String, AttributeMapping<Game>> map = new HashMap<>();
+
+        map.put(
+                "request.resource.attr.game_visibility",
+                new AttributeMapping.PathMapping<>(root -> root.get("visibility")));
+
+        map.put("request.resource.attr.game_owner_id", new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+            Subquery<Long> sq = cb.createQuery().subquery(Long.class);
+            var member = sq.from(GameMember.class);
+            sq.select(cb.literal(1L));
+            sq.where(
+                    cb.equal(member.get("game").get("id"), root.get("id")),
+                    cb.equal(member.get("role"), GameRole.OWNER),
+                    cb.equal(member.get("user").get("id"), val));
+            return cb.exists(sq);
+        }));
+
+        map.put(
+                "request.resource.attr.game_editor_ids",
+                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+                    Subquery<Long> sq = cb.createQuery().subquery(Long.class);
+                    var member = sq.from(GameMember.class);
+                    sq.select(cb.literal(1L));
+                    sq.where(
+                            cb.equal(member.get("game").get("id"), root.get("id")),
+                            cb.equal(member.get("role"), GameRole.EDITOR),
+                            cb.equal(member.get("user").get("id"), val));
+                    return cb.exists(sq);
+                }));
+
+        map.put(
+                "request.resource.attr.game_participant_ids",
+                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+                    // Path 1: team participant via team_instance -> team_player -> player -> user
+                    Subquery<Long> teamSq = cb.createQuery().subquery(Long.class);
+                    var ti = teamSq.from(TeamInstance.class);
+                    Join<TeamInstance, Player> tp = ti.join("players", JoinType.INNER);
+                    teamSq.select(cb.literal(1L));
+                    teamSq.where(
+                            cb.equal(ti.get("game").get("id"), root.get("id")),
+                            cb.equal(tp.get("playgroundUser").get("id"), val));
+
+                    // Path 2: individual participant -> player -> user
+                    Subquery<Long> ipSq = cb.createQuery().subquery(Long.class);
+                    var ip = ipSq.from(IndividualParticipant.class);
+                    ipSq.select(cb.literal(1L));
+                    ipSq.where(
+                            cb.equal(ip.get("game").get("id"), root.get("id")),
+                            cb.equal(ip.get("player").get("playgroundUser").get("id"), val));
+
+                    return cb.or(cb.exists(teamSq), cb.exists(ipSq));
+                }));
+
+        // Placeholder: always false until Phase 4 creates game_invitation table
+        map.put(
+                "request.resource.attr.game_pending_invitee_ids",
+                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> cb.disjunction()));
+
+        // Placeholder: always false until Phase 4 creates game_invitation table
+        map.put(
+                "request.resource.attr.game_accepted_invitee_ids",
+                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> cb.disjunction()));
+
+        return Map.copyOf(map);
+    }
 
     private final GameRepository gameRepository;
     private final PermissionService permissionService;
@@ -59,6 +146,7 @@ public class GameServiceImpl implements GameService {
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameMemberRepository gameMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
+    private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
 
     @Autowired
     public GameServiceImpl(
@@ -68,7 +156,8 @@ public class GameServiceImpl implements GameService {
             GameMetadataService gameMetadataService,
             GameOwnershipResolver gameOwnershipResolver,
             GameMemberRepository gameMemberRepository,
-            PlaygroundUserRepository playgroundUserRepository) {
+            PlaygroundUserRepository playgroundUserRepository,
+            GameParticipantUserIdResolver gameParticipantUserIdResolver) {
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
         this.locationService = locationService;
@@ -76,6 +165,7 @@ public class GameServiceImpl implements GameService {
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameMemberRepository = gameMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
+        this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
     }
 
     @Override
@@ -84,13 +174,16 @@ public class GameServiceImpl implements GameService {
         Optional<Game> game = gameRepository.findById(id);
         game.ifPresent(value -> {
             var ownership = gameOwnershipResolver.resolve(value.getId());
+            List<String> participantUserIds =
+                    List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(value.getId()));
             canUserPerformActionStrict(
                     permissionService,
                     principal,
                     GAME_RESOURCE_NAME,
                     value,
                     PlaygroundResourceAction.READ,
-                    ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+                    ResourceAttributeEnrichers.gameReadContext(
+                            ownership.ownerId(), ownership.editorIds(), value.getVisibility(), participantUserIds));
         });
         return game;
     }
@@ -103,8 +196,40 @@ public class GameServiceImpl implements GameService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Game> getGames(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return gameRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
+    public Window<Game> getGames(
+            Set<Long> ids,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        if (ids.isEmpty()) {
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+        }
+
+        if (principal == null) {
+            principal = SecurityUtil.getAnonymousUser();
+        }
+
+        Specification<Game> baseSpec = (root, query, cb) -> root.get("id").in(ids);
+        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+        PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
+        QueryPlanResult<Game> result = JpaQueryPlanAdapter.toSpecification(plan, GAME_ATTR_MAP);
+
+        Specification<Game> finalSpec =
+                switch (result) {
+                    case QueryPlanResult.AlwaysDenied<?> _ -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> _ -> baseSpec;
+                    case QueryPlanResult.Conditional<Game> c -> baseSpec.and(c.specification());
+                };
+
+        if (finalSpec == null) {
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+        }
+
+        return gameRepository.findBy(
+                finalSpec,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     @Override
@@ -214,6 +339,10 @@ public class GameServiceImpl implements GameService {
             gameMetadataService.updateGameMetadata(game, metadata);
         });
 
+        // Visibility changes do not affect existing participants or invitees.
+        // Changing from PUBLIC to PRIVATE does not remove existing participants or
+        // invalidate outstanding invitations. Changing from PRIVATE to PUBLIC/PROTECTED
+        // does not cancel invitations; they remain valid but are no longer required for viewing.
         callIfNotOmitted(request.getVisibility(), game::setVisibility);
         callIfNotOmitted(request.getStatEntryMode(), game::setStatEntryMode);
         callIfNotOmitted(request.getDescription(), game::setDescription);

@@ -57,6 +57,24 @@ public class FriendsActivityFeedServiceImpl implements FriendsActivityFeedServic
                   )
                 )
             )
+            AND (
+              g.visibility != 'PRIVATE'
+              OR EXISTS (
+                SELECT 1 FROM game_member gm
+                WHERE gm.game_id = g.id AND gm.user_id = :userId
+              )
+              OR EXISTS (
+                SELECT 1 FROM team_instance ti2
+                JOIN team_player tp2 ON tp2.team_id = ti2.id
+                JOIN player p2 ON p2.id = tp2.player_id
+                WHERE ti2.game_id = g.id AND p2.user_id = :userId
+              )
+              OR EXISTS (
+                SELECT 1 FROM individual_participant ip2
+                JOIN player p3 ON p3.id = ip2.player_id
+                WHERE ip2.game_id = g.id AND p3.user_id = :userId
+              )
+            )
             """;
 
     private static final KeysetConfig<FeedGameResult> FEED_KEYSET = KeysetConfig.builder(FeedGameResult.class)

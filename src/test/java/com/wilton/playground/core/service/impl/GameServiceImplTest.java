@@ -28,6 +28,7 @@ import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
@@ -88,6 +89,9 @@ class GameServiceImplTest {
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
+    private GameParticipantUserIdResolver gameParticipantUserIdResolver;
+
+    @Mock
     private PlanResourcesResult plan;
 
     @BeforeEach
@@ -100,7 +104,11 @@ class GameServiceImplTest {
                 gameMetadataService,
                 gameOwnershipResolver,
                 gameMemberRepository,
-                playgroundUserRepository);
+                playgroundUserRepository,
+                gameParticipantUserIdResolver);
+
+        // Default stub: resolveParticipantUserIds returns empty set for any game
+        when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
     }
 
     @Nested

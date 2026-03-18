@@ -94,19 +94,22 @@ public class FootballDefensiveStatsController extends AbstractStatisticControlle
     @BatchMapping(typeName = "FootballDefensiveStats", field = "game")
     public Map<FootballDefensiveStatsGraphQLDto, GameGraphQLDto> game(
             List<FootballDefensiveStatsGraphQLDto> statDtos,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return super.batchMapGame(statDtos, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return super.batchMapGame(statDtos, principal, blockedUserContext);
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object saveFootballDefensiveStats(
             @Argument SaveFootballDefensiveStatsInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
             FootballDefensiveStatsSaveRequest request =
                     conversionService.convert(input, FootballDefensiveStatsSaveRequest.class);
-            FootballDefensiveStats stats = footballDefensiveStatsService.saveStats(request, principal);
+            FootballDefensiveStats stats =
+                    footballDefensiveStatsService.saveStats(request, principal, blockedUserContext);
             return new SaveFootballDefensiveStatsResponseGraphQLDto(
                     conversionService.convert(stats, FootballDefensiveStatsGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
@@ -120,7 +123,8 @@ public class FootballDefensiveStatsController extends AbstractStatisticControlle
     @MutationMapping
     public Object saveFootballDefensiveStatsBulk(
             @Argument SaveFootballDefensiveStatsBulkInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
             Long gameId = input.gameId();
             Set<FootballDefensiveStatsSaveRequest> saveRequests = input.defensiveStats().stream()
@@ -128,7 +132,7 @@ public class FootballDefensiveStatsController extends AbstractStatisticControlle
                     .peek(req -> req.setGameId(gameId))
                     .collect(Collectors.toSet());
             List<FootballDefensiveStats> statsList =
-                    footballDefensiveStatsService.saveStatsBulk(saveRequests, principal);
+                    footballDefensiveStatsService.saveStatsBulk(saveRequests, principal, blockedUserContext);
             return new SaveFootballDefensiveStatsBulkResponseGraphQLDto(statsList.stream()
                     .map(s -> conversionService.convert(s, FootballDefensiveStatsGraphQLDto.class))
                     .toList());

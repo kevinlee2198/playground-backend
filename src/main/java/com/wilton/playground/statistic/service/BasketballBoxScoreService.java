@@ -28,7 +28,10 @@ public interface BasketballBoxScoreService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
 
-    BasketballBoxScore saveBoxScore(BasketballBoxScoreSaveRequest request, PlaygroundPrincipal principal);
+    BasketballBoxScore saveBoxScore(
+            BasketballBoxScoreSaveRequest request,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     /**
      * Updates basketball box scores and creates a new ones if does not exist
@@ -36,7 +39,10 @@ public interface BasketballBoxScoreService {
      * @param requests basketball box scores to save
      * @return saved basketball box scores
      */
-    List<BasketballBoxScore> saveBoxScores(Set<BasketballBoxScoreSaveRequest> requests, PlaygroundPrincipal principal);
+    List<BasketballBoxScore> saveBoxScores(
+            Set<BasketballBoxScoreSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     /**
      * Deletes box scores from all player + game combinations

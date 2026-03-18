@@ -21,7 +21,9 @@ public enum PlaygroundResourceAction {
     SEND,
     ADD_EDITOR,
     REMOVE_EDITOR,
-    TRANSFER_OWNERSHIP;
+    TRANSFER_OWNERSHIP,
+    SEND_INVITATION,
+    CANCEL_INVITATION;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

@@ -76,16 +76,23 @@ public class BaseballFieldingStatsServiceImpl
 
     @Override
     @Transactional
-    public BaseballFieldingStats saveStats(BaseballFieldingStatsSaveRequest request, PlaygroundPrincipal principal) {
-        List<BaseballFieldingStats> toSave = super.convertSaveRequestsToEntities(Set.of(request), principal);
+    public BaseballFieldingStats saveStats(
+            BaseballFieldingStatsSaveRequest request,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<BaseballFieldingStats> toSave =
+                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
         return repository.save(toSave.getFirst());
     }
 
     @Override
     @Transactional
     public List<BaseballFieldingStats> saveStatsBulk(
-            Set<BaseballFieldingStatsSaveRequest> requests, PlaygroundPrincipal principal) {
-        List<BaseballFieldingStats> toSave = super.convertSaveRequestsToEntities(requests, principal);
+            Set<BaseballFieldingStatsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<BaseballFieldingStats> toSave =
+                super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
         return repository.saveAll(toSave);
     }
 

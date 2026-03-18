@@ -201,7 +201,7 @@ class FootballDefensiveStatsServiceImplTest {
 
             FootballDefensiveStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            FootballDefensiveStats result = service.saveStats(request, createPrincipal("player-user-1"));
+            FootballDefensiveStats result = service.saveStats(request, createPrincipal("player-user-1"), null);
 
             assertNotNull(result);
             verify(repository).save(any(FootballDefensiveStats.class));
@@ -217,7 +217,7 @@ class FootballDefensiveStatsServiceImplTest {
 
             FootballDefensiveStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            FootballDefensiveStats result = service.saveStats(request, createPrincipal("organizer1"));
+            FootballDefensiveStats result = service.saveStats(request, createPrincipal("organizer1"), null);
 
             assertNotNull(result);
             verify(repository).save(any(FootballDefensiveStats.class));
@@ -233,7 +233,8 @@ class FootballDefensiveStatsServiceImplTest {
             FootballDefensiveStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveStats(request, createPrincipal("unrelated-user")));
+                    AccessDeniedException.class,
+                    () -> service.saveStats(request, createPrincipal("unrelated-user"), null));
 
             verify(repository, never()).save(any());
         }
@@ -248,7 +249,8 @@ class FootballDefensiveStatsServiceImplTest {
             FootballDefensiveStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveStats(request, createPrincipal("player-user-1")));
+                    AccessDeniedException.class,
+                    () -> service.saveStats(request, createPrincipal("player-user-1"), null));
 
             verify(repository, never()).save(any());
         }
@@ -263,7 +265,7 @@ class FootballDefensiveStatsServiceImplTest {
 
             FootballDefensiveStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            FootballDefensiveStats result = service.saveStats(request, createPrincipal("organizer1"));
+            FootballDefensiveStats result = service.saveStats(request, createPrincipal("organizer1"), null);
 
             assertNotNull(result);
         }
@@ -327,7 +329,8 @@ class FootballDefensiveStatsServiceImplTest {
 
     private void setupGameAndPlayerMocks(Game game, Player player, Set<String> participantUserIds) {
         Window<Game> gameWindow = Window.from(List.of(game), i -> ScrollPosition.offset(), false);
-        when(gameService.getGames(eq(Set.of(game.getId())), any(Scrollable.class), any(PlaygroundPrincipal.class)))
+        when(gameService.getGames(
+                        eq(Set.of(game.getId())), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
                 .thenReturn(gameWindow);
         when(gameParticipantService.arePlayersInGame(any(), eq(game.getId()), any(PlaygroundPrincipal.class)))
                 .thenReturn(Map.of(player.getId(), true));

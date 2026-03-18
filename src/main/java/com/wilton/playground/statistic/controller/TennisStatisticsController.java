@@ -93,18 +93,22 @@ public class TennisStatisticsController extends AbstractStatisticController {
 
     @BatchMapping(typeName = "TennisStatistics", field = "game")
     public Map<TennisStatisticsGraphQLDto, GameGraphQLDto> game(
-            List<TennisStatisticsGraphQLDto> statDtos, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return super.batchMapGame(statDtos, principal);
+            List<TennisStatisticsGraphQLDto> statDtos,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return super.batchMapGame(statDtos, principal, blockedUserContext);
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object saveTennisStatistics(
             @Argument SaveTennisStatisticsInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
             TennisStatisticsSaveRequest request = conversionService.convert(input, TennisStatisticsSaveRequest.class);
-            TennisStatistics statistics = tennisStatisticsService.saveStatistics(request, principal);
+            TennisStatistics statistics =
+                    tennisStatisticsService.saveStatistics(request, principal, blockedUserContext);
             return new SaveTennisStatisticsResponseGraphQLDto(
                     conversionService.convert(statistics, TennisStatisticsGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
@@ -118,14 +122,16 @@ public class TennisStatisticsController extends AbstractStatisticController {
     @MutationMapping
     public Object saveTennisStatisticsBulk(
             @Argument SaveTennisStatisticsBulkInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
             Long gameId = input.gameId();
             Set<TennisStatisticsSaveRequest> saveRequests = input.statistics().stream()
                     .map(dto -> conversionService.convert(dto, TennisStatisticsSaveRequest.class))
                     .peek(req -> req.setGameId(gameId))
                     .collect(Collectors.toSet());
-            List<TennisStatistics> statistics = tennisStatisticsService.saveStatisticsBulk(saveRequests, principal);
+            List<TennisStatistics> statistics =
+                    tennisStatisticsService.saveStatisticsBulk(saveRequests, principal, blockedUserContext);
             return new SaveTennisStatisticsBulkResponseGraphQLDto(statistics.stream()
                     .map(stat -> conversionService.convert(stat, TennisStatisticsGraphQLDto.class))
                     .toList());

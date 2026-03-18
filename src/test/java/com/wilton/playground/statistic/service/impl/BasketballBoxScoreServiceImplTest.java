@@ -211,7 +211,7 @@ class BasketballBoxScoreServiceImplTest {
 
             BasketballBoxScoreSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BasketballBoxScore result = service.saveBoxScore(request, createPrincipal("player-user-1"));
+            BasketballBoxScore result = service.saveBoxScore(request, createPrincipal("player-user-1"), null);
 
             assertNotNull(result);
             verify(basketballBoxScoreRepository).save(any(BasketballBoxScore.class));
@@ -227,7 +227,7 @@ class BasketballBoxScoreServiceImplTest {
 
             BasketballBoxScoreSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BasketballBoxScore result = service.saveBoxScore(request, createPrincipal("organizer1"));
+            BasketballBoxScore result = service.saveBoxScore(request, createPrincipal("organizer1"), null);
 
             assertNotNull(result);
             verify(basketballBoxScoreRepository).save(any(BasketballBoxScore.class));
@@ -244,7 +244,7 @@ class BasketballBoxScoreServiceImplTest {
 
             assertThrows(
                     AccessDeniedException.class,
-                    () -> service.saveBoxScore(request, createPrincipal("unrelated-user")));
+                    () -> service.saveBoxScore(request, createPrincipal("unrelated-user"), null));
 
             verify(basketballBoxScoreRepository, never()).save(any());
         }
@@ -259,7 +259,7 @@ class BasketballBoxScoreServiceImplTest {
 
             BasketballBoxScoreSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BasketballBoxScore result = service.saveBoxScore(request, createPrincipal("player-user-1"));
+            BasketballBoxScore result = service.saveBoxScore(request, createPrincipal("player-user-1"), null);
 
             assertNotNull(result);
         }
@@ -274,7 +274,8 @@ class BasketballBoxScoreServiceImplTest {
             BasketballBoxScoreSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveBoxScore(request, createPrincipal("player-user-2")));
+                    AccessDeniedException.class,
+                    () -> service.saveBoxScore(request, createPrincipal("player-user-2"), null));
 
             verify(basketballBoxScoreRepository, never()).save(any());
         }
@@ -289,7 +290,7 @@ class BasketballBoxScoreServiceImplTest {
 
             BasketballBoxScoreSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BasketballBoxScore result = service.saveBoxScore(request, createPrincipal("organizer1"));
+            BasketballBoxScore result = service.saveBoxScore(request, createPrincipal("organizer1"), null);
 
             assertNotNull(result);
         }
@@ -304,7 +305,8 @@ class BasketballBoxScoreServiceImplTest {
             BasketballBoxScoreSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveBoxScore(request, createPrincipal("player-user-1")));
+                    AccessDeniedException.class,
+                    () -> service.saveBoxScore(request, createPrincipal("player-user-1"), null));
 
             verify(basketballBoxScoreRepository, never()).save(any());
         }
@@ -319,7 +321,7 @@ class BasketballBoxScoreServiceImplTest {
 
             BasketballBoxScoreSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BasketballBoxScore result = service.saveBoxScore(request, createPrincipal("organizer1"));
+            BasketballBoxScore result = service.saveBoxScore(request, createPrincipal("organizer1"), null);
 
             assertNotNull(result);
         }
@@ -338,7 +340,7 @@ class BasketballBoxScoreServiceImplTest {
 
             BasketballBoxScoreSaveRequest request = buildSaveRequest(10L, 1L);
 
-            service.saveBoxScore(request, createPrincipal("player-user-1"));
+            service.saveBoxScore(request, createPrincipal("player-user-1"), null);
 
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_owner_id"));
@@ -412,7 +414,8 @@ class BasketballBoxScoreServiceImplTest {
 
     private void setupGameAndPlayerMocks(Game game, Player player, Set<String> participantUserIds) {
         Window<Game> gameWindow = Window.from(List.of(game), i -> ScrollPosition.offset(), false);
-        when(gameService.getGames(eq(Set.of(game.getId())), any(Scrollable.class), any(PlaygroundPrincipal.class)))
+        when(gameService.getGames(
+                        eq(Set.of(game.getId())), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
                 .thenReturn(gameWindow);
         when(gameParticipantService.arePlayersInGame(any(), eq(game.getId()), any(PlaygroundPrincipal.class)))
                 .thenReturn(Map.of(player.getId(), true));

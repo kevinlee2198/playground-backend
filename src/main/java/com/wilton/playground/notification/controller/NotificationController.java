@@ -178,7 +178,8 @@ public class NotificationController {
     @BatchMapping(typeName = "GameStartedNotification", field = "game")
     public Map<GameStartedNotificationGraphQLDto, GameGraphQLDto> game(
             List<GameStartedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> gameIds = notifications.stream()
                 .map(GameStartedNotificationGraphQLDto::getGameId)
                 .filter(Objects::nonNull)
@@ -200,7 +201,8 @@ public class NotificationController {
 
         boolean hasNext;
         do {
-            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal);
+            Window<Game> window =
+                    gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
             for (Game game : window) {
                 GameGraphQLDto gameGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
                 gameGraphQLDto.setParticipationType(

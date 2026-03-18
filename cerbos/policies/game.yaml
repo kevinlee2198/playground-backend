@@ -6,24 +6,57 @@ resourcePolicy:
     - game_roles
   resource: "game"
   rules:
+    # Any authenticated user can create a game
     - actions:
         - create
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+
+    # PUBLIC and PROTECTED games are readable by any user (authenticated or anonymous)
+    - actions:
         - read
       effect: EFFECT_ALLOW
       roles:
         - user
+      condition:
+        match:
+          expr: request.resource.attr.game_visibility != "PRIVATE"
 
     - actions:
         - read
       effect: EFFECT_ALLOW
       roles:
         - anonymous
+      condition:
+        match:
+          expr: request.resource.attr.game_visibility != "PRIVATE"
 
-    # Owner and editor can update, start, end, finalize
+    # PRIVATE games are readable only by involved users
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+        - game_participant
+        - game_pending_invitee
+        - game_accepted_invitee
+
+    # Owner and editor can update, start, end
     - actions:
         - update
         - start
         - end
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+
+    # Owner and editor can send and cancel invitations
+    - actions:
+        - send_invitation
+        - cancel_invitation
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_owner

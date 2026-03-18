@@ -260,7 +260,8 @@ public class GameParticipantController {
     @MutationMapping
     public Object updateGameParticipants(
             @Argument UpdateGameParticipantsInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
             List<GameParticipantGraphQLDto> participants = new ArrayList<>();
 
@@ -272,7 +273,7 @@ public class GameParticipantController {
                 Set<Long> gameIds = savedTeamInstances.stream()
                         .map(ti -> ti.getGame().getId())
                         .collect(Collectors.toSet());
-                Map<Long, SportType> sportTypes = getSportTypes(gameIds, principal);
+                Map<Long, SportType> sportTypes = getSportTypes(gameIds, principal, blockedUserContext);
                 savedTeamInstances.stream()
                         .map(savedTeamInstance -> {
                             TeamInstanceGraphQLDto dto =
@@ -291,7 +292,7 @@ public class GameParticipantController {
                 Set<Long> gameIds = savedParticipants.stream()
                         .map(ip -> ip.getGame().getId())
                         .collect(Collectors.toSet());
-                Map<Long, SportType> sportTypes = getSportTypes(gameIds, principal);
+                Map<Long, SportType> sportTypes = getSportTypes(gameIds, principal, blockedUserContext);
                 savedParticipants.stream()
                         .map(savedParticipant -> {
                             IndividualParticipantGraphQLDto dto =
@@ -460,14 +461,15 @@ public class GameParticipantController {
         };
     }
 
-    private Map<Long, SportType> getSportTypes(Set<Long> gameIds, PlaygroundPrincipal principal) {
+    private Map<Long, SportType> getSportTypes(
+            Set<Long> gameIds, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(gameIds.size()), Sort.by("id"));
-        Window<Game> games = gameService.getGames(gameIds, scrollable, principal);
+        Window<Game> games = gameService.getGames(gameIds, scrollable, principal, blockedUserContext);
         return games.getContent().stream().collect(Collectors.toMap(Game::getId, Game::getSportType));
     }
 
     private SportType getSportType(Long gameId, PlaygroundPrincipal principal) {
-        return getSportTypes(Set.of(gameId), principal).get(gameId);
+        return getSportTypes(Set.of(gameId), principal, null).get(gameId);
     }
 
     @BatchMapping(typeName = "IndividualParticipant", field = "player")

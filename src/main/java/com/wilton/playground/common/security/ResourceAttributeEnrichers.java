@@ -37,6 +37,7 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_OWNER_ID = "game_owner_id";
     static final String GAME_EDITOR_IDS = "game_editor_ids";
     static final String GAME_VISIBILITY = "game_visibility";
+    static final String GAME_PARTICIPANT_IDS = "game_participant_ids";
     static final String PARTICIPANT_USER_ID = "participant_user_id";
     static final String TEAM_MEMBER_IDS = "team_member_ids";
 
@@ -49,6 +50,33 @@ public final class ResourceAttributeEnrichers {
      */
     public static ResourceAttributeEnricher playerUser(String playerUserId) {
         return singleString(PLAYER_USER_ID, playerUserId);
+    }
+
+    /**
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, and game_participant_ids
+     * attributes. Used for game READ checks where Cerbos needs to evaluate PRIVATE visibility
+     * conditions.
+     *
+     * @param ownerUserId        user ID of the game owner
+     * @param editorUserIds      user IDs of game editors
+     * @param visibility         the game's visibility setting
+     * @param participantUserIds user IDs of all participants in the game
+     */
+    public static ResourceAttributeEnricher gameReadContext(
+            String ownerUserId,
+            List<String> editorUserIds,
+            GameVisibility visibility,
+            List<String> participantUserIds) {
+        PermissionAttribute editors = toUserIdList(editorUserIds);
+        PermissionAttribute participants = toUserIdList(participantUserIds);
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>();
+            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
+            attrs.put(GAME_EDITOR_IDS, editors);
+            attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
+            attrs.put(GAME_PARTICIPANT_IDS, participants);
+            return attrs;
+        };
     }
 
     /**
@@ -279,5 +307,41 @@ public final class ResourceAttributeEnrichers {
      */
     public static ResourceAttributeEnricher livestreamCreator(String creatorUserId) {
         return singleString("livestream_creator_id", creatorUserId);
+    }
+
+    /**
+     * Enricher for statistic resources (box scores, etc.) that sets all attributes needed
+     * by Cerbos to evaluate create/update/delete policies: game ownership, participant list,
+     * results-finalized flag, stat-entry-mode, and target player identity.
+     *
+     * @param ownerUserId        user ID of the game owner
+     * @param editorUserIds      user IDs of game editors
+     * @param participantUserIds user IDs of all participants in the game
+     * @param resultsFinalized   whether the game's results are finalized
+     * @param statEntryMode      the game's stat entry mode name (e.g. "OPEN", "SELF_REPORT")
+     * @param targetPlayerUserId the Keycloak subject ID of the player whose stats are being
+     *                           acted on, or null if unknown
+     */
+    public static ResourceAttributeEnricher statisticContext(
+            String ownerUserId,
+            List<String> editorUserIds,
+            List<String> participantUserIds,
+            boolean resultsFinalized,
+            String statEntryMode,
+            String targetPlayerUserId) {
+        PermissionAttribute editors = toUserIdList(editorUserIds);
+        PermissionAttribute participants = toUserIdList(participantUserIds);
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>();
+            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
+            attrs.put(GAME_EDITOR_IDS, editors);
+            attrs.put(GAME_PARTICIPANT_IDS, participants);
+            attrs.put("results_finalized", PermissionAttribute.boolValue(resultsFinalized));
+            attrs.put("stat_entry_mode", PermissionAttribute.stringValue(statEntryMode));
+            if (targetPlayerUserId != null) {
+                attrs.put("target_player_user_id", PermissionAttribute.stringValue(targetPlayerUserId));
+            }
+            return attrs;
+        };
     }
 }

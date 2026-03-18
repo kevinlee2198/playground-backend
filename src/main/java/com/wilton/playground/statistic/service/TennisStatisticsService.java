@@ -18,9 +18,13 @@ public interface TennisStatisticsService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
 
-    TennisStatistics saveStatistics(TennisStatisticsSaveRequest request, PlaygroundPrincipal principal);
+    TennisStatistics saveStatistics(
+            TennisStatisticsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
-    List<TennisStatistics> saveStatisticsBulk(Set<TennisStatisticsSaveRequest> requests, PlaygroundPrincipal principal);
+    List<TennisStatistics> saveStatisticsBulk(
+            Set<TennisStatisticsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     List<TennisStatistics> deleteStatistics(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
 }

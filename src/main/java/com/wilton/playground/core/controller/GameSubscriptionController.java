@@ -19,6 +19,7 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreGraphQLDto;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,6 +32,7 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -62,6 +64,15 @@ public class GameSubscriptionController {
     @SubscriptionMapping
     public Flux<GameSubscriptionEventGraphQLDto> gameEvents(
             @Argument Long gameId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        // Verify the subscriber is authorized to view the game before subscribing.
+        // getGame() performs the full Cerbos READ check including visibility-based
+        // conditions. For PRIVATE games, this rejects subscriptions from users who
+        // are not a manager, participant, or invitee.
+        // Note: the invitee check will not be functional until Phase 4 populates
+        // the invitation attributes.
+        gameService
+                .getGame(gameId, principal)
+                .orElseThrow(() -> new AccessDeniedException("Game not found or not accessible"));
         return gameEventPublisher
                 .subscribe(gameId)
                 .map(event -> conversionService.convert(event, GameSubscriptionEventGraphQLDto.class));
@@ -69,16 +80,19 @@ public class GameSubscriptionController {
 
     @BatchMapping(typeName = "GameEvent", field = "game")
     public Map<GameSubscriptionEventGraphQLDto, GameGraphQLDto> game(
-            List<GameSubscriptionEventGraphQLDto> events, @ContextValue PlaygroundPrincipal principal) {
+            List<GameSubscriptionEventGraphQLDto> events,
+            @ContextValue PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> gameIds = events.stream()
                 .map(GameSubscriptionEventGraphQLDto::gameId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, GameGraphQLDto> gameCache =
-                gameService.getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal).getContent().stream()
-                        .collect(Collectors.toMap(
-                                Game::getId, game -> conversionService.convert(game, GameGraphQLDto.class)));
+        Map<Long, GameGraphQLDto> gameCache = gameService
+                .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal, blockedUserContext)
+                .getContent()
+                .stream()
+                .collect(Collectors.toMap(Game::getId, game -> conversionService.convert(game, GameGraphQLDto.class)));
 
         return events.stream().collect(Collectors.toMap(event -> event, event -> gameCache.get(event.gameId())));
     }
@@ -104,10 +118,12 @@ public class GameSubscriptionController {
 
     @SchemaMapping(typeName = "BoxScoreSavedEvent", field = "basketballBoxScores")
     public List<BasketballBoxScoreGraphQLDto> basketballBoxScores(
-            BoxScoreSavedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
+            BoxScoreSavedEventGraphQLDto event,
+            @ContextValue PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         var scrollable = Scrollable.ofSize(event.boxScoreIds().size());
         return basketballBoxScoreService
-                .getBoxScores(Set.of(event.gameId()), Set.of(), scrollable, principal, null)
+                .getBoxScores(Set.of(event.gameId()), Set.of(), scrollable, principal, blockedUserContext)
                 .getContent()
                 .stream()
                 .filter(bs -> event.boxScoreIds().contains(bs.getId()))
