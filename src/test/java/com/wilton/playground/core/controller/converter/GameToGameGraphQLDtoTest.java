@@ -23,12 +23,12 @@ class GameToGameGraphQLDtoTest {
     @Test
     void convert_mapsVisibility() {
         Game game = createGame();
-        game.setVisibility(GameVisibility.PRIVATE);
+        game.setVisibility(GameVisibility.PROTECTED);
 
         GameGraphQLDto result = converter.convert(game);
 
         assertNotNull(result);
-        assertEquals(GameVisibility.PRIVATE, result.getVisibility());
+        assertEquals(GameVisibility.PROTECTED, result.getVisibility());
     }
 
     @Test

@@ -26,3 +26,15 @@ derivedRoles:
       condition:
         match:
           expr: request.principal.id in request.resource.attr.team_member_ids
+
+    - name: game_pending_invitee
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.principal.id in request.resource.attr.game_pending_invitee_ids
+
+    - name: game_accepted_invitee
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: request.principal.id in request.resource.attr.game_accepted_invitee_ids

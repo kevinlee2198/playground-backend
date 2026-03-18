@@ -34,11 +34,10 @@ enum GameStatus {
   COMPLETE
 }
 
-"""
-Whether a game is open for self-joining or invite-only.
-"""
+"""Controls who can discover, view, and join a game."""
 enum GameVisibility {
   PUBLIC
+  PROTECTED
   PRIVATE
 }
 

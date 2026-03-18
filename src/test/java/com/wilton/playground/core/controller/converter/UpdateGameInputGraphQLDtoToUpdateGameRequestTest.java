@@ -28,14 +28,14 @@ class UpdateGameInputGraphQLDtoToUpdateGameRequestTest {
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
-                ArgumentValue.ofNullable(GameVisibility.PRIVATE),
+                ArgumentValue.ofNullable(GameVisibility.PROTECTED),
                 ArgumentValue.omitted());
 
         UpdateGameRequest result = converter.convert(input);
 
         assertNotNull(result);
         assertTrue(result.getVisibility().isPresent());
-        assertEquals(GameVisibility.PRIVATE, result.getVisibility().value());
+        assertEquals(GameVisibility.PROTECTED, result.getVisibility().value());
     }
 
     @Test

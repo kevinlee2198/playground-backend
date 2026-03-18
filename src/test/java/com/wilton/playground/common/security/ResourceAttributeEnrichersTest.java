@@ -65,7 +65,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void individualParticipantContext_returnsAllFourKeysWhenUserIdPresent() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.individualParticipantContext(
-                "owner-id", List.of(), GameVisibility.PRIVATE, "user-p");
+                "owner-id", List.of(), GameVisibility.PROTECTED, "user-p");
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -106,7 +106,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void teamInstanceContext_omitsTeamMemberIdsWhenNull() {
         ResourceAttributeEnricher enricher =
-                ResourceAttributeEnrichers.teamInstanceContext("owner-id", List.of(), GameVisibility.PRIVATE, null);
+                ResourceAttributeEnrichers.teamInstanceContext("owner-id", List.of(), GameVisibility.PROTECTED, null);
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 

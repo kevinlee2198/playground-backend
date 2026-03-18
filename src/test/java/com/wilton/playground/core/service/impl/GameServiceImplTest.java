@@ -197,7 +197,7 @@ class GameServiceImplTest {
         void setsVisibilityAndStatEntryMode() {
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             CreateGameRequest request = createGameRequest();
-            request.setVisibility(GameVisibility.PRIVATE);
+            request.setVisibility(GameVisibility.PROTECTED);
             request.setStatEntryMode(StatEntryMode.SELF_REPORT);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> {
                 Game g = inv.getArgument(0);
@@ -210,7 +210,7 @@ class GameServiceImplTest {
 
             Game result = gameService.createGame(request, createPrincipal("user1"));
 
-            assertEquals(GameVisibility.PRIVATE, result.getVisibility());
+            assertEquals(GameVisibility.PROTECTED, result.getVisibility());
             assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
             ArgumentCaptor<GameMember> memberCaptor = ArgumentCaptor.forClass(GameMember.class);
             verify(gameMemberRepository).save(memberCaptor.capture());
@@ -298,12 +298,12 @@ class GameServiceImplTest {
             request.setEndDate(ArgumentValue.omitted());
             request.setLocation(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
-            request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PRIVATE));
+            request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PROTECTED));
             request.setStatEntryMode(ArgumentValue.omitted());
 
             Game result = gameService.updateGame(request, createPrincipal("organizer1"));
 
-            assertEquals(GameVisibility.PRIVATE, result.getVisibility());
+            assertEquals(GameVisibility.PROTECTED, result.getVisibility());
         }
 
         @Test

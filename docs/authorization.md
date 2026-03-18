@@ -142,7 +142,7 @@ games(filter: { organizedByMe: true }) { ... }
 
 | Field | Type | Description |
 |---|---|---|
-| `visibility` | `PUBLIC` / `PRIVATE` | Controls who can join the game. Defaults to `PUBLIC`. |
+| `visibility` | `PUBLIC` / `PROTECTED` / `PRIVATE` | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only managers or invited users can join. `PRIVATE`: only managers, participants, and invitees can view or join. Defaults to `PUBLIC`. |
 | `resultsFinalized` | `Boolean` | When `true`, only the game owner or editor can modify scores/stats. Defaults to `false`. |
 | `statEntryMode` | `OPEN` / `SELF_REPORT` | Controls who can enter statistics. Defaults to `OPEN`. |
 
@@ -595,7 +595,7 @@ Common error scenarios:
 | Delete game | | | Yes | | |
 | Add/Remove editor | | | Yes | | |
 | Transfer ownership | | | Yes | | |
-| Add participant (PRIVATE) | | | Yes | Yes | |
+| Add participant (PROTECTED/PRIVATE) | | | Yes | Yes | |
 | Add participant (PUBLIC) | | Yes | Yes | Yes | |
 | Self-remove from game | | | | | Yes |
 | Finalize/unfinalize results | | | Yes | Yes | |
