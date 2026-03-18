@@ -7,6 +7,8 @@ import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.CreateBaseballGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.CreateBaseballGameMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.CreateBasketballGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.CreateBasketballGameMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.CreateFootballGameInputGraphQLDto;
@@ -20,6 +22,7 @@ import com.wilton.playground.core.domain.FootballFormat;
 import com.wilton.playground.core.domain.PickleballFormat;
 import com.wilton.playground.core.domain.PickleballScoringType;
 import com.wilton.playground.core.domain.TennisFormat;
+import com.wilton.playground.core.service.dto.BaseballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -134,5 +137,23 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
         assertEquals(SportType.PICKLEBALL, result.getSportType());
         assertEquals(GameVisibility.PRIVATE, result.getVisibility());
         assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
+    }
+
+    @Test
+    void convert_baseball_setsSportTypeAndInnings() {
+        CreateBaseballGameMetadataInputGraphQLDto metadata = new CreateBaseballGameMetadataInputGraphQLDto(9);
+        CreateBaseballGameInputGraphQLDto baseball = new CreateBaseballGameInputGraphQLDto(
+                START, null, metadata, null, GameVisibility.PUBLIC, StatEntryMode.OPEN);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(baseball, null, null, null, null);
+
+        CreateGameRequest result = converter.convert(input);
+
+        assertNotNull(result);
+        assertEquals(SportType.BASEBALL, result.getSportType());
+        assertEquals(GameVisibility.PUBLIC, result.getVisibility());
+        assertEquals(StatEntryMode.OPEN, result.getStatEntryMode());
+        assertNotNull(result.getMetadata());
+        assertEquals(BaseballGameMetadataRequest.class, result.getMetadata().getClass());
+        assertEquals(9, ((BaseballGameMetadataRequest) result.getMetadata()).innings());
     }
 }

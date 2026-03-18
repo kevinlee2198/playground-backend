@@ -47,7 +47,9 @@ Steps 1-6 are foundational. Steps 7-8 can be done in parallel. Steps 9-10 depend
 
 **Sport-specific format enums**: Each sport that has format variants defines its own format enum (e.g., `BasketballFormat`, `TennisFormat`) in `core/domain/`. The format enum carries `ParticipationType` and nullable `Integer maxTeamSize`, exposed via `getParticipationType()` and `getMaxTeamSize()` (returning `Optional<Integer>`). Sports without format variants (like Baseball) have no format enum — they return constants directly from the entity/request.
 
-**Sealed interfaces**: The codebase uses Java sealed interfaces (`GameMetadataEntity`, `TeamParticipantMetadataEntity`, `IndividualParticipantMetadataEntity`, `GameMetadataRequest`) with `permits` clauses. The `GameMetadataEntity` and `GameMetadataRequest` interfaces expose `getParticipationType()` and `getMaxTeamSize()` — not a format or subtype. Adding a new type to the `permits` list forces the compiler to flag all incomplete switch expressions.
+**Sealed interfaces**: The codebase uses Java sealed interfaces (`GameMetadataEntity`, `TeamParticipantMetadataEntity`, `IndividualParticipantMetadataEntity`, `GameMetadataRequest`) with `permits` clauses. The `GameMetadataEntity` and `GameMetadataRequest` interfaces expose `getParticipationType()` and `getMaxTeamSize()` -- not a format or subtype. Adding a new type to the `permits` list forces the compiler to flag all incomplete switch expressions.
+
+**Individual metadata is conditional**: Only create `{Sport}IndividualMetadata` (entity, repo, converter, DB table, sealed permits, service/controller switch cases) if the sport has at least one format with `ParticipationType.INDIVIDUAL`. Team-only sports (baseball, football) do NOT need individual metadata -- it would be dead code. Currently basketball, tennis, and pball have individual metadata because they have SINGLES or similar individual formats.
 
 **`@MapsId` pattern**: Game metadata entities share a primary key with the `Game` entity. Team/individual metadata entities share a primary key with `TeamInstance`/`IndividualParticipant`. This means the metadata table PK is also a FK.
 

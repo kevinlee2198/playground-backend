@@ -6,9 +6,9 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.PickleballGameScoreInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.TennisSetScoreInputGraphQLDto;
+import com.wilton.playground.core.domain.BaseballTeamMetadata;
 import com.wilton.playground.core.domain.BasketballIndividualMetadata;
 import com.wilton.playground.core.domain.BasketballTeamMetadata;
-import com.wilton.playground.core.domain.FootballIndividualMetadata;
 import com.wilton.playground.core.domain.FootballTeamMetadata;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.IndividualParticipantMetadataEntity;
@@ -20,9 +20,9 @@ import com.wilton.playground.core.domain.TeamParticipantMetadataEntity;
 import com.wilton.playground.core.domain.TennisIndividualMetadata;
 import com.wilton.playground.core.domain.TennisSetScore;
 import com.wilton.playground.core.domain.TennisTeamMetadata;
+import com.wilton.playground.core.repository.BaseballTeamMetadataRepository;
 import com.wilton.playground.core.repository.BasketballIndividualMetadataRepository;
 import com.wilton.playground.core.repository.BasketballTeamMetadataRepository;
-import com.wilton.playground.core.repository.FootballIndividualMetadataRepository;
 import com.wilton.playground.core.repository.FootballTeamMetadataRepository;
 import com.wilton.playground.core.repository.PickleballIndividualMetadataRepository;
 import com.wilton.playground.core.repository.PickleballTeamMetadataRepository;
@@ -41,31 +41,31 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
 
+    private final BaseballTeamMetadataRepository baseballTeamMetadataRepository;
     private final BasketballTeamMetadataRepository basketballTeamMetadataRepository;
     private final BasketballIndividualMetadataRepository basketballIndividualMetadataRepository;
     private final TennisTeamMetadataRepository tennisTeamMetadataRepository;
     private final TennisIndividualMetadataRepository tennisIndividualMetadataRepository;
     private final FootballTeamMetadataRepository footballTeamMetadataRepository;
-    private final FootballIndividualMetadataRepository footballIndividualMetadataRepository;
     private final PickleballTeamMetadataRepository pickleballTeamMetadataRepository;
     private final PickleballIndividualMetadataRepository pickleballIndividualMetadataRepository;
 
     @Autowired
     public ParticipantMetadataServiceImpl(
+            BaseballTeamMetadataRepository baseballTeamMetadataRepository,
             BasketballTeamMetadataRepository basketballTeamMetadataRepository,
             BasketballIndividualMetadataRepository basketballIndividualMetadataRepository,
             TennisTeamMetadataRepository tennisTeamMetadataRepository,
             TennisIndividualMetadataRepository tennisIndividualMetadataRepository,
             FootballTeamMetadataRepository footballTeamMetadataRepository,
-            FootballIndividualMetadataRepository footballIndividualMetadataRepository,
             PickleballTeamMetadataRepository pickleballTeamMetadataRepository,
             PickleballIndividualMetadataRepository pickleballIndividualMetadataRepository) {
+        this.baseballTeamMetadataRepository = baseballTeamMetadataRepository;
         this.basketballTeamMetadataRepository = basketballTeamMetadataRepository;
         this.basketballIndividualMetadataRepository = basketballIndividualMetadataRepository;
         this.tennisTeamMetadataRepository = tennisTeamMetadataRepository;
         this.tennisIndividualMetadataRepository = tennisIndividualMetadataRepository;
         this.footballTeamMetadataRepository = footballTeamMetadataRepository;
-        this.footballIndividualMetadataRepository = footballIndividualMetadataRepository;
         this.pickleballTeamMetadataRepository = pickleballTeamMetadataRepository;
         this.pickleballIndividualMetadataRepository = pickleballIndividualMetadataRepository;
     }
@@ -75,6 +75,11 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
     public TeamParticipantMetadataEntity createTeamMetadata(TeamInstance teamInstance) {
         SportType sportType = teamInstance.getGame().getSportType();
         return switch (sportType) {
+            case BASEBALL -> {
+                BaseballTeamMetadata metadata = new BaseballTeamMetadata();
+                metadata.setTeamInstance(teamInstance);
+                yield baseballTeamMetadataRepository.save(metadata);
+            }
             case BASKETBALL -> {
                 BasketballTeamMetadata metadata = new BasketballTeamMetadata();
                 metadata.setTeamInstance(teamInstance);
@@ -115,11 +120,6 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                 metadata.setIndividualParticipant(participant);
                 yield tennisIndividualMetadataRepository.save(metadata);
             }
-            case FOOTBALL -> {
-                FootballIndividualMetadata metadata = new FootballIndividualMetadata();
-                metadata.setIndividualParticipant(participant);
-                yield footballIndividualMetadataRepository.save(metadata);
-            }
             case PICKLEBALL -> {
                 PickleballIndividualMetadata metadata = new PickleballIndividualMetadata();
                 metadata.setIndividualParticipant(participant);
@@ -135,6 +135,10 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
     @Transactional(readOnly = true)
     public Optional<TeamParticipantMetadataEntity> getTeamMetadata(Long teamInstanceId, SportType sportType) {
         return switch (sportType) {
+            case BASEBALL ->
+                baseballTeamMetadataRepository
+                        .findByTeamInstanceId(teamInstanceId)
+                        .map(m -> m);
             case BASKETBALL ->
                 basketballTeamMetadataRepository
                         .findByTeamInstanceId(teamInstanceId)
@@ -168,10 +172,6 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                 tennisIndividualMetadataRepository
                         .findByIndividualParticipantId(individualParticipantId)
                         .map(m -> m);
-            case FOOTBALL ->
-                footballIndividualMetadataRepository
-                        .findByIndividualParticipantId(individualParticipantId)
-                        .map(m -> m);
             case PICKLEBALL ->
                 pickleballIndividualMetadataRepository
                         .findByIndividualParticipantId(individualParticipantId)
@@ -185,6 +185,10 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
     public Window<TeamParticipantMetadataEntity> getTeamMetadata(
             Collection<Long> teamInstanceIds, SportType sportType, Scrollable scrollable) {
         return switch (sportType) {
+            case BASEBALL ->
+                baseballTeamMetadataRepository
+                        .findByIdIn(teamInstanceIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
             case BASKETBALL ->
                 basketballTeamMetadataRepository
                         .findByIdIn(teamInstanceIds, scrollable.position(), scrollable.limit(), scrollable.sort())
@@ -220,11 +224,6 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                         .findByIdIn(
                                 individualParticipantIds, scrollable.position(), scrollable.limit(), scrollable.sort())
                         .map(m -> m);
-            case FOOTBALL ->
-                footballIndividualMetadataRepository
-                        .findByIdIn(
-                                individualParticipantIds, scrollable.position(), scrollable.limit(), scrollable.sort())
-                        .map(m -> m);
             case PICKLEBALL ->
                 pickleballIndividualMetadataRepository
                         .findByIdIn(
@@ -239,6 +238,18 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
     public TeamParticipantMetadataEntity updateTeamMetadata(
             Long teamInstanceId, SportType sportType, ParticipantMetadataInputGraphQLDto metadataInput) {
         return switch (sportType) {
+            case BASEBALL -> {
+                if (metadataInput.baseball() == null) {
+                    throw new IllegalArgumentException(
+                            "Baseball metadata expected for sport type BASEBALL but got: " + metadataInput);
+                }
+                BaseballTeamMetadata metadata = baseballTeamMetadataRepository
+                        .findByTeamInstanceId(teamInstanceId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "baseball-team-metadata", "teamInstanceId", teamInstanceId));
+                metadata.setScore(metadataInput.baseball().score());
+                yield baseballTeamMetadataRepository.save(metadata);
+            }
             case BASKETBALL -> {
                 if (metadataInput.basketball() == null) {
                     throw new IllegalArgumentException(
@@ -359,18 +370,6 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                     metadata.getSets().add(setScore);
                 }
                 yield tennisIndividualMetadataRepository.save(metadata);
-            }
-            case FOOTBALL -> {
-                if (metadataInput.football() == null) {
-                    throw new IllegalArgumentException(
-                            "Football metadata expected for sport type FOOTBALL but got: " + metadataInput);
-                }
-                FootballIndividualMetadata metadata = footballIndividualMetadataRepository
-                        .findByIndividualParticipantId(individualParticipantId)
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "football-individual-metadata", "individualParticipantId", individualParticipantId));
-                metadata.setScore(metadataInput.football().score());
-                yield footballIndividualMetadataRepository.save(metadata);
             }
             case PICKLEBALL -> {
                 if (metadataInput.pickleball() == null) {

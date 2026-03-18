@@ -13,21 +13,20 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 /**
- * Football-specific individual participant metadata.
+ * Baseball-specific team participant metadata.
  */
 @Entity
-@Table(name = "football_individual_metadata")
-public final class FootballIndividualMetadata extends AbstractAuditingEntity<Long>
-        implements IndividualParticipantMetadataEntity {
+@Table(name = "baseball_team_metadata")
+public final class BaseballTeamMetadata extends AbstractAuditingEntity<Long> implements TeamParticipantMetadataEntity {
 
     @Id
     private Long id;
 
     @OneToOne(fetch = FetchType.LAZY)
     @MapsId
-    @JoinColumn(name = "individual_participant_id")
+    @JoinColumn(name = "team_instance_id")
     @OnDelete(action = OnDeleteAction.CASCADE)
-    private IndividualParticipant individualParticipant;
+    private TeamInstance teamInstance;
 
     @Column(name = "score", nullable = false)
     private int score = 0;
@@ -40,12 +39,12 @@ public final class FootballIndividualMetadata extends AbstractAuditingEntity<Lon
         this.id = id;
     }
 
-    public IndividualParticipant getIndividualParticipant() {
-        return individualParticipant;
+    public TeamInstance getTeamInstance() {
+        return teamInstance;
     }
 
-    public void setIndividualParticipant(IndividualParticipant individualParticipant) {
-        this.individualParticipant = individualParticipant;
+    public void setTeamInstance(TeamInstance teamInstance) {
+        this.teamInstance = teamInstance;
     }
 
     public int getScore() {

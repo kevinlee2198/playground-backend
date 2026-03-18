@@ -27,6 +27,9 @@ CREATE SEQUENCE tennis_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_offensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_defensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_special_teams_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE baseball_batting_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE baseball_pitching_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE baseball_fielding_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 
 -- ===============================
@@ -527,6 +530,94 @@ CREATE INDEX football_special_teams_game_id_idx ON football_special_teams_stats 
 CREATE INDEX football_special_teams_player_id_idx ON football_special_teams_stats (player_id);
 
 
+CREATE TABLE baseball_batting_stats
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('baseball_batting_stats_seq'),
+    game_id            BIGINT  NOT NULL,
+    player_id          BIGINT  NOT NULL,
+    at_bats            INTEGER,
+    runs               INTEGER,
+    hits               INTEGER,
+    doubles            INTEGER,
+    triples            INTEGER,
+    home_runs          INTEGER,
+    rbi                INTEGER,
+    walks              INTEGER,
+    strikeouts         INTEGER,
+    stolen_bases       INTEGER,
+    caught_stealing    INTEGER,
+    hit_by_pitch       INTEGER,
+    sacrifices         INTEGER,
+    batting_average    REAL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    CONSTRAINT baseball_batting_stats_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT fk_baseball_batting_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_baseball_batting_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX baseball_batting_stats_game_id_idx ON baseball_batting_stats (game_id);
+CREATE INDEX baseball_batting_stats_player_id_idx ON baseball_batting_stats (player_id);
+
+
+CREATE TABLE baseball_pitching_stats
+(
+    id                     BIGINT PRIMARY KEY DEFAULT nextval('baseball_pitching_stats_seq'),
+    game_id                BIGINT  NOT NULL,
+    player_id              BIGINT  NOT NULL,
+    innings_pitched_thirds INTEGER,
+    hits_allowed           INTEGER,
+    runs_allowed           INTEGER,
+    earned_runs            INTEGER,
+    walks                  INTEGER,
+    strikeouts             INTEGER,
+    home_runs_allowed      INTEGER,
+    hit_batsmen            INTEGER,
+    wild_pitches           INTEGER,
+    pitch_count            INTEGER,
+    win                    BOOLEAN,
+    loss                   BOOLEAN,
+    credited_save          BOOLEAN,
+    era                    REAL,
+    created_by             TEXT,
+    last_modified_by       TEXT,
+    created_date           TIMESTAMPTZ,
+    last_modified_date     TIMESTAMPTZ,
+
+    CONSTRAINT baseball_pitching_stats_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT fk_baseball_pitching_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_baseball_pitching_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX baseball_pitching_stats_game_id_idx ON baseball_pitching_stats (game_id);
+CREATE INDEX baseball_pitching_stats_player_id_idx ON baseball_pitching_stats (player_id);
+
+
+CREATE TABLE baseball_fielding_stats
+(
+    id                   BIGINT PRIMARY KEY DEFAULT nextval('baseball_fielding_stats_seq'),
+    game_id              BIGINT  NOT NULL,
+    player_id            BIGINT  NOT NULL,
+    putouts              INTEGER,
+    assists              INTEGER,
+    errors               INTEGER,
+    fielding_percentage  REAL,
+    created_by           TEXT,
+    last_modified_by     TEXT,
+    created_date         TIMESTAMPTZ,
+    last_modified_date   TIMESTAMPTZ,
+
+    CONSTRAINT baseball_fielding_stats_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT fk_baseball_fielding_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_baseball_fielding_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+);
+
+CREATE INDEX baseball_fielding_stats_game_id_idx ON baseball_fielding_stats (game_id);
+CREATE INDEX baseball_fielding_stats_player_id_idx ON baseball_fielding_stats (player_id);
+
+
 -- ===============================
 -- Sport-Specific Metadata Tables
 -- ===============================
@@ -542,6 +633,18 @@ CREATE TABLE baseball_game_metadata
     last_modified_date TIMESTAMPTZ,
 
     CONSTRAINT fk_baseball_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);
+
+CREATE TABLE baseball_team_metadata
+(
+    team_instance_id   BIGINT PRIMARY KEY,
+    score              INTEGER NOT NULL,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_baseball_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
 );
 
 -- Basketball
@@ -606,18 +709,6 @@ CREATE TABLE football_team_metadata
     last_modified_date TIMESTAMPTZ,
 
     CONSTRAINT fk_football_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
-);
-
-CREATE TABLE football_individual_metadata
-(
-    individual_participant_id BIGINT PRIMARY KEY,
-    score                    INTEGER NOT NULL,
-    created_by               TEXT,
-    last_modified_by         TEXT,
-    created_date             TIMESTAMPTZ,
-    last_modified_date       TIMESTAMPTZ,
-
-    CONSTRAINT fk_football_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
 );
 
 -- Tennis

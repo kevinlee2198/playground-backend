@@ -17,7 +17,7 @@ import java.util.Optional;
 
 /**
  * Pickleball-specific game metadata.
- * Uses game_id as both PK and FK via MapsId.
+ * Uses game_id as both PK and FK via @MapsId.
  */
 @Entity
 @Table(name = "pickleball_game_metadata")

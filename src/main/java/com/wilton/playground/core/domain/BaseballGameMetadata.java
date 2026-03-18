@@ -15,7 +15,7 @@ import java.util.Optional;
 /**
  * Baseball-specific game metadata.
  * Baseball has no format variants — it is always a team sport with no capped team size.
- * Uses game_id as both PK and FK via MapsId.
+ * Uses game_id as both PK and FK via @MapsId.
  */
 @Entity
 @Table(name = "baseball_game_metadata")

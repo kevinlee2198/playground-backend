@@ -254,6 +254,75 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
             queryGameAndExpectNotFound(tester, "999999999");
         }
+
+        @Test
+        void game_unauthenticated_returnsGameWithSubFields() {
+            HttpGraphQlTester authedTester = authenticatedTester(USER_ID + "-anon");
+            String gameId = createBasketballGameAndGetId(authedTester);
+
+            graphQlTester
+                    .document("""
+                            query {
+                              game(id: %s) {
+                                id
+                                sportType
+                                gameStatus
+                                metadata {
+                                  ... on BasketballGameMetadata {
+                                    format
+                                  }
+                                }
+                                participants(first: 10) {
+                                  edges { node { id } }
+                                }
+                                livestreams(first: 10) {
+                                  edges { node { id } }
+                                }
+                                media(first: 10) {
+                                  edges { node { id } }
+                                }
+                                members(first: 10) {
+                                  edges { node { id } }
+                                }
+                                viewerGameRole
+                                viewerFriendPlayers {
+                                  nodes { id }
+                                  totalCount
+                                }
+                              }
+                            }
+                            """.formatted(gameId))
+                    .execute()
+                    .path("game.id")
+                    .entity(String.class)
+                    .isEqualTo(gameId)
+                    .path("game.sportType")
+                    .entity(String.class)
+                    .isEqualTo("BASKETBALL")
+                    .path("game.gameStatus")
+                    .entity(String.class)
+                    .isEqualTo("SCHEDULED")
+                    .path("game.metadata.format")
+                    .entity(String.class)
+                    .isEqualTo("FIVE_ON_FIVE")
+                    .path("game.participants.edges")
+                    .entityList(Object.class)
+                    .hasSize(0)
+                    .path("game.livestreams.edges")
+                    .entityList(Object.class)
+                    .hasSize(0)
+                    .path("game.media.edges")
+                    .entityList(Object.class)
+                    .hasSize(0)
+                    .path("game.members.edges")
+                    .entityList(Object.class)
+                    .hasSize(1)
+                    .path("game.viewerGameRole")
+                    .valueIsNull()
+                    .path("game.viewerFriendPlayers.totalCount")
+                    .entity(Integer.class)
+                    .isEqualTo(0);
+        }
     }
 
     @Nested

@@ -717,3 +717,311 @@ type SaveTennisStatisticsBulkResponse {
 
 union SaveTennisStatisticsResult = SaveTennisStatisticsResponse | GameNotFoundError | InvalidSportTypeError
 union SaveTennisStatisticsBulkResult = SaveTennisStatisticsBulkResponse | GameNotFoundError | InvalidSportTypeError
+
+# ============================================================================
+# Baseball Batting Stats
+# ============================================================================
+
+"""
+Filter for baseball batting stats by game and/or player.
+At least one of gameIds or playerIds must be provided.
+"""
+input BaseballBattingStatsFilterInput {
+    gameIds: [ID!]
+    playerIds: [ID!]
+}
+
+"""
+Baseball batting statistics for a single player in a game.
+"""
+type BaseballBattingStats implements Node {
+    id: ID!
+    player: Player!
+    game: Game!
+    atBats: Int
+    runs: Int
+    hits: Int
+    doubles: Int
+    triples: Int
+    homeRuns: Int
+    rbi: Int
+    walks: Int
+    strikeouts: Int
+    stolenBases: Int
+    caughtStealing: Int
+    hitByPitch: Int
+    sacrifices: Int
+    battingAverage: Float
+}
+
+type BaseballBattingStatsEdge implements Edge {
+    node: BaseballBattingStats!
+    cursor: String!
+}
+
+type BaseballBattingStatsConnection implements Connection {
+    edges: [BaseballBattingStatsEdge!]!
+    pageInfo: PageInfo!
+}
+
+enum BaseballBattingStatsSortField {
+    HITS
+    HOME_RUNS
+    RBI
+    BATTING_AVERAGE
+    RUNS
+}
+
+input BaseballBattingStatsSortInput {
+    field: BaseballBattingStatsSortField!
+    direction: SortDirection = ASC
+}
+
+input SaveBaseballBattingStatsInput {
+    playerId: ID!
+    gameId: ID!
+    atBats: Int
+    runs: Int
+    hits: Int
+    doubles: Int
+    triples: Int
+    homeRuns: Int
+    rbi: Int
+    walks: Int
+    strikeouts: Int
+    stolenBases: Int
+    caughtStealing: Int
+    hitByPitch: Int
+    sacrifices: Int
+}
+
+"""
+Batting stats data for a single player within a bulk save (gameId is at parent level).
+"""
+input SaveBaseballBattingStatsData {
+    playerId: ID!
+    atBats: Int
+    runs: Int
+    hits: Int
+    doubles: Int
+    triples: Int
+    homeRuns: Int
+    rbi: Int
+    walks: Int
+    strikeouts: Int
+    stolenBases: Int
+    caughtStealing: Int
+    hitByPitch: Int
+    sacrifices: Int
+}
+
+input SaveBaseballBattingStatsBulkInput {
+    gameId: ID!
+    battingStats: [SaveBaseballBattingStatsData!]!
+}
+
+type SaveBaseballBattingStatsResponse {
+    baseballBattingStats: BaseballBattingStats!
+}
+
+type SaveBaseballBattingStatsBulkResponse {
+    battingStats: [BaseballBattingStats!]!
+}
+
+union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBaseballBattingStatsBulkResult = SaveBaseballBattingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+
+# ============================================================================
+# Baseball Pitching Stats
+# ============================================================================
+
+"""
+Filter for baseball pitching stats by game and/or player.
+At least one of gameIds or playerIds must be provided.
+"""
+input BaseballPitchingStatsFilterInput {
+    gameIds: [ID!]
+    playerIds: [ID!]
+}
+
+"""
+Baseball pitching statistics for a single player in a game.
+inningsPitched uses standard baseball notation: 6.1 = 6⅓ innings, 6.2 = 6⅔ innings.
+"""
+type BaseballPitchingStats implements Node {
+    id: ID!
+    player: Player!
+    game: Game!
+    inningsPitched: Float
+    hitsAllowed: Int
+    runsAllowed: Int
+    earnedRuns: Int
+    walks: Int
+    strikeouts: Int
+    homeRunsAllowed: Int
+    hitBatsmen: Int
+    wildPitches: Int
+    pitchCount: Int
+    win: Boolean
+    loss: Boolean
+    creditedSave: Boolean
+    era: Float
+}
+
+type BaseballPitchingStatsEdge implements Edge {
+    node: BaseballPitchingStats!
+    cursor: String!
+}
+
+type BaseballPitchingStatsConnection implements Connection {
+    edges: [BaseballPitchingStatsEdge!]!
+    pageInfo: PageInfo!
+}
+
+enum BaseballPitchingStatsSortField {
+    INNINGS_PITCHED
+    STRIKEOUTS
+    ERA
+    WALKS
+}
+
+input BaseballPitchingStatsSortInput {
+    field: BaseballPitchingStatsSortField!
+    direction: SortDirection = ASC
+}
+
+input SaveBaseballPitchingStatsInput {
+    playerId: ID!
+    gameId: ID!
+    inningsPitched: Float
+    hitsAllowed: Int
+    runsAllowed: Int
+    earnedRuns: Int
+    walks: Int
+    strikeouts: Int
+    homeRunsAllowed: Int
+    hitBatsmen: Int
+    wildPitches: Int
+    pitchCount: Int
+    win: Boolean
+    loss: Boolean
+    creditedSave: Boolean
+}
+
+"""
+Pitching stats data for a single player within a bulk save (gameId is at parent level).
+"""
+input SaveBaseballPitchingStatsData {
+    playerId: ID!
+    inningsPitched: Float
+    hitsAllowed: Int
+    runsAllowed: Int
+    earnedRuns: Int
+    walks: Int
+    strikeouts: Int
+    homeRunsAllowed: Int
+    hitBatsmen: Int
+    wildPitches: Int
+    pitchCount: Int
+    win: Boolean
+    loss: Boolean
+    creditedSave: Boolean
+}
+
+input SaveBaseballPitchingStatsBulkInput {
+    gameId: ID!
+    pitchingStats: [SaveBaseballPitchingStatsData!]!
+}
+
+type SaveBaseballPitchingStatsResponse {
+    baseballPitchingStats: BaseballPitchingStats!
+}
+
+type SaveBaseballPitchingStatsBulkResponse {
+    pitchingStats: [BaseballPitchingStats!]!
+}
+
+union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBaseballPitchingStatsBulkResult = SaveBaseballPitchingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+
+# ============================================================================
+# Baseball Fielding Stats
+# ============================================================================
+
+"""
+Filter for baseball fielding stats by game and/or player.
+At least one of gameIds or playerIds must be provided.
+"""
+input BaseballFieldingStatsFilterInput {
+    gameIds: [ID!]
+    playerIds: [ID!]
+}
+
+"""
+Baseball fielding statistics for a single player in a game.
+"""
+type BaseballFieldingStats implements Node {
+    id: ID!
+    player: Player!
+    game: Game!
+    putouts: Int
+    assists: Int
+    errors: Int
+    fieldingPercentage: Float
+}
+
+type BaseballFieldingStatsEdge implements Edge {
+    node: BaseballFieldingStats!
+    cursor: String!
+}
+
+type BaseballFieldingStatsConnection implements Connection {
+    edges: [BaseballFieldingStatsEdge!]!
+    pageInfo: PageInfo!
+}
+
+enum BaseballFieldingStatsSortField {
+    PUTOUTS
+    ASSISTS
+    ERRORS
+    FIELDING_PERCENTAGE
+}
+
+input BaseballFieldingStatsSortInput {
+    field: BaseballFieldingStatsSortField!
+    direction: SortDirection = ASC
+}
+
+input SaveBaseballFieldingStatsInput {
+    playerId: ID!
+    gameId: ID!
+    putouts: Int
+    assists: Int
+    errors: Int
+}
+
+"""
+Fielding stats data for a single player within a bulk save (gameId is at parent level).
+"""
+input SaveBaseballFieldingStatsData {
+    playerId: ID!
+    putouts: Int
+    assists: Int
+    errors: Int
+}
+
+input SaveBaseballFieldingStatsBulkInput {
+    gameId: ID!
+    fieldingStats: [SaveBaseballFieldingStatsData!]!
+}
+
+type SaveBaseballFieldingStatsResponse {
+    baseballFieldingStats: BaseballFieldingStats!
+}
+
+type SaveBaseballFieldingStatsBulkResponse {
+    fieldingStats: [BaseballFieldingStats!]!
+}
+
+union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBaseballFieldingStatsBulkResult = SaveBaseballFieldingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
