@@ -38,6 +38,8 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_EDITOR_IDS = "game_editor_ids";
     static final String GAME_VISIBILITY = "game_visibility";
     static final String GAME_PARTICIPANT_IDS = "game_participant_ids";
+    static final String GAME_PENDING_INVITEE_IDS = "game_pending_invitee_ids";
+    static final String GAME_ACCEPTED_INVITEE_IDS = "game_accepted_invitee_ids";
     static final String PARTICIPANT_USER_ID = "participant_user_id";
     static final String TEAM_MEMBER_IDS = "team_member_ids";
 
@@ -53,28 +55,36 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
-     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, and game_participant_ids
-     * attributes. Used for game READ checks where Cerbos needs to evaluate PRIVATE visibility
-     * conditions.
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_participant_ids,
+     * game_pending_invitee_ids, and game_accepted_invitee_ids attributes. Used for game READ checks
+     * where Cerbos needs to evaluate PRIVATE visibility conditions and invitee-based access.
      *
-     * @param ownerUserId        user ID of the game owner
-     * @param editorUserIds      user IDs of game editors
-     * @param visibility         the game's visibility setting
-     * @param participantUserIds user IDs of all participants in the game
+     * @param ownerUserId             user ID of the game owner
+     * @param editorUserIds           user IDs of game editors
+     * @param visibility              the game's visibility setting
+     * @param participantUserIds      user IDs of all participants in the game
+     * @param pendingInviteeUserIds   user IDs of users with PENDING invitations
+     * @param acceptedInviteeUserIds  user IDs of users with ACCEPTED invitations
      */
     public static ResourceAttributeEnricher gameReadContext(
             String ownerUserId,
             List<String> editorUserIds,
             GameVisibility visibility,
-            List<String> participantUserIds) {
+            List<String> participantUserIds,
+            List<String> pendingInviteeUserIds,
+            List<String> acceptedInviteeUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute participants = toUserIdList(participantUserIds);
+        PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
+        PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
             attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
             attrs.put(GAME_EDITOR_IDS, editors);
             attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
             attrs.put(GAME_PARTICIPANT_IDS, participants);
+            attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
+            attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
             return attrs;
         };
     }
@@ -92,36 +102,61 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
-     * Enricher that sets game_owner_id, game_editor_ids, and game_visibility attributes.
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility,
+     * game_pending_invitee_ids, and game_accepted_invitee_ids attributes.
      * Used for participant resources (IndividualParticipant, TeamInstance) where
-     * authorization depends on who owns the game and its visibility setting.
+     * authorization depends on who owns the game, its visibility setting, and
+     * whether the acting user has an invitation.
      *
-     * @param ownerUserId   user ID of the game owner
-     * @param editorUserIds user IDs of game editors
-     * @param visibility    the game's visibility setting
+     * @param ownerUserId            user ID of the game owner
+     * @param editorUserIds          user IDs of game editors
+     * @param visibility             the game's visibility setting
+     * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
+     * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
      */
     public static ResourceAttributeEnricher participantGameContext(
-            String ownerUserId, List<String> editorUserIds, GameVisibility visibility) {
+            String ownerUserId,
+            List<String> editorUserIds,
+            GameVisibility visibility,
+            List<String> pendingInviteeUserIds,
+            List<String> acceptedInviteeUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
-        return () -> Map.of(
-                GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId),
-                GAME_EDITOR_IDS, editors,
-                GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
+        PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
+        PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>();
+            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
+            attrs.put(GAME_EDITOR_IDS, editors);
+            attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
+            attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
+            attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
+            return attrs;
+        };
     }
 
     /**
-     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, and participant_user_id attributes.
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, participant_user_id,
+     * game_pending_invitee_ids, and game_accepted_invitee_ids attributes.
      * Used for individual participant resources where authorization may depend on whether
-     * the acting user is the participant themselves.
+     * the acting user is the participant themselves or an invitee.
      *
-     * @param ownerUserId      user ID of the game owner
-     * @param editorUserIds    user IDs of game editors
-     * @param visibility       the game's visibility setting
-     * @param participantUserId the Keycloak subject ID of the participant's user, or null
+     * @param ownerUserId            user ID of the game owner
+     * @param editorUserIds          user IDs of game editors
+     * @param visibility             the game's visibility setting
+     * @param participantUserId      the Keycloak subject ID of the participant's user, or null
+     * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
+     * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
      */
     public static ResourceAttributeEnricher individualParticipantContext(
-            String ownerUserId, List<String> editorUserIds, GameVisibility visibility, String participantUserId) {
+            String ownerUserId,
+            List<String> editorUserIds,
+            GameVisibility visibility,
+            String participantUserId,
+            List<String> pendingInviteeUserIds,
+            List<String> acceptedInviteeUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
+        PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
+        PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
             attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
@@ -130,23 +165,35 @@ public final class ResourceAttributeEnrichers {
             if (participantUserId != null) {
                 attrs.put(PARTICIPANT_USER_ID, PermissionAttribute.stringValue(participantUserId));
             }
+            attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
+            attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
             return attrs;
         };
     }
 
     /**
-     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, and team_member_ids attributes.
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, team_member_ids,
+     * game_pending_invitee_ids, and game_accepted_invitee_ids attributes.
      * Used for team instance resources where authorization may depend on whether
-     * the acting user is a member of the team.
+     * the acting user is a member of the team or an invitee.
      *
-     * @param ownerUserId   user ID of the game owner
-     * @param editorUserIds user IDs of game editors
-     * @param visibility    the game's visibility setting
-     * @param memberUserIds Keycloak subject IDs of all players on the team, or null
+     * @param ownerUserId            user ID of the game owner
+     * @param editorUserIds          user IDs of game editors
+     * @param visibility             the game's visibility setting
+     * @param memberUserIds          Keycloak subject IDs of all players on the team, or null
+     * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
+     * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
      */
     public static ResourceAttributeEnricher teamInstanceContext(
-            String ownerUserId, List<String> editorUserIds, GameVisibility visibility, List<String> memberUserIds) {
+            String ownerUserId,
+            List<String> editorUserIds,
+            GameVisibility visibility,
+            List<String> memberUserIds,
+            List<String> pendingInviteeUserIds,
+            List<String> acceptedInviteeUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
+        PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
+        PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
             attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
@@ -155,6 +202,8 @@ public final class ResourceAttributeEnrichers {
             if (memberUserIds != null) {
                 attrs.put(TEAM_MEMBER_IDS, toUserIdList(memberUserIds));
             }
+            attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
+            attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
             return attrs;
         };
     }

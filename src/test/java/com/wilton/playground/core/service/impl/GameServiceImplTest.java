@@ -26,6 +26,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -92,6 +93,9 @@ class GameServiceImplTest {
     private GameParticipantUserIdResolver gameParticipantUserIdResolver;
 
     @Mock
+    private GameInviteeResolver gameInviteeResolver;
+
+    @Mock
     private PlanResourcesResult plan;
 
     @BeforeEach
@@ -105,10 +109,14 @@ class GameServiceImplTest {
                 gameOwnershipResolver,
                 gameMemberRepository,
                 playgroundUserRepository,
-                gameParticipantUserIdResolver);
+                gameParticipantUserIdResolver,
+                gameInviteeResolver);
 
         // Default stub: resolveParticipantUserIds returns empty set for any game
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
+        // Default stub: invitee resolvers return empty lists for any game
+        when(gameInviteeResolver.resolvePendingInviteeUserIds(any())).thenReturn(List.of());
+        when(gameInviteeResolver.resolveAcceptedInviteeUserIds(any())).thenReturn(List.of());
     }
 
     @Nested

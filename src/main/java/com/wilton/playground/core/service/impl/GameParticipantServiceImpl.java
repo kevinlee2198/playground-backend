@@ -22,6 +22,7 @@ import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -73,6 +74,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final LivestreamService livestreamService;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameEventPublisher gameEventPublisher;
+    private final GameInviteeResolver gameInviteeResolver;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -85,7 +87,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             ParticipantMetadataService participantMetadataService,
             LivestreamService livestreamService,
             GameOwnershipResolver gameOwnershipResolver,
-            GameEventPublisher gameEventPublisher) {
+            GameEventPublisher gameEventPublisher,
+            GameInviteeResolver gameInviteeResolver) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -96,6 +99,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.livestreamService = livestreamService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
+        this.gameInviteeResolver = gameInviteeResolver;
     }
 
     @Override
@@ -757,8 +761,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     .map(p -> p.getPlaygroundUser().getId())
                     .toList();
         }
+        List<String> pendingInviteeIds = gameInviteeResolver.resolvePendingInviteeUserIds(game.getId());
+        List<String> acceptedInviteeIds = gameInviteeResolver.resolveAcceptedInviteeUserIds(game.getId());
         return ResourceAttributeEnrichers.teamInstanceContext(
-                ownership.ownerId(), ownership.editorIds(), game.getVisibility(), memberUserIds);
+                ownership.ownerId(),
+                ownership.editorIds(),
+                game.getVisibility(),
+                memberUserIds,
+                pendingInviteeIds,
+                acceptedInviteeIds);
     }
 
     private ResourceAttributeEnricher individualParticipantEnricher(
@@ -767,7 +778,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         if (participantPlayer != null && participantPlayer.getPlaygroundUser() != null) {
             participantUserId = participantPlayer.getPlaygroundUser().getId();
         }
+        List<String> pendingInviteeIds = gameInviteeResolver.resolvePendingInviteeUserIds(game.getId());
+        List<String> acceptedInviteeIds = gameInviteeResolver.resolveAcceptedInviteeUserIds(game.getId());
         return ResourceAttributeEnrichers.individualParticipantContext(
-                ownership.ownerId(), ownership.editorIds(), game.getVisibility(), participantUserId);
+                ownership.ownerId(),
+                ownership.editorIds(),
+                game.getVisibility(),
+                participantUserId,
+                pendingInviteeIds,
+                acceptedInviteeIds);
     }
 }

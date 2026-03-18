@@ -4,6 +4,7 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
+import com.wilton.playground.common.core.GameInvitationStatus;
 import com.wilton.playground.common.core.GameRole;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -17,12 +18,14 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -126,15 +129,31 @@ public class GameServiceImpl implements GameService {
                     return cb.or(cb.exists(teamSq), cb.exists(ipSq));
                 }));
 
-        // Placeholder: always false until Phase 4 creates game_invitation table
         map.put(
                 "request.resource.attr.game_pending_invitee_ids",
-                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> cb.disjunction()));
+                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+                    Subquery<Long> sq = cb.createQuery().subquery(Long.class);
+                    var gi = sq.from(GameInvitation.class);
+                    sq.select(cb.literal(1L));
+                    sq.where(
+                            cb.equal(gi.get("game").get("id"), root.get("id")),
+                            cb.equal(gi.get("status"), GameInvitationStatus.PENDING),
+                            cb.equal(gi.get("invitee").get("id"), val));
+                    return cb.exists(sq);
+                }));
 
-        // Placeholder: always false until Phase 4 creates game_invitation table
         map.put(
                 "request.resource.attr.game_accepted_invitee_ids",
-                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> cb.disjunction()));
+                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+                    Subquery<Long> sq = cb.createQuery().subquery(Long.class);
+                    var gi = sq.from(GameInvitation.class);
+                    sq.select(cb.literal(1L));
+                    sq.where(
+                            cb.equal(gi.get("game").get("id"), root.get("id")),
+                            cb.equal(gi.get("status"), GameInvitationStatus.ACCEPTED),
+                            cb.equal(gi.get("invitee").get("id"), val));
+                    return cb.exists(sq);
+                }));
 
         return Map.copyOf(map);
     }
@@ -147,6 +166,7 @@ public class GameServiceImpl implements GameService {
     private final GameMemberRepository gameMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
+    private final GameInviteeResolver gameInviteeResolver;
 
     @Autowired
     public GameServiceImpl(
@@ -157,7 +177,8 @@ public class GameServiceImpl implements GameService {
             GameOwnershipResolver gameOwnershipResolver,
             GameMemberRepository gameMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
-            GameParticipantUserIdResolver gameParticipantUserIdResolver) {
+            GameParticipantUserIdResolver gameParticipantUserIdResolver,
+            GameInviteeResolver gameInviteeResolver) {
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
         this.locationService = locationService;
@@ -166,6 +187,7 @@ public class GameServiceImpl implements GameService {
         this.gameMemberRepository = gameMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
+        this.gameInviteeResolver = gameInviteeResolver;
     }
 
     @Override
@@ -176,6 +198,8 @@ public class GameServiceImpl implements GameService {
             var ownership = gameOwnershipResolver.resolve(value.getId());
             List<String> participantUserIds =
                     List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(value.getId()));
+            List<String> pendingInviteeIds = gameInviteeResolver.resolvePendingInviteeUserIds(value.getId());
+            List<String> acceptedInviteeIds = gameInviteeResolver.resolveAcceptedInviteeUserIds(value.getId());
             canUserPerformActionStrict(
                     permissionService,
                     principal,
@@ -183,7 +207,12 @@ public class GameServiceImpl implements GameService {
                     value,
                     PlaygroundResourceAction.READ,
                     ResourceAttributeEnrichers.gameReadContext(
-                            ownership.ownerId(), ownership.editorIds(), value.getVisibility(), participantUserIds));
+                            ownership.ownerId(),
+                            ownership.editorIds(),
+                            value.getVisibility(),
+                            participantUserIds,
+                            pendingInviteeIds,
+                            acceptedInviteeIds));
         });
         return game;
     }

@@ -74,6 +74,11 @@ public class FriendsActivityFeedServiceImpl implements FriendsActivityFeedServic
                 JOIN player p3 ON p3.id = ip2.player_id
                 WHERE ip2.game_id = g.id AND p3.user_id = :userId
               )
+              OR EXISTS (
+                SELECT 1 FROM game_invitation gi
+                WHERE gi.game_id = g.id AND gi.invitee_id = :userId
+                  AND gi.status IN ('PENDING', 'ACCEPTED')
+              )
             )
             """;
 

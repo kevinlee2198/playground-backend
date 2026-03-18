@@ -296,6 +296,23 @@ type Game implements Node & HasLocation {
     last: Int
     before: String
   ): GameMemberConnection!
+  """
+  Invitations to this game. Only visible to organizers (owner/editor).
+  Returns empty connection for non-managers.
+  """
+  invitations(
+    status: GameInvitationStatus
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): GameInvitationConnection!
+  """
+  The current viewer's invitation to this game, if any.
+  Null if the viewer has no invitation (or is unauthenticated).
+  Only returns PENDING or ACCEPTED invitations.
+  """
+  viewerInvitation: GameInvitation
 }
 
 type ViewerFriendPlayers {
@@ -1099,3 +1116,123 @@ type BoxScoreSavedEvent implements GameEvent {
   occurredAt: DateTime!
   basketballBoxScores: [BasketballBoxScore!]!
 }
+
+# ============================================================================
+# Game Invitations
+# ============================================================================
+
+enum GameInvitationStatus {
+  PENDING
+  ACCEPTED
+  CANCELLED
+}
+
+type GameInvitation implements Node {
+  id: ID!
+  game: Game!
+  """The user who sent the invitation."""
+  inviter: User!
+  """The user being invited."""
+  invitee: User!
+  status: GameInvitationStatus!
+  """When the invitation was accepted. Null if not yet accepted."""
+  acceptedDate: DateTime
+  createdDate: DateTime!
+}
+
+type GameInvitationEdge implements Edge {
+  cursor: String!
+  node: GameInvitation!
+}
+
+type GameInvitationConnection implements Connection {
+  edges: [GameInvitationEdge!]!
+  pageInfo: PageInfo!
+}
+
+# --- Invitation Mutations ---
+
+input SendGameInvitationInput {
+  gameId: ID!
+  userId: ID!
+}
+
+input SendGameInvitationsInput {
+  gameId: ID!
+  userIds: [ID!]!
+}
+
+input AcceptGameInvitationInput {
+  invitationId: ID!
+}
+
+input DeclineGameInvitationInput {
+  invitationId: ID!
+}
+
+input CancelGameInvitationInput {
+  invitationId: ID!
+}
+
+type SendGameInvitationResponse {
+  """Null when the invitation was silently skipped (self-invite or invitee is already a manager)."""
+  invitation: GameInvitation
+}
+
+"""Per-invitee result for bulk invitation sending."""
+type SendGameInvitationItemResult {
+  """The user ID this result corresponds to."""
+  userId: ID!
+  """The created/updated invitation, if successful."""
+  invitation: GameInvitation
+  """The error, if this invitee could not be invited."""
+  error: Error
+}
+
+type SendGameInvitationsResponse {
+  results: [SendGameInvitationItemResult!]!
+}
+
+type AcceptGameInvitationResponse {
+  invitation: GameInvitation!
+}
+
+type DeclineGameInvitationResponse {
+  """The ID of the deleted invitation."""
+  id: ID!
+}
+
+type CancelGameInvitationResponse {
+  invitation: GameInvitation!
+}
+
+# --- Invitation Errors ---
+# Note: UserBlockedError already exists in errors.graphqls and is reused here.
+
+type AlreadyInvitedError implements Error {
+  message: String!
+}
+
+type AlreadyParticipantError implements Error {
+  message: String!
+}
+
+type InvitationNotFoundError implements Error {
+  message: String!
+}
+
+type InvalidInvitationStatusError implements Error {
+  message: String!
+}
+
+type GameCompleteError implements Error {
+  message: String!
+}
+
+# --- Invitation Result Unions ---
+
+union SendGameInvitationResult = SendGameInvitationResponse | GameNotFoundError | UserNotFoundError | AlreadyInvitedError | AlreadyParticipantError | UserBlockedError | GameCompleteError
+union SendGameInvitationsResult = SendGameInvitationsResponse | GameNotFoundError | GameCompleteError
+union AcceptGameInvitationResult = AcceptGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError
+union DeclineGameInvitationResult = DeclineGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError
+union CancelGameInvitationResult = CancelGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError

@@ -134,6 +134,29 @@ CREATE TABLE game_member (
 CREATE INDEX game_member_user_id_idx ON game_member (user_id);
 
 
+CREATE SEQUENCE game_invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+
+CREATE TABLE game_invitation (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('game_invitation_seq'),
+    game_id            BIGINT NOT NULL,
+    inviter_id         TEXT NOT NULL,
+    invitee_id         TEXT NOT NULL,
+    status             TEXT NOT NULL,
+    accepted_date      TIMESTAMPTZ,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    CONSTRAINT game_invitation_game_invitee_uq UNIQUE (game_id, invitee_id),
+    CONSTRAINT fk_game_invitation_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_invitation_inviter FOREIGN KEY (inviter_id) REFERENCES playground_user (id),
+    CONSTRAINT fk_game_invitation_invitee FOREIGN KEY (invitee_id) REFERENCES playground_user (id)
+);
+
+CREATE INDEX game_invitation_invitee_status_idx ON game_invitation (invitee_id, status);
+CREATE INDEX game_invitation_game_status_idx ON game_invitation (game_id, status);
+
+
 CREATE TABLE basketball_box_score
 (
     id                        BIGINT PRIMARY KEY DEFAULT nextval('basketball_box_score_seq'),
