@@ -46,6 +46,7 @@ Each module follows: `controller → service → repository → domain`
 - **Quartz**: Job scheduling (JDBC job store with PostgreSQL)
 - **PostGIS + hibernate-spatial**: Geospatial data support
 - **Virtual threads**: Enabled (`spring.threads.virtual.enabled=true`)
+- **No `@RequestScope`**: It relies on `RequestContextHolder` ThreadLocal, which is not propagated to the different threads that Spring GraphQL data fetchers (`@SchemaMapping`, `@BatchMapping`) execute on — especially with virtual threads enabled. Use explicit parameter passing or `computeIfAbsent` caching instead.
 - **Spring Events**: Event-driven communication between modules (listeners in `core` and `statistic` modules)
 
 ## Skills
@@ -61,6 +62,7 @@ Each module follows: `controller → service → repository → domain`
 - **Authentication**: Keycloak OAuth2 with JWT Bearer tokens
 - **Logging**: Use `org.slf4j.Logger` via `LoggerFactory.getLogger(ClassName.class)`
 - **Imports**: Never import `*`
+- **`Collectors.toMap` and nulls**: `Collectors.toMap` throws NPE on null values. Use `HashMap` with imperative loop when values may be null (e.g., batch mappings where auth filtering can remove entities).
 - **Repository queries**: Prefer Spring Data JPA auto-generated queries from method names over `@Query` annotations. Only use `@Query` when the derived query cannot express the logic (e.g., native SQL, complex joins, aggregations).
 
 ## GraphQL
@@ -91,3 +93,11 @@ Profiles:
 
 PostgreSQL with Spring Data JPA. Migrations in `src/main/resources/db/migration/`. Connection defaults: `localhost:5432/playground`, user `myuser`, password `secret`.
 Always prioritize correct database design. Breaking changes are encouraged if it makes it more correct. Nothing is using this DB right now so always add changes to the V1 flyway
+
+## Testing
+
+**Four test layers:**
+- **Unit tests**: JUnit 5 + Mockito. Use `MockitoAnnotations.openMocks(this)` + manual constructor injection (not `@ExtendWith(MockitoExtension.class)` or `@InjectMocks`). Group with `@Nested` classes. AssertJ assertions.
+- **GraphQL controller tests**: `@GraphQlTest` extending `AbstractGraphQlTest` (`src/test/java/.../common/graphql/`). Uses `WebGraphQlTester`, `setAuthentication()`, `stubNoBlockedUsers()`.
+- **Integration tests**: `@SpringBootTest` extending `AbstractIntegrationTest` (`src/test/java/.../integration/`). Testcontainers with PostGIS + Cerbos (real policies from `cerbos/policies/`). JWT mocked via `authenticatedTester(userId, username)`. Tables truncated after each test. All data created via GraphQL mutations.
+- **Repository tests**: `@DataJpaTest` extending `AbstractDataJpaTest` (`src/test/java/.../common/repository/`).

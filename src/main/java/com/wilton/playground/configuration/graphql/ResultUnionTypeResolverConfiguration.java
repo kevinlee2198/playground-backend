@@ -86,6 +86,12 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("SaveBaseballPitchingStatsBulkResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveBaseballFieldingStatsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveBaseballFieldingStatsBulkResult", b -> b.typeResolver(resolver));
+            // Game invitation unions
+            wiringBuilder.type("SendGameInvitationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SendGameInvitationsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AcceptGameInvitationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeclineGameInvitationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("CancelGameInvitationResult", b -> b.typeResolver(resolver));
             // Resource unions
             wiringBuilder.type("RequestUploadResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ConfirmUploadResult", b -> b.typeResolver(resolver));
