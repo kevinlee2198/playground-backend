@@ -64,12 +64,9 @@ public class GameSubscriptionController {
     @SubscriptionMapping
     public Flux<GameSubscriptionEventGraphQLDto> gameEvents(
             @Argument Long gameId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        // Verify the subscriber is authorized to view the game before subscribing.
         // getGame() performs the full Cerbos READ check including visibility-based
         // conditions. For PRIVATE games, this rejects subscriptions from users who
         // are not a manager, participant, or invitee.
-        // Note: the invitee check will not be functional until Phase 4 populates
-        // the invitation attributes.
         gameService
                 .getGame(gameId, principal)
                 .orElseThrow(() -> new AccessDeniedException("Game not found or not accessible"));

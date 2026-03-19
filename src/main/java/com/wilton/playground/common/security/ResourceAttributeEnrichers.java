@@ -234,7 +234,7 @@ public final class ResourceAttributeEnrichers {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
             attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
             attrs.put(GAME_EDITOR_IDS, editors);
-            attrs.put("game_participant_ids", participantList);
+            attrs.put(GAME_PARTICIPANT_IDS, participantList);
             return attrs;
         };
     }

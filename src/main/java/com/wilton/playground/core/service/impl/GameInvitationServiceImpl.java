@@ -96,7 +96,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         }
 
         Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
-        return sendInvitationInternal(game, gameId, inviteeUserId, principal, ownership, participantUserIds);
+        return sendInvitationInternal(game, inviteeUserId, principal, ownership, participantUserIds);
     }
 
     @Override
@@ -126,7 +126,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         for (String inviteeUserId : inviteeUserIds) {
             try {
                 GameInvitation invitation =
-                        sendInvitationInternal(game, gameId, inviteeUserId, principal, ownership, participantUserIds);
+                        sendInvitationInternal(game, inviteeUserId, principal, ownership, participantUserIds);
                 results.add(new SendGameInvitationItemServiceResult(inviteeUserId, invitation, null));
             } catch (Exception e) {
                 results.add(new SendGameInvitationItemServiceResult(inviteeUserId, null, e));
@@ -137,11 +137,11 @@ public class GameInvitationServiceImpl implements GameInvitationService {
 
     private GameInvitation sendInvitationInternal(
             Game game,
-            Long gameId,
             String inviteeUserId,
             PlaygroundPrincipal principal,
             GameOwnershipResolver.GameOwnership ownership,
             Set<String> participantUserIds) {
+        Long gameId = game.getId();
 
         playgroundUserRepository
                 .findById(inviteeUserId)
@@ -171,7 +171,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             existing.setInviter(playgroundUserRepository.getReferenceById(principal.id()));
             existing.setAcceptedDate(null);
             GameInvitation saved = gameInvitationRepository.save(existing);
-            sendInvitationNotification(saved, inviteeUserId, gameId, principal);
+            sendInvitationNotification(saved, principal);
             return saved;
         }
 
@@ -181,18 +181,17 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         invitation.setInvitee(playgroundUserRepository.getReferenceById(inviteeUserId));
         invitation.setStatus(GameInvitationStatus.PENDING);
         GameInvitation saved = gameInvitationRepository.save(invitation);
-        sendInvitationNotification(saved, inviteeUserId, gameId, principal);
+        sendInvitationNotification(saved, principal);
         return saved;
     }
 
-    private void sendInvitationNotification(
-            GameInvitation invitation, String inviteeUserId, Long gameId, PlaygroundPrincipal principal) {
+    private void sendInvitationNotification(GameInvitation invitation, PlaygroundPrincipal principal) {
         notificationService.createNotification(
                 CreateNotificationRequest.builder()
-                        .recipientId(inviteeUserId)
+                        .recipientId(invitation.getInvitee().getId())
                         .template(NotificationTemplate.GAME_INVITATION_RECEIVED)
                         .tokenMap(Map.of(
-                                "gameId", gameId,
+                                "gameId", invitation.getGame().getId(),
                                 "inviterId", principal.id(),
                                 "invitationId", invitation.getId()))
                         .build(),
@@ -202,18 +201,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     @Override
     @Transactional
     public GameInvitation acceptInvitation(Long invitationId, PlaygroundPrincipal principal) {
-        GameInvitation invitation = gameInvitationRepository
-                .findById(invitationId)
-                .orElseThrow(() -> new ResourceNotFoundException("game_invitation", "id", invitationId));
-
-        if (!invitation.getInvitee().getId().equals(principal.id())) {
-            throw new ResourceNotFoundException("game_invitation", "id", invitationId);
-        }
-
-        if (invitation.getStatus() != GameInvitationStatus.PENDING) {
-            throw new InvalidInvitationStatusException(invitation.getStatus());
-        }
-
+        GameInvitation invitation = findPendingInvitationForInvitee(invitationId, principal);
         invitation.setStatus(GameInvitationStatus.ACCEPTED);
         invitation.setAcceptedDate(Instant.now());
         return gameInvitationRepository.save(invitation);
@@ -222,6 +210,11 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     @Override
     @Transactional
     public void declineInvitation(Long invitationId, PlaygroundPrincipal principal) {
+        GameInvitation invitation = findPendingInvitationForInvitee(invitationId, principal);
+        gameInvitationRepository.delete(invitation);
+    }
+
+    private GameInvitation findPendingInvitationForInvitee(Long invitationId, PlaygroundPrincipal principal) {
         GameInvitation invitation = gameInvitationRepository
                 .findById(invitationId)
                 .orElseThrow(() -> new ResourceNotFoundException("game_invitation", "id", invitationId));
@@ -234,7 +227,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             throw new InvalidInvitationStatusException(invitation.getStatus());
         }
 
-        gameInvitationRepository.delete(invitation);
+        return invitation;
     }
 
     @Override
@@ -244,10 +237,8 @@ public class GameInvitationServiceImpl implements GameInvitationService {
                 .findById(invitationId)
                 .orElseThrow(() -> new ResourceNotFoundException("game_invitation", "id", invitationId));
 
-        Long gameId = invitation.getGame().getId();
-        Game game = gameRepository
-                .findById(gameId)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        Game game = invitation.getGame();
+        Long gameId = game.getId();
         var ownership = gameOwnershipResolver.resolve(gameId);
         canUserPerformActionStrict(
                 permissionService,
@@ -274,19 +265,6 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         }
         return gameInvitationRepository.findByGameId(
                 gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public GameInvitation getViewerInvitation(Long gameId, String userId) {
-        if (userId == null) {
-            return null;
-        }
-        return gameInvitationRepository
-                .findByGameIdAndInviteeId(gameId, userId)
-                .filter(inv -> inv.getStatus() == GameInvitationStatus.PENDING
-                        || inv.getStatus() == GameInvitationStatus.ACCEPTED)
-                .orElse(null);
     }
 
     @Override

@@ -67,11 +67,9 @@ public class GameServiceImpl implements GameService {
      *   <li>{@code game_editor_ids} - subquery join to {@code game_member} where role = EDITOR.</li>
      *   <li>{@code game_participant_ids} - subquery checking both team_player (via team_instance)
      *       and individual_participant paths.</li>
+     *   <li>{@code game_pending_invitee_ids} - subquery checking game_invitation with PENDING status.</li>
+     *   <li>{@code game_accepted_invitee_ids} - subquery checking game_invitation with ACCEPTED status.</li>
      * </ul>
-     *
-     * Note: {@code game_pending_invitee_ids} and {@code game_accepted_invitee_ids} are
-     * placeholder mappings that always evaluate to false until Phase 4 creates the
-     * game_invitation table and wires actual subqueries.
      */
     private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP = buildGameAttrMap();
 

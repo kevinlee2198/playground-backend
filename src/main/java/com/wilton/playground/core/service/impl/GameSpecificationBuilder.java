@@ -16,7 +16,10 @@ import java.util.ArrayList;
 import java.util.List;
 import org.springframework.data.jpa.domain.Specification;
 
-public class GameSpecificationBuilder {
+public final class GameSpecificationBuilder {
+
+    private GameSpecificationBuilder() {}
+
     public static Specification<Game> withFilter(QueryGameRequest filter) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();

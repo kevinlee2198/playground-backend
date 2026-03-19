@@ -25,8 +25,6 @@ public interface GameInvitationService {
 
     Window<GameInvitation> getGameInvitations(Long gameId, GameInvitationStatus status, Scrollable scrollable);
 
-    GameInvitation getViewerInvitation(Long gameId, String userId);
-
     Map<Long, GameInvitation> getViewerInvitationsByGameIds(Set<Long> gameIds, String userId);
 
     List<GameInvitation> getInvitationsByIds(Set<Long> ids);
