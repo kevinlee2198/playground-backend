@@ -20,6 +20,7 @@ import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreGraphQLD
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.service.BlockedUserContext;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -91,7 +92,12 @@ public class GameSubscriptionController {
                 .stream()
                 .collect(Collectors.toMap(Game::getId, game -> conversionService.convert(game, GameGraphQLDto.class)));
 
-        return events.stream().collect(Collectors.toMap(event -> event, event -> gameCache.get(event.gameId())));
+        // Use HashMap — Collectors.toMap throws NPE on null values
+        Map<GameSubscriptionEventGraphQLDto, GameGraphQLDto> result = new HashMap<>();
+        for (GameSubscriptionEventGraphQLDto event : events) {
+            result.put(event, gameCache.get(event.gameId()));
+        }
+        return result;
     }
 
     @SchemaMapping(typeName = "GameScoreUpdatedEvent", field = "participant")

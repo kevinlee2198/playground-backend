@@ -36,7 +36,8 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 GameInvitationReceivedNotificationGraphQLDto dto = new GameInvitationReceivedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setGameId(((Number) source.getTokenMap().get("gameId")).longValue());
-                dto.setInviterId(source.getTokenMap().get("inviterId").toString());
+                Object inviterId = source.getTokenMap().get("inviterId");
+                dto.setInviterId(inviterId != null ? inviterId.toString() : null);
                 dto.setInvitationId(((Number) source.getTokenMap().get("invitationId")).longValue());
                 yield dto;
             }

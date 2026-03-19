@@ -122,9 +122,8 @@ class GameParticipantServiceImplTest {
                 gameEventPublisher,
                 gameInviteeResolver);
         TransactionSynchronizationManager.initSynchronization();
-        // Default stub: invitee resolvers return empty lists for any game
-        when(gameInviteeResolver.resolvePendingInviteeUserIds(any())).thenReturn(List.of());
-        when(gameInviteeResolver.resolveAcceptedInviteeUserIds(any())).thenReturn(List.of());
+        // Default stub: invitee resolver returns empty lists for any game
+        when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
 
     @AfterEach

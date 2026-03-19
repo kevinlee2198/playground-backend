@@ -114,9 +114,8 @@ class GameServiceImplTest {
 
         // Default stub: resolveParticipantUserIds returns empty set for any game
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
-        // Default stub: invitee resolvers return empty lists for any game
-        when(gameInviteeResolver.resolvePendingInviteeUserIds(any())).thenReturn(List.of());
-        when(gameInviteeResolver.resolveAcceptedInviteeUserIds(any())).thenReturn(List.of());
+        // Default stub: invitee resolver returns empty lists for any game
+        when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
 
     @Nested

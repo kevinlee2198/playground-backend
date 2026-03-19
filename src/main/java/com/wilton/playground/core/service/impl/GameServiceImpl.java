@@ -196,8 +196,7 @@ public class GameServiceImpl implements GameService {
             var ownership = gameOwnershipResolver.resolve(value.getId());
             List<String> participantUserIds =
                     List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(value.getId()));
-            List<String> pendingInviteeIds = gameInviteeResolver.resolvePendingInviteeUserIds(value.getId());
-            List<String> acceptedInviteeIds = gameInviteeResolver.resolveAcceptedInviteeUserIds(value.getId());
+            var invitees = gameInviteeResolver.resolve(value.getId());
             canUserPerformActionStrict(
                     permissionService,
                     principal,
@@ -209,8 +208,8 @@ public class GameServiceImpl implements GameService {
                             ownership.editorIds(),
                             value.getVisibility(),
                             participantUserIds,
-                            pendingInviteeIds,
-                            acceptedInviteeIds));
+                            invitees.pendingInviteeIds(),
+                            invitees.acceptedInviteeIds()));
         });
         return game;
     }
