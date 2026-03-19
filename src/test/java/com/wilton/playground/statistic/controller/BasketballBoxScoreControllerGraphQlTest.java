@@ -127,7 +127,8 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(conversionService.convert(any(), eq(BasketballBoxScoreSaveRequest.class)))
                 .thenReturn(null);
-        when(basketballBoxScoreService.saveBoxScore(any(), eq(principal))).thenReturn(boxScore);
+        when(basketballBoxScoreService.saveBoxScore(any(), eq(principal), any()))
+                .thenReturn(boxScore);
         when(conversionService.convert(boxScore, BasketballBoxScoreGraphQLDto.class))
                 .thenReturn(dto);
 
@@ -182,7 +183,7 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(conversionService.convert(any(), eq(BasketballBoxScoreSaveRequest.class)))
                 .thenReturn(null);
-        when(basketballBoxScoreService.saveBoxScore(any(), eq(principal)))
+        when(basketballBoxScoreService.saveBoxScore(any(), eq(principal), any()))
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
@@ -237,7 +238,8 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
                 BasketballBoxScoreSaveRequest.builder().playerId(1L).build();
         when(conversionService.convert(any(), eq(BasketballBoxScoreSaveRequest.class)))
                 .thenReturn(saveRequest);
-        when(basketballBoxScoreService.saveBoxScores(any(), eq(principal))).thenReturn(List.of(boxScore1, boxScore2));
+        when(basketballBoxScoreService.saveBoxScores(any(), eq(principal), any()))
+                .thenReturn(List.of(boxScore1, boxScore2));
         when(conversionService.convert(boxScore1, BasketballBoxScoreGraphQLDto.class))
                 .thenReturn(dto1);
         when(conversionService.convert(boxScore2, BasketballBoxScoreGraphQLDto.class))
@@ -292,7 +294,7 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
                 BasketballBoxScoreSaveRequest.builder().playerId(1L).build();
         when(conversionService.convert(any(), eq(BasketballBoxScoreSaveRequest.class)))
                 .thenReturn(saveRequest);
-        when(basketballBoxScoreService.saveBoxScores(any(), eq(principal)))
+        when(basketballBoxScoreService.saveBoxScores(any(), eq(principal), any()))
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester

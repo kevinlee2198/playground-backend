@@ -1,0 +1,73 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - game_roles
+  resource: "game_invitation"
+  rules:
+    # Managers (owner/editor) can read any invitation for their game
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+
+    # The invitee can read their own invitation
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: request.principal.id == request.resource.attr.invitee_id
+
+    # Only managers can send invitations (enforced via game resource, not here)
+    - actions:
+        - send
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+
+    # Only managers can cancel invitations
+    - actions:
+        - cancel
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+
+    # Only the invitee can accept, and only when status is PENDING
+    - actions:
+        - accept
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          all:
+            of:
+              - expr: request.principal.id == request.resource.attr.invitee_id
+              - expr: request.resource.attr.status == "PENDING"
+
+    # Only the invitee can decline, and only when status is PENDING
+    - actions:
+        - decline
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          all:
+            of:
+              - expr: request.principal.id == request.resource.attr.invitee_id
+              - expr: request.resource.attr.status == "PENDING"
+
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system

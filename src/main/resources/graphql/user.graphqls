@@ -205,6 +205,18 @@ type GameStartedNotification implements Notification & Node {
     game: Game!
 }
 
+type GameInvitationReceivedNotification implements Notification & Node {
+    id: ID!
+    isRead: Boolean!
+    createdDate: DateTime!
+    """The user who sent the invitation."""
+    inviter: User!
+    """The game the invitation is for."""
+    game: Game!
+    """The invitation itself. Null if the invitation was declined (deleted) after the notification was created."""
+    invitation: GameInvitation
+}
+
 type NotificationEdge implements Edge {
     cursor: String!
     node: Notification!

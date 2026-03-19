@@ -39,14 +39,14 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
         CreateBasketballGameMetadataInputGraphQLDto metadata =
                 new CreateBasketballGameMetadataInputGraphQLDto(BasketballFormat.FIVE_ON_FIVE, 4);
         CreateBasketballGameInputGraphQLDto basketball =
-                new CreateBasketballGameInputGraphQLDto(START, null, metadata, null, GameVisibility.PRIVATE, null);
+                new CreateBasketballGameInputGraphQLDto(START, null, metadata, null, GameVisibility.PROTECTED, null);
         CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, basketball, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
         assertNotNull(result);
         assertEquals(SportType.BASKETBALL, result.getSportType());
-        assertEquals(GameVisibility.PRIVATE, result.getVisibility());
+        assertEquals(GameVisibility.PROTECTED, result.getVisibility());
     }
 
     @Test
@@ -96,14 +96,14 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
         CreateFootballGameMetadataInputGraphQLDto metadata =
                 new CreateFootballGameMetadataInputGraphQLDto(FootballFormat.FLAG_FOOTBALL, 4);
         CreateFootballGameInputGraphQLDto football = new CreateFootballGameInputGraphQLDto(
-                START, null, metadata, null, GameVisibility.PRIVATE, StatEntryMode.SELF_REPORT);
+                START, null, metadata, null, GameVisibility.PROTECTED, StatEntryMode.SELF_REPORT);
         CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, football, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
         assertNotNull(result);
         assertEquals(SportType.FOOTBALL, result.getSportType());
-        assertEquals(GameVisibility.PRIVATE, result.getVisibility());
+        assertEquals(GameVisibility.PROTECTED, result.getVisibility());
         assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
     }
 
@@ -112,14 +112,14 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
         CreateTennisGameMetadataInputGraphQLDto metadata =
                 new CreateTennisGameMetadataInputGraphQLDto(TennisFormat.SINGLES, 3, true);
         CreateTennisGameInputGraphQLDto tennis = new CreateTennisGameInputGraphQLDto(
-                START, null, metadata, null, GameVisibility.PRIVATE, StatEntryMode.SELF_REPORT);
+                START, null, metadata, null, GameVisibility.PROTECTED, StatEntryMode.SELF_REPORT);
         CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, null, tennis, null);
 
         CreateGameRequest result = converter.convert(input);
 
         assertNotNull(result);
         assertEquals(SportType.TENNIS, result.getSportType());
-        assertEquals(GameVisibility.PRIVATE, result.getVisibility());
+        assertEquals(GameVisibility.PROTECTED, result.getVisibility());
         assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
     }
 
@@ -128,14 +128,14 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
         CreatePickleballGameMetadataInputGraphQLDto metadata = new CreatePickleballGameMetadataInputGraphQLDto(
                 PickleballFormat.DOUBLES, 3, 11, true, PickleballScoringType.RALLY);
         CreatePickleballGameInputGraphQLDto pickleball = new CreatePickleballGameInputGraphQLDto(
-                START, null, metadata, null, GameVisibility.PRIVATE, StatEntryMode.SELF_REPORT);
+                START, null, metadata, null, GameVisibility.PROTECTED, StatEntryMode.SELF_REPORT);
         CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, null, null, pickleball);
 
         CreateGameRequest result = converter.convert(input);
 
         assertNotNull(result);
         assertEquals(SportType.PICKLEBALL, result.getSportType());
-        assertEquals(GameVisibility.PRIVATE, result.getVisibility());
+        assertEquals(GameVisibility.PROTECTED, result.getVisibility());
         assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
     }
 

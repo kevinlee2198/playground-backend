@@ -33,6 +33,7 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Field-Level Anonymization](#field-level-anonymization)
   - [Blocking Summary Table](#blocking-summary-table)
 - [Resources (File Uploads)](#resources-file-uploads)
+- [Game Invitations](#game-invitations)
 - [Notifications](#notifications)
 - [Error Behavior](#error-behavior)
 - [Quick Reference Matrix](#quick-reference-matrix)
@@ -58,6 +59,9 @@ Derived roles are computed per-request based on the relationship between the aut
 | `game_owner` | The user has a `GameMember` record with role `OWNER` for the game (`game_owner_id == principal.id`) |
 | `game_editor` | The user has a `GameMember` record with role `EDITOR` for the game (`principal.id in game_editor_ids`) |
 | `game_participant` | The user's player is on any team/individual slot in the game |
+| `game_pending_invitee` | The user has a PENDING invitation to the game (`principal.id in game_pending_invitee_ids`) |
+| `game_accepted_invitee` | The user has an ACCEPTED invitation to the game (`principal.id in game_accepted_invitee_ids`) |
+| `invitation_invitee` | The user is the invitee on a specific game invitation (`principal.id == invitee_id`) |
 | `team_member` | The user's player is on the specific team instance |
 | `chat_room_owner` | The user has the OWNER role in the chat room |
 | `chat_room_admin` | The user has the ADMIN role in the chat room |
@@ -90,7 +94,8 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 | Operation | Who Can Do It | GraphQL |
 |---|---|---|
 | Create | Any authenticated user | `createGame` |
-| Read | Any user or anonymous | `game(id)`, `games(...)` |
+| Read (PUBLIC/PROTECTED) | Any user or anonymous | `game(id)`, `games(...)` |
+| Read (PRIVATE) | Managers, participants, or invitees only | `game(id)`, `games(...)` |
 | Update | Game owner or editor | `updateGame` |
 | Start | Game owner or editor | `startGame` |
 | End | Game owner or editor | `endGame` |
@@ -115,6 +120,20 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 | Manage editors button | `viewerGameRole == OWNER` |
 | Start/End game button | `viewerGameRole != null` |
 | Finalize/Unfinalize results | `viewerGameRole != null` |
+
+### Visibility-Based Access
+
+| Tier | View | Self-Join | Discovery |
+|------|------|-----------|-----------|
+| **PUBLIC** | Anyone (incl. anonymous) | Any authenticated user | Appears in all feeds and searches |
+| **PROTECTED** | Anyone (incl. anonymous) | Managers and accepted invitees only | Appears in all feeds and searches |
+| **PRIVATE** | Managers, participants, and invitees only | Managers and accepted invitees only | Invisible to uninvolved users |
+
+"Involved" means the user is a manager (owner/editor), participant, or invitee (PENDING or ACCEPTED).
+
+**PRIVATE game filtering:** PRIVATE games are excluded from all game queries (`game(id)`, `games(...)`, `friendsActivityFeed`) when the viewer is not involved. `game(id)` returns `null` for uninvolved users. The `gameEvents` subscription rejects uninvolved users with `AccessDeniedException`.
+
+**Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Visibility controls discovery and future access, not retroactive removal.
 
 ### Filtering Games by Management Role
 
@@ -142,7 +161,7 @@ games(filter: { organizedByMe: true }) { ... }
 
 | Field | Type | Description |
 |---|---|---|
-| `visibility` | `PUBLIC` / `PRIVATE` | Controls who can join the game. Defaults to `PUBLIC`. |
+| `visibility` | `PUBLIC` / `PROTECTED` / `PRIVATE` | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only managers or invited users can join. `PRIVATE`: only managers, participants, and invitees can view or join. Defaults to `PUBLIC`. |
 | `resultsFinalized` | `Boolean` | When `true`, only the game owner or editor can modify scores/stats. Defaults to `false`. |
 | `statEntryMode` | `OPEN` / `SELF_REPORT` | Controls who can enter statistics. Defaults to `OPEN`. |
 
@@ -172,6 +191,7 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 | Read | Any user or anonymous | | via `game.participants` |
 | Create (join) | Game owner or editor | Always | `addGameParticipant`, `addGameParticipants` |
 | Create (self-join) | Any authenticated user | Game visibility is `PUBLIC` | `addGameParticipant` |
+| Create (self-join) | Accepted invitee | Game visibility is `PROTECTED` or `PRIVATE` | `addGameParticipant` |
 | Update | Game owner or editor | Always | `updateGameParticipant` |
 | Update (own) | The participant themselves | Always | `updateGameParticipant` |
 | Delete (remove) | Game owner or editor | Always | `removeGameParticipant` |
@@ -183,6 +203,7 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 |---|---|---|---|
 | Add player | Game owner or editor | Always | `addPlayerToTeamInstance`, `addPlayersToTeamInstance` |
 | Add player (self-join) | Any authenticated user | Game visibility is `PUBLIC` | `addPlayerToTeamInstance` |
+| Add player (self-join) | Accepted invitee | Game visibility is `PROTECTED` or `PRIVATE` | `addPlayerToTeamInstance` |
 | Remove player | Game owner or editor | Always | `removePlayerFromTeamInstance`, `removePlayersFromTeamInstance` |
 | Remove player (self) | The player themselves | Always (team member) | `removePlayerFromTeamInstance` |
 
@@ -335,7 +356,8 @@ Any authenticated user can block any other user regardless of current relationsh
 1. **Friendship record** is set to `BLOCKED` status (with the blocker as `requester`)
 2. **DM creation** with the blocked user is **rejected** (bidirectional — neither party can create a DM)
 3. **Friend requests** between blocked users are rejected
-4. **Content visibility** changes immediately (see below)
+4. **Game invitations** to/from blocked users are rejected (bidirectional — returns `UserBlockedError`)
+5. **Content visibility** changes immediately (see below)
 
 ### Blocking Behavior by Query
 
@@ -501,6 +523,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `createGroupChat` | **Filtered** — blocked users silently removed from member list |
 | `addChatRoomMember` | **Unaffected** — blocked users can be added |
 | `friendships(...)` | **Filtered** — BLOCKED excluded by default; only returned when filtering `status: BLOCKED` |
+| `sendGameInvitation` | **Blocked** — returns `UserBlockedError` via result union (bidirectional) |
 | `notifications` | **Hidden** — notifications from blocked users filtered out |
 | `sendFriendRequest` | **Blocked** — returns `FriendshipAlreadyExistsError` (status `BLOCKED`) via result union |
 | `blockUser` | **Blocked** — returns `UserBlockedYouError` if target already blocked you, `SelfActionError` if self |
@@ -538,6 +561,69 @@ The `id` is always preserved so the frontend can still reference the player stru
 
 ---
 
+## Game Invitations
+
+Game organizers and editors can invite users to join their games. Invitations grant access to PROTECTED and PRIVATE games.
+
+### Invitation Lifecycle
+
+| Status | Description | Terminal? |
+|--------|-------------|-----------|
+| `PENDING` | Invitation sent, awaiting invitee response | No |
+| `ACCEPTED` | Invitee accepted the invitation | Yes |
+| `CANCELLED` | Manager revoked the invitation | Yes |
+
+There is no `DECLINED` status — declining deletes the invitation row entirely (to avoid social awkwardness in a friends app). There is no expiry mechanism.
+
+**Accept does not auto-join.** Accepting grants permission to join (and view access for PRIVATE games). The invitee then uses the normal self-join flow.
+
+### Invitation Operations
+
+| Operation | Who Can Do It | GraphQL |
+|---|---|---|
+| Send invitation | Game owner or editor | `sendGameInvitation`, `sendGameInvitations` |
+| Cancel invitation | Game owner or editor | `cancelGameInvitation` |
+| Accept invitation | The invitee only | `acceptGameInvitation` |
+| Decline invitation | The invitee only | `declineGameInvitation` |
+| View game's invitations | Game owner or editor | `Game.invitations(...)` |
+| View own invitation | The invitee (via game field) | `Game.viewerInvitation` |
+
+### Send Restrictions
+
+- **Game must not be COMPLETE** — returns `GameCompleteError`
+- **Bidirectional block check** — returns `UserBlockedError` if either party has blocked the other
+- **No duplicate PENDING invitations** — returns `AlreadyInvitedError`
+- **Already a participant** — returns `AlreadyParticipantError` (checks both team players and individual participants)
+- **Self-invitation silently skipped** — manager already has access
+- **Manager invitation silently skipped** — already has full access
+
+### Re-Inviting
+
+A user can be re-invited after:
+- **Decline** — the row was deleted, so no record blocks a new invitation
+- **Cancellation** — the old `CANCELLED` row is reused and reset to `PENDING`
+- **Departure after accept** — the old `ACCEPTED` row is reused and reset to `PENDING`
+
+### Bulk Invitations
+
+`sendGameInvitations` uses partial-failure semantics: valid invitations succeed, per-invitee results are returned with individual success/error status. Game-level errors (`GameNotFoundError`, `GameCompleteError`) fail the entire operation.
+
+### Frontend Fields for Invitations
+
+| Field | Type | Description |
+|---|---|---|
+| `Game.viewerInvitation` | `GameInvitation?` | The current viewer's invitation (PENDING or ACCEPTED). Null if none. Follows `viewerGameRole` pattern. |
+| `Game.invitations(...)` | `GameInvitationConnection` | Paginated invitations for the game. Returns empty connection for non-managers (soft auth). |
+
+### Invitation Filters on Game Queries
+
+| Filter | Description |
+|---|---|
+| `invitedToMe: true` | Only games where the viewer has a PENDING invitation (needs response) |
+| `myGames: true` | Games where the viewer is a participant, manager, or has a PENDING/ACCEPTED invitation |
+
+---
+
 ## Notifications
 
 | Operation | Who Can Do It | GraphQL |
@@ -553,6 +639,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `FriendRequestReceivedNotification` | Someone sends you a friend request |
 | `FriendRequestAcceptedNotification` | Someone accepts your friend request |
 | `GameStartedNotification` | A game you're participating in starts |
+| `GameInvitationReceivedNotification` | Someone invites you to a game |
 
 ---
 
@@ -574,6 +661,11 @@ Common error scenarios:
 - Attempting to modify a game you don't own or edit -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
 - Attempting to delete a game as an editor (not owner) -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
 - Attempting to modify finalized results as a participant -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
+- Attempting to invite a user to a completed game -> `GameCompleteError` via result union
+- Attempting to invite an already-invited user -> `AlreadyInvitedError` via result union
+- Attempting to invite an already-participating user -> `AlreadyParticipantError` via result union
+- Attempting to invite a blocked user -> `UserBlockedError` via result union
+- Attempting to accept/decline a non-PENDING invitation -> `InvalidInvitationStatusError` via result union
 - Attempting to create a DM with a blocked user -> `UserBlockedError` via result union
 - Attempting to send a friend request to a blocked user -> `FriendshipAlreadyExistsError` (status `BLOCKED`) via result union
 - Attempting to remove an admin as another admin -> `InsufficientRoleError` via result union
@@ -586,19 +678,26 @@ Common error scenarios:
 
 ### Game Operations
 
-| Action | Anonymous | Authenticated | Owner | Editor | Participant |
-|---|---|---|---|---|---|
-| View game | Yes | Yes | Yes | Yes | Yes |
-| Create game | | Yes | | | |
-| Update game | | | Yes | Yes | |
-| Start/End game | | | Yes | Yes | |
-| Delete game | | | Yes | | |
-| Add/Remove editor | | | Yes | | |
-| Transfer ownership | | | Yes | | |
-| Add participant (PRIVATE) | | | Yes | Yes | |
-| Add participant (PUBLIC) | | Yes | Yes | Yes | |
-| Self-remove from game | | | | | Yes |
-| Finalize/unfinalize results | | | Yes | Yes | |
+| Action | Anonymous | Authenticated | Owner | Editor | Participant | Accepted Invitee | Pending Invitee |
+|---|---|---|---|---|---|---|---|
+| View game (PUBLIC/PROTECTED) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| View game (PRIVATE) | | | Yes | Yes | Yes | Yes | Yes |
+| Create game | | Yes | | | | | |
+| Update game | | | Yes | Yes | | | |
+| Start/End game | | | Yes | Yes | | | |
+| Delete game | | | Yes | | | | |
+| Add/Remove editor | | | Yes | | | | |
+| Transfer ownership | | | Yes | | | | |
+| Add participant (PROTECTED/PRIVATE) | | | Yes | Yes | | | |
+| Add participant (PUBLIC) | | Yes | Yes | Yes | | | |
+| Self-join (PROTECTED/PRIVATE) | | | Yes | Yes | | Yes | |
+| Self-remove from game | | | | | Yes | | |
+| Finalize/unfinalize results | | | Yes | Yes | | | |
+| Send invitation | | | Yes | Yes | | | |
+| Cancel invitation | | | Yes | Yes | | | |
+| Accept invitation | | | | | | | Yes (self only) |
+| Decline invitation | | | | | | | Yes (self only) |
+| View game invitations | | | Yes | Yes | | | |
 
 ### Statistics Operations
 

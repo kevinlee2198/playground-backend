@@ -77,16 +77,22 @@ public class FootballSpecialTeamsStatsServiceImpl
     @Override
     @Transactional
     public FootballSpecialTeamsStats saveStats(
-            FootballSpecialTeamsStatsSaveRequest request, PlaygroundPrincipal principal) {
-        List<FootballSpecialTeamsStats> toSave = super.convertSaveRequestsToEntities(Set.of(request), principal);
+            FootballSpecialTeamsStatsSaveRequest request,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<FootballSpecialTeamsStats> toSave =
+                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
         return repository.save(toSave.getFirst());
     }
 
     @Override
     @Transactional
     public List<FootballSpecialTeamsStats> saveStatsBulk(
-            Set<FootballSpecialTeamsStatsSaveRequest> requests, PlaygroundPrincipal principal) {
-        List<FootballSpecialTeamsStats> toSave = super.convertSaveRequestsToEntities(requests, principal);
+            Set<FootballSpecialTeamsStatsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<FootballSpecialTeamsStats> toSave =
+                super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
         return repository.saveAll(toSave);
     }
 

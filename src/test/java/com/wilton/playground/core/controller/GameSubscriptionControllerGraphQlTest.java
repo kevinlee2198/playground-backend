@@ -7,13 +7,16 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
+import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -44,6 +47,8 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = createPrincipal("user-1");
         setAuthentication(principal);
 
+        when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(new Game(1L)));
+
         var serviceEvent = new GameStartedEvent(1L, Instant.now());
         var dto = new GameStartedEventGraphQLDto(1L, Instant.now());
 
@@ -73,6 +78,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = createPrincipal("user-2");
         setAuthentication(principal);
 
+        when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(new Game(1L)));
         when(gameEventPublisher.subscribe(1L)).thenReturn(Flux.empty());
 
         Flux<GameStartedEventGraphQLDto> result = graphQlTester
@@ -93,6 +99,8 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     void gameEvents_streamsMultipleEvents() {
         var principal = createPrincipal("user-3");
         setAuthentication(principal);
+
+        when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(new Game(1L)));
 
         var event1 = new GameStartedEvent(1L, Instant.now());
         var event2 = new GameStartedEvent(1L, Instant.now());

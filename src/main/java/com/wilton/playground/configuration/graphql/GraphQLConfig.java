@@ -26,6 +26,7 @@ import com.wilton.playground.core.controller.dto.sport.TennisParticipantMetadata
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
@@ -243,6 +244,8 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("FriendRequestAcceptedNotification");
                                 case GameStartedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameStartedNotification");
+                                case GameInvitationReceivedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameInvitationReceivedNotification");
                                 case null, default -> null;
                             };
                         }));

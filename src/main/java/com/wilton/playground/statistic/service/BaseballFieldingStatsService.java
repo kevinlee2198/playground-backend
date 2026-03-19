@@ -21,10 +21,15 @@ public interface BaseballFieldingStatsService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
 
-    BaseballFieldingStats saveStats(BaseballFieldingStatsSaveRequest request, PlaygroundPrincipal principal);
+    BaseballFieldingStats saveStats(
+            BaseballFieldingStatsSaveRequest request,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     List<BaseballFieldingStats> saveStatsBulk(
-            Set<BaseballFieldingStatsSaveRequest> requests, PlaygroundPrincipal principal);
+            Set<BaseballFieldingStatsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     List<BaseballFieldingStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
 }

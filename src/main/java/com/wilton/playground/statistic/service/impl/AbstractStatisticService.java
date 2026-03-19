@@ -8,11 +8,11 @@ import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
+import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
@@ -99,7 +99,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         };
     }
 
-    protected List<T> convertSaveRequestsToEntities(Set<S> saveRequests, PlaygroundPrincipal principal) {
+    protected List<T> convertSaveRequestsToEntities(
+            Set<S> saveRequests, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         // 1. Pre-fetch Data
         Set<Long> gameIds = new HashSet<>();
         Map<Long, Player> playerProxyMap = new HashMap<>();
@@ -114,7 +115,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                     .computeIfAbsent(saveRequest.getGameId(), _ -> new HashSet<>())
                     .add(saveRequest.getPlayerId());
         }
-        Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal);
+        Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal, blockedUserContext);
 
         Map<StatisticEntityId, T> existingEntities = findAllByGameAndPlayerIdPairs(idsToFind).stream()
                 .collect(Collectors.toMap(
@@ -244,32 +245,20 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             GameOwnershipResolver.GameOwnership ownership,
             Set<String> participantUserIds,
             String targetPlayerUserId) {
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put("game_owner_id", PermissionAttribute.stringValue(ownership.ownerId()));
-            attrs.put(
-                    "game_editor_ids",
-                    PermissionAttribute.listValue(ownership.editorIds().stream()
-                            .map(PermissionAttribute::stringValue)
-                            .toList()));
-            attrs.put(
-                    "game_participant_ids",
-                    PermissionAttribute.listValue(participantUserIds.stream()
-                            .map(PermissionAttribute::stringValue)
-                            .toList()));
-            attrs.put("results_finalized", PermissionAttribute.boolValue(game.isResultsFinalized()));
-            attrs.put(
-                    "stat_entry_mode",
-                    PermissionAttribute.stringValue(game.getStatEntryMode().name()));
-            if (targetPlayerUserId != null) {
-                attrs.put("target_player_user_id", PermissionAttribute.stringValue(targetPlayerUserId));
-            }
-            return attrs;
-        };
+        return ResourceAttributeEnrichers.statisticContext(
+                ownership.ownerId(),
+                ownership.editorIds(),
+                List.copyOf(participantUserIds),
+                game.isResultsFinalized(),
+                game.getStatEntryMode().name(),
+                targetPlayerUserId);
     }
 
     private Map<Long, Game> getGamesAndValidateType(
-            Set<Long> gameIds, SportType sportType, PlaygroundPrincipal principal) {
+            Set<Long> gameIds,
+            SportType sportType,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
         ScrollPosition position = ScrollPosition.offset();
         Limit limit = GraphQLScrollUtil.defaultLimit();
         Sort sort = Sort.by("id").ascending();
@@ -278,7 +267,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
         boolean hasNext;
         do {
-            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal);
+            Window<Game> window =
+                    gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
             hasNext = window.hasNext();
             if (hasNext) {
                 position = window.positionAt(window.size() - 1);

@@ -35,6 +35,7 @@ import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -102,6 +103,9 @@ class GameParticipantServiceImplTest {
     @Mock
     private GameEventPublisher gameEventPublisher;
 
+    @Mock
+    private GameInviteeResolver gameInviteeResolver;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -115,8 +119,11 @@ class GameParticipantServiceImplTest {
                 participantMetadataService,
                 livestreamService,
                 gameOwnershipResolver,
-                gameEventPublisher);
+                gameEventPublisher,
+                gameInviteeResolver);
         TransactionSynchronizationManager.initSynchronization();
+        // Default stub: invitee resolver returns empty lists for any game
+        when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
 
     @AfterEach

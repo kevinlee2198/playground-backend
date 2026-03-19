@@ -75,16 +75,23 @@ public class PickleballStatisticsServiceImpl
 
     @Override
     @Transactional
-    public PickleballStatistics saveStatistics(PickleballStatisticsSaveRequest request, PlaygroundPrincipal principal) {
-        List<PickleballStatistics> toSave = super.convertSaveRequestsToEntities(Set.of(request), principal);
+    public PickleballStatistics saveStatistics(
+            PickleballStatisticsSaveRequest request,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<PickleballStatistics> toSave =
+                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
         return pickleballStatisticsRepository.save(toSave.getFirst());
     }
 
     @Override
     @Transactional
     public List<PickleballStatistics> saveStatisticsBulk(
-            Set<PickleballStatisticsSaveRequest> requests, PlaygroundPrincipal principal) {
-        List<PickleballStatistics> toSave = super.convertSaveRequestsToEntities(requests, principal);
+            Set<PickleballStatisticsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<PickleballStatistics> toSave =
+                super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
         return pickleballStatisticsRepository.saveAll(toSave);
     }
 

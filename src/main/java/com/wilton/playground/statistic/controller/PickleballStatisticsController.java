@@ -94,19 +94,22 @@ public class PickleballStatisticsController extends AbstractStatisticController 
     @BatchMapping(typeName = "PickleballStatistics", field = "game")
     public Map<PickleballStatisticsGraphQLDto, GameGraphQLDto> game(
             List<PickleballStatisticsGraphQLDto> statDtos,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return super.batchMapGame(statDtos, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return super.batchMapGame(statDtos, principal, blockedUserContext);
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object savePickleballStatistics(
             @Argument SavePickleballStatisticsInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
             PickleballStatisticsSaveRequest request =
                     conversionService.convert(input, PickleballStatisticsSaveRequest.class);
-            PickleballStatistics statistics = pickleballStatisticsService.saveStatistics(request, principal);
+            PickleballStatistics statistics =
+                    pickleballStatisticsService.saveStatistics(request, principal, blockedUserContext);
             return new SavePickleballStatisticsResponseGraphQLDto(
                     conversionService.convert(statistics, PickleballStatisticsGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
@@ -120,7 +123,8 @@ public class PickleballStatisticsController extends AbstractStatisticController 
     @MutationMapping
     public Object savePickleballStatisticsBulk(
             @Argument SavePickleballStatisticsBulkInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
             Long gameId = input.gameId();
             Set<PickleballStatisticsSaveRequest> saveRequests = input.statistics().stream()
@@ -128,7 +132,7 @@ public class PickleballStatisticsController extends AbstractStatisticController 
                     .peek(req -> req.setGameId(gameId))
                     .collect(Collectors.toSet());
             List<PickleballStatistics> statistics =
-                    pickleballStatisticsService.saveStatisticsBulk(saveRequests, principal);
+                    pickleballStatisticsService.saveStatisticsBulk(saveRequests, principal, blockedUserContext);
             return new SavePickleballStatisticsBulkResponseGraphQLDto(statistics.stream()
                     .map(stat -> conversionService.convert(stat, PickleballStatisticsGraphQLDto.class))
                     .toList());

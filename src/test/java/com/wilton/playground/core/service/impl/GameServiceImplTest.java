@@ -26,8 +26,10 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
@@ -88,6 +90,12 @@ class GameServiceImplTest {
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
+    private GameParticipantUserIdResolver gameParticipantUserIdResolver;
+
+    @Mock
+    private GameInviteeResolver gameInviteeResolver;
+
+    @Mock
     private PlanResourcesResult plan;
 
     @BeforeEach
@@ -100,7 +108,14 @@ class GameServiceImplTest {
                 gameMetadataService,
                 gameOwnershipResolver,
                 gameMemberRepository,
-                playgroundUserRepository);
+                playgroundUserRepository,
+                gameParticipantUserIdResolver,
+                gameInviteeResolver);
+
+        // Default stub: resolveParticipantUserIds returns empty set for any game
+        when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
+        // Default stub: invitee resolver returns empty lists for any game
+        when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
 
     @Nested
@@ -197,7 +212,7 @@ class GameServiceImplTest {
         void setsVisibilityAndStatEntryMode() {
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             CreateGameRequest request = createGameRequest();
-            request.setVisibility(GameVisibility.PRIVATE);
+            request.setVisibility(GameVisibility.PROTECTED);
             request.setStatEntryMode(StatEntryMode.SELF_REPORT);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> {
                 Game g = inv.getArgument(0);
@@ -210,7 +225,7 @@ class GameServiceImplTest {
 
             Game result = gameService.createGame(request, createPrincipal("user1"));
 
-            assertEquals(GameVisibility.PRIVATE, result.getVisibility());
+            assertEquals(GameVisibility.PROTECTED, result.getVisibility());
             assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
             ArgumentCaptor<GameMember> memberCaptor = ArgumentCaptor.forClass(GameMember.class);
             verify(gameMemberRepository).save(memberCaptor.capture());
@@ -298,12 +313,12 @@ class GameServiceImplTest {
             request.setEndDate(ArgumentValue.omitted());
             request.setLocation(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
-            request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PRIVATE));
+            request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PROTECTED));
             request.setStatEntryMode(ArgumentValue.omitted());
 
             Game result = gameService.updateGame(request, createPrincipal("organizer1"));
 
-            assertEquals(GameVisibility.PRIVATE, result.getVisibility());
+            assertEquals(GameVisibility.PROTECTED, result.getVisibility());
         }
 
         @Test

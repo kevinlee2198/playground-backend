@@ -18,10 +18,15 @@ public interface PickleballStatisticsService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
 
-    PickleballStatistics saveStatistics(PickleballStatisticsSaveRequest request, PlaygroundPrincipal principal);
+    PickleballStatistics saveStatistics(
+            PickleballStatisticsSaveRequest request,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     List<PickleballStatistics> saveStatisticsBulk(
-            Set<PickleballStatisticsSaveRequest> requests, PlaygroundPrincipal principal);
+            Set<PickleballStatisticsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     List<PickleballStatistics> deleteStatistics(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
 }

@@ -21,10 +21,15 @@ public interface FootballSpecialTeamsStatsService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
 
-    FootballSpecialTeamsStats saveStats(FootballSpecialTeamsStatsSaveRequest request, PlaygroundPrincipal principal);
+    FootballSpecialTeamsStats saveStats(
+            FootballSpecialTeamsStatsSaveRequest request,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     List<FootballSpecialTeamsStats> saveStatsBulk(
-            Set<FootballSpecialTeamsStatsSaveRequest> requests, PlaygroundPrincipal principal);
+            Set<FootballSpecialTeamsStatsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     List<FootballSpecialTeamsStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
 }

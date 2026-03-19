@@ -93,6 +93,13 @@ public class Game extends AbstractAuditingEntity<Long> {
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<GameMember> gameMembers = new HashSet<>();
 
+    /**
+     * Exists purely for JPA cascade delete semantics. Never eagerly fetch or navigate
+     * in application code -- use GameInvitationRepository methods instead for all invitation queries.
+     */
+    @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    private Set<GameInvitation> gameInvitations = new HashSet<>();
+
     public Game() {}
 
     public Game(Long id) {
@@ -218,5 +225,13 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setGameMembers(Set<GameMember> gameMembers) {
         this.gameMembers = gameMembers;
+    }
+
+    public Set<GameInvitation> getGameInvitations() {
+        return gameInvitations;
+    }
+
+    public void setGameInvitations(Set<GameInvitation> gameInvitations) {
+        this.gameInvitations = gameInvitations;
     }
 }

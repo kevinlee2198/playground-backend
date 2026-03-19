@@ -601,6 +601,26 @@ type Mutation {
     input: SaveBaseballFieldingStatsBulkInput!
   ): SaveBaseballFieldingStatsBulkResult!
   """
+  Send a game invitation to a user. Only managers (owner/editor) can send.
+  """
+  sendGameInvitation(input: SendGameInvitationInput!): SendGameInvitationResult!
+  """
+  Send game invitations to multiple users. Partial-failure semantics.
+  """
+  sendGameInvitations(input: SendGameInvitationsInput!): SendGameInvitationsResult!
+  """
+  Accept a game invitation. Only the invitee can accept.
+  """
+  acceptGameInvitation(input: AcceptGameInvitationInput!): AcceptGameInvitationResult!
+  """
+  Decline a game invitation. Deletes the invitation. Only the invitee can decline.
+  """
+  declineGameInvitation(input: DeclineGameInvitationInput!): DeclineGameInvitationResult!
+  """
+  Cancel a pending game invitation. Any manager of the game can cancel.
+  """
+  cancelGameInvitation(input: CancelGameInvitationInput!): CancelGameInvitationResult!
+  """
   Request a presigned upload URL. Phase 1 of the upload flow.
   """
   requestUpload(input: RequestUploadInput!): RequestUploadResult!

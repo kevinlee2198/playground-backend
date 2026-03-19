@@ -83,8 +83,12 @@ public class BasketballBoxScoreServiceImpl
 
     @Override
     @Transactional
-    public BasketballBoxScore saveBoxScore(BasketballBoxScoreSaveRequest request, PlaygroundPrincipal principal) {
-        List<BasketballBoxScore> boxScoreToSave = super.convertSaveRequestsToEntities(Set.of(request), principal);
+    public BasketballBoxScore saveBoxScore(
+            BasketballBoxScoreSaveRequest request,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<BasketballBoxScore> boxScoreToSave =
+                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
         BasketballBoxScore boxScore = basketballBoxScoreRepository.save(boxScoreToSave.getFirst());
 
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -100,8 +104,11 @@ public class BasketballBoxScoreServiceImpl
     @Override
     @Transactional
     public List<BasketballBoxScore> saveBoxScores(
-            Set<BasketballBoxScoreSaveRequest> requests, PlaygroundPrincipal principal) {
-        List<BasketballBoxScore> boxScoresToSave = super.convertSaveRequestsToEntities(requests, principal);
+            Set<BasketballBoxScoreSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<BasketballBoxScore> boxScoresToSave =
+                super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
         List<BasketballBoxScore> boxScores = basketballBoxScoreRepository.saveAll(boxScoresToSave);
 
         List<Long> boxScoreIds =

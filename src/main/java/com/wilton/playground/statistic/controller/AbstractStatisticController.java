@@ -88,7 +88,7 @@ public abstract class AbstractStatisticController {
     }
 
     protected <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> batchMapGame(
-            List<T> scoreDtos, PlaygroundPrincipal principal) {
+            List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> gameIds = scoreDtos.stream().map(T::getGameId).collect(Collectors.toSet());
 
         ScrollPosition position = ScrollPosition.offset();
@@ -105,7 +105,8 @@ public abstract class AbstractStatisticController {
 
         boolean hasNext;
         do {
-            Window<Game> window = gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal);
+            Window<Game> window =
+                    gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
             for (Game game : window) {
                 GameGraphQLDto gameGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
                 gameGraphQLDto.setParticipationType(

@@ -16,6 +16,8 @@ public class GameFilterInputGraphQLDtoToQueryGameRequest
         queryGameRequest.setStartAfter(source.startAfter());
         queryGameRequest.setStartBefore(source.startBefore());
         queryGameRequest.setOrganizedByMe(source.organizedByMe());
+        queryGameRequest.setInvitedToMe(source.invitedToMe());
+        queryGameRequest.setMyGames(source.myGames());
         return queryGameRequest;
     }
 }

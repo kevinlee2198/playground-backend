@@ -22,6 +22,7 @@ import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -73,6 +74,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final LivestreamService livestreamService;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameEventPublisher gameEventPublisher;
+    private final GameInviteeResolver gameInviteeResolver;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -85,7 +87,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             ParticipantMetadataService participantMetadataService,
             LivestreamService livestreamService,
             GameOwnershipResolver gameOwnershipResolver,
-            GameEventPublisher gameEventPublisher) {
+            GameEventPublisher gameEventPublisher,
+            GameInviteeResolver gameInviteeResolver) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -96,6 +99,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.livestreamService = livestreamService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
+        this.gameInviteeResolver = gameInviteeResolver;
     }
 
     @Override
@@ -166,13 +170,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 .orElseThrow(() -> new ResourceNotFoundException("player", "id", request.getPlayerId()));
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
+        var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
                 null,
                 PlaygroundResourceAction.CREATE,
-                individualParticipantEnricher(game, ownership, player));
+                individualParticipantEnricher(game, ownership, player, invitees));
 
         IndividualParticipant individualParticipant = new IndividualParticipant();
         individualParticipant.setPlayer(player);
@@ -193,13 +198,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
+        var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
                 null,
                 PlaygroundResourceAction.CREATE,
-                teamInstanceEnricher(game, ownership, null));
+                teamInstanceEnricher(game, ownership, null, invitees));
 
         TeamInstance teamInstanceToSave = createTeamInstanceFromRequest(request, game);
         TeamInstance saved = teamInstanceRepository.save(teamInstanceToSave);
@@ -225,13 +231,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
+        var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
                 null,
                 PlaygroundResourceAction.CREATE,
-                teamInstanceEnricher(game, ownership, null));
+                teamInstanceEnricher(game, ownership, null, invitees));
 
         List<TeamInstance> teamInstancesToSave = requests.stream()
                 .map(r -> createTeamInstanceFromRequest(r, game))
@@ -252,13 +259,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Game game = teamInstance.getGame();
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
+        var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
                 PlaygroundResourceAction.UPDATE,
-                teamInstanceEnricher(game, ownership, null));
+                teamInstanceEnricher(game, ownership, null, invitees));
 
         updateTeamInstanceFields(request, teamInstance);
         callIfNotOmitted(request.getMetadata(), metadataInput -> {
@@ -289,10 +297,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 .findWithGameByIdIn(ids, s.position(), s.limit(), s.sort())
                 .getContent();
 
-        Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
-        for (TeamInstance ti : teamInstances) {
-            ownershipMap.computeIfAbsent(ti.getGame().getId(), gameOwnershipResolver::resolve);
-        }
+        var authCtx = buildBatchAuthContext(teamInstances, ti -> ti.getGame().getId());
 
         assertBatchPermitted(
                 permissionService,
@@ -301,7 +306,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 teamInstances,
                 PlaygroundResourceAction.UPDATE,
                 ti -> teamInstanceEnricher(
-                        ti.getGame(), ownershipMap.get(ti.getGame().getId()), null),
+                        ti.getGame(),
+                        authCtx.ownershipByGameId().get(ti.getGame().getId()),
+                        null,
+                        authCtx.inviteesByGameId().get(ti.getGame().getId())),
                 "User cannot update all requested team instances. Batch operations require authorization for every item.");
 
         Map<Long, TeamInstance> teamInstanceMap =
@@ -367,6 +375,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         new ResourceNotFoundException(INDIVIDUAL_PARTICIPANT_RESOURCE_NAME, "id", request.getId()));
         var ownership =
                 gameOwnershipResolver.resolve(individualParticipant.getGame().getId());
+        var invitees =
+                gameInviteeResolver.resolve(individualParticipant.getGame().getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
@@ -374,7 +384,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 individualParticipant,
                 PlaygroundResourceAction.UPDATE,
                 individualParticipantEnricher(
-                        individualParticipant.getGame(), ownership, individualParticipant.getPlayer()));
+                        individualParticipant.getGame(), ownership, individualParticipant.getPlayer(), invitees));
         callIfNotOmitted(request.getMetadata(), metadataInput -> {
             participantMetadataService.updateIndividualMetadata(
                     individualParticipant.getId(),
@@ -402,10 +412,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 .findWithPlayerAndGameByIdIn(ids, s.position(), s.limit(), s.sort())
                 .getContent();
 
-        Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
-        for (IndividualParticipant ip : individualParticipants) {
-            ownershipMap.computeIfAbsent(ip.getGame().getId(), gameOwnershipResolver::resolve);
-        }
+        var authCtx =
+                buildBatchAuthContext(individualParticipants, ip -> ip.getGame().getId());
 
         assertBatchPermitted(
                 permissionService,
@@ -414,7 +422,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 individualParticipants,
                 PlaygroundResourceAction.UPDATE,
                 ip -> individualParticipantEnricher(
-                        ip.getGame(), ownershipMap.get(ip.getGame().getId()), ip.getPlayer()),
+                        ip.getGame(),
+                        authCtx.ownershipByGameId().get(ip.getGame().getId()),
+                        ip.getPlayer(),
+                        authCtx.inviteesByGameId().get(ip.getGame().getId())),
                 "User cannot update all requested individual participants. Batch operations require authorization for every item.");
 
         Map<Long, IndividualParticipant> participantMap = individualParticipants.stream()
@@ -453,13 +464,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Player player = participant.getPlayer();
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
+        var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
                 participant,
                 PlaygroundResourceAction.DELETE,
-                individualParticipantEnricher(game, ownership, player));
+                individualParticipantEnricher(game, ownership, player, invitees));
 
         Long deletedParticipantId = participant.getId();
         individualParticipantRepository.delete(participant);
@@ -482,10 +494,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 .findWithPlayerAndGameByIdIn(ids, s.position(), s.limit(), s.sort())
                 .getContent();
 
-        Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
-        for (IndividualParticipant ip : participants) {
-            ownershipMap.computeIfAbsent(ip.getGame().getId(), gameOwnershipResolver::resolve);
-        }
+        var authCtx = buildBatchAuthContext(participants, ip -> ip.getGame().getId());
 
         assertBatchPermitted(
                 permissionService,
@@ -494,7 +503,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 participants,
                 PlaygroundResourceAction.DELETE,
                 ip -> individualParticipantEnricher(
-                        ip.getGame(), ownershipMap.get(ip.getGame().getId()), ip.getPlayer()),
+                        ip.getGame(),
+                        authCtx.ownershipByGameId().get(ip.getGame().getId()),
+                        ip.getPlayer(),
+                        authCtx.inviteesByGameId().get(ip.getGame().getId())),
                 "User cannot delete all requested individual participants. Batch operations require authorization for every item.");
 
         participants.forEach(participant -> {
@@ -526,13 +538,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Game game = teamInstance.getGame();
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
+        var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
                 PlaygroundResourceAction.DELETE,
-                teamInstanceEnricher(game, ownership, null));
+                teamInstanceEnricher(game, ownership, null, invitees));
 
         teamInstance.getPlayers().forEach(player -> {
             if (player.getPlaygroundUser() != null) {
@@ -555,10 +568,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 .findWithGameAndPlayersAndUsersByIdIn(ids, s.position(), s.limit(), s.sort())
                 .getContent();
 
-        Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
-        for (TeamInstance ti : teamInstances) {
-            ownershipMap.computeIfAbsent(ti.getGame().getId(), gameOwnershipResolver::resolve);
-        }
+        var authCtx = buildBatchAuthContext(teamInstances, ti -> ti.getGame().getId());
 
         assertBatchPermitted(
                 permissionService,
@@ -567,7 +577,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 teamInstances,
                 PlaygroundResourceAction.DELETE,
                 ti -> teamInstanceEnricher(
-                        ti.getGame(), ownershipMap.get(ti.getGame().getId()), null),
+                        ti.getGame(),
+                        authCtx.ownershipByGameId().get(ti.getGame().getId()),
+                        null,
+                        authCtx.inviteesByGameId().get(ti.getGame().getId())),
                 "User cannot delete all requested team instances. Batch operations require authorization for every item.");
 
         teamInstances.forEach(teamInstance -> {
@@ -738,18 +751,37 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Game game = teamInstance.getGame();
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
+        var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 principal,
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
                 action,
-                teamInstanceEnricher(game, ownership, teamInstance));
+                teamInstanceEnricher(game, ownership, teamInstance, invitees));
         return teamInstance;
     }
 
+    private record BatchAuthContext(
+            Map<Long, GameOwnershipResolver.GameOwnership> ownershipByGameId,
+            Map<Long, GameInviteeResolver.GameInvitees> inviteesByGameId) {}
+
+    private <T> BatchAuthContext buildBatchAuthContext(List<T> entities, Function<T, Long> gameIdExtractor) {
+        Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
+        Map<Long, GameInviteeResolver.GameInvitees> inviteeMap = new HashMap<>();
+        for (T entity : entities) {
+            Long gameId = gameIdExtractor.apply(entity);
+            ownershipMap.computeIfAbsent(gameId, gameOwnershipResolver::resolve);
+            inviteeMap.computeIfAbsent(gameId, gameInviteeResolver::resolve);
+        }
+        return new BatchAuthContext(ownershipMap, inviteeMap);
+    }
+
     private ResourceAttributeEnricher teamInstanceEnricher(
-            Game game, GameOwnershipResolver.GameOwnership ownership, TeamInstance teamInstance) {
+            Game game,
+            GameOwnershipResolver.GameOwnership ownership,
+            TeamInstance teamInstance,
+            GameInviteeResolver.GameInvitees invitees) {
         List<String> memberUserIds = null;
         if (teamInstance != null) {
             memberUserIds = teamInstance.getPlayers().stream()
@@ -758,16 +790,29 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     .toList();
         }
         return ResourceAttributeEnrichers.teamInstanceContext(
-                ownership.ownerId(), ownership.editorIds(), game.getVisibility(), memberUserIds);
+                ownership.ownerId(),
+                ownership.editorIds(),
+                game.getVisibility(),
+                memberUserIds,
+                invitees.pendingInviteeIds(),
+                invitees.acceptedInviteeIds());
     }
 
     private ResourceAttributeEnricher individualParticipantEnricher(
-            Game game, GameOwnershipResolver.GameOwnership ownership, Player participantPlayer) {
+            Game game,
+            GameOwnershipResolver.GameOwnership ownership,
+            Player participantPlayer,
+            GameInviteeResolver.GameInvitees invitees) {
         String participantUserId = null;
         if (participantPlayer != null && participantPlayer.getPlaygroundUser() != null) {
             participantUserId = participantPlayer.getPlaygroundUser().getId();
         }
         return ResourceAttributeEnrichers.individualParticipantContext(
-                ownership.ownerId(), ownership.editorIds(), game.getVisibility(), participantUserId);
+                ownership.ownerId(),
+                ownership.editorIds(),
+                game.getVisibility(),
+                participantUserId,
+                invitees.pendingInviteeIds(),
+                invitees.acceptedInviteeIds());
     }
 }

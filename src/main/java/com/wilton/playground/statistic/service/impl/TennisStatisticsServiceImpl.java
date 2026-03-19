@@ -74,16 +74,20 @@ public class TennisStatisticsServiceImpl extends AbstractStatisticService<Tennis
 
     @Override
     @Transactional
-    public TennisStatistics saveStatistics(TennisStatisticsSaveRequest request, PlaygroundPrincipal principal) {
-        List<TennisStatistics> toSave = super.convertSaveRequestsToEntities(Set.of(request), principal);
+    public TennisStatistics saveStatistics(
+            TennisStatisticsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        List<TennisStatistics> toSave =
+                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
         return tennisStatisticsRepository.save(toSave.getFirst());
     }
 
     @Override
     @Transactional
     public List<TennisStatistics> saveStatisticsBulk(
-            Set<TennisStatisticsSaveRequest> requests, PlaygroundPrincipal principal) {
-        List<TennisStatistics> toSave = super.convertSaveRequestsToEntities(requests, principal);
+            Set<TennisStatisticsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<TennisStatistics> toSave = super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
         return tennisStatisticsRepository.saveAll(toSave);
     }
 

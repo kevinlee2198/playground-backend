@@ -35,14 +35,17 @@ public interface GameService {
     Game getGameStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
     /**
-     * Get games from IDs
+     * Get games from IDs, applying visibility-based authorization filtering.
+     * PRIVATE games are excluded unless the viewer is a manager, participant, or invitee.
      *
      * @param ids game IDs
      * @param scrollable scrollable
      * @param principal the user making the request
-     * @return games of interest
+     * @param blockedUserContext blocked user context for the current request
+     * @return games of interest (filtered by authorization)
      */
-    Window<Game> getGames(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<Game> getGames(
+            Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
     Window<Game> getGames(
             QueryGameRequest request,

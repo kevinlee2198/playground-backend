@@ -76,16 +76,23 @@ public class FootballDefensiveStatsServiceImpl
 
     @Override
     @Transactional
-    public FootballDefensiveStats saveStats(FootballDefensiveStatsSaveRequest request, PlaygroundPrincipal principal) {
-        List<FootballDefensiveStats> toSave = super.convertSaveRequestsToEntities(Set.of(request), principal);
+    public FootballDefensiveStats saveStats(
+            FootballDefensiveStatsSaveRequest request,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<FootballDefensiveStats> toSave =
+                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
         return repository.save(toSave.getFirst());
     }
 
     @Override
     @Transactional
     public List<FootballDefensiveStats> saveStatsBulk(
-            Set<FootballDefensiveStatsSaveRequest> requests, PlaygroundPrincipal principal) {
-        List<FootballDefensiveStats> toSave = super.convertSaveRequestsToEntities(requests, principal);
+            Set<FootballDefensiveStatsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<FootballDefensiveStats> toSave =
+                super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
         return repository.saveAll(toSave);
     }
 

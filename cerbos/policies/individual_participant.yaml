@@ -29,6 +29,16 @@ resourcePolicy:
         match:
           expr: request.resource.attr.game_visibility == "PUBLIC"
 
+    # Accepted invitees can self-join PROTECTED and PRIVATE games
+    - actions:
+        - create
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_accepted_invitee
+      condition:
+        match:
+          expr: request.resource.attr.game_visibility in ["PROTECTED", "PRIVATE"]
+
     - actions:
         - update
       effect: EFFECT_ALLOW

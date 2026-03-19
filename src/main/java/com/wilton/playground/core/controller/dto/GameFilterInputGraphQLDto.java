@@ -10,4 +10,6 @@ public record GameFilterInputGraphQLDto(
         Instant startBefore,
         SportType sportType,
         GameStatus gameStatus,
-        Boolean organizedByMe) {}
+        Boolean organizedByMe,
+        Boolean invitedToMe,
+        Boolean myGames) {}
