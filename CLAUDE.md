@@ -61,6 +61,7 @@ Each module follows: `controller → service → repository → domain`
 - **Authorization**: Cerbos ABAC policies in `cerbos/policies/` directory
 - **Authentication**: Keycloak OAuth2 with JWT Bearer tokens
 - **Logging**: Use `org.slf4j.Logger` via `LoggerFactory.getLogger(ClassName.class)`
+- **Constructor injection**: All Spring beans (`@Service`, `@Component`, `@Controller`, etc.) with constructor dependencies must have `@Autowired` annotated above the constructor
 - **Imports**: Never import `*`
 - **`Collectors.toMap` and nulls**: `Collectors.toMap` throws NPE on null values. Use `HashMap` with imperative loop when values may be null (e.g., batch mappings where auth filtering can remove entities).
 - **Repository queries**: Prefer Spring Data JPA auto-generated queries from method names over `@Query` annotations. Only use `@Query` when the derived query cannot express the logic (e.g., native SQL, complex joins, aggregations).

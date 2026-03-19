@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
@@ -129,6 +130,7 @@ public class FriendsActivityFeedServiceImpl implements FriendsActivityFeedServic
             WHERE rn <= 10
             """;
 
+    @Autowired
     public FriendsActivityFeedServiceImpl(
             EntityManager entityManager, GameRepository gameRepository, PlayerRepository playerRepository) {
         this.entityManager = entityManager;

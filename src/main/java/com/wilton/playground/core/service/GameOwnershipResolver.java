@@ -5,6 +5,7 @@ import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GameOwnershipResolver {
     private final GameMemberRepository gameMemberRepository;
 
+    @Autowired
     public GameOwnershipResolver(GameMemberRepository gameMemberRepository) {
         this.gameMemberRepository = gameMemberRepository;
     }

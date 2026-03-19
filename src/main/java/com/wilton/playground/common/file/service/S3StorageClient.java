@@ -3,6 +3,7 @@ package com.wilton.playground.common.file.service;
 import com.wilton.playground.configuration.PlaygroundConfigurationProperties;
 import com.wilton.playground.configuration.ResourceStorageProperties;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -24,6 +25,7 @@ public class S3StorageClient {
     private final S3Presigner presigner;
     private final ResourceStorageProperties.S3 s3Properties;
 
+    @Autowired
     public S3StorageClient(
             S3Client s3Client, S3Presigner presigner, PlaygroundConfigurationProperties configProperties) {
         this.s3Client = s3Client;
