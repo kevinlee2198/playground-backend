@@ -26,9 +26,6 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -97,9 +94,7 @@ public class GameNotificationListener {
         }
 
         Window<PlaygroundUser> playgroundUsers = playgroundUserService.getUsersFromPlayerIds(
-                playerIds,
-                new Scrollable(ScrollPosition.offset(), Limit.of(playerIds.size()), Sort.unsorted()),
-                SecurityUtil.getSystemUser());
+                playerIds, Scrollable.ofSize(playerIds.size()), SecurityUtil.getSystemUser());
 
         sendNotificationsToUsers(game, playgroundUsers);
     }
@@ -111,9 +106,7 @@ public class GameNotificationListener {
                 .collect(Collectors.toSet());
 
         Window<PlaygroundUser> playgroundUsers = playgroundUserService.getUsersFromPlayerIds(
-                playerIds,
-                new Scrollable(ScrollPosition.offset(), Limit.of(playerIds.size()), Sort.unsorted()),
-                SecurityUtil.getSystemUser());
+                playerIds, Scrollable.ofSize(playerIds.size()), SecurityUtil.getSystemUser());
 
         sendNotificationsToUsers(game, playgroundUsers);
     }

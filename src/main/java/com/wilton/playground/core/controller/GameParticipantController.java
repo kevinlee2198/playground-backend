@@ -118,7 +118,7 @@ public class GameParticipantController {
     @SchemaMapping(typeName = "Game", field = "participants")
     public Window<GameParticipantGraphQLDto> participants(
             GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
 
@@ -463,7 +463,7 @@ public class GameParticipantController {
 
     private Map<Long, SportType> getSportTypes(
             Set<Long> gameIds, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(gameIds.size()), Sort.by("id"));
+        Scrollable scrollable = Scrollable.ofSize(gameIds.size());
         Window<Game> games = gameService.getGames(gameIds, scrollable, principal, blockedUserContext);
         return games.getContent().stream().collect(Collectors.toMap(Game::getId, Game::getSportType));
     }
@@ -480,9 +480,7 @@ public class GameParticipantController {
         Set<Long> playerIds = individualParticipants.stream()
                 .map(IndividualParticipantGraphQLDto::getPlayerId)
                 .collect(Collectors.toSet());
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<Long, IndividualParticipantGraphQLDto> individualParticipantByPlayerId = individualParticipants.stream()
                 .collect(Collectors.toMap(IndividualParticipantGraphQLDto::getPlayerId, Function.identity()));
@@ -490,8 +488,7 @@ public class GameParticipantController {
 
         boolean hasNext;
         do {
-            Window<Player> window =
-                    playerService.getPlayers(playerIds, new Scrollable(position, limit, sort), principal);
+            Window<Player> window = playerService.getPlayers(playerIds, scrollable, principal);
             for (Player player : window) {
                 PlayerGraphQLDto playerGraphQLDto = conversionService.convert(player, PlayerGraphQLDto.class);
                 response.put(individualParticipantByPlayerId.get(player.getId()), playerGraphQLDto);
@@ -499,7 +496,7 @@ public class GameParticipantController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 
@@ -523,8 +520,7 @@ public class GameParticipantController {
                     List<Long> ids = instancesForSport.stream()
                             .map(TeamInstanceGraphQLDto::getId)
                             .toList();
-                    Scrollable scrollable =
-                            new Scrollable(ScrollPosition.offset(), Limit.of(ids.size()), Sort.by("id"));
+                    Scrollable scrollable = Scrollable.ofSize(ids.size());
                     Map<Long, TeamParticipantMetadataEntity> metadataById =
                             participantMetadataService.getTeamMetadata(ids, sportType, scrollable).getContent().stream()
                                     .collect(Collectors.toMap(
@@ -547,8 +543,7 @@ public class GameParticipantController {
                     List<Long> ids = participantsForSport.stream()
                             .map(IndividualParticipantGraphQLDto::getId)
                             .toList();
-                    Scrollable scrollable =
-                            new Scrollable(ScrollPosition.offset(), Limit.of(ids.size()), Sort.by("id"));
+                    Scrollable scrollable = Scrollable.ofSize(ids.size());
                     Map<Long, IndividualParticipantMetadataEntity> metadataById =
                             participantMetadataService
                                     .getIndividualMetadata(ids, sportType, scrollable)

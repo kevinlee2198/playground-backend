@@ -71,7 +71,7 @@ public class BaseballFieldingStatsController extends AbstractStatisticController
         }
 
         Sort sortObj = buildSort(sort);
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Window<BaseballFieldingStats> stats = baseballFieldingStatsService.getStats(

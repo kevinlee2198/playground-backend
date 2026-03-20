@@ -220,7 +220,7 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional
     public int cleanupStaleResources(Instant threshold) {
-        ScrollPosition scrollPosition = ScrollPosition.offset();
+        ScrollPosition scrollPosition = ScrollPosition.keyset();
         Limit limit = Limit.of(1_000);
         Sort sort = Sort.by("id");
         int numDeleted = 0;
@@ -269,7 +269,7 @@ public class ResourceServiceImpl implements ResourceService {
                 };
 
         if (finalSpec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
         return resourceMetadataRepository.findBy(

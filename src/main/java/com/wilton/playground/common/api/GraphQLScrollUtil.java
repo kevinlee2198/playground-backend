@@ -30,23 +30,10 @@ public final class GraphQLScrollUtil {
     }
 
     /**
-     * Returns the scroll position from the subrange, defaulting to offset-based pagination.
-     *
-     * <p>Use this for queries that use offset-based pagination (most standard queries).
-     *
-     * @param subrange the GraphQL scroll subrange containing cursor information
-     * @return the scroll position, defaulting to offset-based if not specified
-     */
-    public static ScrollPosition defaultScrollPosition(ScrollSubrange subrange) {
-        return subrange.position().orElse(ScrollPosition.offset());
-    }
-
-    /**
      * Returns the scroll position from the subrange, defaulting to keyset-based pagination.
      *
-     * <p>Use this for queries that use keyset pagination with native queries (e.g., pg_trgm
-     * similarity search, geospatial queries). Keyset pagination provides O(1) performance for deep
-     * pagination compared to offset's O(n).
+     * <p>Keyset pagination provides O(1) performance for deep pagination compared to offset's O(n).
+     * All queries in this codebase use keyset pagination.
      *
      * @param subrange the GraphQL scroll subrange containing cursor information
      * @return the scroll position, defaulting to keyset-based if not specified

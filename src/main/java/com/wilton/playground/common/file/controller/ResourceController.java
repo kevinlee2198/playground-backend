@@ -131,7 +131,7 @@ public class ResourceController {
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
 
@@ -212,14 +212,11 @@ public class ResourceController {
 
     private void fetchResourcesByOwners(
             ResourceOwnerType ownerType, Set<String> ownerIds, Map<String, List<ResourceGraphQLDto>> resourcesByOwner) {
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         boolean hasNext;
         do {
-            Window<ResourceMetadata> window =
-                    resourceService.getResourcesByOwners(ownerType, ownerIds, new Scrollable(position, limit, sort));
+            Window<ResourceMetadata> window = resourceService.getResourcesByOwners(ownerType, ownerIds, scrollable);
 
             for (ResourceMetadata resource : window) {
                 ResourceGraphQLDto dto = conversionService.convert(resource, ResourceGraphQLDto.class);
@@ -230,7 +227,7 @@ public class ResourceController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
     }

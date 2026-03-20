@@ -72,8 +72,8 @@ public class FriendController {
             @Argument FriendshipFilterInput input,
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
-        Limit limit = Limit.of(subrange.count().orElse(20));
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id");
 
         return friendshipService
@@ -196,9 +196,7 @@ public class FriendController {
         if (principal == null) {
             return Map.of();
         }
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<UserGraphQLDto, FriendshipGraphQLDto> response = new HashMap<>();
         Map<String, UserGraphQLDto> usersById =
@@ -206,8 +204,7 @@ public class FriendController {
 
         boolean hasNext;
         do {
-            Window<Friendship> window = friendshipService.getFriendships(
-                    usersById.keySet(), new Scrollable(position, limit, sort), principal);
+            Window<Friendship> window = friendshipService.getFriendships(usersById.keySet(), scrollable, principal);
 
             for (Friendship friendship : window) {
                 String nonPrincipalUserId;
@@ -223,7 +220,7 @@ public class FriendController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 

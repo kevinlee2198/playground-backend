@@ -1,6 +1,5 @@
 package com.wilton.playground.notification.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
@@ -27,9 +26,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
@@ -75,9 +71,7 @@ public class ChatSubscriptionController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
         Map<Long, List<ChatEventGraphQLDto>> chatRoomIdToChatEvents = new HashMap<>();
@@ -89,8 +83,7 @@ public class ChatSubscriptionController {
 
         boolean hasNext;
         do {
-            Window<ChatRoom> window =
-                    chatRoomService.getChatRooms(roomIds, new Scrollable(position, limit, sort), principal);
+            Window<ChatRoom> window = chatRoomService.getChatRooms(roomIds, scrollable, principal);
             for (ChatRoom chatRoom : window) {
                 ChatRoomGraphQLDto chatRoomGraphQLDto = conversionService.convert(chatRoom, ChatRoomGraphQLDto.class);
                 List<ChatEventGraphQLDto> events = chatRoomIdToChatEvents.get(chatRoom.getId());
@@ -101,7 +94,7 @@ public class ChatSubscriptionController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
         return response;
@@ -117,9 +110,7 @@ public class ChatSubscriptionController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<Long, ChatMessageEventGraphQLDto> chatMessageEventByChatId = events.stream()
                 .collect(Collectors.toMap(ChatMessageEventGraphQLDto::getChatMessageId, Function.identity()));
@@ -127,8 +118,8 @@ public class ChatSubscriptionController {
 
         boolean hasNext;
         do {
-            Window<ChatMessage> window = chatMessageService.getChatMessages(
-                    messageIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
+            Window<ChatMessage> window =
+                    chatMessageService.getChatMessages(messageIds, scrollable, principal, blockedUserContext);
 
             for (ChatMessage chatMessage : window) {
                 ChatMessageGraphQLDto chatMessageGraphQLDto =
@@ -141,7 +132,7 @@ public class ChatSubscriptionController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 
@@ -156,9 +147,7 @@ public class ChatSubscriptionController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<ChatRoomMemberAddedEventGraphQLDto, ChatRoomMemberGraphQLDto> response = new HashMap<>();
         Map<Long, ChatRoomMemberAddedEventGraphQLDto> eventByChatRoomMemberId = chatEvents.stream()
@@ -167,8 +156,8 @@ public class ChatSubscriptionController {
 
         boolean hasNext;
         do {
-            Window<ChatRoomMember> window = chatRoomService.getChatRoomMembers(
-                    chatRoomMemberIds, new Scrollable(position, limit, sort), principal);
+            Window<ChatRoomMember> window =
+                    chatRoomService.getChatRoomMembers(chatRoomMemberIds, scrollable, principal);
 
             for (ChatRoomMember chatRoomMember : window) {
                 ChatRoomMemberAddedEventGraphQLDto event = eventByChatRoomMemberId.get(chatRoomMember.getId());
@@ -179,7 +168,7 @@ public class ChatSubscriptionController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
         return response;

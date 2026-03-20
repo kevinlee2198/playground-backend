@@ -20,8 +20,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 
@@ -46,9 +44,7 @@ public abstract class AbstractStatisticController {
             List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> playerIds = scoreDtos.stream().map(T::getPlayerId).collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<T, PlayerGraphQLDto> response = new HashMap<>();
         Map<Long, List<T>> playerIdToScoreDto = new HashMap<>();
@@ -60,8 +56,7 @@ public abstract class AbstractStatisticController {
 
         boolean hasNext;
         do {
-            Window<Player> window =
-                    playerService.getPlayers(playerIds, new Scrollable(position, limit, sort), principal);
+            Window<Player> window = playerService.getPlayers(playerIds, scrollable, principal);
             for (Player player : window) {
                 PlayerGraphQLDto playerGraphQLDto = conversionService.convert(player, PlayerGraphQLDto.class);
                 List<T> dtos = playerIdToScoreDto.get(player.getId());
@@ -72,7 +67,7 @@ public abstract class AbstractStatisticController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 
@@ -91,9 +86,7 @@ public abstract class AbstractStatisticController {
             List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> gameIds = scoreDtos.stream().map(T::getGameId).collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<T, GameGraphQLDto> response = new HashMap<>();
         Map<Long, List<T>> gameIdToScoreDto = new HashMap<>();
@@ -105,8 +98,7 @@ public abstract class AbstractStatisticController {
 
         boolean hasNext;
         do {
-            Window<Game> window =
-                    gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
+            Window<Game> window = gameService.getGames(gameIds, scrollable, principal, blockedUserContext);
             for (Game game : window) {
                 GameGraphQLDto gameGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
                 gameGraphQLDto.setParticipationType(
@@ -119,7 +111,7 @@ public abstract class AbstractStatisticController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 

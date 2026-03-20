@@ -71,7 +71,7 @@ public class FootballDefensiveStatsController extends AbstractStatisticControlle
         }
 
         Sort sortObj = buildSort(sort);
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Window<FootballDefensiveStats> stats = footballDefensiveStatsService.getStats(

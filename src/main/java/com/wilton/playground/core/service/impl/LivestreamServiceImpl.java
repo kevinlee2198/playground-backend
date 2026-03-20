@@ -96,7 +96,7 @@ public class LivestreamServiceImpl implements LivestreamService {
                 };
 
         if (finalSpec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
         return livestreamRepository.findBy(

@@ -228,7 +228,7 @@ public class GameServiceImpl implements GameService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
         if (ids.isEmpty()) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
         if (principal == null) {
@@ -248,7 +248,7 @@ public class GameServiceImpl implements GameService {
                 };
 
         if (finalSpec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
         return gameRepository.findBy(
@@ -291,7 +291,7 @@ public class GameServiceImpl implements GameService {
                 };
 
         if (finalSpec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
         return gameRepository.findBy(

@@ -99,7 +99,7 @@ public class ChatRoomController {
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
 
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
@@ -120,7 +120,7 @@ public class ChatRoomController {
 
     private Window<ChatRoomMemberGraphQLDto> getChatRoomMembers(
             Long roomId, ScrollSubrange subrange, PlaygroundPrincipal principal) {
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
 
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
@@ -140,9 +140,7 @@ public class ChatRoomController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<ChatMessageGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
         Map<Long, List<ChatMessageGraphQLDto>> chatMessageByChatRoom = new HashMap<>();
@@ -154,8 +152,7 @@ public class ChatRoomController {
 
         boolean hasNext;
         do {
-            Window<ChatRoom> window =
-                    chatRoomService.getChatRooms(roomIds, new Scrollable(position, limit, sort), principal);
+            Window<ChatRoom> window = chatRoomService.getChatRooms(roomIds, scrollable, principal);
 
             for (ChatRoom chatRoom : window) {
                 ChatRoomGraphQLDto chatRoomGraphQLDto = conversionService.convert(chatRoom, ChatRoomGraphQLDto.class);
@@ -167,7 +164,7 @@ public class ChatRoomController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
         return response;

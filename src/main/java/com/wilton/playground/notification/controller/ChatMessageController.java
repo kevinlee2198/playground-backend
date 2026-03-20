@@ -68,7 +68,7 @@ public class ChatMessageController {
 
     private Window<ChatMessageGraphQLDto> getChatRoomMessages(
             Long roomId, ScrollSubrange subrange, PlaygroundPrincipal principal) {
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
 
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
@@ -102,9 +102,7 @@ public class ChatMessageController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         // The key is the child msg, the value is the parent
         Map<T, UserChatMessageGraphQLDto> response = new HashMap<>();
@@ -119,8 +117,8 @@ public class ChatMessageController {
 
         boolean hasNext;
         do {
-            Window<ChatMessage> window = chatMessageService.getChatMessages(
-                    replyToIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
+            Window<ChatMessage> window =
+                    chatMessageService.getChatMessages(replyToIds, scrollable, principal, blockedUserContext);
 
             for (ChatMessage replyChatMessage : window) {
                 ChatMessageGraphQLDto converted =
@@ -135,7 +133,7 @@ public class ChatMessageController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
         return response;

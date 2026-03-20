@@ -205,7 +205,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                 pickleballTeamMetadataRepository
                         .findByIdIn(teamInstanceIds, scrollable.position(), scrollable.limit(), scrollable.sort())
                         .map(m -> m);
-            default -> Window.from(List.of(), i -> ScrollPosition.offset());
+            default -> Window.from(List.of(), i -> ScrollPosition.keyset());
         };
     }
 
@@ -229,7 +229,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                         .findByIdIn(
                                 individualParticipantIds, scrollable.position(), scrollable.limit(), scrollable.sort())
                         .map(m -> m);
-            default -> Window.from(List.of(), i -> ScrollPosition.offset());
+            default -> Window.from(List.of(), i -> ScrollPosition.keyset());
         };
     }
 

@@ -71,7 +71,7 @@ public class PickleballStatisticsController extends AbstractStatisticController 
         }
 
         Sort sortObj = buildSort(sort);
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Window<PickleballStatistics> statistics = pickleballStatisticsService.getStatistics(

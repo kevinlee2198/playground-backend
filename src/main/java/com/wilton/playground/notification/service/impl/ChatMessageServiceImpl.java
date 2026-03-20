@@ -169,7 +169,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 };
 
         if (finalSpec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
         return chatMessageRepository.findBy(
