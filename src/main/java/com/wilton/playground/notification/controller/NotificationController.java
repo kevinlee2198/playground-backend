@@ -74,15 +74,13 @@ public class NotificationController {
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public Window<NotificationGraphQLDto> notifications(
-            ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+            ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Sort sort = Sort.by("createdDate").descending();
         ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
-        Window<Notification> notifications = notificationService.getNotifications(
-                new Scrollable(position, limit, sort), principal, blockedUserContext);
+        Window<Notification> notifications =
+                notificationService.getNotifications(new Scrollable(position, limit, sort), principal);
         return notifications.map(notification -> conversionService.convert(notification, NotificationGraphQLDto.class));
     }
 

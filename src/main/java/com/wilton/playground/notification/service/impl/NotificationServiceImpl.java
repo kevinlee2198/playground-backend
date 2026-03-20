@@ -5,9 +5,7 @@ import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.repository.NotificationRepository;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
@@ -29,53 +27,16 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Notification> getNotifications(
-            Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        Window<Notification> window = notificationRepository.findByUser_Id(
+    public Window<Notification> getNotifications(Scrollable scrollable, PlaygroundPrincipal principal) {
+        return notificationRepository.findByUser_Id(
                 principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
-        return filterBlockedNotifications(window, BlockedUserContext.orEmpty(blockedUserContext));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Notification> getNotifications(
-            Set<Long> ids,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
-        Window<Notification> window = notificationRepository.findByIdInAndUser_Id(
+    public Window<Notification> getNotifications(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
+        return notificationRepository.findByIdInAndUser_Id(
                 ids, principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
-        return filterBlockedNotifications(window, BlockedUserContext.orEmpty(blockedUserContext));
-    }
-
-    private Window<Notification> filterBlockedNotifications(
-            Window<Notification> window, BlockedUserContext blockedUserContext) {
-        List<Notification> filtered = window.getContent().stream()
-                .filter(notification -> !isFromBlockedUser(notification, blockedUserContext))
-                .toList();
-        return Window.from(filtered, window::positionAt, window.hasNext());
-    }
-
-    private boolean isFromBlockedUser(Notification notification, BlockedUserContext blockedUserContext) {
-        Map<String, Object> tokenMap = notification.getTokenMap();
-        if (tokenMap == null) {
-            return false;
-        }
-        return switch (notification.getTemplate()) {
-            case FRIEND_REQUEST_RECEIVED -> {
-                Object senderId = tokenMap.get("senderId");
-                yield senderId instanceof String s && blockedUserContext.isBlocked(s);
-            }
-            case FRIEND_REQUEST_ACCEPTED -> {
-                Object accepterId = tokenMap.get("accepterId");
-                yield accepterId instanceof String s && blockedUserContext.isBlocked(s);
-            }
-            case GAME_STARTED -> false;
-            case GAME_INVITATION_RECEIVED -> {
-                Object inviterId = tokenMap.get("inviterId");
-                yield inviterId instanceof String s && blockedUserContext.isBlocked(s);
-            }
-        };
     }
 
     @Override

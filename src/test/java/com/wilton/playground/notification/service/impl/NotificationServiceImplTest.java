@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.service.impl;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -9,7 +9,6 @@ import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.repository.NotificationRepository;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,104 +31,33 @@ class NotificationServiceImplTest {
     @Mock
     private NotificationRepository notificationRepository;
 
-    @Mock
-    private BlockedUserContext blockedUserContext;
-
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new NotificationServiceImpl(notificationRepository);
     }
 
-    // -------------------------------------------------------------------------
-    // getNotifications (no id filter)
-    // -------------------------------------------------------------------------
-
     @Nested
     class GetNotifications {
 
         @Test
-        void filtersOutFriendRequestReceivedFromBlockedUser() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            Notification blocked =
-                    createNotification(NotificationTemplate.FRIEND_REQUEST_RECEIVED, Map.of("senderId", "user-b"));
-            Notification allowed =
-                    createNotification(NotificationTemplate.FRIEND_REQUEST_RECEIVED, Map.of("senderId", "user-c"));
-
-            Window<Notification> window = Window.from(List.of(blocked, allowed), i -> ScrollPosition.offset(), false);
-            when(notificationRepository.findByUser_Id(any(), any(), any(), any()))
-                    .thenReturn(window);
-            when(blockedUserContext.isBlocked("user-b")).thenReturn(true);
-            when(blockedUserContext.isBlocked("user-c")).thenReturn(false);
-
-            Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.unsorted());
-            Window<Notification> result = service.getNotifications(scrollable, principal, blockedUserContext);
-
-            assertEquals(1, result.getContent().size());
-            assertEquals(allowed, result.getContent().get(0));
-        }
-
-        @Test
-        void filtersOutFriendRequestAcceptedFromBlockedUser() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            Notification blocked =
-                    createNotification(NotificationTemplate.FRIEND_REQUEST_ACCEPTED, Map.of("accepterId", "user-b"));
-            Notification allowed =
-                    createNotification(NotificationTemplate.FRIEND_REQUEST_ACCEPTED, Map.of("accepterId", "user-c"));
-
-            Window<Notification> window = Window.from(List.of(blocked, allowed), i -> ScrollPosition.offset(), false);
-            when(notificationRepository.findByUser_Id(any(), any(), any(), any()))
-                    .thenReturn(window);
-            when(blockedUserContext.isBlocked("user-b")).thenReturn(true);
-            when(blockedUserContext.isBlocked("user-c")).thenReturn(false);
-
-            Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.unsorted());
-            Window<Notification> result = service.getNotifications(scrollable, principal, blockedUserContext);
-
-            assertEquals(1, result.getContent().size());
-            assertEquals(allowed, result.getContent().get(0));
-        }
-
-        @Test
-        void doesNotFilterGameStartedNotifications() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            Notification gameStarted = createNotification(NotificationTemplate.GAME_STARTED, Map.of("gameId", 42L));
-
-            Window<Notification> window = Window.from(List.of(gameStarted), i -> ScrollPosition.offset(), false);
-            when(notificationRepository.findByUser_Id(any(), any(), any(), any()))
-                    .thenReturn(window);
-
-            Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.unsorted());
-            Window<Notification> result = service.getNotifications(scrollable, principal, blockedUserContext);
-
-            assertEquals(1, result.getContent().size());
-            assertEquals(gameStarted, result.getContent().get(0));
-        }
-
-        @Test
-        void noBlockedUsers_returnsAllNotifications() {
+        void returnsAllNotifications() {
             PlaygroundPrincipal principal = createPrincipal("user-a");
             Notification n1 =
                     createNotification(NotificationTemplate.FRIEND_REQUEST_RECEIVED, Map.of("senderId", "user-b"));
-            Notification n2 =
-                    createNotification(NotificationTemplate.FRIEND_REQUEST_ACCEPTED, Map.of("accepterId", "user-c"));
-            Notification n3 = createNotification(NotificationTemplate.GAME_STARTED, Map.of("gameId", 1L));
+            Notification n2 = createNotification(NotificationTemplate.GAME_STARTED, Map.of("gameId", 1L));
 
-            Window<Notification> window = Window.from(List.of(n1, n2, n3), i -> ScrollPosition.offset(), false);
+            Window<Notification> window = Window.from(List.of(n1, n2), i -> ScrollPosition.offset(), false);
             when(notificationRepository.findByUser_Id(any(), any(), any(), any()))
                     .thenReturn(window);
-            when(blockedUserContext.isBlocked(any())).thenReturn(false);
 
             Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.unsorted());
-            Window<Notification> result = service.getNotifications(scrollable, principal, blockedUserContext);
+            Window<Notification> result = service.getNotifications(scrollable, principal);
 
-            assertEquals(3, result.getContent().size());
+            assertThat(result.getContent()).hasSize(2);
+            assertThat(result.getContent()).containsExactly(n1, n2);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Helper methods
-    // -------------------------------------------------------------------------
 
     private PlaygroundPrincipal createPrincipal(String userId) {
         return new PlaygroundPrincipal(

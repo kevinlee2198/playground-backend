@@ -3,17 +3,14 @@ package com.wilton.playground.notification.service;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.List;
 import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface NotificationService {
-    Window<Notification> getNotifications(
-            Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
+    Window<Notification> getNotifications(Scrollable scrollable, PlaygroundPrincipal principal);
 
-    Window<Notification> getNotifications(
-            Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
+    Window<Notification> getNotifications(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
      * Marks notifications as read

@@ -9,7 +9,6 @@ import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,9 +58,7 @@ public class NotificationSubscriptionController {
 
     @BatchMapping(typeName = "NotificationEvent", field = "notification")
     public Map<NotificationEventGraphQLDto, NotificationGraphQLDto> notification(
-            List<NotificationEventGraphQLDto> notificationEvents,
-            @ContextValue PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+            List<NotificationEventGraphQLDto> notificationEvents, @ContextValue PlaygroundPrincipal principal) {
         Set<Long> notificationIds = notificationEvents.stream()
                 .map(NotificationEventGraphQLDto::getNotificationId)
                 .filter(Objects::nonNull)
@@ -79,7 +76,7 @@ public class NotificationSubscriptionController {
         boolean hasNext;
         do {
             Window<Notification> window = notificationService.getNotifications(
-                    notificationIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
+                    notificationIds, new Scrollable(position, limit, sort), principal);
 
             for (Notification notification : window) {
                 NotificationGraphQLDto notificationGraphQLDto =

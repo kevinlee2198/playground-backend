@@ -461,7 +461,7 @@ This section documents the **exact behavior** for every query and nested field w
 #### Notification & Subscription Queries
 
 **`notifications`** — User notifications
-- **Behavior:** **Hidden** — notifications referencing blocked users (friend request received/accepted) are silently excluded. Game started notifications are unaffected (no user reference).
+- **Behavior:** **Unaffected** — all notifications are returned. Blocking is enforced at creation time: mutations that trigger notifications (`sendFriendRequest`, `acceptFriendRequest`, `sendGameInvitation`) already reject blocked users, so notifications from blocked users cannot be created.
 
 **`chatEvents` subscription** — Chat event stream
 - **Behavior:** **No blocking check.** Events from blocked users in shared chat rooms are still delivered.
@@ -524,7 +524,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `addChatRoomMember` | **Unaffected** — blocked users can be added |
 | `friendships(...)` | **Filtered** — BLOCKED excluded by default; only returned when filtering `status: BLOCKED` |
 | `sendGameInvitation` | **Blocked** — returns `UserBlockedError` via result union (bidirectional) |
-| `notifications` | **Hidden** — notifications from blocked users filtered out |
+| `notifications` | **Unaffected** — blocking enforced at creation time (mutations reject blocked users) |
 | `sendFriendRequest` | **Blocked** — returns `FriendshipAlreadyExistsError` (status `BLOCKED`) via result union |
 | `blockUser` | **Blocked** — returns `UserBlockedYouError` if target already blocked you, `SelfActionError` if self |
 | `unblockUser` | **Restricted** — `BlockNotFoundError` if no block exists, `UserBlockedYouError` if they blocked you |
