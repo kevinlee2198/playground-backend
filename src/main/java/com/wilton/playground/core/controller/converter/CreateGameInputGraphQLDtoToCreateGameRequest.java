@@ -5,12 +5,12 @@ import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
-import com.wilton.playground.core.service.dto.BaseballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
-import com.wilton.playground.core.service.dto.FootballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.PickleballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.TennisGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 

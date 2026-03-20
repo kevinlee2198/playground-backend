@@ -1,0 +1,84 @@
+package com.wilton.playground.core.domain.sport;
+
+import com.wilton.playground.common.core.ParticipationType;
+import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.core.domain.Game;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotNull;
+import java.util.Optional;
+
+/**
+ * Football-specific game metadata.
+ * Uses game_id as both PK and FK via @MapsId.
+ */
+@Entity
+@Table(name = "football_game_metadata")
+public final class FootballGameMetadata extends AbstractAuditingEntity<Long> implements GameMetadataEntity {
+
+    @Id
+    private Long id;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @MapsId
+    @JoinColumn(name = "game_id")
+    private Game game;
+
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(name = "format", updatable = false)
+    private FootballFormat format;
+
+    @Column(name = "periods")
+    private Integer periods;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public Game getGame() {
+        return game;
+    }
+
+    public void setGame(Game game) {
+        this.game = game;
+    }
+
+    public FootballFormat getFormat() {
+        return format;
+    }
+
+    public void setFormat(FootballFormat format) {
+        this.format = format;
+    }
+
+    @Override
+    public ParticipationType getParticipationType() {
+        return format.getParticipationType();
+    }
+
+    @Override
+    public Optional<Integer> getMaxTeamSize() {
+        return format.getMaxTeamSize();
+    }
+
+    public Integer getPeriods() {
+        return periods;
+    }
+
+    public void setPeriods(Integer periods) {
+        this.periods = periods;
+    }
+}

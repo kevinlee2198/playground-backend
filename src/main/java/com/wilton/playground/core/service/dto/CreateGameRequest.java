@@ -4,6 +4,7 @@ import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import java.time.Instant;
 
 public class CreateGameRequest {

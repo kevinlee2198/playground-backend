@@ -3,8 +3,8 @@ package com.wilton.playground.core.service;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameMetadataEntity;
-import com.wilton.playground.core.service.dto.GameMetadataRequest;
+import com.wilton.playground.core.domain.sport.GameMetadataEntity;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import java.util.Collection;
 import org.springframework.data.domain.Window;
 
