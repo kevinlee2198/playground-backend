@@ -32,7 +32,6 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
-import com.wilton.playground.notification.service.dto.event.ChatEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
@@ -61,8 +60,6 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ChatRoomServiceImpl implements ChatRoomService {
@@ -324,13 +321,13 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         ChatRoomMemberAddedEvent memberEvent = new ChatRoomMemberAddedEvent();
         memberEvent.setChatRoomId(chatRoomId);
         memberEvent.setCreatedDate(chatRoomMember.getCreatedDate());
-        broadcastChatMessageEvent(memberEvent);
+        chatEventPublisher.publishAfterCommit(memberEvent);
 
         ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
         messageEvent.setChatRoomId(chatRoomId);
         messageEvent.setChatMessageId(savedSystemMessage.getId());
         messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
-        broadcastChatMessageEvent(messageEvent);
+        chatEventPublisher.publishAfterCommit(messageEvent);
 
         return chatRoomMember;
     }
@@ -380,13 +377,13 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         memberEvent.setChatRoomId(chatRoomId);
         memberEvent.setCreatedDate(Instant.now());
         memberEvent.setUserId(userId);
-        broadcastChatMessageEvent(memberEvent);
+        chatEventPublisher.publishAfterCommit(memberEvent);
 
         ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
         messageEvent.setChatRoomId(chatRoomId);
         messageEvent.setChatMessageId(savedSystemMessage.getId());
         messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
-        broadcastChatMessageEvent(messageEvent);
+        chatEventPublisher.publishAfterCommit(messageEvent);
 
         return Optional.of(targetMember);
     }
@@ -505,13 +502,13 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         memberEvent.setChatRoomId(chatRoomId);
         memberEvent.setCreatedDate(Instant.now());
         memberEvent.setUserId(principal.id());
-        broadcastChatMessageEvent(memberEvent);
+        chatEventPublisher.publishAfterCommit(memberEvent);
 
         ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
         messageEvent.setChatRoomId(chatRoomId);
         messageEvent.setChatMessageId(savedSystemMessage.getId());
         messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
-        broadcastChatMessageEvent(messageEvent);
+        chatEventPublisher.publishAfterCommit(messageEvent);
     }
 
     @Override
@@ -536,14 +533,5 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         metadata.put("memberId", userId);
         systemMessage.setMetadata(metadata);
         return systemMessage;
-    }
-
-    private void broadcastChatMessageEvent(ChatEvent event) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                chatEventPublisher.publish(event);
-            }
-        });
     }
 }

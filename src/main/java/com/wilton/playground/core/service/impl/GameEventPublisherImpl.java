@@ -4,13 +4,23 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
 @Service
 public class GameEventPublisherImpl implements GameEventPublisher {
     private final Map<Long, Sinks.Many<GameSubscriptionEvent>> sinks = new ConcurrentHashMap<>();
+    private final ApplicationEventPublisher applicationEventPublisher;
+
+    @Autowired
+    public GameEventPublisherImpl(ApplicationEventPublisher applicationEventPublisher) {
+        this.applicationEventPublisher = applicationEventPublisher;
+    }
 
     @Override
     public Flux<GameSubscriptionEvent> subscribe(Long gameId) {
@@ -23,6 +33,17 @@ public class GameEventPublisherImpl implements GameEventPublisher {
         if (sink != null) {
             sink.tryEmitNext(event);
         }
+    }
+
+    @Override
+    public void publishAfterCommit(GameSubscriptionEvent event) {
+        applicationEventPublisher.publishEvent(event);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                publish(event);
+            }
+        });
     }
 
     private Sinks.Many<GameSubscriptionEvent> sink(Long gameId) {

@@ -10,8 +10,6 @@ import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.listener.dto.GameFinishedApplicationEvent;
-import com.wilton.playground.core.listener.dto.GameStartedApplicationEvent;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -23,17 +21,13 @@ import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class GameLifecycleServiceImpl implements GameLifecycleService {
 
     private final GameRepository gameRepository;
-    private final ApplicationEventPublisher publisher; // todo - switch the an external queue
     private final PermissionService permissionService;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameEventPublisher gameEventPublisher;
@@ -41,12 +35,10 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     @Autowired
     public GameLifecycleServiceImpl(
             GameRepository gameRepository,
-            ApplicationEventPublisher publisher,
             PermissionService permissionService,
             GameOwnershipResolver gameOwnershipResolver,
             GameEventPublisher gameEventPublisher) {
         this.gameRepository = gameRepository;
-        this.publisher = publisher;
         this.permissionService = permissionService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
@@ -73,13 +65,6 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
 
         game = gameRepository.save(game);
 
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                // This runs AFTER the transaction is successfully written to disk
-                publisher.publishEvent(new GameStartedApplicationEvent(id));
-            }
-        });
         gameEventPublisher.publishAfterCommit(new GameStartedEvent(id, eventTime));
 
         return game;
@@ -112,13 +97,6 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
 
         game = gameRepository.save(game);
 
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                // This runs AFTER the transaction is successfully written to disk
-                publisher.publishEvent(new GameFinishedApplicationEvent(id));
-            }
-        });
         gameEventPublisher.publishAfterCommit(new GameEndedEvent(id, eventTime));
 
         return game;

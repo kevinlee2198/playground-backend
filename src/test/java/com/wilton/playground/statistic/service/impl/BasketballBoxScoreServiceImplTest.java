@@ -24,6 +24,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -44,21 +45,18 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class BasketballBoxScoreServiceImplTest {
 
@@ -77,7 +75,7 @@ class BasketballBoxScoreServiceImplTest {
     private PlayerRepository playerRepository;
 
     @Mock
-    private ApplicationEventPublisher publisher;
+    private GameEventPublisher gameEventPublisher;
 
     @Mock
     private PermissionService permissionService;
@@ -105,7 +103,7 @@ class BasketballBoxScoreServiceImplTest {
                 gameService,
                 gameParticipantService,
                 playerRepository,
-                publisher,
+                gameEventPublisher,
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver);
@@ -113,12 +111,6 @@ class BasketballBoxScoreServiceImplTest {
         emField.setAccessible(true);
         emField.set(impl, entityManager);
         service = impl;
-        TransactionSynchronizationManager.initSynchronization();
-    }
-
-    @AfterEach
-    void tearDown() {
-        TransactionSynchronizationManager.clearSynchronization();
     }
 
     @Nested

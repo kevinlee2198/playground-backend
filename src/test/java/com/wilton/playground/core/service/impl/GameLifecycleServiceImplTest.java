@@ -28,26 +28,20 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class GameLifecycleServiceImplTest {
     private GameLifecycleService lifecycleService;
 
     @Mock
     private GameRepository gameRepository;
-
-    @Mock
-    private ApplicationEventPublisher publisher;
 
     @Mock
     private PermissionService permissionService;
@@ -62,13 +56,7 @@ class GameLifecycleServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         lifecycleService = new GameLifecycleServiceImpl(
-                gameRepository, publisher, permissionService, gameOwnershipResolver, gameEventPublisher);
-        TransactionSynchronizationManager.initSynchronization();
-    }
-
-    @AfterEach
-    void tearDown() {
-        TransactionSynchronizationManager.clearSynchronization();
+                gameRepository, permissionService, gameOwnershipResolver, gameEventPublisher);
     }
 
     @Nested

@@ -10,8 +10,6 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
 public class NotificationEventListener {
@@ -38,17 +36,8 @@ public class NotificationEventListener {
             NotificationEvent notifEvent = new NotificationEvent();
             notifEvent.setUserId(notification.getUser().getId());
             notifEvent.setNotificationId(notification.getId());
-            broadcastNotificationEvent(notifEvent);
+            notificationEventPublisher.publishAfterCommit(notifEvent);
         }
-    }
-
-    private void broadcastNotificationEvent(NotificationEvent event) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                notificationEventPublisher.publish(event);
-            }
-        });
     }
 
     private Notification convert(CreateNotificationRequest request) {

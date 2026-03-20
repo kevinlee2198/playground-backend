@@ -8,12 +8,12 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.listener.dto.GameFinishedApplicationEvent;
-import com.wilton.playground.core.listener.dto.GameStartedApplicationEvent;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.LivestreamService;
+import com.wilton.playground.core.service.dto.event.GameEndedEvent;
+import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -26,14 +26,12 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 @Component
@@ -63,11 +61,9 @@ public class GameNotificationListener {
         this.livestreamService = livestreamService;
     }
 
-    @Async
-    @EventListener
-    @Transactional
-    public void onGameStart(GameStartedApplicationEvent event) {
-        Game game = gameService.getGameStrict(event.id(), SecurityUtil.getSystemUser());
+    @ApplicationModuleListener
+    public void onGameStart(GameStartedEvent event) {
+        Game game = gameService.getGameStrict(event.gameId(), SecurityUtil.getSystemUser());
         ParticipationType participationType =
                 gameMetadataService.getGameMetadata(game).getParticipationType();
 
@@ -134,11 +130,9 @@ public class GameNotificationListener {
         notificationPublisher.publish(requests);
     }
 
-    @Async
-    @EventListener
-    @Transactional
-    public void onGameEnd(GameFinishedApplicationEvent event) {
-        log.info("Game finished: {}", event.id());
-        livestreamService.endLivestreamsByGame(event.id(), SecurityUtil.getSystemUser());
+    @ApplicationModuleListener
+    public void onGameEnd(GameEndedEvent event) {
+        log.info("Game finished: {}", event.gameId());
+        livestreamService.endLivestreamsByGame(event.gameId(), SecurityUtil.getSystemUser());
     }
 }

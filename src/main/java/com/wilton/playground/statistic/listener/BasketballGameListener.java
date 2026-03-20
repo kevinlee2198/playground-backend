@@ -3,11 +3,11 @@ package com.wilton.playground.statistic.listener;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.listener.dto.GameStartedApplicationEvent;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
+import com.wilton.playground.core.service.dto.event.BoxScoreSavedEvent;
+import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.statistic.domain.InternalPointBasedGameTeamScore;
-import com.wilton.playground.statistic.listener.dto.BasketballScoreChangeApplicationEvent;
 import com.wilton.playground.statistic.repository.BasketballBoxScoreRepository;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +41,7 @@ public class BasketballGameListener {
     // TODO: Migrate to use ParticipantMetadataService instead of attributes (removed from TeamInstance)
     //    @Async // Run in background thread so user doesn't wait
     //    @EventListener // Standard listener is fine now!
-    public void onScoreChange(BasketballScoreChangeApplicationEvent event) {
+    public void onScoreChange(BoxScoreSavedEvent event) {
         Map<Long, InternalPointBasedGameTeamScore> scores =
                 basketballBoxScoreRepository.findAllGameScores(Set.of(event.gameId())).stream()
                         .collect(Collectors.toMap(InternalPointBasedGameTeamScore::teamId, Function.identity()));
@@ -66,9 +66,9 @@ public class BasketballGameListener {
     // TODO: Migrate to use ParticipantMetadataService instead of attributes (removed from TeamInstance)
     //    @Async // Run in background thread so user doesn't wait
     //    @EventListener
-    public void onGameStart(GameStartedApplicationEvent event) {
+    public void onGameStart(GameStartedEvent event) {
         Window<TeamInstance> teamInstances = gameParticipantService.getTeamInstancesByGameId(
-                event.id(),
+                event.gameId(),
                 new Scrollable(
                         ScrollPosition.offset(), Limit.of(10), Sort.by("id").ascending()),
                 SecurityUtil.getSystemUser());

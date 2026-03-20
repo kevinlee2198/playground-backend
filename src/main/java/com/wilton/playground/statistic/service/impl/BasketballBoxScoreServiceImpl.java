@@ -8,13 +8,14 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.event.BoxScoreSavedEvent;
 import com.wilton.playground.statistic.domain.basketball.BasketballBoxScore;
 import com.wilton.playground.statistic.domain.basketball.GenericShotGroup;
-import com.wilton.playground.statistic.listener.dto.BasketballScoreChangeApplicationEvent;
 import com.wilton.playground.statistic.repository.BasketballBoxScoreRepository;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
@@ -23,17 +24,15 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.service.BlockedUserContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class BasketballBoxScoreServiceImpl
@@ -42,7 +41,7 @@ public class BasketballBoxScoreServiceImpl
     private static final String BASKETBALL_BOX_SCORE_RESOURCE_NAME = "basketball-box-score";
 
     private final BasketballBoxScoreRepository basketballBoxScoreRepository;
-    private final ApplicationEventPublisher publisher; // todo - switch the an external queue
+    private final GameEventPublisher gameEventPublisher;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -53,7 +52,7 @@ public class BasketballBoxScoreServiceImpl
             GameService gameService,
             GameParticipantService gameParticipantService,
             PlayerRepository playerRepository,
-            ApplicationEventPublisher publisher,
+            GameEventPublisher gameEventPublisher,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver) {
@@ -67,7 +66,7 @@ public class BasketballBoxScoreServiceImpl
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver);
         this.basketballBoxScoreRepository = basketballBoxScoreRepository;
-        this.publisher = publisher;
+        this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
@@ -91,13 +90,8 @@ public class BasketballBoxScoreServiceImpl
                 super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
         BasketballBoxScore boxScore = basketballBoxScoreRepository.save(boxScoreToSave.getFirst());
 
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                publisher.publishEvent(new BasketballScoreChangeApplicationEvent(
-                        boxScore.getGame().getId(), List.of(boxScore.getId())));
-            }
-        });
+        gameEventPublisher.publishAfterCommit(
+                new BoxScoreSavedEvent(boxScore.getGame().getId(), Instant.now(), List.of(boxScore.getId())));
         return boxScore;
     }
 
@@ -114,12 +108,7 @@ public class BasketballBoxScoreServiceImpl
         List<Long> boxScoreIds =
                 boxScores.stream().map(BasketballBoxScore::getId).toList();
         Long gameId = boxScores.getFirst().getGame().getId();
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                publisher.publishEvent(new BasketballScoreChangeApplicationEvent(gameId, boxScoreIds));
-            }
-        });
+        gameEventPublisher.publishAfterCommit(new BoxScoreSavedEvent(gameId, Instant.now(), boxScoreIds));
 
         return boxScores;
     }

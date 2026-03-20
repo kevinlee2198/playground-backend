@@ -14,13 +14,11 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class NotificationEventListenerTest {
 
@@ -40,12 +38,6 @@ class NotificationEventListenerTest {
         MockitoAnnotations.openMocks(this);
         listener = new NotificationEventListener(
                 notificationRepository, notificationEventPublisher, playgroundUserRepository);
-        TransactionSynchronizationManager.initSynchronization();
-    }
-
-    @AfterEach
-    void tearDown() {
-        TransactionSynchronizationManager.clearSynchronization();
     }
 
     @Nested

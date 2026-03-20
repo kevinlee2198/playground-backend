@@ -32,7 +32,6 @@ import com.wilton.playground.notification.service.dto.SendMediaChatMessageReques
 import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
-import com.wilton.playground.notification.service.dto.event.ChatEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageDeletedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
@@ -54,8 +53,6 @@ import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ChatMessageServiceImpl implements ChatMessageService {
@@ -223,7 +220,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         event.setChatRoomId(chatRoom.getId());
         event.setChatMessageId(savedMessage.getId());
         event.setCreatedDate(savedMessage.getCreatedDate());
-        broadcastChatMessageEvent(event);
+        chatEventPublisher.publishAfterCommit(event);
 
         return savedMessage;
     }
@@ -258,7 +255,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         event.setChatRoomId(chatRoom.getId());
         event.setChatMessageId(savedMessage.getId());
         event.setCreatedDate(savedMessage.getCreatedDate());
-        broadcastChatMessageEvent(event);
+        chatEventPublisher.publishAfterCommit(event);
 
         return savedMessage;
     }
@@ -301,7 +298,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         event.setChatRoomId(chatRoom.getId());
         event.setChatMessageId(savedMessage.getId());
         event.setCreatedDate(savedMessage.getCreatedDate());
-        broadcastChatMessageEvent(event);
+        chatEventPublisher.publishAfterCommit(event);
 
         return Optional.of(savedMessage);
     }
@@ -339,14 +336,5 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         if (request.getReplyToId() != null) {
             chatMessage.setReplyTo(chatMessageRepository.getReferenceById(request.getReplyToId()));
         }
-    }
-
-    private void broadcastChatMessageEvent(ChatEvent event) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                chatEventPublisher.publish(event);
-            }
-        });
     }
 }
