@@ -183,8 +183,8 @@ public class Game extends AbstractAuditingEntity<Long> {
         return gameStatus;
     }
 
-    public void setGameStatus(GameStatus gameState) {
-        this.gameStatus = gameState;
+    public void setGameStatus(GameStatus gameStatus) {
+        this.gameStatus = gameStatus;
     }
 
     public Set<Livestream> getLivestreams() {
