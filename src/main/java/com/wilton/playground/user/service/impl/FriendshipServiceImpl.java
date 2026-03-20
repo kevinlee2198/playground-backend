@@ -3,7 +3,7 @@ package com.wilton.playground.user.service.impl;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.notification.NotificationTemplate;
-import com.wilton.playground.notification.service.NotificationService;
+import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class FriendshipServiceImpl implements FriendshipService {
     private final FriendshipRepository friendshipRepository;
     private final PlaygroundUserService playgroundUserService;
-    private final NotificationService notificationService;
+    private final NotificationPublisher notificationPublisher;
 
     private static final Logger log = LoggerFactory.getLogger(FriendshipServiceImpl.class);
 
@@ -39,10 +39,10 @@ public class FriendshipServiceImpl implements FriendshipService {
     public FriendshipServiceImpl(
             FriendshipRepository friendshipRepository,
             PlaygroundUserService playgroundUserService,
-            NotificationService notificationService) {
+            NotificationPublisher notificationPublisher) {
         this.friendshipRepository = friendshipRepository;
         this.playgroundUserService = playgroundUserService;
-        this.notificationService = notificationService;
+        this.notificationPublisher = notificationPublisher;
     }
 
     @Override
@@ -77,13 +77,11 @@ public class FriendshipServiceImpl implements FriendshipService {
                 principal.id(), addresseeId, FriendshipStatus.PENDING, new Friendship(), principal);
         Map<String, Object> tokenMap = Map.of("senderId", principal.id());
 
-        notificationService.createNotification(
-                CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
-                        .recipientId(friendship.getAddressee().getId())
-                        .tokenMap(tokenMap)
-                        .build(),
-                principal);
+        notificationPublisher.publish(CreateNotificationRequest.builder()
+                .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
+                .recipientId(friendship.getAddressee().getId())
+                .tokenMap(tokenMap)
+                .build());
         return friendship;
     }
 
@@ -105,13 +103,11 @@ public class FriendshipServiceImpl implements FriendshipService {
 
                 Map<String, Object> tokenMap = Map.of("senderId", principal.id());
 
-                notificationService.createNotification(
-                        CreateNotificationRequest.builder()
-                                .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
-                                .recipientId(friendship.getAddressee().getId())
-                                .tokenMap(tokenMap)
-                                .build(),
-                        principal);
+                notificationPublisher.publish(CreateNotificationRequest.builder()
+                        .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
+                        .recipientId(friendship.getAddressee().getId())
+                        .tokenMap(tokenMap)
+                        .build());
                 return friendship;
             }
             case BLOCKED -> throw new InvalidFriendshipStateException(friendship.getFriendshipStatus());
@@ -141,13 +137,11 @@ public class FriendshipServiceImpl implements FriendshipService {
                 String requesterId = friendship.getRequester().getId();
                 Map<String, Object> tokenMap = Map.of("accepterId", principal.id());
 
-                notificationService.createNotification(
-                        CreateNotificationRequest.builder()
-                                .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
-                                .recipientId(requesterId)
-                                .tokenMap(tokenMap)
-                                .build(),
-                        principal);
+                notificationPublisher.publish(CreateNotificationRequest.builder()
+                        .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
+                        .recipientId(requesterId)
+                        .tokenMap(tokenMap)
+                        .build());
                 return friendship;
             }
             case BLOCKED -> throw new InvalidFriendshipStateException(friendship.getFriendshipStatus());
@@ -183,13 +177,11 @@ public class FriendshipServiceImpl implements FriendshipService {
                 // Send the notification to the original requester
                 Map<String, Object> tokenMap = Map.of("accepterId", principal.id());
 
-                notificationService.createNotification(
-                        CreateNotificationRequest.builder()
-                                .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
-                                .recipientId(requesterId)
-                                .tokenMap(tokenMap)
-                                .build(),
-                        principal);
+                notificationPublisher.publish(CreateNotificationRequest.builder()
+                        .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
+                        .recipientId(requesterId)
+                        .tokenMap(tokenMap)
+                        .build());
             }
             case DECLINED -> throw new InvalidFriendshipStateException(existingFriendship.getFriendshipStatus());
             case BLOCKED -> throw new InvalidFriendshipStateException(existingFriendship.getFriendshipStatus());

@@ -14,7 +14,7 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.LivestreamService;
-import com.wilton.playground.notification.service.NotificationService;
+import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -43,7 +43,7 @@ public class GameNotificationListener {
     private final GameService gameService;
     private final GameMetadataService gameMetadataService;
     private final GameParticipantService gameParticipantService;
-    private final NotificationService notificationService;
+    private final NotificationPublisher notificationPublisher;
     private final PlaygroundUserService playgroundUserService;
     private final LivestreamService livestreamService;
 
@@ -52,13 +52,13 @@ public class GameNotificationListener {
             GameService gameService,
             GameMetadataService gameMetadataService,
             GameParticipantService gameParticipantService,
-            NotificationService notificationService,
+            NotificationPublisher notificationPublisher,
             PlaygroundUserService playgroundUserService,
             LivestreamService livestreamService) {
         this.gameService = gameService;
         this.gameMetadataService = gameMetadataService;
         this.gameParticipantService = gameParticipantService;
-        this.notificationService = notificationService;
+        this.notificationPublisher = notificationPublisher;
         this.playgroundUserService = playgroundUserService;
         this.livestreamService = livestreamService;
     }
@@ -131,7 +131,7 @@ public class GameNotificationListener {
                         .build())
                 .toList();
 
-        notificationService.createNotification(requests, SecurityUtil.getSystemUser());
+        notificationPublisher.publish(requests);
     }
 
     @Async

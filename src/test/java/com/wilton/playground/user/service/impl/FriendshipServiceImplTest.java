@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.notification.service.NotificationService;
+import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
@@ -50,12 +50,13 @@ class FriendshipServiceImplTest {
     private PlaygroundUserService playgroundUserService;
 
     @Mock
-    private NotificationService notificationService;
+    private NotificationPublisher notificationPublisher;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        friendshipService = new FriendshipServiceImpl(friendshipRepository, playgroundUserService, notificationService);
+        friendshipService =
+                new FriendshipServiceImpl(friendshipRepository, playgroundUserService, notificationPublisher);
     }
 
     // -------------------------------------------------------------------------

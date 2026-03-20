@@ -32,7 +32,7 @@ import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
-import com.wilton.playground.notification.service.NotificationService;
+import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Friendship;
@@ -81,7 +81,7 @@ class GameInvitationServiceImplTest {
     private FriendshipRepository friendshipRepository;
 
     @Mock
-    private NotificationService notificationService;
+    private NotificationPublisher notificationPublisher;
 
     @BeforeEach
     void setUp() {
@@ -94,7 +94,7 @@ class GameInvitationServiceImplTest {
                 gameOwnershipResolver,
                 gameParticipantUserIdResolver,
                 friendshipRepository,
-                notificationService);
+                notificationPublisher);
     }
 
     @Nested
@@ -140,7 +140,7 @@ class GameInvitationServiceImplTest {
             assertThat(result).isNotNull();
             assertThat(result.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
             verify(gameInvitationRepository).save(any(GameInvitation.class));
-            verify(notificationService).createNotification(any(CreateNotificationRequest.class), eq(principal));
+            verify(notificationPublisher).publish(any(CreateNotificationRequest.class));
         }
 
         @Test
@@ -404,7 +404,7 @@ class GameInvitationServiceImplTest {
             assertThat(existingCancelled.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
             assertThat(existingCancelled.getAcceptedDate()).isNull();
             verify(gameInvitationRepository).save(existingCancelled);
-            verify(notificationService).createNotification(any(CreateNotificationRequest.class), eq(principal));
+            verify(notificationPublisher).publish(any(CreateNotificationRequest.class));
         }
 
         @Test
@@ -443,7 +443,7 @@ class GameInvitationServiceImplTest {
             assertThat(existingAccepted.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
             assertThat(existingAccepted.getAcceptedDate()).isNull();
             verify(gameInvitationRepository).save(existingAccepted);
-            verify(notificationService).createNotification(any(CreateNotificationRequest.class), eq(principal));
+            verify(notificationPublisher).publish(any(CreateNotificationRequest.class));
         }
     }
 

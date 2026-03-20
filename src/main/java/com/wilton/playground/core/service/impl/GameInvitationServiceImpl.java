@@ -25,7 +25,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult.SendGameInvitationItemServiceResult;
-import com.wilton.playground.notification.service.NotificationService;
+import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.FriendshipStatus;
@@ -53,7 +53,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final FriendshipRepository friendshipRepository;
-    private final NotificationService notificationService;
+    private final NotificationPublisher notificationPublisher;
 
     @Autowired
     public GameInvitationServiceImpl(
@@ -64,7 +64,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             GameOwnershipResolver gameOwnershipResolver,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             FriendshipRepository friendshipRepository,
-            NotificationService notificationService) {
+            NotificationPublisher notificationPublisher) {
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -72,7 +72,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.friendshipRepository = friendshipRepository;
-        this.notificationService = notificationService;
+        this.notificationPublisher = notificationPublisher;
     }
 
     @Override
@@ -186,16 +186,14 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     }
 
     private void sendInvitationNotification(GameInvitation invitation, PlaygroundPrincipal principal) {
-        notificationService.createNotification(
-                CreateNotificationRequest.builder()
-                        .recipientId(invitation.getInvitee().getId())
-                        .template(NotificationTemplate.GAME_INVITATION_RECEIVED)
-                        .tokenMap(Map.of(
-                                "gameId", invitation.getGame().getId(),
-                                "inviterId", principal.id(),
-                                "invitationId", invitation.getId()))
-                        .build(),
-                principal);
+        notificationPublisher.publish(CreateNotificationRequest.builder()
+                .recipientId(invitation.getInvitee().getId())
+                .template(NotificationTemplate.GAME_INVITATION_RECEIVED)
+                .tokenMap(Map.of(
+                        "gameId", invitation.getGame().getId(),
+                        "inviterId", principal.id(),
+                        "invitationId", invitation.getId()))
+                .build());
     }
 
     @Override

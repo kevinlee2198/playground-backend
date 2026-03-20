@@ -8,9 +8,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.repository.NotificationRepository;
-import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.List;
 import java.util.Locale;
@@ -35,19 +33,12 @@ class NotificationServiceImplTest {
     private NotificationRepository notificationRepository;
 
     @Mock
-    private NotificationEventPublisher notificationEventPublisher;
-
-    @Mock
-    private PlaygroundUserRepository playgroundUserRepository;
-
-    @Mock
     private BlockedUserContext blockedUserContext;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new NotificationServiceImpl(
-                notificationRepository, notificationEventPublisher, playgroundUserRepository);
+        service = new NotificationServiceImpl(notificationRepository);
     }
 
     // -------------------------------------------------------------------------
