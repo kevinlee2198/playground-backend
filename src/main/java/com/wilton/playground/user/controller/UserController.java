@@ -105,8 +105,8 @@ public class UserController {
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        ScrollPosition position = subrange.position().orElse(ScrollPosition.offset());
-        Limit limit = Limit.of(subrange.count().orElse(20));
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id");
 
         return playgroundUserService
@@ -120,9 +120,7 @@ public class UserController {
         Set<String> userIds =
                 hasUserSources.stream().map(HasUserGraphQLDto::getUserId).collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<HasUserGraphQLDto, UserGraphQLDto> response = new HashMap<>();
         Map<String, List<HasUserGraphQLDto>> hasUserByUserId = new HashMap<>();
@@ -134,8 +132,7 @@ public class UserController {
 
         boolean hasNext;
         do {
-            Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(userIds, new Scrollable(position, limit, sort), principal);
+            Window<PlaygroundUser> window = playgroundUserService.getUsers(userIds, scrollable, principal);
 
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
@@ -147,7 +144,7 @@ public class UserController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 
@@ -169,9 +166,7 @@ public class UserController {
             return response;
         }
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<String, List<PlayerGraphQLDto>> playersByUserId = new HashMap<>();
         for (PlayerGraphQLDto player : players) {
@@ -186,8 +181,7 @@ public class UserController {
 
         boolean hasNext;
         do {
-            Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(userIds, new Scrollable(position, limit, sort), principal);
+            Window<PlaygroundUser> window = playgroundUserService.getUsers(userIds, scrollable, principal);
 
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
@@ -199,7 +193,7 @@ public class UserController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 
@@ -221,9 +215,7 @@ public class UserController {
     private Map<UserGraphQLDto, PlayerGraphQLDto> getPlayer(List<UserGraphQLDto> users, PlaygroundPrincipal principal) {
         Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<UserGraphQLDto, PlayerGraphQLDto> response = new HashMap<>();
         Map<String, UserGraphQLDto> userByUserId =
@@ -231,8 +223,7 @@ public class UserController {
 
         boolean hasNext;
         do {
-            Window<Player> players =
-                    playerService.getPlayersForUsers(userIds, new Scrollable(position, limit, sort), principal);
+            Window<Player> players = playerService.getPlayersForUsers(userIds, scrollable, principal);
             for (Player player : players) {
                 response.put(
                         userByUserId.get(player.getPlaygroundUser().getId()),
@@ -241,7 +232,7 @@ public class UserController {
 
             hasNext = players.hasNext();
             if (hasNext) {
-                position = players.positionAt(players.size() - 1);
+                scrollable = scrollable.withPosition(players.positionAt(players.size() - 1));
             }
         } while (hasNext);
 

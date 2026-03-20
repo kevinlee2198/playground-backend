@@ -52,9 +52,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
@@ -160,7 +158,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                 };
 
         if (spec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
         return chatRoomRepository.findBy(
@@ -224,17 +222,13 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     private Set<String> filterUsersFromCreateChatRoomRequest(Set<String> members, PlaygroundPrincipal principal) {
         // Validate that the user has at least one other person they can add
-        Limit limit = Limit.of(50);
-        Sort sort = Sort.by(Sort.Direction.ASC, "id");
-
         Map<String, Friendship> userIdToFriendship = new HashMap<>();
 
-        ScrollPosition scrollPosition = ScrollPosition.offset();
+        Scrollable scrollable = Scrollable.unbounded();
         Window<Friendship> friendshipWindow;
 
         do {
-            friendshipWindow =
-                    friendshipService.getFriendships(members, new Scrollable(scrollPosition, limit, sort), principal);
+            friendshipWindow = friendshipService.getFriendships(members, scrollable, principal);
 
             friendshipWindow.forEach(friendship -> {
                 if (principal.id().equals(friendship.getRequester().getId())) {
@@ -245,7 +239,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             });
 
             if (friendshipWindow.hasNext()) {
-                scrollPosition = friendshipWindow.positionAt(friendshipWindow.size() - 1);
+                scrollable = scrollable.withPosition(friendshipWindow.positionAt(friendshipWindow.size() - 1));
             }
 
         } while (friendshipWindow.hasNext());

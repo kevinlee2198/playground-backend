@@ -71,7 +71,7 @@ public class GameMemberController {
 
     @SchemaMapping(typeName = "Game", field = "members")
     public Window<GameMemberGraphQLDto> members(GameGraphQLDto game, ScrollSubrange subrange) {
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
 

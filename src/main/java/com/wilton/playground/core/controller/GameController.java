@@ -117,7 +117,7 @@ public class GameController {
         Sort springSort = GraphQLScrollUtil.buildSort(sort).and(Sort.by("id"));
 
         // 2. Setup Scroll Position & Limit
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         // 3. Fetch Data
@@ -180,8 +180,7 @@ public class GameController {
                 .forEach((sportType, gamesForSport) -> {
                     List<Long> gameIds =
                             gamesForSport.stream().map(GameGraphQLDto::getId).toList();
-                    Scrollable scrollable =
-                            new Scrollable(ScrollPosition.offset(), Limit.of(gameIds.size()), Sort.by("id"));
+                    Scrollable scrollable = Scrollable.ofSize(gameIds.size());
                     Map<Long, GameMetadataEntity> metadataById =
                             gameMetadataService.getGameMetadata(gameIds, sportType, scrollable).getContent().stream()
                                     .collect(Collectors.toMap(GameMetadataEntity::getId, Function.identity()));

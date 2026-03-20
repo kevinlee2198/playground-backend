@@ -74,7 +74,7 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
         Sort sortObj = buildSort(sort);
 
         // 2. Handle Pagination (first/after)
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Window<BasketballBoxScore> boxScores = basketballBoxScoreService.getBoxScores(

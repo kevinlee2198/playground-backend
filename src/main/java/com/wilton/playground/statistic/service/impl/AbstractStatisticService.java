@@ -3,7 +3,6 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.assertBatchPermitted;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -82,7 +81,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) {
-            return Window.from(Collections.emptyList(), _ -> ScrollPosition.offset());
+            return Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset());
         }
 
         PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
@@ -91,7 +90,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
         return switch (result) {
             case QueryPlanResult.AlwaysDenied<?> _ ->
-                Window.from(Collections.emptyList(), ignored -> ScrollPosition.offset(), false);
+                Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
             case QueryPlanResult.AlwaysAllowed<?> _ -> fetchFromDb(gameIds, playerIds, scrollable);
             case QueryPlanResult.Conditional<?> _ ->
                 throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + resourceName + " READ. "
@@ -259,19 +258,16 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             SportType sportType,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<Long, Game> gameMap = new HashMap<>();
 
         boolean hasNext;
         do {
-            Window<Game> window =
-                    gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
+            Window<Game> window = gameService.getGames(gameIds, scrollable, principal, blockedUserContext);
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
             window.stream().forEach(game -> gameMap.put(game.getId(), game));
         } while (hasNext);

@@ -75,8 +75,8 @@ public class NotificationController {
     @QueryMapping
     public Window<NotificationGraphQLDto> notifications(
             ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Sort sort = Sort.by("createdDate").descending();
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        Sort sort = Sort.by("createdDate").descending().and(Sort.by("id").descending());
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Window<Notification> notifications =
@@ -103,9 +103,7 @@ public class NotificationController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<FriendRequestReceivedNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
         Map<String, List<FriendRequestReceivedNotificationGraphQLDto>> notificationBySenderId = new HashMap<>();
@@ -119,8 +117,7 @@ public class NotificationController {
 
         boolean hasNext;
         do {
-            Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(senderIds, new Scrollable(position, limit, sort), principal);
+            Window<PlaygroundUser> window = playgroundUserService.getUsers(senderIds, scrollable, principal);
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
                 List<FriendRequestReceivedNotificationGraphQLDto> sources = notificationBySenderId.get(user.getId());
@@ -130,7 +127,7 @@ public class NotificationController {
             }
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 
@@ -146,9 +143,7 @@ public class NotificationController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<FriendRequestAcceptedNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
         Map<String, List<FriendRequestAcceptedNotificationGraphQLDto>> notificationByAccepterId = new HashMap<>();
@@ -162,8 +157,7 @@ public class NotificationController {
 
         boolean hasNext;
         do {
-            Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(accepterIds, new Scrollable(position, limit, sort), principal);
+            Window<PlaygroundUser> window = playgroundUserService.getUsers(accepterIds, scrollable, principal);
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
                 List<FriendRequestAcceptedNotificationGraphQLDto> sources = notificationByAccepterId.get(user.getId());
@@ -173,7 +167,7 @@ public class NotificationController {
             }
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 
@@ -190,9 +184,7 @@ public class NotificationController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<GameStartedNotificationGraphQLDto, GameGraphQLDto> response = new HashMap<>();
         Map<Long, List<GameStartedNotificationGraphQLDto>> notificationByGameId = new HashMap<>();
@@ -206,8 +198,7 @@ public class NotificationController {
 
         boolean hasNext;
         do {
-            Window<Game> window =
-                    gameService.getGames(gameIds, new Scrollable(position, limit, sort), principal, blockedUserContext);
+            Window<Game> window = gameService.getGames(gameIds, scrollable, principal, blockedUserContext);
             for (Game game : window) {
                 GameGraphQLDto gameGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
                 gameGraphQLDto.setParticipationType(
@@ -219,7 +210,7 @@ public class NotificationController {
             }
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 

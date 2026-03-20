@@ -1,6 +1,5 @@
 package com.wilton.playground.notification.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.NotificationEventGraphQLDto;
@@ -18,9 +17,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
@@ -64,9 +60,7 @@ public class NotificationSubscriptionController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        ScrollPosition position = ScrollPosition.offset();
-        Limit limit = GraphQLScrollUtil.defaultLimit();
-        Sort sort = Sort.by("id").ascending();
+        Scrollable scrollable = Scrollable.unbounded();
 
         Map<NotificationEventGraphQLDto, NotificationGraphQLDto> response = new HashMap<>();
         Map<Long, NotificationEventGraphQLDto> notificationEventByNotificationId = notificationEvents.stream()
@@ -75,8 +69,7 @@ public class NotificationSubscriptionController {
 
         boolean hasNext;
         do {
-            Window<Notification> window = notificationService.getNotifications(
-                    notificationIds, new Scrollable(position, limit, sort), principal);
+            Window<Notification> window = notificationService.getNotifications(notificationIds, scrollable, principal);
 
             for (Notification notification : window) {
                 NotificationGraphQLDto notificationGraphQLDto =
@@ -88,7 +81,7 @@ public class NotificationSubscriptionController {
 
             hasNext = window.hasNext();
             if (hasNext) {
-                position = window.positionAt(window.size() - 1);
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
 

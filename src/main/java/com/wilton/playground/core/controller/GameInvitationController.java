@@ -192,12 +192,12 @@ public class GameInvitationController {
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         if (principal == null || gameMemberService.getViewerRole(game.getId(), principal.id()) == null) {
-            return Window.from(List.of(), ignored -> ScrollPosition.offset(), false);
+            return Window.from(List.of(), ignored -> ScrollPosition.keyset(), false);
         }
 
-        ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("createdDate").descending();
+        Sort sort = Sort.by("createdDate").descending().and(Sort.by("id").descending());
 
         Window<GameInvitation> invitations =
                 gameInvitationService.getGameInvitations(game.getId(), status, new Scrollable(position, limit, sort));
