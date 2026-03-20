@@ -20,6 +20,7 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
     private GameVisibility visibility;
     private boolean resultsFinalized;
     private StatEntryMode statEntryMode;
+    private Double distance;
 
     public Long getId() {
         return id;
@@ -107,5 +108,13 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
 
     public void setStatEntryMode(StatEntryMode statEntryMode) {
         this.statEntryMode = statEntryMode;
+    }
+
+    public Double getDistance() {
+        return distance;
+    }
+
+    public void setDistance(Double distance) {
+        this.distance = distance;
     }
 }

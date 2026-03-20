@@ -14,6 +14,9 @@ public class QueryGameRequest {
     private Boolean invitedToMe;
     private Boolean myGames;
     private String viewerUserId;
+    private Double nearLocationLatitude;
+    private Double nearLocationLongitude;
+    private Double nearLocationRadiusMeters;
 
     public Long getPlayerId() {
         return playerId;
@@ -85,5 +88,29 @@ public class QueryGameRequest {
 
     public void setViewerUserId(String viewerUserId) {
         this.viewerUserId = viewerUserId;
+    }
+
+    public Double getNearLocationLatitude() {
+        return nearLocationLatitude;
+    }
+
+    public void setNearLocationLatitude(Double nearLocationLatitude) {
+        this.nearLocationLatitude = nearLocationLatitude;
+    }
+
+    public Double getNearLocationLongitude() {
+        return nearLocationLongitude;
+    }
+
+    public void setNearLocationLongitude(Double nearLocationLongitude) {
+        this.nearLocationLongitude = nearLocationLongitude;
+    }
+
+    public Double getNearLocationRadiusMeters() {
+        return nearLocationRadiusMeters;
+    }
+
+    public void setNearLocationRadiusMeters(Double nearLocationRadiusMeters) {
+        this.nearLocationRadiusMeters = nearLocationRadiusMeters;
     }
 }

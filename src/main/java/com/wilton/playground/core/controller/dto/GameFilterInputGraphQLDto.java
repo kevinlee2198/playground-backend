@@ -12,4 +12,5 @@ public record GameFilterInputGraphQLDto(
         GameStatus gameStatus,
         Boolean organizedByMe,
         Boolean invitedToMe,
-        Boolean myGames) {}
+        Boolean myGames,
+        NearLocationInputGraphQLDto nearLocation) {}
