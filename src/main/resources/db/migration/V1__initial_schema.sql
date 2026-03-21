@@ -862,6 +862,74 @@ CREATE INDEX idx_pickleball_game_score_individual ON pickleball_game_score (pick
 CREATE INDEX idx_pickleball_game_score_team ON pickleball_game_score (pickleball_team_metadata_id);
 
 
+-- Volleyball
+CREATE SEQUENCE volleyball_set_score_seq INCREMENT BY 50;
+CREATE SEQUENCE volleyball_statistics_seq INCREMENT BY 50;
+
+CREATE TABLE volleyball_game_metadata (
+    game_id            BIGINT PRIMARY KEY,
+    format             TEXT NOT NULL,
+    best_of            INTEGER,
+    points_per_set     INTEGER,
+    points_per_final_set INTEGER,
+    win_by_two         BOOLEAN,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    CONSTRAINT fk_volleyball_game_metadata_game
+        FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);
+
+CREATE TABLE volleyball_team_metadata (
+    team_instance_id   BIGINT PRIMARY KEY,
+    sets_won           INTEGER NOT NULL DEFAULT 0,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    CONSTRAINT fk_volleyball_team_metadata_team
+        FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
+);
+
+CREATE TABLE volleyball_set_score (
+    id                          BIGINT DEFAULT nextval('volleyball_set_score_seq') PRIMARY KEY,
+    volleyball_team_metadata_id BIGINT NOT NULL,
+    set_number                  INTEGER NOT NULL,
+    points_scored               INTEGER NOT NULL,
+    created_by                  TEXT,
+    last_modified_by            TEXT,
+    created_date                TIMESTAMPTZ,
+    last_modified_date          TIMESTAMPTZ,
+    CONSTRAINT fk_volleyball_set_score_team_metadata
+        FOREIGN KEY (volleyball_team_metadata_id) REFERENCES volleyball_team_metadata (team_instance_id) ON DELETE CASCADE
+);
+
+CREATE TABLE volleyball_statistics (
+    id                 BIGINT DEFAULT nextval('volleyball_statistics_seq') PRIMARY KEY,
+    player_id          BIGINT NOT NULL,
+    game_id            BIGINT NOT NULL,
+    kills              INTEGER,
+    attack_errors      INTEGER,
+    attack_attempts    INTEGER,
+    aces               INTEGER,
+    service_errors     INTEGER,
+    blocks             INTEGER,
+    block_errors       INTEGER,
+    digs               INTEGER,
+    reception_errors   INTEGER,
+    assists            INTEGER,
+    points             INTEGER,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    CONSTRAINT fk_volleyball_statistics_player FOREIGN KEY (player_id) REFERENCES player (id),
+    CONSTRAINT fk_volleyball_statistics_game FOREIGN KEY (game_id) REFERENCES game (id),
+    CONSTRAINT uq_volleyball_statistics_player_game UNIQUE (player_id, game_id)
+);
+
+
 CREATE TABLE event_publication
 (
     id                     UUID PRIMARY KEY,
