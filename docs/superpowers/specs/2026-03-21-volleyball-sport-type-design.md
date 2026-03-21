@@ -213,6 +213,7 @@ Add `volleyball` field to `CreateGameInput`, `GameMetadataInput`, and `Participa
 ### Converters
 
 - `statistic/controller/converter/SaveVolleyballStatisticsInputGraphQLDtoToVolleyballStatisticsSaveRequest.java`
+- `statistic/controller/converter/SaveVolleyballStatisticsDataGraphQLDtoToVolleyballStatisticsSaveRequest.java`
 - `statistic/controller/converter/VolleyballStatisticsToVolleyballStatisticsGraphQLDto.java`
 
 ### Statistics GraphQL (statistics.graphqls)
@@ -310,7 +311,7 @@ input SaveVolleyballStatisticsData {
 
 input SaveVolleyballStatisticsBulkInput {
   gameId: ID!
-  volleyballStatistics: [SaveVolleyballStatisticsData!]!
+  statistics: [SaveVolleyballStatisticsData!]!
 }
 
 type SaveVolleyballStatisticsResponse {
@@ -318,7 +319,7 @@ type SaveVolleyballStatisticsResponse {
 }
 
 type SaveVolleyballStatisticsBulkResponse {
-  volleyballStatistics: [VolleyballStatistics!]!
+  statistics: [VolleyballStatistics!]!
 }
 
 union SaveVolleyballStatisticsResult = SaveVolleyballStatisticsResponse | GameNotFoundError | InvalidSportTypeError
@@ -417,17 +418,42 @@ Identical structure to `tennis_statistics.yaml` with `resource: "volleyball-stat
 
 ## Core Module GraphQL DTOs
 
-- `core/controller/dto/sport/VolleyballGameMetadataGraphQLDto.java`
-- `core/controller/dto/sport/VolleyballParticipantMetadataGraphQLDto.java`
-- `core/controller/dto/sport/VolleyballSetScoreGraphQLDto.java`
+All in `core/controller/dto/sport/volleyball/`:
+
+Output DTOs:
+- `VolleyballGameMetadataGraphQLDto.java`
+- `VolleyballParticipantMetadataGraphQLDto.java`
+- `VolleyballSetScoreGraphQLDto.java`
+
+Input DTOs:
+- `CreateVolleyballGameInputGraphQLDto.java`
+- `CreateVolleyballGameMetadataInputGraphQLDto.java`
+- `VolleyballGameMetadataInputGraphQLDto.java`
+- `VolleyballParticipantMetadataInputGraphQLDto.java`
+- `VolleyballSetScoreInputGraphQLDto.java`
 
 ## Core Module Converters
 
-- `core/controller/converter/CreateVolleyballGameMetadataInputGraphQLDtoToVolleyballGameMetadataRequest.java` (input-to-request)
-- `core/controller/converter/VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto.java` (entity-to-DTO)
-- `core/controller/converter/VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDto.java` (entity-to-DTO)
+In `core/controller/converter/sport/volleyball/`:
+- `VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto.java` (entity-to-DTO)
+- `VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDto.java` (entity-to-DTO)
+- `VolleyballSetScoreToVolleyballSetScoreGraphQLDto.java` (entity-to-DTO)
 
-All three must be registered in `WebConfiguration.java`.
+Note: The create metadata input-to-request conversion is handled inline inside `CreateGameInputGraphQLDtoToCreateGameRequest.java` (not a separate converter), consistent with all other sports.
+
+## WebConfiguration Registrations
+
+The following converters must be registered in `WebConfiguration.java`:
+
+Core converters:
+- `VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto`
+- `VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDto`
+- `VolleyballSetScoreToVolleyballSetScoreGraphQLDto`
+
+Statistics converters:
+- `VolleyballStatisticsToVolleyballStatisticsGraphQLDto`
+- `SaveVolleyballStatisticsInputGraphQLDtoToVolleyballStatisticsSaveRequest`
+- `SaveVolleyballStatisticsDataGraphQLDtoToVolleyballStatisticsSaveRequest`
 
 ## Tests
 
@@ -449,7 +475,7 @@ All three must be registered in `WebConfiguration.java`.
 
 ## Files Changed (Complete)
 
-**New files (~25):**
+**New files (~35):**
 
 Core domain:
 - `core/domain/sport/VolleyballFormat.java`
@@ -464,15 +490,20 @@ Core repositories:
 Core service DTO:
 - `core/service/dto/sport/VolleyballGameMetadataRequest.java`
 
-Core GraphQL DTOs:
-- `core/controller/dto/sport/VolleyballGameMetadataGraphQLDto.java`
-- `core/controller/dto/sport/VolleyballParticipantMetadataGraphQLDto.java`
-- `core/controller/dto/sport/VolleyballSetScoreGraphQLDto.java`
+Core GraphQL DTOs (all in `core/controller/dto/sport/volleyball/`):
+- `VolleyballGameMetadataGraphQLDto.java`
+- `VolleyballParticipantMetadataGraphQLDto.java`
+- `VolleyballSetScoreGraphQLDto.java`
+- `CreateVolleyballGameInputGraphQLDto.java`
+- `CreateVolleyballGameMetadataInputGraphQLDto.java`
+- `VolleyballGameMetadataInputGraphQLDto.java`
+- `VolleyballParticipantMetadataInputGraphQLDto.java`
+- `VolleyballSetScoreInputGraphQLDto.java`
 
-Core converters:
-- `core/controller/converter/CreateVolleyballGameMetadataInputGraphQLDtoToVolleyballGameMetadataRequest.java`
-- `core/controller/converter/VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto.java`
-- `core/controller/converter/VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDto.java`
+Core converters (all in `core/controller/converter/sport/volleyball/`):
+- `VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto.java`
+- `VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDto.java`
+- `VolleyballSetScoreToVolleyballSetScoreGraphQLDto.java`
 
 Statistics:
 - `statistic/domain/volleyball/VolleyballStatistics.java`
@@ -486,6 +517,7 @@ Statistics:
 - `statistic/controller/dto/VolleyballStatisticsSortInputGraphQLDto.java`
 - `statistic/controller/dto/VolleyballStatisticsSortFieldInputGraphQLDto.java`
 - `statistic/controller/converter/SaveVolleyballStatisticsInputGraphQLDtoToVolleyballStatisticsSaveRequest.java`
+- `statistic/controller/converter/SaveVolleyballStatisticsDataGraphQLDtoToVolleyballStatisticsSaveRequest.java`
 - `statistic/controller/converter/VolleyballStatisticsToVolleyballStatisticsGraphQLDto.java`
 
 Cerbos:
@@ -496,11 +528,15 @@ Tests:
 - `VolleyballIntegrationTest.java`
 - Converter unit tests
 
-**Modified files (~15):**
+**Modified files (~18):**
 - `common/core/SportType.java` -- add `VOLLEYBALL`
 - `core/domain/sport/GameMetadataEntity.java` -- add to `permits`
 - `core/domain/sport/TeamParticipantMetadataEntity.java` -- add to `permits`
 - `core/service/dto/sport/GameMetadataRequest.java` -- add to `permits`
+- `core/controller/dto/CreateGameInputGraphQLDto.java` -- add `volleyball` field to `@oneOf`
+- `core/controller/dto/GameMetadataInputGraphQLDto.java` -- add `volleyball` field to `@oneOf`
+- `core/controller/dto/ParticipantMetadataInputGraphQLDto.java` -- add `volleyball` field to `@oneOf`
+- `core/controller/converter/CreateGameInputGraphQLDtoToCreateGameRequest.java` -- volleyball case
 - `game.graphqls` -- enums, types, inputs, unions
 - `statistics.graphqls` -- full volleyball statistics section
 - `schema.graphqls` -- query + mutations
@@ -509,6 +545,6 @@ Tests:
 - `TeamParticipantMetadataService` -- switch cases
 - `GameController` / `GameMetadataController` -- switch cases
 - `GameParticipantController` -- `convertTeamMetadata` switch case only (not `convertIndividualMetadata`)
-- `WebConfiguration.java` -- register 3 core converters
+- `WebConfiguration.java` -- register 6 converters (3 core + 3 statistics)
 - `CreateGameInputGraphQLDtoToCreateGameRequestTest.java`
 - `UpdateGameInputGraphQLDtoToUpdateGameRequestTest.java`
