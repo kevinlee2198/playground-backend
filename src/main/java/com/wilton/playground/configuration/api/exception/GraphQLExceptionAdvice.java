@@ -3,6 +3,9 @@ package com.wilton.playground.configuration.api.exception;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import graphql.GraphQLError;
 import graphql.schema.DataFetchingEnvironment;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import java.util.stream.Collectors;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.data.method.annotation.GraphQlExceptionHandler;
@@ -68,6 +71,30 @@ public class GraphQLExceptionAdvice {
         return GraphQLError.newError()
                 .errorType(ErrorType.BAD_REQUEST)
                 .message("Bad request")
+                .path(env.getExecutionStepInfo().getPath())
+                .location(env.getField().getSourceLocation())
+                .build();
+    }
+
+    @GraphQlExceptionHandler
+    public GraphQLError handleIllegalArgumentException(IllegalArgumentException ex, DataFetchingEnvironment env) {
+        return GraphQLError.newError()
+                .errorType(ErrorType.BAD_REQUEST)
+                .message(ex.getMessage())
+                .path(env.getExecutionStepInfo().getPath())
+                .location(env.getField().getSourceLocation())
+                .build();
+    }
+
+    @GraphQlExceptionHandler
+    public GraphQLError handleConstraintViolationException(
+            ConstraintViolationException ex, DataFetchingEnvironment env) {
+        String message = ex.getConstraintViolations().stream()
+                .map(ConstraintViolation::getMessage)
+                .collect(Collectors.joining("; "));
+        return GraphQLError.newError()
+                .errorType(ErrorType.BAD_REQUEST)
+                .message(message)
                 .path(env.getExecutionStepInfo().getPath())
                 .location(env.getField().getSourceLocation())
                 .build();

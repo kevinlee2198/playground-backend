@@ -1,5 +1,6 @@
 package com.wilton.playground.core.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -8,6 +9,7 @@ import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
@@ -20,10 +22,13 @@ import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -134,10 +139,15 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setResultsFinalized(false);
         dto.setStatEntryMode(StatEntryMode.OPEN);
 
-        Window<Game> gamesWindow = Window.from(List.of(game), ScrollPosition::offset, false);
+        GameSearchResult searchResult = new GameSearchResult(10L, Instant.parse("2026-03-09T10:00:00Z"), null);
+        Window<GameSearchResult> searchWindow =
+                Window.from(List.of(searchResult), index -> ScrollPosition.keyset(), false);
+        Window<Game> gamesWindow = Window.from(List.of(game), index -> ScrollPosition.keyset(), false);
 
         when(conversionService.convert(any(), eq(QueryGameRequest.class))).thenReturn(new QueryGameRequest());
-        when(gameService.getGames(any(QueryGameRequest.class), any(), eq(principal), any()))
+        when(gameService.getGames(any(QueryGameRequest.class), any(), any(), eq(principal), any()))
+                .thenReturn(searchWindow);
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
                 .thenReturn(gamesWindow);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
         BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
@@ -171,6 +181,203 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("games.pageInfo.hasNextPage")
                 .entity(Boolean.class)
                 .isEqualTo(false);
+    }
+
+    @Test
+    void games_withNearLocation_edgeHasDistance() {
+        var principal = createPrincipal("user-near-1");
+        setAuthentication(principal);
+
+        Game game = new Game();
+        game.setId(11L);
+        game.setSportType(SportType.BASKETBALL);
+        game.setGameStatus(GameStatus.SCHEDULED);
+        game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
+        game.setVisibility(GameVisibility.PUBLIC);
+        game.setResultsFinalized(false);
+        game.setStatEntryMode(StatEntryMode.OPEN);
+
+        GameGraphQLDto dto = new GameGraphQLDto();
+        dto.setId(11L);
+        dto.setSportType(SportType.BASKETBALL);
+        dto.setGameStatus(GameStatus.SCHEDULED);
+        dto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
+        dto.setVisibility(GameVisibility.PUBLIC);
+        dto.setResultsFinalized(false);
+        dto.setStatEntryMode(StatEntryMode.OPEN);
+        dto.setDistance(500.0);
+
+        GameSearchResult searchResult = new GameSearchResult(11L, Instant.parse("2026-03-09T10:00:00Z"), 500.0);
+        Window<GameSearchResult> searchWindow =
+                Window.from(List.of(searchResult), index -> ScrollPosition.keyset(), false);
+        Window<Game> gamesWindow = Window.from(List.of(game), index -> ScrollPosition.keyset(), false);
+
+        when(conversionService.convert(any(), eq(QueryGameRequest.class))).thenReturn(new QueryGameRequest());
+        when(gameService.getGames(any(QueryGameRequest.class), any(), any(), eq(principal), any()))
+                .thenReturn(searchWindow);
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+                .thenReturn(gamesWindow);
+        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
+
+        graphQlTester
+                .document("""
+                        query {
+                          games(
+                            input: { nearLocation: { latitude: 40.7, longitude: -74.0, radiusMeters: 1000 } },
+                            first: 10
+                          ) {
+                            edges {
+                              distance
+                              node {
+                                id
+                                sportType
+                              }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("games.edges[0].node.id")
+                .entity(String.class)
+                .isEqualTo("11")
+                .path("games.edges[0].distance")
+                .entity(Double.class)
+                .isEqualTo(500.0);
+    }
+
+    @Test
+    void games_withoutNearLocation_edgeDistanceIsNull() {
+        var principal = createPrincipal("user-near-2");
+        setAuthentication(principal);
+
+        Game game = new Game();
+        game.setId(12L);
+        game.setSportType(SportType.BASKETBALL);
+        game.setGameStatus(GameStatus.SCHEDULED);
+        game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
+        game.setVisibility(GameVisibility.PUBLIC);
+        game.setResultsFinalized(false);
+        game.setStatEntryMode(StatEntryMode.OPEN);
+
+        GameGraphQLDto dto = new GameGraphQLDto();
+        dto.setId(12L);
+        dto.setSportType(SportType.BASKETBALL);
+        dto.setGameStatus(GameStatus.SCHEDULED);
+        dto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
+        dto.setVisibility(GameVisibility.PUBLIC);
+        dto.setResultsFinalized(false);
+        dto.setStatEntryMode(StatEntryMode.OPEN);
+        // distance is null — no nearLocation filter
+
+        GameSearchResult searchResult = new GameSearchResult(12L, Instant.parse("2026-03-09T10:00:00Z"), null);
+        Window<GameSearchResult> searchWindow =
+                Window.from(List.of(searchResult), index -> ScrollPosition.keyset(), false);
+        Window<Game> gamesWindow = Window.from(List.of(game), index -> ScrollPosition.keyset(), false);
+
+        when(conversionService.convert(any(), eq(QueryGameRequest.class))).thenReturn(new QueryGameRequest());
+        when(gameService.getGames(any(QueryGameRequest.class), any(), any(), eq(principal), any()))
+                .thenReturn(searchWindow);
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+                .thenReturn(gamesWindow);
+        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
+        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
+        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
+
+        graphQlTester
+                .document("""
+                        query {
+                          games(input: { sportType: BASKETBALL }, first: 10) {
+                            edges {
+                              distance
+                              node {
+                                id
+                              }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("games.edges[0].node.id")
+                .entity(String.class)
+                .isEqualTo("12")
+                .path("games.edges[0].distance")
+                .valueIsNull();
+    }
+
+    @Nested
+    class GamesValidation {
+
+        @Test
+        void games_distanceSortWithoutNearLocation_returnsError() {
+            var principal = createPrincipal("user-val-1");
+            setAuthentication(principal);
+
+            graphQlTester.document("""
+                            query {
+                              games(
+                                input: { sportType: BASKETBALL },
+                                sort: [{ field: DISTANCE, direction: ASC }],
+                                first: 10
+                              ) {
+                                edges {
+                                  node { id }
+                                }
+                              }
+                            }
+                            """).execute().errors().satisfy(errors -> {
+                assertThat(errors).isNotEmpty();
+                assertThat(errors).anyMatch(e -> e.getMessage().contains("DISTANCE sort requires nearLocation"));
+            });
+        }
+
+        @Test
+        void games_nearLocationInvalidLatitude_returnsError() {
+            var principal = createPrincipal("user-val-2");
+            setAuthentication(principal);
+
+            graphQlTester.document("""
+                            query {
+                              games(
+                                input: { nearLocation: { latitude: 91.0, longitude: 0.0, radiusMeters: 500 } },
+                                first: 10
+                              ) {
+                                edges {
+                                  node { id }
+                                }
+                              }
+                            }
+                            """).execute().errors().satisfy(errors -> {
+                assertThat(errors).isNotEmpty();
+                assertThat(errors).anyMatch(e -> e.getMessage().contains("Latitude must be between -90 and 90"));
+            });
+        }
+
+        @Test
+        void games_nearLocationInvalidRadius_returnsError() {
+            var principal = createPrincipal("user-val-3");
+            setAuthentication(principal);
+
+            graphQlTester.document("""
+                            query {
+                              games(
+                                input: { nearLocation: { latitude: 40.7, longitude: -74.0, radiusMeters: 100 } },
+                                first: 10
+                              ) {
+                                edges {
+                                  node { id }
+                                }
+                              }
+                            }
+                            """).execute().errors().satisfy(errors -> {
+                assertThat(errors).isNotEmpty();
+                assertThat(errors)
+                        .anyMatch(e -> e.getMessage().contains("Radius must be between 160 and 160934 meters"));
+            });
+        }
     }
 
     // =========================================================================

@@ -5,6 +5,9 @@ import com.wilton.playground.common.core.SportType;
 import java.time.Instant;
 
 public class QueryGameRequest {
+
+    public record NearLocation(double latitude, double longitude, double radiusMeters) {}
+
     private Long playerId;
     private Instant startAfter;
     private Instant startBefore;
@@ -14,6 +17,7 @@ public class QueryGameRequest {
     private Boolean invitedToMe;
     private Boolean myGames;
     private String viewerUserId;
+    private NearLocation nearLocation;
 
     public Long getPlayerId() {
         return playerId;
@@ -85,5 +89,13 @@ public class QueryGameRequest {
 
     public void setViewerUserId(String viewerUserId) {
         this.viewerUserId = viewerUserId;
+    }
+
+    public NearLocation getNearLocation() {
+        return nearLocation;
+    }
+
+    public void setNearLocation(NearLocation nearLocation) {
+        this.nearLocation = nearLocation;
     }
 }

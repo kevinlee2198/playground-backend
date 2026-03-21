@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter;
+import com.wilton.playground.configuration.api.exception.GraphQLExceptionAdvice;
 import com.wilton.playground.configuration.graphql.GraphQLConfig;
 import com.wilton.playground.configuration.graphql.ResultUnionTypeResolverConfiguration;
 import com.wilton.playground.user.PlaygroundPrincipal;
@@ -28,7 +29,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@Import({GraphQLConfig.class, ResultUnionTypeResolverConfiguration.class, TestGraphQlConfiguration.class})
+@Import({
+    GraphQLConfig.class,
+    ResultUnionTypeResolverConfiguration.class,
+    TestGraphQlConfiguration.class,
+    GraphQLExceptionAdvice.class
+})
 public abstract class AbstractGraphQlTest {
 
     @Autowired

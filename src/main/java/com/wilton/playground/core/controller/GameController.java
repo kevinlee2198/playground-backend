@@ -1,6 +1,5 @@
 package com.wilton.playground.core.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.InvalidDateRangeError;
 import com.wilton.playground.common.controller.dto.error.InvalidGameStatusTransitionError;
@@ -19,6 +18,7 @@ import com.wilton.playground.core.controller.dto.FinalizeGameResultsInputGraphQL
 import com.wilton.playground.core.controller.dto.FinalizeGameResultsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
@@ -45,29 +45,33 @@ import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.ViewerFriendPlayersResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.service.BlockedUserContext;
+import graphql.relay.Edge;
+import graphql.schema.DataFetchingEnvironment;
+import jakarta.validation.Valid;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -106,29 +110,64 @@ public class GameController {
 
     @QueryMapping
     public Window<GameGraphQLDto> games(
-            @Argument GameFilterInputGraphQLDto input,
+            @Argument @Valid GameFilterInputGraphQLDto input,
             @Argument List<GameSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
 
-        // 1. Build the Sort
-        // Default to ID if no sort provided, otherwise use user selection
-        Sort springSort = GraphQLScrollUtil.buildSort(sort).and(Sort.by("id"));
+        if (input == null) {
+            input = GameFilterInputGraphQLDto.empty();
+        }
 
-        // 2. Setup Scroll Position & Limit
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+        if (sort != null) {
+            for (GameSortInputGraphQLDto s : sort) {
+                if (s.field() == GameSortFieldInputGraphQLDto.DISTANCE && input.nearLocation() == null) {
+                    throw new IllegalArgumentException("DISTANCE sort requires nearLocation filter");
+                }
+            }
+        }
 
-        // 3. Fetch Data
-        Window<Game> gamesWindow = gameService.getGames(
+        Window<GameSearchResult> searchWindow = gameService.getGames(
                 conversionService.convert(input, QueryGameRequest.class),
-                new Scrollable(position, limit, springSort),
+                sort,
+                subrange,
                 principal,
                 blockedUserContext);
 
-        // 4. Convert to DTO
-        return gamesWindow.map(this::toGameGraphQLDto);
+        List<Long> gameIds = searchWindow.stream().map(GameSearchResult::id).toList();
+        Map<Long, Game> gameById = gameService
+                .getGames(Set.copyOf(gameIds), Scrollable.ofSize(gameIds.size()), principal, blockedUserContext)
+                .stream()
+                .collect(Collectors.toMap(Game::getId, Function.identity()));
+
+        // 4. Map back preserving cursor order — filter out games not found
+        List<GameSearchResult> searchContent = searchWindow.getContent();
+        List<GameGraphQLDto> orderedDtos = new ArrayList<>();
+        List<Integer> keptIndices = new ArrayList<>();
+        for (int i = 0; i < searchContent.size(); i++) {
+            GameSearchResult result = searchContent.get(i);
+            Game game = gameById.get(result.id());
+            if (game == null) {
+                continue;
+            }
+            GameGraphQLDto dto = toGameGraphQLDto(game);
+            dto.setDistance(result.distance());
+            orderedDtos.add(dto);
+            keptIndices.add(i);
+        }
+
+        boolean hasNext = searchWindow.hasNext();
+        return Window.from(orderedDtos, index -> searchWindow.positionAt(keptIndices.get(index)), hasNext);
+    }
+
+    @SchemaMapping(typeName = "GameEdge", field = "distance")
+    public Double edgeDistance(DataFetchingEnvironment env) {
+        Object source = env.getSource();
+        if (source instanceof Edge<?> edge && edge.getNode() instanceof GameGraphQLDto dto) {
+            return dto.getDistance();
+        }
+        return null;
     }
 
     @PreAuthorize("isAuthenticated()")

@@ -18,6 +18,12 @@ public class GameFilterInputGraphQLDtoToQueryGameRequest
         queryGameRequest.setOrganizedByMe(source.organizedByMe());
         queryGameRequest.setInvitedToMe(source.invitedToMe());
         queryGameRequest.setMyGames(source.myGames());
+        if (source.nearLocation() != null) {
+            queryGameRequest.setNearLocation(new QueryGameRequest.NearLocation(
+                    source.nearLocation().latitude(),
+                    source.nearLocation().longitude(),
+                    source.nearLocation().radiusMeters()));
+        }
         return queryGameRequest;
     }
 }
