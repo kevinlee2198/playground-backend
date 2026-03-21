@@ -8,6 +8,7 @@ import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
@@ -20,10 +21,12 @@ import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -134,10 +137,15 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setResultsFinalized(false);
         dto.setStatEntryMode(StatEntryMode.OPEN);
 
-        Window<Game> gamesWindow = Window.from(List.of(game), ScrollPosition::offset, false);
+        GameSearchResult searchResult = new GameSearchResult(10L, Instant.parse("2026-03-09T10:00:00Z"), null);
+        Window<GameSearchResult> searchWindow =
+                Window.from(List.of(searchResult), index -> ScrollPosition.keyset(), false);
+        Window<Game> gamesWindow = Window.from(List.of(game), index -> ScrollPosition.keyset(), false);
 
         when(conversionService.convert(any(), eq(QueryGameRequest.class))).thenReturn(new QueryGameRequest());
-        when(gameService.getGames(any(QueryGameRequest.class), any(), eq(principal), any()))
+        when(gameService.getGames(any(QueryGameRequest.class), any(), any(), eq(principal), any()))
+                .thenReturn(searchWindow);
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
                 .thenReturn(gamesWindow);
         when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(dto);
         BasketballGameMetadata mockMetadata = new BasketballGameMetadata();

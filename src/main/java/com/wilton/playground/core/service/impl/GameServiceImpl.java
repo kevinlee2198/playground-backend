@@ -8,15 +8,24 @@ import com.wilton.playground.common.core.GameInvitationStatus;
 import com.wilton.playground.common.core.GameRole;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.repository.keyset.KeysetConfig;
+import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
+import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
+import com.wilton.playground.common.security.queryplan.SqlAttributeMapping;
+import com.wilton.playground.common.security.queryplan.SqlFragment;
+import com.wilton.playground.common.security.queryplan.SqlQueryPlanAdapter;
+import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
+import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameMember;
@@ -31,15 +40,18 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Subquery;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -47,9 +59,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -156,6 +171,60 @@ public class GameServiceImpl implements GameService {
         return Map.copyOf(map);
     }
 
+    /**
+     * Maps Cerbos resource attribute references to SQL fragments for translating
+     * planResources CONDITIONAL results into native SQL WHERE clauses.
+     */
+    private static final Map<String, SqlAttributeMapping> GAME_SQL_ATTR_MAP = buildGameSqlAttrMap();
+
+    private static Map<String, SqlAttributeMapping> buildGameSqlAttrMap() {
+        Map<String, SqlAttributeMapping> map = new HashMap<>();
+
+        map.put("request.resource.attr.game_visibility", new SqlAttributeMapping.ColumnMapping("g.visibility"));
+
+        map.put(
+                "request.resource.attr.game_owner_id",
+                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
+                        "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id"
+                                + " AND gm.role = 'OWNER' AND gm.user_id = :" + prefix + ")",
+                        Map.of(prefix, val))));
+
+        map.put(
+                "request.resource.attr.game_editor_ids",
+                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
+                        "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id"
+                                + " AND gm.role = 'EDITOR' AND gm.user_id = :" + prefix + ")",
+                        Map.of(prefix, val))));
+
+        map.put(
+                "request.resource.attr.game_participant_ids",
+                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
+                        "(EXISTS (SELECT 1 FROM team_instance ti JOIN team_player tp ON tp.team_id = ti.id"
+                                + " JOIN player p ON p.id = tp.player_id"
+                                + " WHERE ti.game_id = g.id AND p.user_id = :" + prefix + ")"
+                                + " OR EXISTS (SELECT 1 FROM individual_participant ip"
+                                + " JOIN player p2 ON p2.id = ip.player_id"
+                                + " WHERE ip.game_id = g.id AND p2.user_id = :" + prefix + "))",
+                        Map.of(prefix, val))));
+
+        map.put(
+                "request.resource.attr.game_pending_invitee_ids",
+                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
+                        "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id"
+                                + " AND gi.status = 'PENDING' AND gi.invitee_id = :" + prefix + ")",
+                        Map.of(prefix, val))));
+
+        map.put(
+                "request.resource.attr.game_accepted_invitee_ids",
+                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
+                        "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id"
+                                + " AND gi.status = 'ACCEPTED' AND gi.invitee_id = :" + prefix + ")",
+                        Map.of(prefix, val))));
+
+        return Map.copyOf(map);
+    }
+
+    private final EntityManager entityManager;
     private final GameRepository gameRepository;
     private final PermissionService permissionService;
     private final LocationService locationService;
@@ -168,6 +237,7 @@ public class GameServiceImpl implements GameService {
 
     @Autowired
     public GameServiceImpl(
+            EntityManager entityManager,
             GameRepository gameRepository,
             PermissionService permissionService,
             LocationService locationService,
@@ -177,6 +247,7 @@ public class GameServiceImpl implements GameService {
             PlaygroundUserRepository playgroundUserRepository,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameInviteeResolver gameInviteeResolver) {
+        this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
         this.locationService = locationService;
@@ -260,9 +331,10 @@ public class GameServiceImpl implements GameService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Game> getGames(
+    public Window<GameSearchResult> getGames(
             QueryGameRequest request,
-            Scrollable scrollable,
+            List<GameSortInputGraphQLDto> sort,
+            ScrollSubrange subrange,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
         // Set viewer ID BEFORE the anonymous substitution below, so anonymous users get null.
@@ -278,27 +350,78 @@ public class GameServiceImpl implements GameService {
             principal = SecurityUtil.getAnonymousUser();
         }
 
-        Specification<Game> baseSpec = GameSpecificationBuilder.withFilter(request);
         PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
-        QueryPlanResult<Game> result = JpaQueryPlanAdapter.toSpecification(plan, GAME_ATTR_MAP);
+        SqlQueryPlanResult cerbosResult = SqlQueryPlanAdapter.toSql(plan, GAME_SQL_ATTR_MAP);
 
-        Specification<Game> finalSpec =
-                switch (result) {
-                    case QueryPlanResult.AlwaysDenied<?> _ -> null;
-                    case QueryPlanResult.AlwaysAllowed<?> _ -> baseSpec;
-                    case QueryPlanResult.Conditional<Game> c -> baseSpec.and(c.specification());
-                };
+        Set<String> blockedUserIds = blockedUserContext != null ? blockedUserContext.getBlockedUserIds() : Set.of();
 
-        if (finalSpec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
+        GameQueryBuilder.Result queryResult = GameQueryBuilder.build(request, cerbosResult, blockedUserIds);
+        if (queryResult == null) {
+            return KeysetWindows.empty();
         }
 
-        return gameRepository.findBy(
-                finalSpec,
-                query -> query.sortBy(scrollable.sort())
-                        .limit(scrollable.limit().max())
-                        .scroll(scrollable.position()));
+        KeysetConfig<GameSearchResult> keysetConfig = buildKeysetConfig(sort, request);
+
+        ScrollPosition position = subrange.position().orElse(ScrollPosition.keyset());
+        Limit limit = Limit.of(subrange.count().orElse(20));
+        Scrollable scrollable = new Scrollable(position, limit, Sort.unsorted());
+
+        return KeysetWindows.execute(
+                scrollable,
+                keysetConfig,
+                (condition, fetchLimit) -> KeysetQueryBuilder.create(entityManager)
+                        .sql(queryResult.sql())
+                        .keysetCondition(condition)
+                        .orderBy(keysetConfig)
+                        .limit(fetchLimit)
+                        .parameters(queryResult.parameters())
+                        .resultClass(GameSearchResult.class)
+                        .execute());
+    }
+
+    private KeysetConfig<GameSearchResult> buildKeysetConfig(
+            List<GameSortInputGraphQLDto> sortInputs, QueryGameRequest request) {
+        KeysetConfig.Builder<GameSearchResult> builder = KeysetConfig.builder(GameSearchResult.class);
+
+        if (sortInputs != null) {
+            for (GameSortInputGraphQLDto sortInput : sortInputs) {
+                GameSortFieldInputGraphQLDto field = (GameSortFieldInputGraphQLDto) sortInput.field();
+                Sort.Direction direction = sortInput.direction();
+
+                if (field == GameSortFieldInputGraphQLDto.DISTANCE) {
+                    var colBuilder = builder.column("distance", Double.class)
+                            .sqlColumn("ST_Distance(l.geo, ST_MakePoint(:lng, :lat)::geography)")
+                            .extractor(GameSearchResult::distance);
+                    if (direction == Sort.Direction.DESC) {
+                        colBuilder.descending();
+                    } else {
+                        colBuilder.ascending();
+                    }
+                    colBuilder.done();
+                } else if (field == GameSortFieldInputGraphQLDto.START_DATE) {
+                    var colBuilder = builder.column("start_date", Instant.class)
+                            .sqlColumn("g.start_date")
+                            .extractor(GameSearchResult::startDate);
+                    if (direction == Sort.Direction.DESC) {
+                        colBuilder.descending();
+                    } else {
+                        colBuilder.ascending();
+                    }
+                    colBuilder.done();
+                }
+                // GAME_STATUS sort does not need cursor support
+            }
+        }
+
+        // Always add ID as tiebreaker
+        builder.column("id", Long.class)
+                .sqlColumn("g.id")
+                .extractor(GameSearchResult::id)
+                .ascending()
+                .done();
+
+        return builder.build();
     }
 
     @Override

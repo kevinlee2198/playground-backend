@@ -1,6 +1,5 @@
 package com.wilton.playground.core.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.InvalidDateRangeError;
 import com.wilton.playground.common.controller.dto.error.InvalidGameStatusTransitionError;
@@ -45,23 +44,23 @@ import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.ViewerFriendPlayersResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.service.BlockedUserContext;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -112,23 +111,47 @@ public class GameController {
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
 
-        // 1. Build the Sort
-        // Default to ID if no sort provided, otherwise use user selection
-        Sort springSort = GraphQLScrollUtil.buildSort(sort).and(Sort.by("id"));
-
-        // 2. Setup Scroll Position & Limit
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-
-        // 3. Fetch Data
-        Window<Game> gamesWindow = gameService.getGames(
+        // 1. Fetch lightweight search results (IDs + sort keys)
+        Window<GameSearchResult> searchWindow = gameService.getGames(
                 conversionService.convert(input, QueryGameRequest.class),
-                new Scrollable(position, limit, springSort),
+                sort,
+                subrange,
                 principal,
                 blockedUserContext);
 
-        // 4. Convert to DTO
-        return gamesWindow.map(this::toGameGraphQLDto);
+        // 2. Batch-load full Game entities
+        List<Long> gameIds = searchWindow.stream().map(GameSearchResult::id).toList();
+        Map<Long, Game> gameById = gameService
+                .getGames(Set.copyOf(gameIds), Scrollable.ofSize(gameIds.size()), principal, blockedUserContext)
+                .stream()
+                .collect(Collectors.toMap(Game::getId, Function.identity()));
+
+        // 3. Build distance lookup from search results
+        Map<Long, Double> distanceById = new HashMap<>();
+        for (GameSearchResult result : searchWindow) {
+            if (result.distance() != null) {
+                distanceById.put(result.id(), result.distance());
+            }
+        }
+
+        // 4. Map back preserving cursor order — filter out games not found
+        List<GameSearchResult> searchContent = searchWindow.getContent();
+        List<GameGraphQLDto> orderedDtos = new ArrayList<>();
+        List<Integer> keptIndices = new ArrayList<>();
+        for (int i = 0; i < searchContent.size(); i++) {
+            GameSearchResult result = searchContent.get(i);
+            Game game = gameById.get(result.id());
+            if (game == null) {
+                continue;
+            }
+            GameGraphQLDto dto = toGameGraphQLDto(game);
+            dto.setDistance(distanceById.get(result.id()));
+            orderedDtos.add(dto);
+            keptIndices.add(i);
+        }
+
+        boolean hasNext = searchWindow.hasNext();
+        return Window.from(orderedDtos, index -> searchWindow.positionAt(keptIndices.get(index)), hasNext);
     }
 
     @PreAuthorize("isAuthenticated()")

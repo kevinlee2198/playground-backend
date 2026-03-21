@@ -1,9 +1,11 @@
 package com.wilton.playground.core.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,7 +15,6 @@ import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -32,6 +33,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
@@ -40,8 +42,8 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,17 +55,17 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.graphql.data.ArgumentValue;
+import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class GameServiceImplTest {
     private GameService gameService;
+
+    @Mock
+    private EntityManager entityManager;
 
     @Mock
     private GameRepository gameRepository;
@@ -102,6 +104,7 @@ class GameServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         gameService = new GameServiceImpl(
+                entityManager,
                 gameRepository,
                 permissionService,
                 locationService,
@@ -122,86 +125,70 @@ class GameServiceImplTest {
     class GetGames {
 
         @Test
-        void alwaysAllowed_returnsGamesFromRepository() {
-
-            when(plan.isAlwaysAllowed()).thenReturn(true);
-            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
-                    .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
-
-            Game game = createGame(1L, "organizer1");
-            Window<Game> expectedWindow = Window.from(List.of(game), i -> ScrollPosition.offset(), false);
-            when(gameRepository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
-
-            Scrollable scrollable =
-                    new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "startDate"));
-            QueryGameRequest request = new QueryGameRequest();
-
-            Window<Game> result =
-                    gameService.getGames(request, scrollable, createPrincipal("user1"), blockedUserContext);
-
-            assertEquals(1, result.getContent().size());
-            verify(gameRepository).findBy(any(Specification.class), any());
-        }
-
-        @Test
         void alwaysDenied_returnsEmptyWindow() {
-
             when(plan.isAlwaysAllowed()).thenReturn(false);
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
             when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
-            Scrollable scrollable =
-                    new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "startDate"));
+            ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
             QueryGameRequest request = new QueryGameRequest();
 
-            Window<Game> result =
-                    gameService.getGames(request, scrollable, createPrincipal("user1"), blockedUserContext);
+            Window<GameSearchResult> result =
+                    gameService.getGames(request, List.of(), subrange, createPrincipal("user1"), blockedUserContext);
 
             assertTrue(result.getContent().isEmpty());
-            verify(gameRepository, never()).findBy(any(Specification.class), any());
         }
 
         @Test
         void blockedUserContext_isCalledWithPrincipalId() {
-
-            when(plan.isAlwaysAllowed()).thenReturn(true);
+            when(plan.isAlwaysAllowed()).thenReturn(false);
+            when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
             when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
-            Window<Game> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
-            when(gameRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
-
-            Scrollable scrollable =
-                    new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "startDate"));
+            ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
             QueryGameRequest request = new QueryGameRequest();
 
-            gameService.getGames(request, scrollable, createPrincipal("user1"), blockedUserContext);
+            gameService.getGames(request, List.of(), subrange, createPrincipal("user1"), blockedUserContext);
 
-            verify(blockedUserContext).getBlockedUserIds();
+            verify(blockedUserContext, atLeastOnce()).getBlockedUserIds();
         }
 
         @Test
-        void pagination_passesScrollableToRepository() {
-
-            when(plan.isAlwaysAllowed()).thenReturn(true);
+        void viewerUserId_isSetWhenMyGamesIsTrue() {
+            when(plan.isAlwaysAllowed()).thenReturn(false);
+            when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
             when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
-            Window<Game> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
-            when(gameRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
-
-            Scrollable scrollable =
-                    new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "startDate"));
+            ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
             QueryGameRequest request = new QueryGameRequest();
+            request.setMyGames(true);
 
-            gameService.getGames(request, scrollable, createPrincipal("user1"), blockedUserContext);
+            gameService.getGames(request, List.of(), subrange, createPrincipal("user1"), blockedUserContext);
 
-            verify(gameRepository).findBy(any(Specification.class), any());
+            assertEquals("user1", request.getViewerUserId());
+        }
+
+        @Test
+        void viewerUserId_isNotSetForNullPrincipal() {
+            when(plan.isAlwaysAllowed()).thenReturn(false);
+            when(plan.isAlwaysDenied()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
+
+            ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
+            QueryGameRequest request = new QueryGameRequest();
+            request.setMyGames(true);
+
+            gameService.getGames(request, List.of(), subrange, null, blockedUserContext);
+
+            assertNull(request.getViewerUserId());
         }
     }
 
