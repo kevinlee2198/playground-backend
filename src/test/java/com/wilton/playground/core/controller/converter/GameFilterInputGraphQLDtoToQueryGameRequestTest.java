@@ -31,9 +31,7 @@ class GameFilterInputGraphQLDtoToQueryGameRequestTest {
             QueryGameRequest result = converter.convert(input);
 
             assertThat(result).isNotNull();
-            assertThat(result.getNearLocationLatitude()).isNull();
-            assertThat(result.getNearLocationLongitude()).isNull();
-            assertThat(result.getNearLocationRadiusMeters()).isNull();
+            assertThat(result.getNearLocation()).isNull();
         }
     }
 
@@ -49,9 +47,10 @@ class GameFilterInputGraphQLDtoToQueryGameRequestTest {
             QueryGameRequest result = converter.convert(input);
 
             assertThat(result).isNotNull();
-            assertThat(result.getNearLocationLatitude()).isEqualTo(37.7749);
-            assertThat(result.getNearLocationLongitude()).isEqualTo(-122.4194);
-            assertThat(result.getNearLocationRadiusMeters()).isEqualTo(5000.0);
+            assertThat(result.getNearLocation()).isNotNull();
+            assertThat(result.getNearLocation().latitude()).isEqualTo(37.7749);
+            assertThat(result.getNearLocation().longitude()).isEqualTo(-122.4194);
+            assertThat(result.getNearLocation().radiusMeters()).isEqualTo(5000.0);
         }
     }
 }

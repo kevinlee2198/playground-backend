@@ -172,8 +172,7 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractIntegrationTest {
                             """.formatted(playerId, gameId))
                     .execute()
                     .errors()
-                    .expect(error ->
-                            "INTERNAL_ERROR".equals(error.getExtensions().get("classification")))
+                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
                     .verify();
         }
 

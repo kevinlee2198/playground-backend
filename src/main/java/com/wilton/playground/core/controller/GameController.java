@@ -53,6 +53,7 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.service.BlockedUserContext;
 import graphql.relay.Edge;
 import graphql.schema.DataFetchingEnvironment;
+import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -109,14 +110,14 @@ public class GameController {
 
     @QueryMapping
     public Window<GameGraphQLDto> games(
-            @Argument GameFilterInputGraphQLDto input,
+            @Argument @Valid GameFilterInputGraphQLDto input,
             @Argument List<GameSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
 
         if (input == null) {
-            input = new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, null);
+            input = GameFilterInputGraphQLDto.empty();
         }
 
         if (sort != null) {
@@ -124,19 +125,6 @@ public class GameController {
                 if (s.field() == GameSortFieldInputGraphQLDto.DISTANCE && input.nearLocation() == null) {
                     throw new IllegalArgumentException("DISTANCE sort requires nearLocation filter");
                 }
-            }
-        }
-
-        if (input.nearLocation() != null) {
-            var loc = input.nearLocation();
-            if (loc.latitude() < -90 || loc.latitude() > 90) {
-                throw new IllegalArgumentException("Latitude must be between -90 and 90");
-            }
-            if (loc.longitude() < -180 || loc.longitude() > 180) {
-                throw new IllegalArgumentException("Longitude must be between -180 and 180");
-            }
-            if (loc.radiusMeters() < 160 || loc.radiusMeters() > 160934) {
-                throw new IllegalArgumentException("Radius must be between 160 and 160934 meters");
             }
         }
 
@@ -153,13 +141,6 @@ public class GameController {
                 .stream()
                 .collect(Collectors.toMap(Game::getId, Function.identity()));
 
-        Map<Long, Double> distanceById = new HashMap<>();
-        for (GameSearchResult result : searchWindow) {
-            if (result.distance() != null) {
-                distanceById.put(result.id(), result.distance());
-            }
-        }
-
         // 4. Map back preserving cursor order — filter out games not found
         List<GameSearchResult> searchContent = searchWindow.getContent();
         List<GameGraphQLDto> orderedDtos = new ArrayList<>();
@@ -171,7 +152,7 @@ public class GameController {
                 continue;
             }
             GameGraphQLDto dto = toGameGraphQLDto(game);
-            dto.setDistance(distanceById.get(result.id()));
+            dto.setDistance(result.distance());
             orderedDtos.add(dto);
             keptIndices.add(i);
         }

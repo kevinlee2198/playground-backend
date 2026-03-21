@@ -113,17 +113,11 @@ public final class SqlQueryPlanAdapter {
         List<Engine.PlanResourcesFilter.Expression.Operand> operands = expression.getOperandsList();
 
         return switch (operator) {
-            case "and" -> {
+            case "and", "or" -> {
                 List<SqlFragment> fragments = operands.stream()
                         .map(o -> traverseOperand(o, attributeMap, operators, paramCounter))
                         .toList();
-                yield joinFragments(fragments, " AND ");
-            }
-            case "or" -> {
-                List<SqlFragment> fragments = operands.stream()
-                        .map(o -> traverseOperand(o, attributeMap, operators, paramCounter))
-                        .toList();
-                yield joinFragments(fragments, " OR ");
+                yield joinFragments(fragments, "and".equals(operator) ? " AND " : " OR ");
             }
             case "not" -> {
                 if (operands.size() != 1) {

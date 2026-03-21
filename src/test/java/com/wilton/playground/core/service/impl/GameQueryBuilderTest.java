@@ -6,8 +6,10 @@ import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
+import com.wilton.playground.core.service.dto.QueryGameRequest.NearLocation;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -26,10 +28,11 @@ class GameQueryBuilderTest {
             QueryGameRequest request = emptyRequest();
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result).isNotNull();
-            assertThat(result.sql()).contains("SELECT DISTINCT g.id, g.start_date AS startDate");
+            assertThat(result.sql()).contains("SELECT g.id, g.start_date AS startDate");
             assertThat(result.sql()).contains("FROM game g");
             assertThat(result.sql()).doesNotContain("ST_Distance");
             assertThat(result.sql()).doesNotContain("INNER JOIN location");
@@ -38,12 +41,11 @@ class GameQueryBuilderTest {
         @Test
         void withNearLocation_producesJoinAndDistanceSelect() {
             QueryGameRequest request = emptyRequest();
-            request.setNearLocationLatitude(34.0);
-            request.setNearLocationLongitude(-118.0);
-            request.setNearLocationRadiusMeters(5000.0);
+            request.setNearLocation(new NearLocation(34.0, -118.0, 5000.0));
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result).isNotNull();
             assertThat(result.sql()).contains("ST_Distance(l.geo, ST_MakePoint(:lng, :lat)::geography) AS distance");
@@ -60,7 +62,8 @@ class GameQueryBuilderTest {
             request.setSportType(SportType.BASKETBALL);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql()).contains("g.sport_type = :sportType");
             assertThat(result.parameters()).containsEntry("sportType", "BASKETBALL");
@@ -73,7 +76,8 @@ class GameQueryBuilderTest {
             request.setStartAfter(after);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql()).contains("g.start_date >= :startAfter");
             assertThat(result.parameters()).containsEntry("startAfter", after);
@@ -86,7 +90,8 @@ class GameQueryBuilderTest {
             request.setStartBefore(before);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql()).contains("g.start_date <= :startBefore");
             assertThat(result.parameters()).containsEntry("startBefore", before);
@@ -98,7 +103,8 @@ class GameQueryBuilderTest {
             request.setGameStatus(GameStatus.SCHEDULED);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql()).contains("g.game_status = :gameStatus");
             assertThat(result.parameters()).containsEntry("gameStatus", "SCHEDULED");
@@ -113,7 +119,8 @@ class GameQueryBuilderTest {
             request.setStartAfter(after);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql()).contains("g.sport_type = :sportType");
             assertThat(result.sql()).contains("g.game_status = :gameStatus");
@@ -130,12 +137,11 @@ class GameQueryBuilderTest {
         @Test
         void nearLocation_addsStDWithin() {
             QueryGameRequest request = emptyRequest();
-            request.setNearLocationLatitude(34.0);
-            request.setNearLocationLongitude(-118.0);
-            request.setNearLocationRadiusMeters(5000.0);
+            request.setNearLocation(new NearLocation(34.0, -118.0, 5000.0));
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql()).contains("ST_DWithin(l.geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)");
         }
@@ -145,12 +151,11 @@ class GameQueryBuilderTest {
             QueryGameRequest request = emptyRequest();
             double lat = 34.052235;
             double lng = -118.243683;
-            request.setNearLocationLatitude(lat);
-            request.setNearLocationLongitude(lng);
-            request.setNearLocationRadiusMeters(1000.0);
+            request.setNearLocation(new NearLocation(lat, lng, 1000.0));
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             // lng parameter should be the longitude value
             assertThat(result.parameters()).containsEntry("lng", lng);
@@ -161,13 +166,12 @@ class GameQueryBuilderTest {
         @Test
         void nearLocation_setsRadiusMeters() {
             QueryGameRequest request = emptyRequest();
-            request.setNearLocationLatitude(34.0);
-            request.setNearLocationLongitude(-118.0);
             double radius = 7500.0;
-            request.setNearLocationRadiusMeters(radius);
+            request.setNearLocation(new NearLocation(34.0, -118.0, radius));
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.parameters()).containsEntry("radiusMeters", radius);
         }
@@ -183,7 +187,8 @@ class GameQueryBuilderTest {
             request.setViewerUserId("user-123");
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql())
                     .contains(
@@ -197,7 +202,8 @@ class GameQueryBuilderTest {
             request.setPlayerId(42L);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql())
                     .contains(
@@ -215,7 +221,8 @@ class GameQueryBuilderTest {
             request.setViewerUserId("user-456");
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql())
                     .contains(
@@ -230,7 +237,8 @@ class GameQueryBuilderTest {
             request.setViewerUserId("user-789");
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             // Subquery A: team player via user_id
             assertThat(result.sql())
@@ -262,20 +270,21 @@ class GameQueryBuilderTest {
             QueryGameRequest request = emptyRequest();
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result).isNotNull();
             assertThat(result.sql()).doesNotContain("cerbos");
         }
 
         @Test
-        void alwaysDenied_returnsNull() {
+        void alwaysDenied_returnsEmpty() {
             QueryGameRequest request = emptyRequest();
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysDenied();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            Optional<GameQueryBuilder.Result> result = GameQueryBuilder.build(request, cerbos, Set.of());
 
-            assertThat(result).isNull();
+            assertThat(result).isEmpty();
         }
 
         @Test
@@ -285,7 +294,8 @@ class GameQueryBuilderTest {
             Map<String, Object> cerbosParams = Map.of("visibility", "PUBLIC");
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.Conditional(cerbosSql, cerbosParams);
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result).isNotNull();
             assertThat(result.sql()).contains(cerbosSql);
@@ -302,7 +312,8 @@ class GameQueryBuilderTest {
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
             Set<String> blocked = Set.of("user-a", "user-b");
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, blocked);
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, blocked).orElseThrow();
 
             assertThat(result.sql())
                     .contains(
@@ -318,7 +329,8 @@ class GameQueryBuilderTest {
             QueryGameRequest request = emptyRequest();
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, Set.of());
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql()).doesNotContain("blockedUserIds");
         }
@@ -328,7 +340,8 @@ class GameQueryBuilderTest {
             QueryGameRequest request = emptyRequest();
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
-            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, null);
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, null).orElseThrow();
 
             assertThat(result.sql()).doesNotContain("blockedUserIds");
         }

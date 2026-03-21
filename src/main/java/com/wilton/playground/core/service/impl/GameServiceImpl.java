@@ -356,10 +356,12 @@ public class GameServiceImpl implements GameService {
 
         Set<String> blockedUserIds = blockedUserContext != null ? blockedUserContext.getBlockedUserIds() : Set.of();
 
-        GameQueryBuilder.Result queryResult = GameQueryBuilder.build(request, cerbosResult, blockedUserIds);
-        if (queryResult == null) {
+        Optional<GameQueryBuilder.Result> queryResultOpt =
+                GameQueryBuilder.build(request, cerbosResult, blockedUserIds);
+        if (queryResultOpt.isEmpty()) {
             return KeysetWindows.empty();
         }
+        GameQueryBuilder.Result queryResult = queryResultOpt.get();
 
         KeysetConfig<GameSearchResult> keysetConfig = buildKeysetConfig(sort, request);
 
@@ -393,22 +395,12 @@ public class GameServiceImpl implements GameService {
                     var colBuilder = builder.column("distance", Double.class)
                             .sqlColumn("ST_Distance(l.geo, ST_MakePoint(:lng, :lat)::geography)")
                             .extractor(GameSearchResult::distance);
-                    if (direction == Sort.Direction.DESC) {
-                        colBuilder.descending();
-                    } else {
-                        colBuilder.ascending();
-                    }
-                    colBuilder.done();
+                    (direction == Sort.Direction.DESC ? colBuilder.descending() : colBuilder.ascending()).done();
                 } else if (field == GameSortFieldInputGraphQLDto.START_DATE) {
                     var colBuilder = builder.column("start_date", Instant.class)
                             .sqlColumn("g.start_date")
                             .extractor(GameSearchResult::startDate);
-                    if (direction == Sort.Direction.DESC) {
-                        colBuilder.descending();
-                    } else {
-                        colBuilder.ascending();
-                    }
-                    colBuilder.done();
+                    (direction == Sort.Direction.DESC ? colBuilder.descending() : colBuilder.ascending()).done();
                 }
                 // GAME_STATUS sort does not need cursor support
             }

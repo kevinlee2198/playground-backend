@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 public final class GameQueryBuilder {
@@ -14,15 +15,14 @@ public final class GameQueryBuilder {
 
     private GameQueryBuilder() {}
 
-    public static Result build(QueryGameRequest request, SqlQueryPlanResult cerbosResult, Set<String> blockedUserIds) {
+    public static Optional<Result> build(
+            QueryGameRequest request, SqlQueryPlanResult cerbosResult, Set<String> blockedUserIds) {
 
         if (cerbosResult instanceof SqlQueryPlanResult.AlwaysDenied) {
-            return null;
+            return Optional.empty();
         }
 
-        boolean hasNearLocation = request.getNearLocationLatitude() != null
-                && request.getNearLocationLongitude() != null
-                && request.getNearLocationRadiusMeters() != null;
+        boolean hasNearLocation = request.getNearLocation() != null;
 
         Map<String, Object> parameters = new HashMap<>();
         List<String> whereClauses = new ArrayList<>();
@@ -104,9 +104,9 @@ public final class GameQueryBuilder {
         // 8. Near location filter
         if (hasNearLocation) {
             whereClauses.add("ST_DWithin(l.geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)");
-            parameters.put("lng", request.getNearLocationLongitude());
-            parameters.put("lat", request.getNearLocationLatitude());
-            parameters.put("radiusMeters", request.getNearLocationRadiusMeters());
+            parameters.put("lng", request.getNearLocation().longitude());
+            parameters.put("lat", request.getNearLocation().latitude());
+            parameters.put("radiusMeters", request.getNearLocation().radiusMeters());
         }
 
         // 9. Cerbos conditional
@@ -123,17 +123,22 @@ public final class GameQueryBuilder {
         }
 
         // Assemble the SELECT
+        // No DISTINCT: the location join is 1-to-1 and all subquery filters use EXISTS,
+        // so duplicate rows cannot occur. Removing DISTINCT also lets PostgreSQL ORDER BY
+        // expressions that are not in the select list (needed for keyset pagination on
+        // computed distance).
         String select;
         if (hasNearLocation) {
             select = """
-                    SELECT DISTINCT g.id, g.start_date AS startDate,
+                    SELECT g.id, g.start_date AS startDate,
                            ST_Distance(l.geo, ST_MakePoint(:lng, :lat)::geography) AS distance
                     FROM game g
                     INNER JOIN location l ON l.id = g.location_id AND l.geo IS NOT NULL
                     """;
         } else {
             select = """
-                    SELECT DISTINCT g.id, g.start_date AS startDate
+                    SELECT g.id, g.start_date AS startDate,
+                           CAST(NULL AS double precision) AS distance
                     FROM game g
                     """;
         }
@@ -146,6 +151,6 @@ public final class GameQueryBuilder {
             sql = select.stripTrailing() + "\nWHERE " + String.join("\nAND ", whereClauses);
         }
 
-        return new Result(sql, parameters);
+        return Optional.of(new Result(sql, parameters));
     }
 }
