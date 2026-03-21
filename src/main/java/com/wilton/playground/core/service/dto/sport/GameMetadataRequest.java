@@ -12,7 +12,8 @@ public sealed interface GameMetadataRequest
                 TennisGameMetadataRequest,
                 FootballGameMetadataRequest,
                 PickleballGameMetadataRequest,
-                BaseballGameMetadataRequest {
+                BaseballGameMetadataRequest,
+                VolleyballGameMetadataRequest {
 
     ParticipationType getParticipationType();
 
