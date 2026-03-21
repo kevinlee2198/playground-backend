@@ -17,13 +17,17 @@ import com.wilton.playground.core.controller.dto.sport.pickleball.CreatePickleba
 import com.wilton.playground.core.controller.dto.sport.pickleball.CreatePickleballGameMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.CreateTennisGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.CreateTennisGameMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.volleyball.CreateVolleyballGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.volleyball.CreateVolleyballGameMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.FootballFormat;
 import com.wilton.playground.core.domain.sport.PickleballFormat;
 import com.wilton.playground.core.domain.sport.PickleballScoringType;
 import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.domain.sport.VolleyballFormat;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
@@ -40,7 +44,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateBasketballGameMetadataInputGraphQLDto(BasketballFormat.FIVE_ON_FIVE, 4);
         CreateBasketballGameInputGraphQLDto basketball =
                 new CreateBasketballGameInputGraphQLDto(START, null, metadata, null, GameVisibility.PROTECTED, null);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, basketball, null, null, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, basketball, null, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -55,7 +59,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateBasketballGameMetadataInputGraphQLDto(BasketballFormat.FIVE_ON_FIVE, 4);
         CreateBasketballGameInputGraphQLDto basketball =
                 new CreateBasketballGameInputGraphQLDto(START, null, metadata, null, null, null);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, basketball, null, null, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, basketball, null, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -69,7 +73,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateBasketballGameMetadataInputGraphQLDto(BasketballFormat.FIVE_ON_FIVE, 4);
         CreateBasketballGameInputGraphQLDto basketball =
                 new CreateBasketballGameInputGraphQLDto(START, null, metadata, null, null, StatEntryMode.SELF_REPORT);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, basketball, null, null, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, basketball, null, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -83,7 +87,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateBasketballGameMetadataInputGraphQLDto(BasketballFormat.FIVE_ON_FIVE, 4);
         CreateBasketballGameInputGraphQLDto basketball =
                 new CreateBasketballGameInputGraphQLDto(START, null, metadata, null, null, null);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, basketball, null, null, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, basketball, null, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -97,7 +101,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateFootballGameMetadataInputGraphQLDto(FootballFormat.FLAG_FOOTBALL, 4);
         CreateFootballGameInputGraphQLDto football = new CreateFootballGameInputGraphQLDto(
                 START, null, metadata, null, GameVisibility.PROTECTED, StatEntryMode.SELF_REPORT);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, football, null, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, football, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -113,7 +117,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 new CreateTennisGameMetadataInputGraphQLDto(TennisFormat.SINGLES, 3, true);
         CreateTennisGameInputGraphQLDto tennis = new CreateTennisGameInputGraphQLDto(
                 START, null, metadata, null, GameVisibility.PROTECTED, StatEntryMode.SELF_REPORT);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, null, tennis, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, null, tennis, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -129,7 +133,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 PickleballFormat.DOUBLES, 3, 11, true, PickleballScoringType.RALLY);
         CreatePickleballGameInputGraphQLDto pickleball = new CreatePickleballGameInputGraphQLDto(
                 START, null, metadata, null, GameVisibility.PROTECTED, StatEntryMode.SELF_REPORT);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, null, null, pickleball);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, null, null, pickleball, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -144,7 +148,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
         CreateBaseballGameMetadataInputGraphQLDto metadata = new CreateBaseballGameMetadataInputGraphQLDto(9);
         CreateBaseballGameInputGraphQLDto baseball = new CreateBaseballGameInputGraphQLDto(
                 START, null, metadata, null, GameVisibility.PUBLIC, StatEntryMode.OPEN);
-        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(baseball, null, null, null, null);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(baseball, null, null, null, null, null);
 
         CreateGameRequest result = converter.convert(input);
 
@@ -155,5 +159,31 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
         assertNotNull(result.getMetadata());
         assertEquals(BaseballGameMetadataRequest.class, result.getMetadata().getClass());
         assertEquals(9, ((BaseballGameMetadataRequest) result.getMetadata()).innings());
+    }
+
+    @Test
+    void convert_volleyball_setsSportTypeAndMetadata() {
+        CreateVolleyballGameMetadataInputGraphQLDto metadata =
+                new CreateVolleyballGameMetadataInputGraphQLDto(VolleyballFormat.INDOOR, 5, 25, 15, true);
+        CreateVolleyballGameInputGraphQLDto volleyball = new CreateVolleyballGameInputGraphQLDto(
+                START, "Volleyball game", metadata, null, GameVisibility.PROTECTED, StatEntryMode.SELF_REPORT);
+        CreateGameInputGraphQLDto input = new CreateGameInputGraphQLDto(null, null, null, null, null, volleyball);
+
+        CreateGameRequest result = converter.convert(input);
+
+        assertNotNull(result);
+        assertEquals(SportType.VOLLEYBALL, result.getSportType());
+        assertEquals(GameVisibility.PROTECTED, result.getVisibility());
+        assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
+        assertEquals(START, result.getStartDate());
+        assertEquals("Volleyball game", result.getDescription());
+        assertNotNull(result.getMetadata());
+        assertEquals(VolleyballGameMetadataRequest.class, result.getMetadata().getClass());
+        VolleyballGameMetadataRequest volleyballMetadata = (VolleyballGameMetadataRequest) result.getMetadata();
+        assertEquals(VolleyballFormat.INDOOR, volleyballMetadata.format());
+        assertEquals(5, volleyballMetadata.bestOf());
+        assertEquals(25, volleyballMetadata.pointsPerSet());
+        assertEquals(15, volleyballMetadata.pointsPerFinalSet());
+        assertEquals(true, volleyballMetadata.winByTwo());
     }
 }
