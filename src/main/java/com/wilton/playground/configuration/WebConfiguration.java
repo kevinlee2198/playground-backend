@@ -37,6 +37,9 @@ import com.wilton.playground.core.controller.converter.sport.tennis.TennisGameMe
 import com.wilton.playground.core.controller.converter.sport.tennis.TennisIndividualMetadataToTennisParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.sport.tennis.TennisSetScoreToTennisSetScoreGraphQLDto;
 import com.wilton.playground.core.controller.converter.sport.tennis.TennisTeamMetadataToTennisParticipantMetadataGraphQLDto;
+import com.wilton.playground.core.controller.converter.sport.volleyball.VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto;
+import com.wilton.playground.core.controller.converter.sport.volleyball.VolleyballSetScoreToVolleyballSetScoreGraphQLDto;
+import com.wilton.playground.core.controller.converter.sport.volleyball.VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDto;
 import com.wilton.playground.notification.controller.converter.AbstractChatEventToChatEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatMessageToChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatRoomMemberToChatRoomMemberGraphQLDto;
@@ -180,6 +183,9 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest());
         registry.addConverter(new UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest());
         registry.addConverter(new UpdateUserInputGraphQLDtoToUpdateUserRequest());
+        registry.addConverter(new VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto());
+        registry.addConverter(new VolleyballSetScoreToVolleyballSetScoreGraphQLDto());
+        registry.addConverter(new VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDto());
     }
 
     @Bean
