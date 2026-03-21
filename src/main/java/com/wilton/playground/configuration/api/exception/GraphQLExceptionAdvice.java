@@ -72,4 +72,14 @@ public class GraphQLExceptionAdvice {
                 .location(env.getField().getSourceLocation())
                 .build();
     }
+
+    @GraphQlExceptionHandler
+    public GraphQLError handleIllegalArgumentException(IllegalArgumentException ex, DataFetchingEnvironment env) {
+        return GraphQLError.newError()
+                .errorType(ErrorType.BAD_REQUEST)
+                .message(ex.getMessage())
+                .path(env.getExecutionStepInfo().getPath())
+                .location(env.getField().getSourceLocation())
+                .build();
+    }
 }

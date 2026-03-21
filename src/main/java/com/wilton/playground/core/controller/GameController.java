@@ -18,6 +18,7 @@ import com.wilton.playground.core.controller.dto.FinalizeGameResultsInputGraphQL
 import com.wilton.playground.core.controller.dto.FinalizeGameResultsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
@@ -50,6 +51,8 @@ import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.ViewerFriendPlayersResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.service.BlockedUserContext;
+import graphql.relay.Edge;
+import graphql.schema.DataFetchingEnvironment;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -67,6 +70,7 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -111,7 +115,31 @@ public class GameController {
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
 
-        // 1. Fetch lightweight search results (IDs + sort keys)
+        if (input == null) {
+            input = new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, null);
+        }
+
+        if (sort != null) {
+            for (GameSortInputGraphQLDto s : sort) {
+                if (s.field() == GameSortFieldInputGraphQLDto.DISTANCE && input.nearLocation() == null) {
+                    throw new IllegalArgumentException("DISTANCE sort requires nearLocation filter");
+                }
+            }
+        }
+
+        if (input.nearLocation() != null) {
+            var loc = input.nearLocation();
+            if (loc.latitude() < -90 || loc.latitude() > 90) {
+                throw new IllegalArgumentException("Latitude must be between -90 and 90");
+            }
+            if (loc.longitude() < -180 || loc.longitude() > 180) {
+                throw new IllegalArgumentException("Longitude must be between -180 and 180");
+            }
+            if (loc.radiusMeters() < 160 || loc.radiusMeters() > 160934) {
+                throw new IllegalArgumentException("Radius must be between 160 and 160934 meters");
+            }
+        }
+
         Window<GameSearchResult> searchWindow = gameService.getGames(
                 conversionService.convert(input, QueryGameRequest.class),
                 sort,
@@ -119,14 +147,12 @@ public class GameController {
                 principal,
                 blockedUserContext);
 
-        // 2. Batch-load full Game entities
         List<Long> gameIds = searchWindow.stream().map(GameSearchResult::id).toList();
         Map<Long, Game> gameById = gameService
                 .getGames(Set.copyOf(gameIds), Scrollable.ofSize(gameIds.size()), principal, blockedUserContext)
                 .stream()
                 .collect(Collectors.toMap(Game::getId, Function.identity()));
 
-        // 3. Build distance lookup from search results
         Map<Long, Double> distanceById = new HashMap<>();
         for (GameSearchResult result : searchWindow) {
             if (result.distance() != null) {
@@ -152,6 +178,15 @@ public class GameController {
 
         boolean hasNext = searchWindow.hasNext();
         return Window.from(orderedDtos, index -> searchWindow.positionAt(keptIndices.get(index)), hasNext);
+    }
+
+    @SchemaMapping(typeName = "GameEdge", field = "distance")
+    public Double edgeDistance(DataFetchingEnvironment env) {
+        Object source = env.getSource();
+        if (source instanceof Edge<?> edge && edge.getNode() instanceof GameGraphQLDto dto) {
+            return dto.getDistance();
+        }
+        return null;
     }
 
     @PreAuthorize("isAuthenticated()")
