@@ -46,7 +46,7 @@ Same constructor/getter pattern as `TennisFormat`, `PickleballFormat`.
 | `pointsPerFinalSet` | `Integer` | yes | Points to win the deciding set (e.g., 15) |
 | `winByTwo` | `Boolean` | yes | Whether teams must win by 2 points |
 
-**Repository**: `core/repository/VolleyballGameMetadataRepository.java`
+**Repository**: `core/repository/sport/volleyball/VolleyballGameMetadataRepository.java`
 
 **Service DTO**: `core/service/dto/sport/VolleyballGameMetadataRequest.java` -- record implementing `GameMetadataRequest` with the same fields.
 
@@ -61,7 +61,7 @@ Same constructor/getter pattern as `TennisFormat`, `PickleballFormat`.
 | `setsWon` | `int` | Total sets won, default 0 |
 | `sets` | `List<VolleyballSetScore>` | `@OneToMany(mappedBy, CASCADE, orphanRemoval)`, `@OrderBy("setNumber ASC")` |
 
-**Repository**: `core/repository/VolleyballTeamMetadataRepository.java`
+**Repository**: `core/repository/sport/volleyball/VolleyballTeamMetadataRepository.java`
 
 **Nested entity**: `core/domain/sport/VolleyballSetScore.java` -- extends `AbstractAuditingEntity<Long>`
 
@@ -483,9 +483,9 @@ Core domain:
 - `core/domain/sport/VolleyballTeamMetadata.java`
 - `core/domain/sport/VolleyballSetScore.java`
 
-Core repositories:
-- `core/repository/VolleyballGameMetadataRepository.java`
-- `core/repository/VolleyballTeamMetadataRepository.java`
+Core repositories (in `core/repository/sport/volleyball/`):
+- `VolleyballGameMetadataRepository.java`
+- `VolleyballTeamMetadataRepository.java`
 
 Core service DTO:
 - `core/service/dto/sport/VolleyballGameMetadataRequest.java`

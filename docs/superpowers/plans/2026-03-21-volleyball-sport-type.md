@@ -242,14 +242,16 @@ git commit -m "feat(volleyball): add database tables and sequences"
 ## Task 4: Repositories
 
 **Files:**
-- Create: `src/main/java/com/wilton/playground/core/repository/VolleyballGameMetadataRepository.java`
-- Create: `src/main/java/com/wilton/playground/core/repository/VolleyballTeamMetadataRepository.java`
+- Create: `src/main/java/com/wilton/playground/core/repository/sport/volleyball/VolleyballGameMetadataRepository.java`
+- Create: `src/main/java/com/wilton/playground/core/repository/sport/volleyball/VolleyballTeamMetadataRepository.java`
 
 - [ ] **Step 1: Create VolleyballGameMetadataRepository**
 
-Follow `TennisGameMetadataRepository.java`:
+Follow `TennisGameMetadataRepository.java` (in `core/repository/sport/tennis/`):
 
 ```java
+package com.wilton.playground.core.repository.sport.volleyball;
+
 public interface VolleyballGameMetadataRepository extends JpaRepository<VolleyballGameMetadata, Long> {
     Window<VolleyballGameMetadata> findByIdIn(
             Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
@@ -258,9 +260,11 @@ public interface VolleyballGameMetadataRepository extends JpaRepository<Volleyba
 
 - [ ] **Step 2: Create VolleyballTeamMetadataRepository**
 
-Follow `TennisTeamMetadataRepository.java`:
+Follow `TennisTeamMetadataRepository.java` (in `core/repository/sport/tennis/`):
 
 ```java
+package com.wilton.playground.core.repository.sport.volleyball;
+
 public interface VolleyballTeamMetadataRepository extends JpaRepository<VolleyballTeamMetadata, Long> {
     Optional<VolleyballTeamMetadata> findByTeamInstanceId(Long teamInstanceId);
     Window<VolleyballTeamMetadata> findByIdIn(
@@ -271,7 +275,7 @@ public interface VolleyballTeamMetadataRepository extends JpaRepository<Volleyba
 - [ ] **Step 3: Commit**
 
 ```bash
-git add src/main/java/com/wilton/playground/core/repository/Volleyball*.java
+git add src/main/java/com/wilton/playground/core/repository/sport/volleyball/
 git commit -m "feat(volleyball): add repository interfaces"
 ```
 
@@ -388,7 +392,7 @@ Follow tennis pattern:
 - `CreateVolleyballGameInputGraphQLDto(Instant startDate, String description, CreateVolleyballGameMetadataInputGraphQLDto metadata, LocationInputGraphQLDto location, GameVisibility visibility, StatEntryMode statEntryMode)` -- `@NotNull` on startDate and metadata
 - `CreateVolleyballGameMetadataInputGraphQLDto(VolleyballFormat format, Integer bestOf, Integer pointsPerSet, Integer pointsPerFinalSet, Boolean winByTwo)` -- `@NotNull` on format
 - `VolleyballGameMetadataInputGraphQLDto(VolleyballFormat format, Integer bestOf, Integer pointsPerSet, Integer pointsPerFinalSet, Boolean winByTwo)` -- no @NotNull (update)
-- `VolleyballParticipantMetadataInputGraphQLDto(Integer setsWon, List<VolleyballSetScoreInputGraphQLDto> sets)` -- `@NotNull` on both
+- `VolleyballParticipantMetadataInputGraphQLDto(int setsWon, @NotNull List<VolleyballSetScoreInputGraphQLDto> sets)` -- primitive `int` for setsWon (non-null by definition), `@NotNull` on sets list
 - `VolleyballSetScoreInputGraphQLDto(int pointsScored)`
 
 - [ ] **Step 3: Update @oneOf DTO records**
@@ -708,7 +712,7 @@ Follow `TennisStatisticsController.java`. Extends `AbstractStatisticController`:
 - `@QueryMapping volleyballStatistics(...)` -- delegates to service
 - `@MutationMapping saveVolleyballStatistics(...)` -- convert input, call service, wrap response
 - `@MutationMapping saveVolleyballStatisticsBulk(...)` -- convert bulk input, call service, wrap response
-- `@SchemaMapping` for player and game on VolleyballStatistics type
+- `@BatchMapping(typeName = "VolleyballStatistics", field = "player")` and `@BatchMapping(typeName = "VolleyballStatistics", field = "game")` for batch-loading related entities (NOT @SchemaMapping -- avoids N+1 queries)
 
 - [ ] **Step 7: Verify compilation**
 
@@ -776,7 +780,52 @@ git commit -m "test(volleyball): add converter unit tests for create/update game
 
 ---
 
-## Task 16: Tests -- Statistics Service Unit Tests
+## Task 16: Tests -- New Converter Unit Tests
+
+**Files:**
+- Create: `src/test/java/com/wilton/playground/core/controller/converter/sport/volleyball/VolleyballGameMetadataToVolleyballGameMetadataGraphQLDtoTest.java`
+- Create: `src/test/java/com/wilton/playground/core/controller/converter/sport/volleyball/VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDtoTest.java`
+- Create: `src/test/java/com/wilton/playground/core/controller/converter/sport/volleyball/VolleyballSetScoreToVolleyballSetScoreGraphQLDtoTest.java`
+- Create: `src/test/java/com/wilton/playground/statistic/controller/converter/VolleyballStatisticsToVolleyballStatisticsGraphQLDtoTest.java`
+- Create: `src/test/java/com/wilton/playground/statistic/controller/converter/SaveVolleyballStatisticsInputGraphQLDtoToVolleyballStatisticsSaveRequestTest.java`
+- Create: `src/test/java/com/wilton/playground/statistic/controller/converter/SaveVolleyballStatisticsDataGraphQLDtoToVolleyballStatisticsSaveRequestTest.java`
+
+- [ ] **Step 1: Create core converter unit tests**
+
+For each of the 3 core converters, write a test that:
+- Creates a source entity with all fields populated
+- Converts it
+- Asserts every field maps correctly to the destination DTO
+
+For `VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDtoTest`, verify that nested `VolleyballSetScore` entities are correctly mapped to `VolleyballSetScoreGraphQLDto` list items.
+
+- [ ] **Step 2: Create statistics converter unit tests**
+
+For each of the 3 statistics converters, write a test that:
+- Creates a source DTO/entity with all fields populated
+- Converts it
+- Asserts every field maps correctly
+
+For `SaveVolleyballStatisticsInputGraphQLDtoToVolleyballStatisticsSaveRequestTest`, verify that `playerId` and `gameId` are mapped in addition to stat fields.
+For `SaveVolleyballStatisticsDataGraphQLDtoToVolleyballStatisticsSaveRequestTest`, verify that `gameId` is NOT in the source (it comes from the parent bulk input).
+
+- [ ] **Step 3: Run tests**
+
+Run: `./gradlew test --tests "*volleyball*" --tests "*Volleyball*"`
+Expected: All converter tests PASS
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add src/test/java/com/wilton/playground/core/controller/converter/sport/volleyball/ \
+       src/test/java/com/wilton/playground/statistic/controller/converter/SaveVolleyballStatistics* \
+       src/test/java/com/wilton/playground/statistic/controller/converter/VolleyballStatistics*
+git commit -m "test(volleyball): add unit tests for all new converters"
+```
+
+---
+
+## Task 17: Tests -- Statistics Service Unit Tests
 
 **Files:**
 - Create: `src/test/java/com/wilton/playground/statistic/service/impl/VolleyballStatisticsServiceImplTest.java`
@@ -806,7 +855,7 @@ git commit -m "test(volleyball): add statistics service unit tests"
 
 ---
 
-## Task 17: Tests -- Integration Tests
+## Task 18: Tests -- Integration Tests
 
 **Files:**
 - Create: `src/test/java/com/wilton/playground/integration/VolleyballIntegrationTest.java`
@@ -838,7 +887,7 @@ git commit -m "test(volleyball): add integration tests"
 
 ---
 
-## Task 18: Final Verification
+## Task 19: Final Verification
 
 - [ ] **Step 1: Format all code**
 
