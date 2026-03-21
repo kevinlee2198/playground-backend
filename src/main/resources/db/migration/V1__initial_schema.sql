@@ -905,6 +905,8 @@ CREATE TABLE volleyball_set_score (
         FOREIGN KEY (volleyball_team_metadata_id) REFERENCES volleyball_team_metadata (team_instance_id) ON DELETE CASCADE
 );
 
+CREATE INDEX idx_volleyball_set_score_team ON volleyball_set_score (volleyball_team_metadata_id);
+
 CREATE TABLE volleyball_statistics (
     id                 BIGINT DEFAULT nextval('volleyball_statistics_seq') PRIMARY KEY,
     player_id          BIGINT NOT NULL,
@@ -928,6 +930,9 @@ CREATE TABLE volleyball_statistics (
     CONSTRAINT fk_volleyball_statistics_game FOREIGN KEY (game_id) REFERENCES game (id),
     CONSTRAINT uq_volleyball_statistics_player_game UNIQUE (player_id, game_id)
 );
+
+CREATE INDEX volleyball_game_id_idx ON volleyball_statistics (game_id);
+CREATE INDEX volleyball_player_id_idx ON volleyball_statistics (player_id);
 
 
 CREATE TABLE event_publication
