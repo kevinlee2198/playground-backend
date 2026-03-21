@@ -1025,3 +1025,109 @@ type SaveBaseballFieldingStatsBulkResponse {
 
 union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | GameNotFoundError | InvalidSportTypeError
 union SaveBaseballFieldingStatsBulkResult = SaveBaseballFieldingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+
+# ============================================================================
+# Volleyball Statistics
+# ============================================================================
+
+"""
+Filter for volleyball statistics by game and/or player.
+At least one of gameIds or playerIds must be provided.
+"""
+input VolleyballStatisticsFilterInput {
+    gameIds: [ID!]
+    playerIds: [ID!]
+}
+
+"""
+Volleyball statistics for a single player in a game.
+"""
+type VolleyballStatistics implements Node {
+    id: ID!
+    player: Player!
+    game: Game!
+    kills: Int
+    attackErrors: Int
+    attackAttempts: Int
+    aces: Int
+    serviceErrors: Int
+    blocks: Int
+    blockErrors: Int
+    digs: Int
+    receptionErrors: Int
+    assists: Int
+    """Computed: kills + aces + blocks"""
+    points: Int
+}
+
+type VolleyballStatisticsEdge implements Edge {
+    node: VolleyballStatistics!
+    cursor: String!
+}
+
+type VolleyballStatisticsConnection implements Connection {
+    edges: [VolleyballStatisticsEdge!]!
+    pageInfo: PageInfo!
+}
+
+enum VolleyballStatisticsSortField {
+    KILLS
+    POINTS
+    ACES
+    BLOCKS
+    ASSISTS
+    DIGS
+}
+
+input VolleyballStatisticsSortInput {
+    field: VolleyballStatisticsSortField!
+    direction: SortDirection = ASC
+}
+
+input SaveVolleyballStatisticsInput {
+    playerId: ID!
+    gameId: ID!
+    kills: Int
+    attackErrors: Int
+    attackAttempts: Int
+    aces: Int
+    serviceErrors: Int
+    blocks: Int
+    blockErrors: Int
+    digs: Int
+    receptionErrors: Int
+    assists: Int
+}
+
+"""
+Volleyball statistics data for a single player within a bulk save (gameId is at parent level).
+"""
+input SaveVolleyballStatisticsData {
+    playerId: ID!
+    kills: Int
+    attackErrors: Int
+    attackAttempts: Int
+    aces: Int
+    serviceErrors: Int
+    blocks: Int
+    blockErrors: Int
+    digs: Int
+    receptionErrors: Int
+    assists: Int
+}
+
+input SaveVolleyballStatisticsBulkInput {
+    gameId: ID!
+    statistics: [SaveVolleyballStatisticsData!]!
+}
+
+type SaveVolleyballStatisticsResponse {
+    volleyballStatistics: VolleyballStatistics!
+}
+
+type SaveVolleyballStatisticsBulkResponse {
+    statistics: [VolleyballStatistics!]!
+}
+
+union SaveVolleyballStatisticsResult = SaveVolleyballStatisticsResponse | GameNotFoundError | InvalidSportTypeError
+union SaveVolleyballStatisticsBulkResult = SaveVolleyballStatisticsBulkResponse | GameNotFoundError | InvalidSportTypeError

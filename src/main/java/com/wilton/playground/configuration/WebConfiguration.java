@@ -76,7 +76,10 @@ import com.wilton.playground.statistic.controller.converter.SavePickleballStatis
 import com.wilton.playground.statistic.controller.converter.SavePickleballStatisticsInputGraphQLDtoToPickleballStatisticsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SaveTennisStatisticsDataGraphQLDtoToTennisStatisticsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.SaveTennisStatisticsInputGraphQLDtoToTennisStatisticsSaveRequest;
+import com.wilton.playground.statistic.controller.converter.SaveVolleyballStatisticsDataGraphQLDtoToVolleyballStatisticsSaveRequest;
+import com.wilton.playground.statistic.controller.converter.SaveVolleyballStatisticsInputGraphQLDtoToVolleyballStatisticsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.TennisStatisticsToTennisStatisticsGraphQLDto;
+import com.wilton.playground.statistic.controller.converter.VolleyballStatisticsToVolleyballStatisticsGraphQLDto;
 import com.wilton.playground.user.controller.converter.FriendshipToFriendshipGraphQLDto;
 import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
 import com.wilton.playground.user.controller.converter.UpdateUserInputGraphQLDtoToUpdateUserRequest;
@@ -168,6 +171,8 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new SavePickleballStatisticsInputGraphQLDtoToPickleballStatisticsSaveRequest());
         registry.addConverter(new SaveTennisStatisticsDataGraphQLDtoToTennisStatisticsSaveRequest());
         registry.addConverter(new SaveTennisStatisticsInputGraphQLDtoToTennisStatisticsSaveRequest());
+        registry.addConverter(new SaveVolleyballStatisticsDataGraphQLDtoToVolleyballStatisticsSaveRequest());
+        registry.addConverter(new SaveVolleyballStatisticsInputGraphQLDtoToVolleyballStatisticsSaveRequest());
         registry.addConverter(new SendChatMessageInputGraphQLDtoToSendChatMessageRequest());
         registry.addConverter(new StartLivestreamInputGraphQLDtoToStartLivestreamRequest());
         registry.addConverter(new TeamInstanceToTeamGraphQLDto());
@@ -185,6 +190,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new UpdateUserInputGraphQLDtoToUpdateUserRequest());
         registry.addConverter(new VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto());
         registry.addConverter(new VolleyballSetScoreToVolleyballSetScoreGraphQLDto());
+        registry.addConverter(new VolleyballStatisticsToVolleyballStatisticsGraphQLDto());
         registry.addConverter(new VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDto());
     }
 

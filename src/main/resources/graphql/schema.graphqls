@@ -282,6 +282,17 @@ type Query {
     last: Int
     before: String
   ): BaseballFieldingStatsConnection!
+  """
+  Query and filter volleyball statistics
+  """
+  volleyballStatistics(
+    input: VolleyballStatisticsFilterInput!
+    sort: [VolleyballStatisticsSortInput!]
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): VolleyballStatisticsConnection!
 }
 
 """
@@ -600,6 +611,20 @@ type Mutation {
   saveBaseballFieldingStatsBulk(
     input: SaveBaseballFieldingStatsBulkInput!
   ): SaveBaseballFieldingStatsBulkResult!
+  """
+  Save statistics for a volleyball game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveVolleyballStatistics(
+    input: SaveVolleyballStatisticsInput!
+  ): SaveVolleyballStatisticsResult!
+  """
+  Save statistics for multiple players in a volleyball game.
+  Only available for games that are IN_PROGRESS or COMPLETE
+  """
+  saveVolleyballStatisticsBulk(
+    input: SaveVolleyballStatisticsBulkInput!
+  ): SaveVolleyballStatisticsBulkResult!
   """
   Send a game invitation to a user. Only managers (owner/editor) can send.
   """
