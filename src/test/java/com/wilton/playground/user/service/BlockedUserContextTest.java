@@ -1,9 +1,6 @@
 package com.wilton.playground.user.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
@@ -72,7 +69,7 @@ class BlockedUserContextTest {
 
             Set<String> result = blockedUserContext.getBlockedUserIds();
 
-            assertTrue(result.isEmpty());
+            assertThat(result).isEmpty();
         }
 
         @Test
@@ -81,7 +78,7 @@ class BlockedUserContextTest {
 
             Set<String> result = blockedUserContext.getBlockedUserIds();
 
-            assertEquals(Set.of("blocked-user-1"), result);
+            assertThat(result).containsExactly("blocked-user-1");
         }
 
         @Test
@@ -90,7 +87,7 @@ class BlockedUserContextTest {
 
             Set<String> result = blockedUserContext.getBlockedUserIds();
 
-            assertEquals(Set.of("blocker-user-1"), result);
+            assertThat(result).containsExactly("blocker-user-1");
         }
 
         @Test
@@ -99,7 +96,7 @@ class BlockedUserContextTest {
 
             Set<String> result = blockedUserContext.getBlockedUserIds();
 
-            assertEquals(Set.of("blocked-by-me", "blocked-me"), result);
+            assertThat(result).containsExactlyInAnyOrder("blocked-by-me", "blocked-me");
         }
 
         @Test
@@ -131,7 +128,7 @@ class BlockedUserContextTest {
 
             Set<String> result = blockedUserContext.getBlockedUserIds();
 
-            assertEquals(Set.of("blocked-user-1", "blocked-user-2"), result);
+            assertThat(result).containsExactlyInAnyOrder("blocked-user-1", "blocked-user-2");
             verify(userBlockRepository, times(2)).findByBlockerIdOrBlockedId(any(), any(), any(), any(), any());
         }
     }
@@ -141,12 +138,12 @@ class BlockedUserContextTest {
 
         @Test
         void returnsEmptyBlockedIds() {
-            assertTrue(BlockedUserContext.empty().getBlockedUserIds().isEmpty());
+            assertThat(BlockedUserContext.empty().getBlockedUserIds()).isEmpty();
         }
 
         @Test
         void isNotBlocked() {
-            assertFalse(BlockedUserContext.empty().isBlocked("any-user"));
+            assertThat(BlockedUserContext.empty().isBlocked("any-user")).isFalse();
         }
     }
 
@@ -155,13 +152,13 @@ class BlockedUserContextTest {
 
         @Test
         void returnsContextWhenNonNull() {
-            assertSame(blockedUserContext, BlockedUserContext.orEmpty(blockedUserContext));
+            assertThat(BlockedUserContext.orEmpty(blockedUserContext)).isSameAs(blockedUserContext);
         }
 
         @Test
         void returnsEmptyWhenNull() {
             BlockedUserContext result = BlockedUserContext.orEmpty(null);
-            assertTrue(result.getBlockedUserIds().isEmpty());
+            assertThat(result.getBlockedUserIds()).isEmpty();
         }
     }
 
@@ -172,14 +169,14 @@ class BlockedUserContextTest {
         void returnsTrueForBlockedUser() {
             mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-user-1")));
 
-            assertTrue(blockedUserContext.isBlocked("blocked-user-1"));
+            assertThat(blockedUserContext.isBlocked("blocked-user-1")).isTrue();
         }
 
         @Test
         void returnsFalseForNonBlockedUser() {
             mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-user-1")));
 
-            assertFalse(blockedUserContext.isBlocked("other-user"));
+            assertThat(blockedUserContext.isBlocked("other-user")).isFalse();
         }
     }
 }

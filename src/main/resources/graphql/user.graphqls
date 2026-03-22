@@ -230,7 +230,7 @@ union UpdateUserResult = UpdateUserResponse
 union FollowUserResult = FollowUserResponse | UserNotFoundError | SelfActionError | UserBlockedError
 union UnfollowUserResult = UnfollowUserResponse | SelfActionError | UserNotFoundError
 union RemoveFollowerResult = RemoveFollowerResponse | SelfActionError
-union BlockUserResult = BlockUserResponse | SelfActionError
+union BlockUserResult = BlockUserResponse | SelfActionError | UserNotFoundError
 union UnblockUserResult = UnblockUserResponse | BlockNotFoundError
 
 # ============================================================================

@@ -166,7 +166,7 @@ public class FriendController {
             @Argument BlockUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Friendship friendship = friendshipService.blockUser(input.userId(), principal);
-            return new BlockUserResponseGraphQLDto(conversionService.convert(friendship, FriendshipGraphQLDto.class));
+            return new BlockUserResponseGraphQLDto(input.userId());
         } catch (SelfActionException e) {
             return new SelfActionError(e.getMessage());
         } catch (AccessDeniedException e) {
@@ -179,10 +179,8 @@ public class FriendController {
     public Object unblockUser(
             @Argument UnblockUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            Optional<Friendship> deletedFriendship = friendshipService.unblockUser(input.userId(), principal);
-            return new UnblockUserResponseGraphQLDto(deletedFriendship
-                    .map(friendship -> conversionService.convert(friendship, FriendshipGraphQLDto.class))
-                    .orElse(null));
+            friendshipService.unblockUser(input.userId(), principal);
+            return new UnblockUserResponseGraphQLDto(input.userId());
         } catch (ResourceNotFoundException e) {
             return new BlockNotFoundError(e.getMessage());
         } catch (AccessDeniedException e) {
