@@ -23,7 +23,7 @@ import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
-import com.wilton.playground.core.service.FriendsActivityFeedService;
+import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -60,7 +60,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     private GameMetadataService gameMetadataService;
 
     @MockitoBean
-    private FriendsActivityFeedService friendsActivityFeedService;
+    private FollowingActivityFeedService followingActivityFeedService;
 
     @MockitoBean
     private PlayerService playerService;

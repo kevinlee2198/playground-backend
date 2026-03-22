@@ -9,7 +9,24 @@ type User implements Node {
     displayName: String!
     biography: String
     player: Player!
-    friendship: Friendship
+    """
+    Whether the authenticated viewer follows this user.
+    Null when unauthenticated.
+    """
+    viewerFollowsUser: Boolean
+    """
+    Whether this user follows the authenticated viewer.
+    Null when unauthenticated.
+    """
+    userFollowsViewer: Boolean
+    """
+    Number of users who follow this user.
+    """
+    followerCount: Int!
+    """
+    Number of users this user follows.
+    """
+    followingCount: Int!
     """
     The user's profile picture. Null if no profile picture has been set.
     """
@@ -42,66 +59,25 @@ interface HasUser {
 }
 
 """
-The Friendship status between two users
+A follow relationship. The follower follows the following user.
 """
-enum FriendshipStatus {
-    PENDING,
-    ACCEPTED,
-    DECLINED,
-    BLOCKED
-}
-
-"""
-Direction of a friendship relative to the current user
-"""
-enum FriendshipDirection {
-    """
-    Requests sent TO the current user
-    """
-    INCOMING
-    """
-    Requests sent BY the current user
-    """
-    OUTGOING
-}
-
-"""
-The Friendship between two users
-Can be bidirectional - ACCEPTED status
-Can be unidirectional - PENDING status
-"""
-type Friendship implements Node {
+type Follow implements Node {
     id: ID!
-    requester: User!
-    addressee: User!
-    status: FriendshipStatus!
+    """The user who is performing the follow action."""
+    follower: User!
+    """The user being followed."""
+    following: User!
     createdDate: DateTime!
 }
 
-type FriendshipEdge implements Edge {
+type FollowEdge implements Edge {
     cursor: String!
-    node: Friendship!
+    node: Follow!
 }
 
-type FriendshipConnection implements Connection {
-    edges: [FriendshipEdge!]!
+type FollowConnection implements Connection {
+    edges: [FollowEdge!]!
     pageInfo: PageInfo!
-}
-
-"""
-Filters for querying friendships
-"""
-input FriendshipFilterInput {
-    """
-    Filter by friendship status
-    """
-    status: FriendshipStatus
-    """
-    Filter by direction relative to current user.
-    INCOMING = other users requested me, OUTGOING = I requested them.
-    If null, returns both directions.
-    """
-    direction: FriendshipDirection
 }
 
 type UserEdge implements Edge {
@@ -114,45 +90,33 @@ type UserConnection implements Connection {
     pageInfo: PageInfo!
 }
 
-input SendFriendRequestInput {
+input FollowUserInput {
     userId: ID!
 }
 
-type SendFriendRequestResponse {
-    friendship: Friendship!
-}
-
-input AcceptFriendRequestInput {
-    requesterId: ID!
-}
-
-type AcceptFriendRequestResponse {
-    friendship: Friendship!
-}
-
-input DeclineFriendRequestInput {
-    requesterId: ID!
-}
-
-type DeclineFriendRequestResponse {
-    friendship: Friendship!
-}
-
-input UnfriendRequestInput {
+input UnfollowUserInput {
     userId: ID!
 }
 
-type UnfriendResponse {
-    friendship: Friendship
+input RemoveFollowerInput {
+    userId: ID!
 }
 
-input CancelFriendRequestInput {
-    """The user to whom the pending friend request was sent."""
-    addresseeId: ID!
+type FollowUserResponse {
+    """The followed user with updated counts and follow state."""
+    user: User!
 }
 
-type CancelFriendRequestResponse {
-    friendship: Friendship!
+type UnfollowUserResponse {
+    """The unfollowed user with updated counts and follow state."""
+    user: User!
+    """Whether the unfollow broke a mutual follow (the other user still follows the caller)."""
+    wasMutualFollow: Boolean!
+}
+
+type RemoveFollowerResponse {
+    """The ID of the removed follower."""
+    userId: ID!
 }
 
 input BlockUserInput {
@@ -160,7 +124,8 @@ input BlockUserInput {
 }
 
 type BlockUserResponse {
-    friendship: Friendship!
+    """The ID of the blocked user."""
+    userId: ID!
 }
 
 input UnblockUserInput {
@@ -168,11 +133,8 @@ input UnblockUserInput {
 }
 
 type UnblockUserResponse {
-    """
-    The friendship relationship after unblocking, or null if there was no
-    relationship to restore (e.g., there was no prior friendship).
-    """
-    friendship: Friendship
+    """The ID of the unblocked user."""
+    userId: ID!
 }
 
 interface Notification implements Node {
@@ -181,20 +143,12 @@ interface Notification implements Node {
     createdDate: DateTime!
 }
 
-type FriendRequestReceivedNotification implements Notification & Node {
+type NewFollowerNotification implements Notification & Node {
     id: ID!
     isRead: Boolean!
     createdDate: DateTime!
-    """The user who sent the friend request."""
-    sender: User!
-}
-
-type FriendRequestAcceptedNotification implements Notification & Node {
-    id: ID!
-    isRead: Boolean!
-    createdDate: DateTime!
-    """The user who accepted your friend request."""
-    accepter: User!
+    """The user who started following you."""
+    follower: User!
 }
 
 type GameStartedNotification implements Notification & Node {
@@ -246,9 +200,6 @@ input QueryUserInput @oneOf {
 
 input UserSearchInput {
     query: String!
-#    excludeFriends: Boolean
-#    hasFriendshipStatus: FriendshipStatus
-#    hasPlayer: Boolean
 }
 
 """
@@ -273,16 +224,14 @@ type UpdateUserResponse {
 union UpdateUserResult = UpdateUserResponse
 
 # ============================================================================
-# Friendship Result Unions
+# Follow Result Unions
 # ============================================================================
 
-union SendFriendRequestResult = SendFriendRequestResponse | UserNotFoundError | SelfActionError | FriendshipAlreadyExistsError
-union AcceptFriendRequestResult = AcceptFriendRequestResponse | FriendRequestNotFoundError | InvalidFriendshipStateError
-union DeclineFriendRequestResult = DeclineFriendRequestResponse | FriendRequestNotFoundError | InvalidFriendshipStateError
-union UnfriendResult = UnfriendResponse | SelfActionError
-union CancelFriendRequestResult = CancelFriendRequestResponse | FriendRequestNotFoundError | InvalidFriendshipStateError
-union BlockUserResult = BlockUserResponse | SelfActionError | UserBlockedYouError
-union UnblockUserResult = UnblockUserResponse | BlockNotFoundError | UserBlockedYouError
+union FollowUserResult = FollowUserResponse | UserNotFoundError | SelfActionError | UserBlockedError
+union UnfollowUserResult = UnfollowUserResponse | SelfActionError | UserNotFoundError
+union RemoveFollowerResult = RemoveFollowerResponse | SelfActionError
+union BlockUserResult = BlockUserResponse | SelfActionError | UserNotFoundError
+union UnblockUserResult = UnblockUserResponse | BlockNotFoundError
 
 # ============================================================================
 # Notification Result Unions

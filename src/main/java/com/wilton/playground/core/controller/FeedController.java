@@ -3,9 +3,10 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.service.FriendsActivityFeedService;
+import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
@@ -20,12 +21,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class FeedController {
 
-    private final FriendsActivityFeedService feedService;
+    private final FollowingActivityFeedService feedService;
     private final GameMetadataService gameMetadataService;
     private final ConversionService conversionService;
 
+    @Autowired
     public FeedController(
-            FriendsActivityFeedService feedService,
+            FollowingActivityFeedService feedService,
             GameMetadataService gameMetadataService,
             ConversionService conversionService) {
         this.feedService = feedService;
@@ -35,14 +37,14 @@ public class FeedController {
 
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
-    public Window<GameGraphQLDto> friendsActivityFeed(
+    public Window<GameGraphQLDto> followingActivityFeed(
             ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
 
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         return feedService
-                .getFriendsActivityFeed(new Scrollable(position, limit, Sort.unsorted()), principal)
+                .getFollowingActivityFeed(new Scrollable(position, limit, Sort.unsorted()), principal)
                 .map(game -> {
                     GameGraphQLDto dto = conversionService.convert(game, GameGraphQLDto.class);
                     dto.setParticipationType(

@@ -808,15 +808,15 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               blockUser(input: { userId: "%s" }) {
                                 ... on BlockUserResponse {
-                                  friendship { status }
+                                  userId
                                 }
                               }
                             }
                             """.formatted(BLOCKED_ID))
                     .execute()
-                    .path("blockUser.friendship.status")
+                    .path("blockUser.userId")
                     .entity(String.class)
-                    .isEqualTo("BLOCKED");
+                    .isEqualTo(BLOCKED_ID);
 
             // Attempt to invite the blocked user
             ownerTester

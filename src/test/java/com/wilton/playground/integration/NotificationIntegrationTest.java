@@ -7,35 +7,35 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 class NotificationIntegrationTest extends AbstractIntegrationTest {
 
     @Nested
-    class FriendRequestNotification {
+    class NewFollowerNotification {
 
         private static final String USER1_ID = "notif-fr-user1";
         private static final String USER2_ID = "notif-fr-user2";
 
         @Test
-        void sendFriendRequest_createsNotificationForAddressee() {
+        void followUser_createsNewFollowerNotificationForFollowee() {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
             provisionUser(user2);
 
-            // user1 sends friend request to user2 — creates notification synchronously
+            // user1 follows user2 — creates a NewFollowerNotification for user2
             user1.document("""
                             mutation {
-                              sendFriendRequest(input: { userId: "%s" }) {
-                                ... on SendFriendRequestResponse {
-                                  friendship { status }
+                              followUser(input: { userId: "%s" }) {
+                                ... on FollowUserResponse {
+                                  user { id }
                                 }
                               }
                             }
                             """.formatted(USER2_ID))
                     .execute()
-                    .path("sendFriendRequest.friendship.status")
+                    .path("followUser.user.id")
                     .entity(String.class)
-                    .isEqualTo("PENDING");
+                    .isEqualTo(USER2_ID);
 
             awaitNotificationCount(user2, 1);
 
-            // user2 should have a FriendRequestReceivedNotification
+            // user2 should have a NewFollowerNotification
             user2.document("""
                             query {
                               notifications(first: 10) {
@@ -43,8 +43,8 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                                   node {
                                     __typename
                                     isRead
-                                    ... on FriendRequestReceivedNotification {
-                                      sender { id }
+                                    ... on NewFollowerNotification {
+                                      follower { id }
                                     }
                                   }
                                 }
@@ -57,11 +57,11 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                     .hasSize(1)
                     .path("notifications.edges[0].node.__typename")
                     .entity(String.class)
-                    .isEqualTo("FriendRequestReceivedNotification")
+                    .isEqualTo("NewFollowerNotification")
                     .path("notifications.edges[0].node.isRead")
                     .entity(Boolean.class)
                     .isEqualTo(false)
-                    .path("notifications.edges[0].node.sender.id")
+                    .path("notifications.edges[0].node.follower.id")
                     .entity(String.class)
                     .isEqualTo(USER1_ID);
         }
@@ -79,18 +79,18 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
             provisionUser(user2);
 
-            // Create a notification via friend request
+            // Create a notification via follow
             user1.document("""
                             mutation {
-                              sendFriendRequest(input: { userId: "%s" }) {
-                                ... on SendFriendRequestResponse {
-                                  friendship { status }
+                              followUser(input: { userId: "%s" }) {
+                                ... on FollowUserResponse {
+                                  user { id }
                                 }
                               }
                             }
                             """.formatted(USER2_ID))
                     .execute()
-                    .path("sendFriendRequest.friendship.status")
+                    .path("followUser.user.id")
                     .hasValue();
 
             awaitNotificationCount(user2, 1);

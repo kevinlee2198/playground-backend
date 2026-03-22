@@ -18,6 +18,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
+import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.domain.UserChatMessage;
@@ -36,8 +37,10 @@ import com.wilton.playground.notification.service.dto.event.ChatMessageDeletedEv
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
+import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -63,6 +66,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
     private final ResourceService resourceService;
+    private final FollowService followService;
 
     private static final String CHAT_MESSAGE_RESOURCE_NAME = "chat-message";
 
@@ -88,7 +92,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             PlaygroundUserRepository playgroundUserRepository,
             ChatEventPublisher chatEventPublisher,
             PermissionService permissionService,
-            ResourceService resourceService) {
+            ResourceService resourceService,
+            FollowService followService) {
         this.chatMessageRepository = chatMessageRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
@@ -96,6 +101,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
         this.resourceService = resourceService;
+        this.followService = followService;
     }
 
     private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
@@ -194,6 +200,24 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatRoom chatRoom = chatRoomRepository
                 .findById(request.getChatRoomId())
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", request.getChatRoomId()));
+
+        // DM mutual-follow gate: block sending if mutual follow is broken (before Cerbos check)
+        if (chatRoom instanceof DirectMessageChatRoom) {
+            var s = Scrollable.unbounded();
+            String otherUserId =
+                    chatRoomMemberRepository
+                            .findByChatRoomId(chatRoom.getId(), s.position(), s.limit(), s.sort())
+                            .getContent()
+                            .stream()
+                            .map(m -> m.getUser().getId())
+                            .filter(id -> !id.equals(principal.id()))
+                            .findFirst()
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException("chat-room-member", "chatRoomId", chatRoom.getId()));
+            if (!followService.areMutualFollows(principal.id(), otherUserId)) {
+                throw new MutualFollowRequiredException("You can no longer send messages to this person");
+            }
+        }
 
         canUserPerformActionStrict(
                 permissionService,

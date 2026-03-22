@@ -46,12 +46,10 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("UpdateLivestreamResult", b -> b.typeResolver(resolver));
             // User unions
             wiringBuilder.type("UpdateUserResult", b -> b.typeResolver(resolver));
-            // Friendship unions
-            wiringBuilder.type("SendFriendRequestResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("AcceptFriendRequestResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("DeclineFriendRequestResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("UnfriendResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("CancelFriendRequestResult", b -> b.typeResolver(resolver));
+            // Follow unions
+            wiringBuilder.type("FollowUserResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UnfollowUserResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveFollowerResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("BlockUserResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UnblockUserResult", b -> b.typeResolver(resolver));
             // Chat unions

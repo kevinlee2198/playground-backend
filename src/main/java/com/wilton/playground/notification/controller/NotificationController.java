@@ -9,10 +9,9 @@ import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReadNotificationsInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReadNotificationsResponseGraphQLDto;
@@ -94,73 +93,33 @@ public class NotificationController {
                 .toList());
     }
 
-    @BatchMapping(typeName = "FriendRequestReceivedNotification", field = "sender")
-    public Map<FriendRequestReceivedNotificationGraphQLDto, UserGraphQLDto> sender(
-            List<FriendRequestReceivedNotificationGraphQLDto> notifications,
+    @BatchMapping(typeName = "NewFollowerNotification", field = "follower")
+    public Map<NewFollowerNotificationGraphQLDto, UserGraphQLDto> follower(
+            List<NewFollowerNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<String> senderIds = notifications.stream()
-                .map(FriendRequestReceivedNotificationGraphQLDto::getSenderId)
+        Set<String> followerIds = notifications.stream()
+                .map(NewFollowerNotificationGraphQLDto::getFollowerId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<FriendRequestReceivedNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
-        Map<String, List<FriendRequestReceivedNotificationGraphQLDto>> notificationBySenderId = new HashMap<>();
-        for (FriendRequestReceivedNotificationGraphQLDto notification : notifications) {
-            if (notification.getSenderId() != null) {
-                notificationBySenderId
-                        .computeIfAbsent(notification.getSenderId(), unused -> new ArrayList<>())
+        Map<NewFollowerNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+        Map<String, List<NewFollowerNotificationGraphQLDto>> notificationByFollowerId = new HashMap<>();
+        for (NewFollowerNotificationGraphQLDto notification : notifications) {
+            if (notification.getFollowerId() != null) {
+                notificationByFollowerId
+                        .computeIfAbsent(notification.getFollowerId(), unused -> new ArrayList<>())
                         .add(notification);
             }
         }
 
         boolean hasNext;
         do {
-            Window<PlaygroundUser> window = playgroundUserService.getUsers(senderIds, scrollable, principal);
+            Window<PlaygroundUser> window = playgroundUserService.getUsers(followerIds, scrollable, principal);
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
-                List<FriendRequestReceivedNotificationGraphQLDto> sources = notificationBySenderId.get(user.getId());
-                if (sources != null) {
-                    sources.forEach(notification -> response.put(notification, userGraphQLDto));
-                }
-            }
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
-
-        return response;
-    }
-
-    @BatchMapping(typeName = "FriendRequestAcceptedNotification", field = "accepter")
-    public Map<FriendRequestAcceptedNotificationGraphQLDto, UserGraphQLDto> accepter(
-            List<FriendRequestAcceptedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<String> accepterIds = notifications.stream()
-                .map(FriendRequestAcceptedNotificationGraphQLDto::getAccepterId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Scrollable scrollable = Scrollable.unbounded();
-
-        Map<FriendRequestAcceptedNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
-        Map<String, List<FriendRequestAcceptedNotificationGraphQLDto>> notificationByAccepterId = new HashMap<>();
-        for (FriendRequestAcceptedNotificationGraphQLDto notification : notifications) {
-            if (notification.getAccepterId() != null) {
-                notificationByAccepterId
-                        .computeIfAbsent(notification.getAccepterId(), unused -> new ArrayList<>())
-                        .add(notification);
-            }
-        }
-
-        boolean hasNext;
-        do {
-            Window<PlaygroundUser> window = playgroundUserService.getUsers(accepterIds, scrollable, principal);
-            for (PlaygroundUser user : window) {
-                UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
-                List<FriendRequestAcceptedNotificationGraphQLDto> sources = notificationByAccepterId.get(user.getId());
+                List<NewFollowerNotificationGraphQLDto> sources = notificationByFollowerId.get(user.getId());
                 if (sources != null) {
                     sources.forEach(notification -> response.put(notification, userGraphQLDto));
                 }

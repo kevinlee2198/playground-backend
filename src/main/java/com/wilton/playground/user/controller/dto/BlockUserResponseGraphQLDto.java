@@ -1,3 +1,3 @@
 package com.wilton.playground.user.controller.dto;
 
-public record BlockUserResponseGraphQLDto(FriendshipGraphQLDto friendship) {}
+public record BlockUserResponseGraphQLDto(String userId) {}

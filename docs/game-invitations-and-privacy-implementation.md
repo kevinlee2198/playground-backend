@@ -121,7 +121,7 @@ _(none)_
 
 #### 2e. Update friends activity feed
 
-9. **`src/main/java/com/wilton/playground/core/service/impl/FriendsActivityFeedServiceImpl.java`**
+9. **`src/main/java/com/wilton/playground/core/service/impl/FollowingActivityFeedServiceImpl.java`**
    - Update the `FEED_QUERY` native SQL to exclude `PRIVATE` games where the viewer is not a participant, organizer, or invitee. Add a `WHERE` clause: `AND (g.visibility != 'PRIVATE' OR EXISTS (... check for membership/invitation ...))`. The exact subquery needs to check:
      - The viewer is a participant (player on a team or individual participant).
      - The viewer is a game member (owner or editor).
@@ -247,7 +247,7 @@ _(none)_
      - Cerbos check: `canUserPerformActionStrict(permissionService, principal, "game", game, SEND_INVITATION, enricher)`.
      - **Edge case -- game status:** Reject with error if game status is COMPLETE (cannot invite to finished games).
      - **Edge case -- self-invitation:** Silently skip if invitee is the calling user (manager already has access).
-     - Check invitee is not blocked (query `FriendshipRepository` for BLOCKED status between principal and invitee). Return existing `UserBlockedError` if blocked.
+     - Check invitee is not blocked (query `UserBlockRepository` for a block record between principal and invitee). Return existing `UserBlockedError` if blocked.
      - **Edge case -- existing managers:** Silently skip (manager already has full access, invitation is redundant).
      - **Edge case -- existing participants:** Return `AlreadyParticipantError`. Invitations are user-level (not player-level), so check if invitee's user ID is in the set of participant user IDs via `GameParticipantUserIdResolver`.
      - Check no existing PENDING invitation (via `findByGameIdAndInviteeId` -- if found and PENDING, throw `AlreadyInvitedError`).
@@ -273,7 +273,7 @@ _(none)_
      - Cerbos check: `cancel_invitation` action on game resource (any organizer/editor can cancel).
      - Verify status is PENDING.
      - Set status to CANCELLED.
-   - Constructor dependencies: `GameInvitationRepository`, `GameRepository`, `PermissionService`, `GameOwnershipResolver`, `GameParticipantUserIdResolver`, `FriendshipRepository` (for block check), `PlaygroundUserRepository`, `NotificationService`.
+   - Constructor dependencies: `GameInvitationRepository`, `GameRepository`, `PermissionService`, `GameOwnershipResolver`, `GameParticipantUserIdResolver`, `UserBlockRepository` (for block check), `PlaygroundUserRepository`, `NotificationService`.
    - Follows `GameMemberServiceImpl` pattern.
 
 #### Cerbos Policies
@@ -588,8 +588,8 @@ _(none)_
 
 #### 4c. Feed query and subscription finalization
 
-9. **`src/main/java/com/wilton/playground/core/service/impl/FriendsActivityFeedServiceImpl.java`**
-   - Add the invitation subquery to the `friendsActivityFeed` native SQL (deferred from Phase 2): `OR EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id AND gi.invitee_id = :userId AND gi.status IN ('PENDING', 'ACCEPTED'))`.
+9. **`src/main/java/com/wilton/playground/core/service/impl/FollowingActivityFeedServiceImpl.java`**
+   - Add the invitation subquery to the `followingActivityFeed` native SQL (deferred from Phase 2): `OR EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id AND gi.invitee_id = :userId AND gi.status IN ('PENDING', 'ACCEPTED'))`.
    - This completes the PRIVATE game exclusion: the full `WHERE` clause now checks participant OR member OR invitee.
 
 10. **`src/main/java/com/wilton/playground/core/controller/GameSubscriptionController.java`**

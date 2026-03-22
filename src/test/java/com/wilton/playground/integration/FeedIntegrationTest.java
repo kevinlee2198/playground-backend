@@ -24,19 +24,32 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    class FriendsActivityFeed {
+    class FollowingActivityFeed {
 
         private static final String USER1_ID = "feed-user1";
         private static final String USER2_ID = "feed-user2";
         private static final String USER3_ID = "feed-user3";
 
         @Test
-        void showsFriendGames() {
+        void showsFollowedUserGames() {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
             provisionUser(user2);
 
-            makeFriends(user1, USER1_ID, user2, USER2_ID);
+            // user1 follows user2 — only need one-way follow for feed
+            user1.document("""
+                            mutation {
+                              followUser(input: { userId: "%s" }) {
+                                ... on FollowUserResponse {
+                                  user { id }
+                                }
+                              }
+                            }
+                            """.formatted(USER2_ID))
+                    .execute()
+                    .path("followUser.user.id")
+                    .entity(String.class)
+                    .isEqualTo(USER2_ID);
 
             String playerId = getPlayerIdForUser(user2);
             String gameId = createTennisSinglesGameAndGetId(user2);
@@ -44,7 +57,7 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
 
             user1.document("""
                             query {
-                              friendsActivityFeed(first: 10) {
+                              followingActivityFeed(first: 10) {
                                 edges {
                                   node {
                                     id
@@ -55,25 +68,25 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
                             }
                             """)
                     .execute()
-                    .path("friendsActivityFeed.edges")
+                    .path("followingActivityFeed.edges")
                     .entityList(Object.class)
                     .hasSize(1);
         }
 
         @Test
-        void excludesNonFriendGames() {
+        void excludesNonFollowedUserGames() {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-ex");
             HttpGraphQlTester user3 = authenticatedTester(USER3_ID + "-ex");
             provisionUser(user3);
 
-            // user3 creates game and joins as participant — but is NOT user1's friend
+            // user3 creates game and joins as participant — but user1 does NOT follow user3
             String playerId = getPlayerIdForUser(user3);
             String gameId = createTennisSinglesGameAndGetId(user3);
             addIndividualParticipant(user3, gameId, playerId);
 
             user1.document("""
                             query {
-                              friendsActivityFeed(first: 10) {
+                              followingActivityFeed(first: 10) {
                                 edges {
                                   node {
                                     id
@@ -83,7 +96,7 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
                             }
                             """)
                     .execute()
-                    .path("friendsActivityFeed.edges")
+                    .path("followingActivityFeed.edges")
                     .entityList(Object.class)
                     .hasSize(0);
         }

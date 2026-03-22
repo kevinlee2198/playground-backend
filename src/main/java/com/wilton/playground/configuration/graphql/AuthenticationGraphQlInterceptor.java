@@ -3,7 +3,7 @@ package com.wilton.playground.configuration.graphql;
 import com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.repository.FriendshipRepository;
+import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,16 +27,16 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
 
     private final JwtDecoder jwtDecoder;
     private final PlaygroundPrincipalJwtAuthenticationConverter converter;
-    private final FriendshipRepository friendshipRepository;
+    private final UserBlockRepository userBlockRepository;
 
     @Autowired
     public AuthenticationGraphQlInterceptor(
             JwtDecoder jwtDecoder,
             PlaygroundPrincipalJwtAuthenticationConverter converter,
-            FriendshipRepository friendshipRepository) {
+            UserBlockRepository userBlockRepository) {
         this.jwtDecoder = jwtDecoder;
         this.converter = converter;
-        this.friendshipRepository = friendshipRepository;
+        this.userBlockRepository = userBlockRepository;
     }
 
     @Override
@@ -62,7 +62,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
     private void putPrincipalInContext(WebGraphQlRequest request, PlaygroundPrincipal principal) {
         request.configureExecutionInput((_, builder) -> builder.graphQLContext(ctx -> {
                     ctx.put(PRINCIPAL_KEY, principal);
-                    ctx.put(BLOCKED_CONTEXT_KEY, new BlockedUserContext(principal.id(), friendshipRepository));
+                    ctx.put(BLOCKED_CONTEXT_KEY, new BlockedUserContext(principal.id(), userBlockRepository));
                 })
                 .build());
     }

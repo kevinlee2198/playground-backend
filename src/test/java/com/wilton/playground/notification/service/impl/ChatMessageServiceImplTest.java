@@ -33,6 +33,7 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
+import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
 import java.util.Collections;
@@ -81,6 +82,9 @@ class ChatMessageServiceImplTest {
     private ResourceService resourceService;
 
     @Mock
+    private FollowService followService;
+
+    @Mock
     private BlockedUserContext blockedUserContext;
 
     @Mock
@@ -96,7 +100,8 @@ class ChatMessageServiceImplTest {
                 playgroundUserRepository,
                 chatEventPublisher,
                 permissionService,
-                resourceService);
+                resourceService,
+                followService);
     }
 
     // -------------------------------------------------------------------------

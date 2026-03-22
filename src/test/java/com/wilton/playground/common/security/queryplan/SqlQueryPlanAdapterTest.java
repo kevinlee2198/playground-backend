@@ -149,7 +149,7 @@ class SqlQueryPlanAdapterTest {
                                                     .setStringValue("PUBLIC")
                                                     .build())
                                             .addValues(Value.newBuilder()
-                                                    .setStringValue("FRIENDS_ONLY")
+                                                    .setStringValue("FOLLOWERS_ONLY")
                                                     .build())
                                             .build())
                                     .build())
@@ -172,7 +172,7 @@ class SqlQueryPlanAdapterTest {
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
             assertThat(conditional.sql()).isEqualTo("g.visibility IN (:cerbos_p0)");
-            assertThat(conditional.parameters()).containsEntry("cerbos_p0", List.of("PUBLIC", "FRIENDS_ONLY"));
+            assertThat(conditional.parameters()).containsEntry("cerbos_p0", List.of("PUBLIC", "FOLLOWERS_ONLY"));
         }
     }
 
@@ -313,7 +313,7 @@ class SqlQueryPlanAdapterTest {
 
         @Test
         void nestedAndOr_producesCorrectSqlWithUniqueParams() {
-            // and(or(eq(vis, PUBLIC), eq(vis, FRIENDS_ONLY)), eq(status, ACTIVE))
+            // and(or(eq(vis, PUBLIC), eq(vis, FOLLOWERS_ONLY)), eq(status, ACTIVE))
             Engine.PlanResourcesFilter.Expression.Operand eqVis1 =
                     buildExpressionOperand(Engine.PlanResourcesFilter.Expression.newBuilder()
                             .setOperator("eq")
@@ -334,7 +334,7 @@ class SqlQueryPlanAdapterTest {
                                     .build())
                             .addOperands(Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
                                     .setValue(Value.newBuilder()
-                                            .setStringValue("FRIENDS_ONLY")
+                                            .setStringValue("FOLLOWERS_ONLY")
                                             .build())
                                     .build())
                             .build());
@@ -378,7 +378,7 @@ class SqlQueryPlanAdapterTest {
                     .isEqualTo("((g.visibility = :cerbos_p0 OR g.visibility = :cerbos_p1) AND g.status = :cerbos_p2)");
             assertThat(conditional.parameters())
                     .containsAllEntriesOf(
-                            Map.of("cerbos_p0", "PUBLIC", "cerbos_p1", "FRIENDS_ONLY", "cerbos_p2", "ACTIVE"));
+                            Map.of("cerbos_p0", "PUBLIC", "cerbos_p1", "FOLLOWERS_ONLY", "cerbos_p2", "ACTIVE"));
         }
     }
 

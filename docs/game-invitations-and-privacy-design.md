@@ -46,7 +46,7 @@ When a game's visibility is changed after creation:
 
 - Invitations are sent to **users** (not players) by game owners and editors.
 - Invitations target **the game itself**, not a specific team. For team sports, the invitee picks a team after accepting.
-- Friendship is **not required** to invite someone. Any non-blocked user can be invited.
+- A follow relationship is **not required** to invite someone. Any non-blocked user can be invited.
 - **No expiry mechanism** -- invitations persist until acted upon or the game is deleted/completed.
 - **Self-invitation is silently skipped.** If a manager includes themselves in a bulk invite, they are filtered out (they already have full access). No error is returned.
 - **Manager invitation is silently skipped.** If the invitee is already a manager (owner or editor) of the game, the invitation is silently skipped in bulk invites (they already have full access). No error is returned.
@@ -233,7 +233,7 @@ The current authorization model needs these changes:
 
 4. **`getGames` (batch by IDs) needs auth.** The `GameService.getGames(Set<Long> ids)` method currently has no authorization -- it returns all requested games. This must be updated to filter out PRIVATE games the viewer is not involved in.
 
-5. **`friendsActivityFeed` needs PRIVATE filtering.** Currently returns games where the viewer or viewer's friends participate, with no visibility check. Must exclude PRIVATE games where the viewer specifically is not involved (even if a friend is a participant).
+5. **`followingActivityFeed` needs PRIVATE filtering.** Currently returns games where the viewer or users the viewer follows participate, with no visibility check. Must exclude PRIVATE games where the viewer specifically is not involved (even if a followed user is a participant).
 
 6. **`gameEvents` subscription needs a PRIVATE check.** Currently anyone can subscribe to any game. PRIVATE games should reject subscriptions from uninvolved users.
 
@@ -296,7 +296,7 @@ PRIVATE games must be filtered from **all** game queries when the viewer is not 
 |-------|----------------------|
 | `game(id)` | Returns `null` if viewer is not involved |
 | `games(filter)` | Excluded from results if viewer is not involved |
-| `friendsActivityFeed` | Excluded even if a friend is a participant, unless the viewer is also involved |
+| `followingActivityFeed` | Excluded even if a followed user is a participant, unless the viewer is also involved |
 
 "Involved" means: manager, participant, or invitee (PENDING or ACCEPTED).
 
@@ -689,9 +689,9 @@ When a game is deleted via `deleteGame`, invitations are cascade-deleted. When a
 
 **Resolution: Field on Game.** Follows the `viewerGameRole` pattern, avoids extra round trips, and makes invitation status available in list views. See section 8.6.
 
-### Q: Should PRIVATE games appear in `friendsActivityFeed`?
+### Q: Should PRIVATE games appear in `followingActivityFeed`?
 
-**Resolution: Yes, but only if the viewer is involved.** If the viewer is a manager, participant, or invitee of a PRIVATE game, it appears in their feed. If only a friend is involved but the viewer is not, the game is excluded. The feed should never reveal PRIVATE games to uninvolved users.
+**Resolution: Yes, but only if the viewer is involved.** If the viewer is a manager, participant, or invitee of a PRIVATE game, it appears in their feed. If only a followed user is involved but the viewer is not, the game is excluded. The feed should never reveal PRIVATE games to uninvolved users.
 
 ### Q: What happens to existing games with `visibility = PRIVATE`?
 

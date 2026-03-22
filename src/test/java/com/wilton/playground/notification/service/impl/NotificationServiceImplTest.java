@@ -43,8 +43,7 @@ class NotificationServiceImplTest {
         @Test
         void returnsAllNotifications() {
             PlaygroundPrincipal principal = createPrincipal("user-a");
-            Notification n1 =
-                    createNotification(NotificationTemplate.FRIEND_REQUEST_RECEIVED, Map.of("senderId", "user-b"));
+            Notification n1 = createNotification(NotificationTemplate.NEW_FOLLOWER, Map.of("followerId", "user-b"));
             Notification n2 = createNotification(NotificationTemplate.GAME_STARTED, Map.of("gameId", 1L));
 
             Window<Notification> window = Window.from(List.of(n1, n2), i -> ScrollPosition.offset(), false);

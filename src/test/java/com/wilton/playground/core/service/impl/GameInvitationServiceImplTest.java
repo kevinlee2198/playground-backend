@@ -35,11 +35,9 @@ import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.domain.Friendship;
-import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.repository.FriendshipRepository;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -78,7 +76,7 @@ class GameInvitationServiceImplTest {
     private GameParticipantUserIdResolver gameParticipantUserIdResolver;
 
     @Mock
-    private FriendshipRepository friendshipRepository;
+    private FollowService followService;
 
     @Mock
     private NotificationPublisher notificationPublisher;
@@ -93,7 +91,7 @@ class GameInvitationServiceImplTest {
                 permissionService,
                 gameOwnershipResolver,
                 gameParticipantUserIdResolver,
-                friendshipRepository,
+                followService,
                 notificationPublisher);
     }
 
@@ -116,12 +114,7 @@ class GameInvitationServiceImplTest {
 
             PlaygroundUser inviteeUser = createUser(inviteeId);
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(inviteeUser));
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            ownerId, inviteeId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            inviteeId, ownerId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
+            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
             when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, inviteeId))
                     .thenReturn(Optional.empty());
 
@@ -273,10 +266,7 @@ class GameInvitationServiceImplTest {
                     .thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
 
-            Friendship blockRecord = new Friendship();
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            ownerId, inviteeId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.of(blockRecord));
+            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(true);
 
             assertThatThrownBy(() -> gameInvitationService.sendInvitation(gameId, inviteeId, createPrincipal(ownerId)))
                     .isInstanceOf(UserBlockedException.class);
@@ -297,14 +287,7 @@ class GameInvitationServiceImplTest {
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            ownerId, inviteeId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
-            Friendship blockRecord = new Friendship();
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            inviteeId, ownerId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.of(blockRecord));
+            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(true);
 
             assertThatThrownBy(() -> gameInvitationService.sendInvitation(gameId, inviteeId, createPrincipal(ownerId)))
                     .isInstanceOf(UserBlockedException.class);
@@ -325,12 +308,7 @@ class GameInvitationServiceImplTest {
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of(inviteeId));
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            ownerId, inviteeId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            inviteeId, ownerId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
+            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
 
             assertThatThrownBy(() -> gameInvitationService.sendInvitation(gameId, inviteeId, createPrincipal(ownerId)))
                     .isInstanceOf(AlreadyParticipantException.class);
@@ -351,12 +329,7 @@ class GameInvitationServiceImplTest {
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            ownerId, inviteeId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            inviteeId, ownerId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
+            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
 
             GameInvitation existingPending = createInvitation(5L, game, inviteeId, GameInvitationStatus.PENDING);
             when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, inviteeId))
@@ -382,12 +355,7 @@ class GameInvitationServiceImplTest {
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            ownerId, inviteeId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            inviteeId, ownerId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
+            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
 
             GameInvitation existingCancelled = createInvitation(5L, game, inviteeId, GameInvitationStatus.CANCELLED);
             existingCancelled.setAcceptedDate(Instant.parse("2025-01-01T00:00:00Z"));
@@ -421,12 +389,7 @@ class GameInvitationServiceImplTest {
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            ownerId, inviteeId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            inviteeId, ownerId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
+            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
 
             GameInvitation existingAccepted = createInvitation(5L, game, inviteeId, GameInvitationStatus.ACCEPTED);
             existingAccepted.setAcceptedDate(Instant.parse("2025-01-01T00:00:00Z"));
@@ -468,12 +431,7 @@ class GameInvitationServiceImplTest {
             // Success case
             when(playgroundUserRepository.findById(successInviteeId))
                     .thenReturn(Optional.of(createUser(successInviteeId)));
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            ownerId, successInviteeId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
-            when(friendshipRepository.findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                            successInviteeId, ownerId, FriendshipStatus.BLOCKED))
-                    .thenReturn(Optional.empty());
+            when(followService.isEitherUserBlocked(ownerId, successInviteeId)).thenReturn(false);
             when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, successInviteeId))
                     .thenReturn(Optional.empty());
             when(playgroundUserRepository.getReferenceById(ownerId)).thenReturn(createUser(ownerId));

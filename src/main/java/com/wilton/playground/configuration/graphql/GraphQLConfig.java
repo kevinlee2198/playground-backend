@@ -26,14 +26,13 @@ import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantM
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballParticipantMetadataGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
-import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberJoinedChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberLeftChatMessageGraphQLDto;
+import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageDeletedEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageSentEventGraphQLDto;
@@ -244,10 +243,8 @@ public class GraphQLConfig {
                         typeWiring -> typeWiring.typeResolver(env -> {
                             Object javaObject = env.getObject();
                             return switch (javaObject) {
-                                case FriendRequestReceivedNotificationGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("FriendRequestReceivedNotification");
-                                case FriendRequestAcceptedNotificationGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("FriendRequestAcceptedNotification");
+                                case NewFollowerNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("NewFollowerNotification");
                                 case GameStartedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameStartedNotification");
                                 case GameInvitationReceivedNotificationGraphQLDto ignored ->

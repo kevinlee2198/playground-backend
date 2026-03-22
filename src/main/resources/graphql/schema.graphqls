@@ -106,17 +106,61 @@ type Query {
     before: String
   ): UserConnection!
   """
-  Query friendships for the current user.
-  Use filters to get pending requests, accepted friends, blocked users, etc.
-  User must be authenticated.
+  Get followers of a user (paginated).
+  Ordered by follow date DESC (most recent followers first).
   """
-  friendships(
-    input: FriendshipFilterInput
+  followers(
+    userId: ID!
     first: Int
     after: String
     last: Int
     before: String
-  ): FriendshipConnection!
+  ): FollowConnection!
+  """
+  Get users that a user follows (paginated).
+  Ordered by follow date DESC (most recently followed first).
+  """
+  following(
+    userId: ID!
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): FollowConnection!
+  """
+  Get mutual follows for the current user (paginated).
+  Users where both parties follow each other.
+  For the chat "new conversation" selector.
+  User must be authenticated.
+  """
+  mutualFollows(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): UserConnection!
+  """
+  Get users the current user has blocked (paginated).
+  Only returns users that the caller has blocked (not users who have blocked the caller).
+  User must be authenticated.
+  """
+  blockedUsers(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): UserConnection!
+  """
+  Activity feed showing games from people the current user follows.
+  Ordered by start date DESC (most recent first).
+  User must be authenticated.
+  """
+  followingActivityFeed(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): GameConnection!
   """
   Get a player by ID
   """
@@ -171,18 +215,6 @@ type Query {
   Returns null if no DM exists.
   """
   directMessageChatRoom(userId: ID!): ChatRoom
-  """
-  Activity feed showing games that the current user and their friends participate in.
-  Ordered by start date DESC (most recent first).
-  Use `first` to fetch the most recent games; `after` to load older games.
-  User must be authenticated.
-  """
-  friendsActivityFeed(
-    first: Int
-    after: String
-    last: Int
-    before: String
-  ): GameConnection!
   """
   Query and filter basketball box scores
   """
@@ -405,37 +437,23 @@ type Mutation {
   """
   updateLivestream(input: UpdateLivestreamInput!): UpdateLivestreamResult!
   """
-  Add a friend.
+  Follow a user. Idempotent.
   """
-  sendFriendRequest(input: SendFriendRequestInput!): SendFriendRequestResult!
+  followUser(input: FollowUserInput!): FollowUserResult!
   """
-  Accept a friend request.
+  Unfollow a user.
   """
-  acceptFriendRequest(input: AcceptFriendRequestInput!): AcceptFriendRequestResult!
+  unfollowUser(input: UnfollowUserInput!): UnfollowUserResult!
   """
-  Decline a friend request.
+  Remove a user from your followers list without blocking them.
   """
-  declineFriendRequest(input: DeclineFriendRequestInput!): DeclineFriendRequestResult!
+  removeFollower(input: RemoveFollowerInput!): RemoveFollowerResult!
   """
-  Unfriend a user.
-  """
-  unfriend(input: UnfriendRequestInput!): UnfriendResult!
-  """
-  Cancel a pending friend request you sent.
-  Only the requester can cancel; only works on PENDING requests.
-  """
-  cancelFriendRequest(input: CancelFriendRequestInput!): CancelFriendRequestResult!
-  """
-  Block a user.
-  Any logged-in user can block anyone. Works regardless of current
-  friendship status (friends, pending, no relationship).
-  The blocked record is stored with the caller as requester.
+  Block a user. Removes any existing follow relationships in both directions.
   """
   blockUser(input: BlockUserInput!): BlockUserResult!
   """
   Unblock a user you previously blocked.
-  Only the person who initiated the block can unblock.
-  The other person is not notified.
   """
   unblockUser(input: UnblockUserInput!): UnblockUserResult!
   """

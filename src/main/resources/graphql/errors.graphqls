@@ -59,7 +59,7 @@ type LivestreamNotFoundError implements Error {
 }
 
 # ============================================================================
-# User / Friendship Errors
+# User Errors
 # ============================================================================
 
 type UserNotFoundError implements Error {
@@ -71,25 +71,11 @@ type SelfActionError implements Error {
   message: String!
 }
 
-type FriendshipAlreadyExistsError implements Error {
-  message: String!
-  currentStatus: FriendshipStatus!
-}
-
-type FriendRequestNotFoundError implements Error {
-  message: String!
-}
-
-type InvalidFriendshipStateError implements Error {
-  message: String!
-  currentStatus: FriendshipStatus!
-}
-
-type UserBlockedYouError implements Error {
-  message: String!
-}
-
 type BlockNotFoundError implements Error {
+  message: String!
+}
+
+type MutualFollowRequiredError implements Error {
   message: String!
 }
 

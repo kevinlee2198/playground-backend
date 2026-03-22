@@ -1,6 +1,7 @@
 package com.wilton.playground.notification.repository;
 
 import com.wilton.playground.notification.domain.ChatRoomMember;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Limit;
@@ -15,4 +16,6 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     Window<ChatRoomMember> findByChatRoomId(Long chatRoomId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<ChatRoomMember> findAllByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
+
+    List<ChatRoomMember> findByChatRoomIdIn(Set<Long> chatRoomIds);
 }

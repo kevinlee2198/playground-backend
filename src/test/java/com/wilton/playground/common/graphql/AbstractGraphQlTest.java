@@ -9,10 +9,9 @@ import com.wilton.playground.configuration.api.exception.GraphQLExceptionAdvice;
 import com.wilton.playground.configuration.graphql.GraphQLConfig;
 import com.wilton.playground.configuration.graphql.ResultUnionTypeResolverConfiguration;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.domain.Friendship;
-import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.repository.FriendshipRepository;
+import com.wilton.playground.user.domain.UserBlock;
+import com.wilton.playground.user.repository.UserBlockRepository;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -45,7 +44,7 @@ public abstract class AbstractGraphQlTest {
     private PlaygroundPrincipalJwtAuthenticationConverter jwtAuthenticationConverter;
 
     @MockitoBean
-    protected FriendshipRepository friendshipRepository;
+    protected UserBlockRepository userBlockRepository;
 
     @AfterEach
     void clearSecurityContext() {
@@ -70,42 +69,29 @@ public abstract class AbstractGraphQlTest {
     }
 
     /**
-     * Stubs the friendshipRepository to return no blocked users for the given principal.
+     * Stubs the userBlockRepository to return no blocked users for the given principal.
      */
     protected void stubNoBlockedUsers(String principalId) {
-        stubBlockedFriendships(principalId, List.of());
+        when(userBlockRepository.findByBlockerIdOrBlockedId(
+                        eq(principalId), eq(principalId), any(ScrollPosition.class), any(Limit.class), any(Sort.class)))
+                .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
     }
 
     /**
-     * Stubs the friendshipRepository to return a single blocked relationship between
-     * the principal and the specified user.
+     * Stubs the userBlockRepository to indicate that the principal has blocked the given user
+     * (or vice-versa), so that {@link com.wilton.playground.user.service.BlockedUserContext}
+     * reports the user as blocked.
      */
     protected void stubBlockedUser(String principalId, String blockedUserId) {
-        Friendship friendship = buildBlockedFriendship(principalId, blockedUserId);
-        stubBlockedFriendships(principalId, List.of(friendship));
-    }
-
-    protected Friendship buildBlockedFriendship(String requesterId, String addresseeId) {
-        PlaygroundUser requester = new PlaygroundUser();
-        requester.setId(requesterId);
-        PlaygroundUser addressee = new PlaygroundUser();
-        addressee.setId(addresseeId);
-        Friendship friendship = new Friendship();
-        friendship.setRequester(requester);
-        friendship.setAddressee(addressee);
-        friendship.setFriendshipStatus(FriendshipStatus.BLOCKED);
-        return friendship;
-    }
-
-    private void stubBlockedFriendships(String principalId, List<Friendship> friendships) {
-        when(friendshipRepository.findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
-                        eq(principalId),
-                        eq(FriendshipStatus.BLOCKED),
-                        eq(principalId),
-                        eq(FriendshipStatus.BLOCKED),
-                        any(ScrollPosition.class),
-                        any(Limit.class),
-                        any(Sort.class)))
-                .thenReturn(Window.from(friendships, ScrollPosition::offset, false));
+        PlaygroundUser blocker = new PlaygroundUser();
+        blocker.setId(principalId);
+        PlaygroundUser blocked = new PlaygroundUser();
+        blocked.setId(blockedUserId);
+        UserBlock block = new UserBlock();
+        block.setBlocker(blocker);
+        block.setBlocked(blocked);
+        when(userBlockRepository.findByBlockerIdOrBlockedId(
+                        eq(principalId), eq(principalId), any(ScrollPosition.class), any(Limit.class), any(Sort.class)))
+                .thenReturn(Window.from(List.of(block), ScrollPosition::offset, false));
     }
 }

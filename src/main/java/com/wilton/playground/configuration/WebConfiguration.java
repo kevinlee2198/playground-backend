@@ -80,7 +80,7 @@ import com.wilton.playground.statistic.controller.converter.SaveVolleyballStatis
 import com.wilton.playground.statistic.controller.converter.SaveVolleyballStatisticsInputGraphQLDtoToVolleyballStatisticsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.TennisStatisticsToTennisStatisticsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.VolleyballStatisticsToVolleyballStatisticsGraphQLDto;
-import com.wilton.playground.user.controller.converter.FriendshipToFriendshipGraphQLDto;
+import com.wilton.playground.user.controller.converter.FollowToFollowGraphQLDto;
 import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
 import com.wilton.playground.user.controller.converter.UpdateUserInputGraphQLDtoToUpdateUserRequest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -134,7 +134,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new FootballOffensiveStatsToFootballOffensiveStatsGraphQLDto());
         registry.addConverter(new FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDto());
         registry.addConverter(new FootballTeamMetadataToFootballParticipantMetadataGraphQLDto());
-        registry.addConverter(new FriendshipToFriendshipGraphQLDto());
+        registry.addConverter(new FollowToFollowGraphQLDto());
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
         registry.addConverter(new GameInvitationToGameInvitationGraphQLDto());
         registry.addConverter(new GameSubscriptionEventToGameSubscriptionEventGraphQLDto());

@@ -4,6 +4,7 @@ import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.ChatMessageNotFoundError;
 import com.wilton.playground.common.controller.dto.error.ChatRoomNotFoundError;
 import com.wilton.playground.common.controller.dto.error.MessageNotEditableError;
+import com.wilton.playground.common.controller.dto.error.MutualFollowRequiredError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
@@ -23,6 +24,7 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -150,6 +152,8 @@ public class ChatMessageController {
                     conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (MutualFollowRequiredException e) {
+            return new MutualFollowRequiredError(e.getMessage());
         }
     }
 
