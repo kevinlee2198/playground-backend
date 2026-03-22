@@ -90,7 +90,7 @@ public class FollowServiceImpl implements FollowService {
         }
 
         notificationPublisher.publish(CreateNotificationRequest.builder()
-                .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
+                .template(NotificationTemplate.NEW_FOLLOWER)
                 .recipientId(targetUserId)
                 .tokenMap(Map.of("followerId", principal.id()))
                 .build());

@@ -171,7 +171,7 @@ class FollowServiceImplTest {
             ArgumentCaptor<CreateNotificationRequest> captor = ArgumentCaptor.forClass(CreateNotificationRequest.class);
             verify(notificationPublisher).publish(captor.capture());
             CreateNotificationRequest published = captor.getValue();
-            assertThat(published.getTemplate()).isEqualTo(NotificationTemplate.FRIEND_REQUEST_RECEIVED);
+            assertThat(published.getTemplate()).isEqualTo(NotificationTemplate.NEW_FOLLOWER);
             assertThat(published.getRecipientId()).isEqualTo("user-b");
             assertThat(published.getTokenMap()).containsEntry("followerId", "user-a");
         }

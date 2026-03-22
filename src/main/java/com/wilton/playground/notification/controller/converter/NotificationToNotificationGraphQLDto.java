@@ -1,9 +1,8 @@
 package com.wilton.playground.notification.controller.converter;
 
-import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import org.springframework.core.convert.converter.Converter;
@@ -12,18 +11,11 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
     @Override
     public NotificationGraphQLDto convert(Notification source) {
         return switch (source.getTemplate()) {
-            case FRIEND_REQUEST_RECEIVED -> {
-                FriendRequestReceivedNotificationGraphQLDto dto = new FriendRequestReceivedNotificationGraphQLDto();
+            case NEW_FOLLOWER -> {
+                NewFollowerNotificationGraphQLDto dto = new NewFollowerNotificationGraphQLDto();
                 setCommonFields(dto, source);
-                Object senderId = source.getTokenMap().get("senderId");
-                dto.setSenderId(senderId != null ? senderId.toString() : null);
-                yield dto;
-            }
-            case FRIEND_REQUEST_ACCEPTED -> {
-                FriendRequestAcceptedNotificationGraphQLDto dto = new FriendRequestAcceptedNotificationGraphQLDto();
-                setCommonFields(dto, source);
-                Object accepterId = source.getTokenMap().get("accepterId");
-                dto.setAccepterId(accepterId != null ? accepterId.toString() : null);
+                Object followerId = source.getTokenMap().get("followerId");
+                dto.setFollowerId(followerId != null ? followerId.toString() : null);
                 yield dto;
             }
             case GAME_STARTED -> {

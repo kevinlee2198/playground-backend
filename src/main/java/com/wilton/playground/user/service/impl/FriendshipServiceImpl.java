@@ -2,9 +2,6 @@ package com.wilton.playground.user.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.notification.NotificationTemplate;
-import com.wilton.playground.notification.service.NotificationPublisher;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
 import com.wilton.playground.user.domain.Friendship;
@@ -14,7 +11,6 @@ import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FriendshipRepository;
 import com.wilton.playground.user.service.FriendshipService;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -31,18 +27,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class FriendshipServiceImpl implements FriendshipService {
     private final FriendshipRepository friendshipRepository;
     private final PlaygroundUserService playgroundUserService;
-    private final NotificationPublisher notificationPublisher;
 
     private static final Logger log = LoggerFactory.getLogger(FriendshipServiceImpl.class);
 
     @Autowired
     public FriendshipServiceImpl(
-            FriendshipRepository friendshipRepository,
-            PlaygroundUserService playgroundUserService,
-            NotificationPublisher notificationPublisher) {
+            FriendshipRepository friendshipRepository, PlaygroundUserService playgroundUserService) {
         this.friendshipRepository = friendshipRepository;
         this.playgroundUserService = playgroundUserService;
-        this.notificationPublisher = notificationPublisher;
     }
 
     @Override
@@ -73,16 +65,8 @@ public class FriendshipServiceImpl implements FriendshipService {
             return updateFriendshipSentToPrincipal(friendshipAddressedToPrincipal.get(), principal);
         }
 
-        Friendship friendship = createAndSaveFriendship(
+        return createAndSaveFriendship(
                 principal.id(), addresseeId, FriendshipStatus.PENDING, new Friendship(), principal);
-        Map<String, Object> tokenMap = Map.of("senderId", principal.id());
-
-        notificationPublisher.publish(CreateNotificationRequest.builder()
-                .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
-                .recipientId(friendship.getAddressee().getId())
-                .tokenMap(tokenMap)
-                .build());
-        return friendship;
     }
 
     /**
@@ -99,16 +83,7 @@ public class FriendshipServiceImpl implements FriendshipService {
         switch (friendship.getFriendshipStatus()) {
             case DECLINED -> {
                 friendship.setFriendshipStatus(FriendshipStatus.PENDING);
-                friendship = friendshipRepository.save(friendship);
-
-                Map<String, Object> tokenMap = Map.of("senderId", principal.id());
-
-                notificationPublisher.publish(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.FRIEND_REQUEST_RECEIVED)
-                        .recipientId(friendship.getAddressee().getId())
-                        .tokenMap(tokenMap)
-                        .build());
-                return friendship;
+                return friendshipRepository.save(friendship);
             }
             case BLOCKED -> throw new InvalidFriendshipStateException(friendship.getFriendshipStatus());
             default -> {
@@ -131,18 +106,7 @@ public class FriendshipServiceImpl implements FriendshipService {
         switch (friendship.getFriendshipStatus()) {
             case PENDING -> {
                 friendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
-                friendship = friendshipRepository.save(friendship);
-
-                // Send the notification to the original requester
-                String requesterId = friendship.getRequester().getId();
-                Map<String, Object> tokenMap = Map.of("accepterId", principal.id());
-
-                notificationPublisher.publish(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
-                        .recipientId(requesterId)
-                        .tokenMap(tokenMap)
-                        .build());
-                return friendship;
+                return friendshipRepository.save(friendship);
             }
             case BLOCKED -> throw new InvalidFriendshipStateException(friendship.getFriendshipStatus());
             default -> {
@@ -173,15 +137,6 @@ public class FriendshipServiceImpl implements FriendshipService {
             case PENDING -> {
                 existingFriendship.setFriendshipStatus(FriendshipStatus.ACCEPTED);
                 updatedFriendship = friendshipRepository.save(existingFriendship);
-
-                // Send the notification to the original requester
-                Map<String, Object> tokenMap = Map.of("accepterId", principal.id());
-
-                notificationPublisher.publish(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.FRIEND_REQUEST_ACCEPTED)
-                        .recipientId(requesterId)
-                        .tokenMap(tokenMap)
-                        .build());
             }
             case DECLINED -> throw new InvalidFriendshipStateException(existingFriendship.getFriendshipStatus());
             case BLOCKED -> throw new InvalidFriendshipStateException(existingFriendship.getFriendshipStatus());
