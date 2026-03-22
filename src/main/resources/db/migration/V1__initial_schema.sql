@@ -14,7 +14,8 @@ CREATE SEQUENCE basketball_box_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_room_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_message_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_room_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE friendship_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE follow_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE user_block_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE team_instance_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE individual_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE livestream_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -268,24 +269,37 @@ CREATE TABLE chat_room_member
 CREATE INDEX chat_room_member_user_id_idx ON chat_room_member (user_id);
 
 
-CREATE TABLE friendship
+CREATE TABLE follow
 (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('friendship_seq'),
-    requester_id       TEXT NOT NULL,
-    addressee_id       TEXT NOT NULL,
-    friendship_status  TEXT NOT NULL,
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('follow_seq'),
+    follower_id        TEXT NOT NULL,
+    following_id       TEXT NOT NULL,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
-    CONSTRAINT fk_friendship_requester FOREIGN KEY (requester_id) REFERENCES playground_user (id) ON DELETE CASCADE,
-    CONSTRAINT fk_friendship_addressee FOREIGN KEY (addressee_id) REFERENCES playground_user (id) ON DELETE CASCADE,
-    CONSTRAINT chk_no_self_friendship CHECK (requester_id <> addressee_id)
+    CONSTRAINT fk_follow_follower FOREIGN KEY (follower_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_follow_following FOREIGN KEY (following_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT chk_no_self_follow CHECK (follower_id <> following_id)
 );
 
-CREATE INDEX friendship_requester_status_idx ON friendship (requester_id, friendship_status);
-CREATE INDEX friendship_addressee_status_idx ON friendship (addressee_id, friendship_status);
-CREATE INDEX friendship_status_idx ON friendship (friendship_status);
-CREATE UNIQUE INDEX friendship_requester_addressee_ux ON friendship (LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id));
+CREATE UNIQUE INDEX follow_follower_following_ux ON follow (follower_id, following_id);
+CREATE INDEX follow_following_id_idx ON follow (following_id);
+
+CREATE TABLE user_block
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('user_block_seq'),
+    blocker_id         TEXT NOT NULL,
+    blocked_id         TEXT NOT NULL,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_user_block_blocker FOREIGN KEY (blocker_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_user_block_blocked FOREIGN KEY (blocked_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT chk_no_self_block CHECK (blocker_id <> blocked_id)
+);
+
+CREATE UNIQUE INDEX user_block_blocker_blocked_ux ON user_block (blocker_id, blocked_id);
+CREATE INDEX user_block_blocked_id_idx ON user_block (blocked_id);
 
 
 CREATE TABLE team_instance
