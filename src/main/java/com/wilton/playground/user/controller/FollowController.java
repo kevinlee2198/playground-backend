@@ -7,6 +7,9 @@ import com.wilton.playground.common.controller.dto.error.UserBlockedError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
+import com.wilton.playground.notification.domain.ChatRoomMember;
+import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.BlockUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.BlockUserResponseGraphQLDto;
@@ -27,7 +30,13 @@ import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -35,6 +44,7 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
@@ -49,15 +59,18 @@ public class FollowController {
     private final FollowService followService;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
+    private final ChatRoomMemberRepository chatRoomMemberRepository;
 
     @Autowired
     public FollowController(
             FollowService followService,
             PlaygroundUserService playgroundUserService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            ChatRoomMemberRepository chatRoomMemberRepository) {
         this.followService = followService;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
+        this.chatRoomMemberRepository = chatRoomMemberRepository;
     }
 
     @QueryMapping
@@ -192,5 +205,112 @@ public class FollowController {
         } catch (ResourceNotFoundException e) {
             return new BlockNotFoundError(e.getMessage());
         }
+    }
+
+    @BatchMapping(typeName = "User", field = "viewerFollowsUser")
+    public Map<UserGraphQLDto, Boolean> viewerFollowsUser(
+            List<UserGraphQLDto> users, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        if (principal == null) {
+            Map<UserGraphQLDto, Boolean> result = new HashMap<>();
+            users.forEach(u -> result.put(u, null));
+            return result;
+        }
+        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        Set<String> followedIds = followService.filterFollowing(principal.id(), userIds);
+        Map<UserGraphQLDto, Boolean> result = new HashMap<>();
+        users.forEach(u -> result.put(u, followedIds.contains(u.getId())));
+        return result;
+    }
+
+    @BatchMapping(typeName = "User", field = "userFollowsViewer")
+    public Map<UserGraphQLDto, Boolean> userFollowsViewer(
+            List<UserGraphQLDto> users, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        if (principal == null) {
+            Map<UserGraphQLDto, Boolean> result = new HashMap<>();
+            users.forEach(u -> result.put(u, null));
+            return result;
+        }
+        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        Set<String> followerIds = followService.filterFollowers(principal.id(), userIds);
+        Map<UserGraphQLDto, Boolean> result = new HashMap<>();
+        users.forEach(u -> result.put(u, followerIds.contains(u.getId())));
+        return result;
+    }
+
+    @BatchMapping(typeName = "User", field = "followerCount")
+    public Map<UserGraphQLDto, Integer> followerCount(List<UserGraphQLDto> users) {
+        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        Map<String, Long> counts = followService.batchCountFollowers(userIds);
+        Map<UserGraphQLDto, Integer> result = new HashMap<>();
+        users.forEach(u -> result.put(u, counts.getOrDefault(u.getId(), 0L).intValue()));
+        return result;
+    }
+
+    @BatchMapping(typeName = "User", field = "followingCount")
+    public Map<UserGraphQLDto, Integer> followingCount(List<UserGraphQLDto> users) {
+        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        Map<String, Long> counts = followService.batchCountFollowing(userIds);
+        Map<UserGraphQLDto, Integer> result = new HashMap<>();
+        users.forEach(u -> result.put(u, counts.getOrDefault(u.getId(), 0L).intValue()));
+        return result;
+    }
+
+    @BatchMapping(typeName = "DirectMessageChatRoom", field = "canMessage")
+    public Map<DirectMessageChatRoomGraphQLDto, Boolean> canMessage(
+            List<DirectMessageChatRoomGraphQLDto> chatRooms, @ContextValue PlaygroundPrincipal principal) {
+        Map<DirectMessageChatRoomGraphQLDto, String> roomToOtherUser = new HashMap<>();
+        Set<String> otherUserIds = new HashSet<>();
+        for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
+            Set<String> memberIds = room.getMemberUserIds();
+            String otherUserId = null;
+            if (memberIds != null && !memberIds.isEmpty()) {
+                otherUserId = memberIds.stream()
+                        .filter(id -> !id.equals(principal.id()))
+                        .findFirst()
+                        .orElse(null);
+            }
+            roomToOtherUser.put(room, otherUserId);
+            if (otherUserId != null) {
+                otherUserIds.add(otherUserId);
+            }
+        }
+
+        Set<Long> roomIdsNeedingMembers = new HashSet<>();
+        for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
+            if (room.getMemberUserIds() == null || room.getMemberUserIds().isEmpty()) {
+                roomIdsNeedingMembers.add(room.getId());
+            }
+        }
+        if (!roomIdsNeedingMembers.isEmpty()) {
+            List<ChatRoomMember> members = chatRoomMemberRepository.findByChatRoomIdIn(roomIdsNeedingMembers);
+            Map<Long, List<ChatRoomMember>> membersByRoom = members.stream()
+                    .collect(Collectors.groupingBy(m -> m.getChatRoom().getId()));
+            for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
+                if (roomIdsNeedingMembers.contains(room.getId())) {
+                    List<ChatRoomMember> roomMembers = membersByRoom.getOrDefault(room.getId(), List.of());
+                    String otherUserId = roomMembers.stream()
+                            .map(m -> m.getUser().getId())
+                            .filter(id -> !id.equals(principal.id()))
+                            .findFirst()
+                            .orElse(null);
+                    roomToOtherUser.put(room, otherUserId);
+                    if (otherUserId != null) {
+                        otherUserIds.add(otherUserId);
+                    }
+                }
+            }
+        }
+
+        Set<String> viewerFollows = followService.filterFollowing(principal.id(), otherUserIds);
+        Set<String> followViewer = followService.filterFollowers(principal.id(), otherUserIds);
+
+        Map<DirectMessageChatRoomGraphQLDto, Boolean> result = new HashMap<>();
+        for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
+            String otherUserId = roomToOtherUser.get(room);
+            boolean canMsg =
+                    otherUserId != null && viewerFollows.contains(otherUserId) && followViewer.contains(otherUserId);
+            result.put(room, canMsg);
+        }
+        return result;
     }
 }
