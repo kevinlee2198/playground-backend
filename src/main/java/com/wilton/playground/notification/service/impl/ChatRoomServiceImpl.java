@@ -38,8 +38,10 @@ import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemove
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Friendship;
 import com.wilton.playground.user.domain.FriendshipStatus;
+import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
+import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.FriendshipService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.criteria.Root;
@@ -67,6 +69,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     private final ChatMessageRepository chatMessageRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final FriendshipService friendshipService;
+    private final FollowService followService;
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
 
@@ -92,6 +95,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             ChatMessageRepository chatMessageRepository,
             PlaygroundUserRepository playgroundUserRepository,
             FriendshipService friendshipService,
+            FollowService followService,
             ChatEventPublisher chatEventPublisher,
             PermissionService permissionService) {
         this.chatRoomRepository = chatRoomRepository;
@@ -100,6 +104,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         this.chatMessageRepository = chatMessageRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.friendshipService = friendshipService;
+        this.followService = followService;
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
     }
@@ -178,12 +183,19 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         String otherUserId = request.getUserId();
 
         // Check that neither user has blocked the other
-        validateCanCreateDirectMessage(otherUserId, principal);
+        if (followService.isEitherUserBlocked(principal.id(), otherUserId)) {
+            throw new AccessDeniedException("Cannot create direct message: one of the users has blocked the other");
+        }
 
-        // Idempotent: return existing DM if one exists
+        // Idempotent: return existing DM if one exists (regardless of follow state — FR-3.3)
         Optional<DirectMessageChatRoom> existingDm = findDirectMessageBetweenUsers(principal.id(), otherUserId);
         if (existingDm.isPresent()) {
             return existingDm.get();
+        }
+
+        // Only for new DM creation: require mutual follows
+        if (!followService.areMutualFollows(principal.id(), otherUserId)) {
+            throw new MutualFollowRequiredException("Both users must follow each other to start a conversation");
         }
 
         DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
@@ -192,12 +204,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
         createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, otherUserId);
         return savedChatRoom;
-    }
-
-    private void validateCanCreateDirectMessage(String otherUserId, PlaygroundPrincipal principal) {
-        if (friendshipService.isEitherUserBlocked(principal.id(), otherUserId)) {
-            throw new AccessDeniedException("Cannot create direct message: one of the users has blocked the other");
-        }
     }
 
     @Override
@@ -294,6 +300,10 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         }
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.ADD, principal);
+
+        if (!followService.areMutualFollows(principal.id(), userId)) {
+            throw new MutualFollowRequiredException("Both users must follow each other to add a member to a chat room");
+        }
 
         Optional<ChatRoomMember> chatRoomMemberOpt =
                 chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
