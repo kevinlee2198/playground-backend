@@ -25,7 +25,7 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Chat Room Management](#chat-room-management)
   - [Chat Messages](#chat-messages)
   - [Direct Messages vs Group Chats](#direct-messages-vs-group-chats)
-- [Friendships](#friendships)
+- [Follows](#follows)
 - [Blocking](#blocking)
   - [What Happens When You Block](#what-happens-when-you-block)
   - [Blocking Behavior by Query](#blocking-behavior-by-query)
@@ -131,7 +131,7 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 
 "Involved" means the user is a manager (owner/editor), participant, or invitee (PENDING or ACCEPTED).
 
-**PRIVATE game filtering:** PRIVATE games are excluded from all game queries (`game(id)`, `games(...)`, `friendsActivityFeed`) when the viewer is not involved. `game(id)` returns `null` for uninvolved users. The `gameEvents` subscription rejects uninvolved users with `AccessDeniedException`.
+**PRIVATE game filtering:** PRIVATE games are excluded from all game queries (`game(id)`, `games(...)`, `followingActivityFeed`) when the viewer is not involved. `game(id)` returns `null` for uninvolved users. The `gameEvents` subscription rejects uninvolved users with `AccessDeniedException`.
 
 **Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Visibility controls discovery and future access, not retroactive removal.
 
@@ -312,33 +312,27 @@ When results are finalized (`resultsFinalized == true`):
 
 ---
 
-## Friendships
+## Follows
+
+The follow model is unidirectional and instant — no approval required. Following someone is a one-way action. When two users each follow the other, they are considered **mutual follows** (implicit, not a separate relationship state).
 
 | Operation | Who Can Do It | GraphQL |
 |---|---|---|
-| Send request | Any authenticated user | `sendFriendRequest` |
-| Accept request | The addressee (recipient) only | `acceptFriendRequest` |
-| Decline request | The addressee (recipient) only | `declineFriendRequest` |
-| Cancel request | The requester (sender) only, while PENDING | `cancelFriendRequest` |
-| Unfriend | Either user in an ACCEPTED friendship | `unfriend` |
-| Query friendships | Authenticated user (own friendships only) | `friendships(...)` |
+| Follow a user | Any authenticated user (instant, no approval) | `followUser` |
+| Unfollow a user | The follower | `unfollowUser` |
+| Remove a follower | The followed user | `removeFollower` |
+| Query followers | Any authenticated user | `followers(userId, ...)` |
+| Query following | Any authenticated user | `following(userId, ...)` |
+| Query mutual follows | Any authenticated user | `mutualFollows(...)` |
+| Query blocked users | Any authenticated user (own list only) | `blockedUsers(...)` |
 
-### Friendship Statuses
+### Follow Rules
 
-| Status | Meaning |
-|---|---|
-| `PENDING` | Request sent, awaiting response |
-| `ACCEPTED` | Both users are friends |
-| `DECLINED` | Request was declined |
-| `BLOCKED` | One user has blocked the other |
-
-### Friendship Filters
-
-The `friendships` query supports filtering by:
-- `status`: Filter by `PENDING`, `ACCEPTED`, `DECLINED`, `BLOCKED`
-- `direction`: `INCOMING` (requests sent to me) or `OUTGOING` (requests I sent)
-
-**Default behavior:** When no `status` filter is provided, `BLOCKED` friendships are excluded. To view blocked users, explicitly filter with `status: BLOCKED`.
+- Follows are binary: either a follow relationship exists or it does not. There is no "pending" state.
+- `followUser` is rejected if either user has blocked the other — returns `UserBlockedError`.
+- `unfollowUser` returns `UnfollowUserResponse` with a `wasMutualFollow` flag indicating whether the relationship was mutual before unfollowing.
+- `mutualFollows` is used for the DM recipient selector (creating a DM requires mutual follow).
+- Blocked users are automatically excluded from `followers`, `following`, and `mutualFollows` results.
 
 ---
 
@@ -353,9 +347,9 @@ Any authenticated user can block any other user regardless of current relationsh
 
 ### What Happens When You Block
 
-1. **Friendship record** is set to `BLOCKED` status (with the blocker as `requester`)
+1. **Existing follow relationships** in both directions are deleted (A stops following B and B stops following A)
 2. **DM creation** with the blocked user is **rejected** (bidirectional — neither party can create a DM)
-3. **Friend requests** between blocked users are rejected
+3. **Follow attempts** between blocked users are rejected — returns `UserBlockedError`
 4. **Game invitations** to/from blocked users are rejected (bidirectional — returns `UserBlockedError`)
 5. **Content visibility** changes immediately (see below)
 
@@ -393,8 +387,8 @@ This section documents the **exact behavior** for every query and nested field w
 - **Behavior:** **No blocking check.** All matching games are returned.
 - If using the `playerId` filter to find a blocked user's games, results are **still returned** — no short-circuiting.
 
-**`friendsActivityFeed`** — Activity feed
-- **Behavior:** **No blocking check.** Shows games where the viewer or viewer's ACCEPTED friends participate. Games containing blocked users still appear.
+**`followingActivityFeed`** — Activity feed
+- **Behavior:** **No blocking check.** Shows games where the viewer or users the viewer follows participate. Games containing blocked users still appear.
 
 #### Nested Game Fields
 
@@ -444,24 +438,39 @@ This section documents the **exact behavior** for every query and nested field w
 **`addChatRoomMember(chatRoomId, userId)`** — Add member to existing group
 - **Behavior:** **No blocking check.** Blocked users can be added to existing group chats.
 
-#### Friendship Queries & Mutations
+#### Follow Queries & Mutations
 
-**`friendships(filter)`** — Query friendships
-- **Behavior:** **Excludes BLOCKED by default.** Only returns BLOCKED friendships when explicitly filtering by `status: BLOCKED` (for the "manage blocked users" settings screen). When viewing blocked users, their information is visible in the friendship record.
+**`followers(userId, ...)`** — Query a user's followers
+- **Behavior:** Blocked users are **excluded** from results (database-level filter).
 
-**`sendFriendRequest(userId)`** — Send friend request
-- **Behavior:** **Rejected** if either user has blocked the other. Returns `FriendshipAlreadyExistsError` with `currentStatus: BLOCKED` via result union.
+**`following(userId, ...)`** — Query users someone follows
+- **Behavior:** Blocked users are **excluded** from results (database-level filter).
+
+**`mutualFollows(...)`** — Query mutual follows (for DM recipient selector)
+- **Behavior:** Blocked users are **excluded** from results. Requires authentication.
+
+**`blockedUsers(...)`** — Query your blocked users list
+- **Behavior:** Returns only blocks initiated by the current user.
+
+**`followUser(userId)`** — Follow a user
+- **Behavior:** **Rejected** if either user has blocked the other. Returns `UserBlockedError` via result union.
+
+**`unfollowUser(userId)`** — Unfollow a user
+- **Behavior:** Returns `UnfollowUserResponse` with a `wasMutualFollow` flag.
+
+**`removeFollower(userId)`** — Remove a user from your followers
+- **Behavior:** Removes the follow relationship where the specified user follows you.
 
 **`blockUser(userId)`** — Block a user
-- **Behavior:** Succeeds unless the target has already blocked the viewer first, in which case returns `UserBlockedYouError` via result union. Returns `SelfActionError` if you try to block yourself.
+- **Behavior:** Succeeds unless the target has already blocked the viewer first, in which case returns `UserBlockedYouError` via result union. Returns `SelfActionError` if you try to block yourself. On success, returns `BlockUserResponse` with `userId`. Existing follow relationships in both directions are removed.
 
 **`unblockUser(userId)`** — Unblock a user
-- **Behavior:** Only the person who initiated the block can unblock. Returns `BlockNotFoundError` if no block exists. Returns `UserBlockedYouError` if the other user blocked you (you can only unblock blocks you initiated).
+- **Behavior:** Only the person who initiated the block can unblock. Returns `BlockNotFoundError` if no block exists. Returns `UserBlockedYouError` if the other user blocked you (you can only unblock blocks you initiated). On success, returns `UnblockUserResponse`.
 
 #### Notification & Subscription Queries
 
 **`notifications`** — User notifications
-- **Behavior:** **Unaffected** — all notifications are returned. Blocking is enforced at creation time: mutations that trigger notifications (`sendFriendRequest`, `acceptFriendRequest`, `sendGameInvitation`) already reject blocked users, so notifications from blocked users cannot be created.
+- **Behavior:** **Unaffected** — all notifications are returned. Blocking is enforced at creation time: mutations that trigger notifications (`followUser`, `sendGameInvitation`) already reject blocked users, so notifications from blocked users cannot be created.
 
 **`chatEvents` subscription** — Chat event stream
 - **Behavior:** **No blocking check.** Events from blocked users in shared chat rooms are still delivered.
@@ -509,7 +518,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `searchUsers` | **Hidden** — blocked users excluded from results |
 | `game(id)` | **Unaffected** — always returns the game |
 | `games(...)` | **Unaffected** — all matching games returned |
-| `friendsActivityFeed` | **Unaffected** — games with blocked participants still appear |
+| `followingActivityFeed` | **Unaffected** — games with blocked participants still appear |
 | `TeamInstance.players` | **Anonymized** — blocked players in list with null identifying fields |
 | `IndividualParticipant.player` | **Anonymized** — blocked player with null identifying fields |
 | `Game.livestreams` | **Hidden** — blocked users' livestreams excluded |
@@ -522,10 +531,11 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `createDirectMessage` | **Blocked** — returns `UserBlockedError` via result union |
 | `createGroupChat` | **Filtered** — blocked users silently removed from member list |
 | `addChatRoomMember` | **Unaffected** — blocked users can be added |
-| `friendships(...)` | **Filtered** — BLOCKED excluded by default; only returned when filtering `status: BLOCKED` |
+| `followers(...)` | **Filtered** — blocked users excluded from results |
+| `following(...)` | **Filtered** — blocked users excluded from results |
 | `sendGameInvitation` | **Blocked** — returns `UserBlockedError` via result union (bidirectional) |
 | `notifications` | **Unaffected** — blocking enforced at creation time (mutations reject blocked users) |
-| `sendFriendRequest` | **Blocked** — returns `FriendshipAlreadyExistsError` (status `BLOCKED`) via result union |
+| `followUser` | **Blocked** — returns `UserBlockedError` via result union |
 | `blockUser` | **Blocked** — returns `UserBlockedYouError` if target already blocked you, `SelfActionError` if self |
 | `unblockUser` | **Restricted** — `BlockNotFoundError` if no block exists, `UserBlockedYouError` if they blocked you |
 
@@ -636,8 +646,7 @@ A user can be re-invited after:
 
 | Type | Trigger |
 |---|---|
-| `FriendRequestReceivedNotification` | Someone sends you a friend request |
-| `FriendRequestAcceptedNotification` | Someone accepts your friend request |
+| `NewFollowerNotification` | Someone started following you |
 | `GameStartedNotification` | A game you're participating in starts |
 | `GameInvitationReceivedNotification` | Someone invites you to a game |
 
@@ -667,7 +676,7 @@ Common error scenarios:
 - Attempting to invite a blocked user -> `UserBlockedError` via result union
 - Attempting to accept/decline a non-PENDING invitation -> `InvalidInvitationStatusError` via result union
 - Attempting to create a DM with a blocked user -> `UserBlockedError` via result union
-- Attempting to send a friend request to a blocked user -> `FriendshipAlreadyExistsError` (status `BLOCKED`) via result union
+- Attempting to follow a blocked user -> `UserBlockedError` via result union
 - Attempting to remove an admin as another admin -> `InsufficientRoleError` via result union
 - Owner attempting to leave without transferring ownership -> `OwnerCannotLeaveError` via result union
 - Attempting to block someone who already blocked you -> `UserBlockedYouError` via result union

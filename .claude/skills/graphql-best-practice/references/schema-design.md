@@ -11,7 +11,7 @@ Schemas live in `src/main/resources/graphql/` and are auto-discovered by Spring 
 src/main/resources/graphql/
   schema.graphqls     # Root Query, Mutation, Subscription types
   chat.graphqls       # Chat types, rooms, messages, events
-  user.graphqls       # User types, friendships, notifications
+  user.graphqls       # User types, follows, notifications
   game.graphqls       # Game types, participants, metadata
   player.graphqls     # Player types
   livestream.graphqls # Livestream types

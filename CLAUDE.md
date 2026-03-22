@@ -33,7 +33,7 @@ Spring Boot 4.0.3 GraphQL backend for a sports app that organizes and manages ga
 **Spring Modulith** with feature-based modules:
 
 - **core**: Game management, players, team instances, livestreams
-- **user**: User management, friendships, authentication
+- **user**: User management, follows, authentication
 - **notification**: Chat messaging, WebSocket subscriptions
 - **statistic**: Sport-specific statistics (basketball, football, pickleball, tennis, etc.)
 - **common**: Shared utilities, exceptions, security, base entities
