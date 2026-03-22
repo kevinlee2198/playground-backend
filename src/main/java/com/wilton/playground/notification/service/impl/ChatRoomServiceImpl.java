@@ -36,23 +36,20 @@ import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.domain.Friendship;
-import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.FollowService;
-import com.wilton.playground.user.service.FriendshipService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
@@ -68,7 +65,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
-    private final FriendshipService friendshipService;
     private final FollowService followService;
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
@@ -94,7 +90,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             ChatRoomMemberRepository chatRoomMemberRepository,
             ChatMessageRepository chatMessageRepository,
             PlaygroundUserRepository playgroundUserRepository,
-            FriendshipService friendshipService,
             FollowService followService,
             ChatEventPublisher chatEventPublisher,
             PermissionService permissionService) {
@@ -103,7 +98,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.playgroundUserRepository = playgroundUserRepository;
-        this.friendshipService = friendshipService;
         this.followService = followService;
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
@@ -227,43 +221,10 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     private Set<String> filterUsersFromCreateChatRoomRequest(Set<String> members, PlaygroundPrincipal principal) {
-        // Validate that the user has at least one other person they can add
-        Map<String, Friendship> userIdToFriendship = new HashMap<>();
-
-        Scrollable scrollable = Scrollable.unbounded();
-        Window<Friendship> friendshipWindow;
-
-        do {
-            friendshipWindow = friendshipService.getFriendships(members, scrollable, principal);
-
-            friendshipWindow.forEach(friendship -> {
-                if (principal.id().equals(friendship.getRequester().getId())) {
-                    userIdToFriendship.put(friendship.getAddressee().getId(), friendship);
-                } else {
-                    userIdToFriendship.put(friendship.getRequester().getId(), friendship);
-                }
-            });
-
-            if (friendshipWindow.hasNext()) {
-                scrollable = scrollable.withPosition(friendshipWindow.positionAt(friendshipWindow.size() - 1));
-            }
-
-        } while (friendshipWindow.hasNext());
-
-        Set<String> usersToBeAdded = new HashSet<>();
-
-        // todo - maybe move this to a cerbos call
-        for (String userId : members) {
-            Friendship friendship = userIdToFriendship.get(userId);
-            if (principal.id().equals(userId)) {
-            } else if (friendship == null) {
-                usersToBeAdded.add(userId);
-            } else if (friendship.getFriendshipStatus() != FriendshipStatus.BLOCKED) {
-                usersToBeAdded.add(userId);
-            }
-        }
-
-        return usersToBeAdded;
+        return members.stream()
+                .filter(userId -> !principal.id().equals(userId))
+                .filter(userId -> !followService.isEitherUserBlocked(principal.id(), userId))
+                .collect(Collectors.toSet());
     }
 
     private ChatRoomMember createChatRoomMember(ChatRoom chatRoom, ChatRoomRole role, String userId) {

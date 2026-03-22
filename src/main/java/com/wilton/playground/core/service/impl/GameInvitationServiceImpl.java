@@ -28,9 +28,8 @@ import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult.S
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.domain.FriendshipStatus;
-import com.wilton.playground.user.repository.FriendshipRepository;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,7 +51,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     private final PermissionService permissionService;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
-    private final FriendshipRepository friendshipRepository;
+    private final FollowService followService;
     private final NotificationPublisher notificationPublisher;
 
     @Autowired
@@ -63,7 +62,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             PermissionService permissionService,
             GameOwnershipResolver gameOwnershipResolver,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            FriendshipRepository friendshipRepository,
+            FollowService followService,
             NotificationPublisher notificationPublisher) {
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameRepository = gameRepository;
@@ -71,7 +70,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         this.permissionService = permissionService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
-        this.friendshipRepository = friendshipRepository;
+        this.followService = followService;
         this.notificationPublisher = notificationPublisher;
     }
 
@@ -297,17 +296,8 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     }
 
     private void checkBlocked(String principalId, String inviteeUserId) {
-        friendshipRepository
-                .findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                        principalId, inviteeUserId, FriendshipStatus.BLOCKED)
-                .ifPresent(f -> {
-                    throw new UserBlockedException(inviteeUserId);
-                });
-        friendshipRepository
-                .findByRequesterIdAndAddresseeIdAndFriendshipStatus(
-                        inviteeUserId, principalId, FriendshipStatus.BLOCKED)
-                .ifPresent(f -> {
-                    throw new UserBlockedException(inviteeUserId);
-                });
+        if (followService.isEitherUserBlocked(principalId, inviteeUserId)) {
+            throw new UserBlockedException(inviteeUserId);
+        }
     }
 }

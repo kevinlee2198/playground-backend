@@ -38,7 +38,7 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
-import com.wilton.playground.user.service.FriendshipService;
+import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
 import java.util.Collections;
@@ -81,7 +81,7 @@ class ChatRoomServiceImplTest {
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
-    private FriendshipService friendshipService;
+    private FollowService followService;
 
     @Mock
     private ChatEventPublisher chatEventPublisher;
@@ -104,7 +104,7 @@ class ChatRoomServiceImplTest {
                 chatRoomMemberRepository,
                 chatMessageRepository,
                 playgroundUserRepository,
-                friendshipService,
+                followService,
                 chatEventPublisher,
                 permissionService);
     }
@@ -284,6 +284,7 @@ class ChatRoomServiceImplTest {
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
+            when(followService.areMutualFollows("owner-user", "new-user")).thenReturn(true);
             when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, "new-user"))
                     .thenReturn(Optional.empty());
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
@@ -309,6 +310,7 @@ class ChatRoomServiceImplTest {
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
+            when(followService.areMutualFollows("admin-user", "new-user")).thenReturn(true);
             when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, "new-user"))
                     .thenReturn(Optional.empty());
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
@@ -776,7 +778,8 @@ class ChatRoomServiceImplTest {
             ChatRoomMember otherMember = createMember(11L, "user-b", ChatRoomRole.MEMBER);
 
             stubPermissionAlwaysAllowed();
-            when(friendshipService.isEitherUserBlocked("user-a", "user-b")).thenReturn(false);
+            when(followService.isEitherUserBlocked("user-a", "user-b")).thenReturn(false);
+            when(followService.areMutualFollows("user-a", "user-b")).thenReturn(true);
             when(directMessageChatRoomRepository.findByMembersUserId(eq("user-a"), any(), any(), any()))
                     .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
             when(chatRoomRepository.save(any(DirectMessageChatRoom.class))).thenReturn(savedRoom);
@@ -800,7 +803,7 @@ class ChatRoomServiceImplTest {
             PlaygroundPrincipal principal = createPrincipal("user-a");
 
             stubPermissionAlwaysAllowed();
-            when(friendshipService.isEitherUserBlocked("user-a", "user-b")).thenReturn(true);
+            when(followService.isEitherUserBlocked("user-a", "user-b")).thenReturn(true);
 
             CreateDirectMessageRequest request = new CreateDirectMessageRequest();
             request.setUserId("user-b");
@@ -815,7 +818,7 @@ class ChatRoomServiceImplTest {
             PlaygroundPrincipal principal = createPrincipal("user-a");
 
             stubPermissionAlwaysAllowed();
-            when(friendshipService.isEitherUserBlocked("user-a", "user-b")).thenReturn(true);
+            when(followService.isEitherUserBlocked("user-a", "user-b")).thenReturn(true);
 
             CreateDirectMessageRequest request = new CreateDirectMessageRequest();
             request.setUserId("user-b");
@@ -834,7 +837,7 @@ class ChatRoomServiceImplTest {
             existingRoom.setMembers(Set.of(memberA, memberB));
 
             stubPermissionAlwaysAllowed();
-            when(friendshipService.isEitherUserBlocked("user-a", "user-b")).thenReturn(false);
+            when(followService.isEitherUserBlocked("user-a", "user-b")).thenReturn(false);
             when(directMessageChatRoomRepository.findByMembersUserId(eq("user-a"), any(), any(), any()))
                     .thenReturn(Window.from(List.of(existingRoom), p -> ScrollPosition.offset()));
 
@@ -856,7 +859,8 @@ class ChatRoomServiceImplTest {
             ChatRoomMember otherMember = createMember(11L, "user-b", ChatRoomRole.MEMBER);
 
             stubPermissionAlwaysAllowed();
-            when(friendshipService.isEitherUserBlocked("user-a", "user-b")).thenReturn(false);
+            when(followService.isEitherUserBlocked("user-a", "user-b")).thenReturn(false);
+            when(followService.areMutualFollows("user-a", "user-b")).thenReturn(true);
             when(directMessageChatRoomRepository.findByMembersUserId(eq("user-a"), any(), any(), any()))
                     .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
             when(chatRoomRepository.save(any(DirectMessageChatRoom.class))).thenReturn(savedRoom);

@@ -8,9 +8,8 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.notification.controller.dto.FriendRequestAcceptedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.FriendRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationService;
@@ -62,11 +61,11 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
         Notification notification3 = new Notification();
         notification3.setId(3L);
 
-        FriendRequestReceivedNotificationGraphQLDto dto1 = new FriendRequestReceivedNotificationGraphQLDto();
+        NewFollowerNotificationGraphQLDto dto1 = new NewFollowerNotificationGraphQLDto();
         dto1.setId(1L);
         dto1.setRead(false);
 
-        FriendRequestAcceptedNotificationGraphQLDto dto2 = new FriendRequestAcceptedNotificationGraphQLDto();
+        NewFollowerNotificationGraphQLDto dto2 = new NewFollowerNotificationGraphQLDto();
         dto2.setId(2L);
         dto2.setRead(true);
 
@@ -91,11 +90,7 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
                           notifications(first: 10) {
                             edges {
                               node {
-                                ... on FriendRequestReceivedNotification {
-                                  id
-                                  isRead
-                                }
-                                ... on FriendRequestAcceptedNotification {
+                                ... on NewFollowerNotification {
                                   id
                                   isRead
                                 }
@@ -156,11 +151,11 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
         notification2.setId(2L);
         notification2.setRead(true);
 
-        FriendRequestReceivedNotificationGraphQLDto dto1 = new FriendRequestReceivedNotificationGraphQLDto();
+        NewFollowerNotificationGraphQLDto dto1 = new NewFollowerNotificationGraphQLDto();
         dto1.setId(1L);
         dto1.setRead(true);
 
-        FriendRequestReceivedNotificationGraphQLDto dto2 = new FriendRequestReceivedNotificationGraphQLDto();
+        NewFollowerNotificationGraphQLDto dto2 = new NewFollowerNotificationGraphQLDto();
         dto2.setId(2L);
         dto2.setRead(true);
 
@@ -176,7 +171,7 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
                           readNotifications(input: { ids: [1, 2] }) {
                             ... on ReadNotificationsResponse {
                               notifications {
-                                ... on FriendRequestReceivedNotification {
+                                ... on NewFollowerNotification {
                                   id
                                   isRead
                                 }
