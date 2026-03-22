@@ -1,6 +1,7 @@
 package com.wilton.playground.user.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
@@ -15,12 +16,18 @@ import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -55,6 +62,7 @@ public class FollowServiceImpl implements FollowService {
             throw new SelfActionException("Cannot follow yourself");
         }
 
+        PlaygroundUser principalUser = playgroundUserService.getUserStrict(principal.id(), principal);
         PlaygroundUser targetUser = playgroundUserService.getUserStrict(targetUserId, principal);
 
         boolean blocked = userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
@@ -69,7 +77,7 @@ public class FollowServiceImpl implements FollowService {
         }
 
         Follow follow = new Follow();
-        follow.setFollower(playgroundUserService.getUserStrict(principal.id(), principal));
+        follow.setFollower(principalUser);
         follow.setFollowing(targetUser);
         Follow saved = followRepository.save(follow);
 
@@ -135,72 +143,157 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     public Window<Follow> getFollowers(String userId, Scrollable scrollable, BlockedUserContext blockedUserContext) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        Window<Follow> window = followRepository.findByFollowingId(
+                userId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        return filterBlockedFromWindow(
+                window, blockedUserContext, f -> f.getFollower().getId());
     }
 
     @Override
     public Window<Follow> getFollowing(String userId, Scrollable scrollable, BlockedUserContext blockedUserContext) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        Window<Follow> window =
+                followRepository.findByFollowerId(userId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        return filterBlockedFromWindow(
+                window, blockedUserContext, f -> f.getFollowing().getId());
+    }
+
+    private Window<Follow> filterBlockedFromWindow(
+            Window<Follow> window, BlockedUserContext blockedUserContext, Function<Follow, String> userIdExtractor) {
+        Set<String> blockedIds = blockedUserContext.getBlockedUserIds();
+        List<Follow> content = window.getContent();
+        List<Follow> filtered = new ArrayList<>();
+        List<Integer> originalIndices = new ArrayList<>();
+        for (int i = 0; i < content.size(); i++) {
+            Follow f = content.get(i);
+            if (!blockedIds.contains(userIdExtractor.apply(f))) {
+                filtered.add(f);
+                originalIndices.add(i);
+            }
+        }
+        return Window.from(filtered, index -> window.positionAt(originalIndices.get(index)), window.hasNext());
     }
 
     @Override
     public Window<PlaygroundUser> getMutualFollows(Scrollable scrollable, PlaygroundPrincipal principal) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        Window<Follow> following = followRepository.findByFollowerId(
+                principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
+        List<Follow> content = following.getContent();
+        Set<String> followingIds =
+                content.stream().map(f -> f.getFollowing().getId()).collect(Collectors.toSet());
+        if (followingIds.isEmpty()) {
+            return Window.from(List.of(), index -> ScrollPosition.keyset(), false);
+        }
+        Set<String> mutualIds = followRepository.findByFollowingIdAndFollowerIdIn(principal.id(), followingIds).stream()
+                .map(f -> f.getFollower().getId())
+                .collect(Collectors.toSet());
+        // Preserve original page order: iterate content, keep mutual entries, track original index
+        List<PlaygroundUser> mutualUsers = new ArrayList<>();
+        List<Integer> originalIndices = new ArrayList<>();
+        for (int i = 0; i < content.size(); i++) {
+            Follow f = content.get(i);
+            if (mutualIds.contains(f.getFollowing().getId())) {
+                mutualUsers.add(f.getFollowing());
+                originalIndices.add(i);
+            }
+        }
+        return Window.from(mutualUsers, index -> following.positionAt(originalIndices.get(index)), following.hasNext());
     }
 
     @Override
     public Window<UserBlock> getBlockedUsers(Scrollable scrollable, PlaygroundPrincipal principal) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        return userBlockRepository.findByBlockerId(
+                principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override
     public long countFollowers(String userId) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        return followRepository.countByFollowingId(userId);
     }
 
     @Override
     public long countFollowing(String userId) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        return followRepository.countByFollowerId(userId);
     }
 
     @Override
     public Map<String, Long> batchCountFollowers(Set<String> userIds) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        List<Object[]> rows = followRepository.countFollowersByFollowingIdIn(userIds);
+        Map<String, Long> result = new HashMap<>();
+        for (Object[] row : rows) {
+            result.put((String) row[0], (Long) row[1]);
+        }
+        return result;
     }
 
     @Override
     public Map<String, Long> batchCountFollowing(Set<String> userIds) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        List<Object[]> rows = followRepository.countFollowingByFollowerIdIn(userIds);
+        Map<String, Long> result = new HashMap<>();
+        for (Object[] row : rows) {
+            result.put((String) row[0], (Long) row[1]);
+        }
+        return result;
     }
 
     @Override
     public boolean isFollowing(String followerId, String followingId) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        return followRepository.existsByFollowerIdAndFollowingId(followerId, followingId);
     }
 
     @Override
     public Set<String> filterFollowing(String viewerId, Set<String> userIds) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        return followRepository.findByFollowerIdAndFollowingIdIn(viewerId, userIds).stream()
+                .map(f -> f.getFollowing().getId())
+                .collect(Collectors.toSet());
     }
 
     @Override
     public Set<String> filterFollowers(String viewerId, Set<String> userIds) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        return followRepository.findByFollowingIdAndFollowerIdIn(viewerId, userIds).stream()
+                .map(f -> f.getFollower().getId())
+                .collect(Collectors.toSet());
     }
 
     @Override
     public boolean areMutualFollows(String userId1, String userId2) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        return isFollowing(userId1, userId2) && isFollowing(userId2, userId1);
     }
 
     @Override
+    @Transactional
     public UserBlock blockUser(String targetUserId, PlaygroundPrincipal principal) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        if (principal.id().equals(targetUserId)) {
+            throw new SelfActionException("Cannot block yourself");
+        }
+
+        PlaygroundUser targetUser = playgroundUserService.getUserStrict(targetUserId, principal);
+
+        followRepository.deleteByFollowerIdAndFollowingIdOrFollowerIdAndFollowingId(
+                principal.id(), targetUserId, targetUserId, principal.id());
+
+        Optional<UserBlock> existing = userBlockRepository.findByBlockerIdAndBlockedId(principal.id(), targetUserId);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+
+        PlaygroundUser principalUser = playgroundUserService.getUserStrict(principal.id(), principal);
+        UserBlock userBlock = new UserBlock();
+        userBlock.setBlocker(principalUser);
+        userBlock.setBlocked(targetUser);
+
+        log.debug("User {} blocked user {}", principal.id(), targetUserId);
+        return userBlockRepository.save(userBlock);
     }
 
     @Override
+    @Transactional
     public void unblockUser(String targetUserId, PlaygroundPrincipal principal) {
-        throw new UnsupportedOperationException("Not yet implemented");
+        UserBlock userBlock = userBlockRepository
+                .findByBlockerIdAndBlockedId(principal.id(), targetUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("blocked_user", "userId", targetUserId));
+
+        userBlockRepository.delete(userBlock);
+        log.debug("User {} unblocked user {}", principal.id(), targetUserId);
     }
 
     @Override
