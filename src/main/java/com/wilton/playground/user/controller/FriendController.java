@@ -1,29 +1,21 @@
 package com.wilton.playground.user.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.BlockNotFoundError;
 import com.wilton.playground.common.controller.dto.error.FriendRequestNotFoundError;
 import com.wilton.playground.common.controller.dto.error.FriendshipAlreadyExistsError;
 import com.wilton.playground.common.controller.dto.error.InvalidFriendshipStateError;
 import com.wilton.playground.common.controller.dto.error.SelfActionError;
-import com.wilton.playground.common.controller.dto.error.UserBlockedYouError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.AcceptFriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.AcceptFriendRequestResponseGraphQLDto;
-import com.wilton.playground.user.controller.dto.BlockUserInputGraphQLDto;
-import com.wilton.playground.user.controller.dto.BlockUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.CancelFriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.CancelFriendRequestResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.DeclineFriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.DeclineFriendRequestResponseGraphQLDto;
-import com.wilton.playground.user.controller.dto.FriendshipFilterInput;
 import com.wilton.playground.user.controller.dto.FriendshipGraphQLDto;
 import com.wilton.playground.user.controller.dto.SendFriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.SendFriendRequestResponseGraphQLDto;
-import com.wilton.playground.user.controller.dto.UnblockUserInputGraphQLDto;
-import com.wilton.playground.user.controller.dto.UnblockUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfriendResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -40,17 +32,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
-import org.springframework.graphql.data.method.annotation.QueryMapping;
-import org.springframework.graphql.data.query.ScrollSubrange;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -64,21 +50,6 @@ public class FriendController {
     public FriendController(FriendshipService friendshipService, ConversionService conversionService) {
         this.friendshipService = friendshipService;
         this.conversionService = conversionService;
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @QueryMapping
-    public Window<FriendshipGraphQLDto> friendships(
-            @Argument FriendshipFilterInput input,
-            ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("id");
-
-        return friendshipService
-                .getFriendships(input, new Scrollable(position, limit, sort), principal)
-                .map(friendship -> conversionService.convert(friendship, FriendshipGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -157,34 +128,6 @@ public class FriendController {
             return new FriendRequestNotFoundError(e.getMessage());
         } catch (InvalidFriendshipStateException e) {
             return new InvalidFriendshipStateError(e.getMessage(), e.getCurrentStatus());
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object blockUser(
-            @Argument BlockUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Friendship friendship = friendshipService.blockUser(input.userId(), principal);
-            return new BlockUserResponseGraphQLDto(input.userId());
-        } catch (SelfActionException e) {
-            return new SelfActionError(e.getMessage());
-        } catch (AccessDeniedException e) {
-            return new UserBlockedYouError(e.getMessage());
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object unblockUser(
-            @Argument UnblockUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            friendshipService.unblockUser(input.userId(), principal);
-            return new UnblockUserResponseGraphQLDto(input.userId());
-        } catch (ResourceNotFoundException e) {
-            return new BlockNotFoundError(e.getMessage());
-        } catch (AccessDeniedException e) {
-            return new UserBlockedYouError(e.getMessage());
         }
     }
 
