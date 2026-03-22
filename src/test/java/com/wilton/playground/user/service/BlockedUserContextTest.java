@@ -10,10 +10,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.user.domain.Friendship;
-import com.wilton.playground.user.domain.FriendshipStatus;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.repository.FriendshipRepository;
+import com.wilton.playground.user.domain.UserBlock;
+import com.wilton.playground.user.repository.UserBlockRepository;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,34 +32,31 @@ class BlockedUserContextTest {
     private BlockedUserContext blockedUserContext;
 
     @Mock
-    private FriendshipRepository friendshipRepository;
+    private UserBlockRepository userBlockRepository;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        blockedUserContext = new BlockedUserContext(PRINCIPAL_ID, friendshipRepository);
+        blockedUserContext = new BlockedUserContext(PRINCIPAL_ID, userBlockRepository);
     }
 
-    private Friendship friendship(String requesterId, String addresseeId) {
-        PlaygroundUser requester = new PlaygroundUser();
-        requester.setId(requesterId);
-        PlaygroundUser addressee = new PlaygroundUser();
-        addressee.setId(addresseeId);
+    private UserBlock userBlock(String blockerId, String blockedId) {
+        PlaygroundUser blocker = new PlaygroundUser();
+        blocker.setId(blockerId);
+        PlaygroundUser blocked = new PlaygroundUser();
+        blocked.setId(blockedId);
 
-        Friendship f = new Friendship();
-        f.setRequester(requester);
-        f.setAddressee(addressee);
-        f.setFriendshipStatus(FriendshipStatus.BLOCKED);
-        return f;
+        UserBlock block = new UserBlock();
+        block.setBlocker(blocker);
+        block.setBlocked(blocked);
+        return block;
     }
 
-    private void mockSingleWindow(List<Friendship> friendships) {
-        Window<Friendship> window = Window.from(friendships, ScrollPosition::offset, false);
-        when(friendshipRepository.findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
+    private void mockSingleWindow(List<UserBlock> blocks) {
+        Window<UserBlock> window = Window.from(blocks, ScrollPosition::offset, false);
+        when(userBlockRepository.findByBlockerIdOrBlockedId(
                         eq(PRINCIPAL_ID),
-                        eq(FriendshipStatus.BLOCKED),
                         eq(PRINCIPAL_ID),
-                        eq(FriendshipStatus.BLOCKED),
                         any(ScrollPosition.class),
                         any(Limit.class),
                         any(Sort.class)))
@@ -80,8 +76,8 @@ class BlockedUserContextTest {
         }
 
         @Test
-        void returnBlockedUserIdWhenPrincipalIsRequester() {
-            mockSingleWindow(List.of(friendship(PRINCIPAL_ID, "blocked-user-1")));
+        void returnBlockedUserIdWhenPrincipalIsBlocker() {
+            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-user-1")));
 
             Set<String> result = blockedUserContext.getBlockedUserIds();
 
@@ -89,8 +85,8 @@ class BlockedUserContextTest {
         }
 
         @Test
-        void returnBlockedUserIdWhenPrincipalIsAddressee() {
-            mockSingleWindow(List.of(friendship("blocker-user-1", PRINCIPAL_ID)));
+        void returnBlockedUserIdWhenPrincipalIsBlocked() {
+            mockSingleWindow(List.of(userBlock("blocker-user-1", PRINCIPAL_ID)));
 
             Set<String> result = blockedUserContext.getBlockedUserIds();
 
@@ -99,8 +95,7 @@ class BlockedUserContextTest {
 
         @Test
         void returnsBothDirections() {
-            mockSingleWindow(
-                    List.of(friendship(PRINCIPAL_ID, "blocked-by-me"), friendship("blocked-me", PRINCIPAL_ID)));
+            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-by-me"), userBlock("blocked-me", PRINCIPAL_ID)));
 
             Set<String> result = blockedUserContext.getBlockedUserIds();
 
@@ -109,29 +104,25 @@ class BlockedUserContextTest {
 
         @Test
         void lazilyLoadsOnlyOnce() {
-            mockSingleWindow(List.of(friendship(PRINCIPAL_ID, "blocked-user-1")));
+            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-user-1")));
 
             blockedUserContext.getBlockedUserIds();
             blockedUserContext.getBlockedUserIds();
 
-            verify(friendshipRepository, times(1))
-                    .findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
-                            any(), any(), any(), any(), any(), any(), any());
+            verify(userBlockRepository, times(1)).findByBlockerIdOrBlockedId(any(), any(), any(), any(), any());
         }
 
         @Test
         void aggregatesResultsAcrossMultiplePages() {
-            Friendship page1Friendship = friendship(PRINCIPAL_ID, "blocked-user-1");
-            Friendship page2Friendship = friendship(PRINCIPAL_ID, "blocked-user-2");
+            UserBlock page1Block = userBlock(PRINCIPAL_ID, "blocked-user-1");
+            UserBlock page2Block = userBlock(PRINCIPAL_ID, "blocked-user-2");
 
-            Window<Friendship> firstWindow = Window.from(List.of(page1Friendship), ScrollPosition::offset, true);
-            Window<Friendship> secondWindow = Window.from(List.of(page2Friendship), ScrollPosition::offset, false);
+            Window<UserBlock> firstWindow = Window.from(List.of(page1Block), ScrollPosition::offset, true);
+            Window<UserBlock> secondWindow = Window.from(List.of(page2Block), ScrollPosition::offset, false);
 
-            when(friendshipRepository.findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
+            when(userBlockRepository.findByBlockerIdOrBlockedId(
                             eq(PRINCIPAL_ID),
-                            eq(FriendshipStatus.BLOCKED),
                             eq(PRINCIPAL_ID),
-                            eq(FriendshipStatus.BLOCKED),
                             any(ScrollPosition.class),
                             any(Limit.class),
                             any(Sort.class)))
@@ -141,9 +132,7 @@ class BlockedUserContextTest {
             Set<String> result = blockedUserContext.getBlockedUserIds();
 
             assertEquals(Set.of("blocked-user-1", "blocked-user-2"), result);
-            verify(friendshipRepository, times(2))
-                    .findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
-                            any(), any(), any(), any(), any(), any(), any());
+            verify(userBlockRepository, times(2)).findByBlockerIdOrBlockedId(any(), any(), any(), any(), any());
         }
     }
 
@@ -181,14 +170,14 @@ class BlockedUserContextTest {
 
         @Test
         void returnsTrueForBlockedUser() {
-            mockSingleWindow(List.of(friendship(PRINCIPAL_ID, "blocked-user-1")));
+            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-user-1")));
 
             assertTrue(blockedUserContext.isBlocked("blocked-user-1"));
         }
 
         @Test
         void returnsFalseForNonBlockedUser() {
-            mockSingleWindow(List.of(friendship(PRINCIPAL_ID, "blocked-user-1")));
+            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-user-1")));
 
             assertFalse(blockedUserContext.isBlocked("other-user"));
         }

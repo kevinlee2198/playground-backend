@@ -1,8 +1,7 @@
 package com.wilton.playground.user.service;
 
-import com.wilton.playground.user.domain.Friendship;
-import com.wilton.playground.user.domain.FriendshipStatus;
-import com.wilton.playground.user.repository.FriendshipRepository;
+import com.wilton.playground.user.domain.UserBlock;
+import com.wilton.playground.user.repository.UserBlockRepository;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -16,17 +15,17 @@ public class BlockedUserContext {
     private static final BlockedUserContext EMPTY = new BlockedUserContext();
 
     private final String principalId;
-    private final FriendshipRepository friendshipRepository;
+    private final UserBlockRepository userBlockRepository;
     private volatile Set<String> blockedUserIds;
 
-    public BlockedUserContext(String principalId, FriendshipRepository friendshipRepository) {
+    public BlockedUserContext(String principalId, UserBlockRepository userBlockRepository) {
         this.principalId = principalId;
-        this.friendshipRepository = friendshipRepository;
+        this.userBlockRepository = userBlockRepository;
     }
 
     private BlockedUserContext() {
         this.principalId = null;
-        this.friendshipRepository = null;
+        this.userBlockRepository = null;
         this.blockedUserIds = Set.of();
     }
 
@@ -68,20 +67,13 @@ public class BlockedUserContext {
         boolean hasMore = true;
 
         while (hasMore) {
-            Window<Friendship> window =
-                    friendshipRepository.findByRequesterIdAndFriendshipStatusOrAddresseeIdAndFriendshipStatus(
-                            principalId,
-                            FriendshipStatus.BLOCKED,
-                            principalId,
-                            FriendshipStatus.BLOCKED,
-                            position,
-                            Limit.of(PAGE_SIZE),
-                            Sort.by("id"));
+            Window<UserBlock> window = userBlockRepository.findByBlockerIdOrBlockedId(
+                    principalId, principalId, position, Limit.of(PAGE_SIZE), Sort.by("id"));
 
-            window.forEach(f -> {
-                String otherUserId = f.getRequester().getId().equals(principalId)
-                        ? f.getAddressee().getId()
-                        : f.getRequester().getId();
+            window.forEach(block -> {
+                String otherUserId = block.getBlocker().getId().equals(principalId)
+                        ? block.getBlocked().getId()
+                        : block.getBlocker().getId();
                 ids.add(otherUserId);
             });
 
