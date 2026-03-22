@@ -84,7 +84,7 @@ public class GameController {
     private final GameService gameService;
     private final GameLifecycleService gameLifecycleService;
     private final GameMetadataService gameMetadataService;
-    private final FollowingActivityFeedService friendsActivityFeedService;
+    private final FollowingActivityFeedService followingActivityFeedService;
     private final ConversionService conversionService;
 
     @Autowired
@@ -92,12 +92,12 @@ public class GameController {
             GameService gameService,
             GameLifecycleService gameLifecycleService,
             GameMetadataService gameMetadataService,
-            FollowingActivityFeedService friendsActivityFeedService,
+            FollowingActivityFeedService followingActivityFeedService,
             ConversionService conversionService) {
         this.gameService = gameService;
         this.gameLifecycleService = gameLifecycleService;
         this.gameMetadataService = gameMetadataService;
-        this.friendsActivityFeedService = friendsActivityFeedService;
+        this.followingActivityFeedService = followingActivityFeedService;
         this.conversionService = conversionService;
     }
 
@@ -244,7 +244,7 @@ public class GameController {
         List<Long> gameIds = games.stream().map(GameGraphQLDto::getId).toList();
 
         Map<Long, ViewerFollowingPlayersResult> followingPlayersByGame =
-                friendsActivityFeedService.findViewerFollowingPlayersForGames(gameIds, principal);
+                followingActivityFeedService.findViewerFollowingPlayersForGames(gameIds, principal);
 
         ViewerFollowingPlayersGraphQLDto empty = new ViewerFollowingPlayersGraphQLDto(List.of(), 0);
         return games.stream().collect(Collectors.toMap(Function.identity(), game -> {

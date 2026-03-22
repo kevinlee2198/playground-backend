@@ -38,6 +38,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -58,6 +60,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class FollowController {
+    private static final Sort FOLLOW_DEFAULT_SORT =
+            Sort.by("createdDate").descending().and(Sort.by("id").descending());
+
     private final FollowService followService;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
@@ -82,11 +87,12 @@ public class FollowController {
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("createdDate").descending().and(Sort.by("id").descending());
 
         return followService
                 .getFollowers(
-                        userId, new Scrollable(position, limit, sort), BlockedUserContext.orEmpty(blockedUserContext))
+                        userId,
+                        new Scrollable(position, limit, FOLLOW_DEFAULT_SORT),
+                        BlockedUserContext.orEmpty(blockedUserContext))
                 .map(follow -> conversionService.convert(follow, FollowGraphQLDto.class));
     }
 
@@ -97,11 +103,12 @@ public class FollowController {
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("createdDate").descending().and(Sort.by("id").descending());
 
         return followService
                 .getFollowing(
-                        userId, new Scrollable(position, limit, sort), BlockedUserContext.orEmpty(blockedUserContext))
+                        userId,
+                        new Scrollable(position, limit, FOLLOW_DEFAULT_SORT),
+                        BlockedUserContext.orEmpty(blockedUserContext))
                 .map(follow -> conversionService.convert(follow, FollowGraphQLDto.class));
     }
 
@@ -212,46 +219,45 @@ public class FollowController {
     @BatchMapping(typeName = "User", field = "viewerFollowsUser")
     public Map<UserGraphQLDto, Boolean> viewerFollowsUser(
             List<UserGraphQLDto> users, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        if (principal == null) {
-            Map<UserGraphQLDto, Boolean> result = new HashMap<>();
-            users.forEach(u -> result.put(u, null));
-            return result;
-        }
-        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-        Set<String> followedIds = followService.filterFollowing(principal.id(), userIds);
-        Map<UserGraphQLDto, Boolean> result = new HashMap<>();
-        users.forEach(u -> result.put(u, followedIds.contains(u.getId())));
-        return result;
+        return resolveFollowState(users, principal, followService::filterFollowing);
     }
 
     @BatchMapping(typeName = "User", field = "userFollowsViewer")
     public Map<UserGraphQLDto, Boolean> userFollowsViewer(
             List<UserGraphQLDto> users, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveFollowState(users, principal, followService::filterFollowers);
+    }
+
+    private Map<UserGraphQLDto, Boolean> resolveFollowState(
+            List<UserGraphQLDto> users,
+            PlaygroundPrincipal principal,
+            BiFunction<String, Set<String>, Set<String>> filterFn) {
         if (principal == null) {
             Map<UserGraphQLDto, Boolean> result = new HashMap<>();
             users.forEach(u -> result.put(u, null));
             return result;
         }
         Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-        Set<String> followerIds = followService.filterFollowers(principal.id(), userIds);
+        Set<String> matchedIds = filterFn.apply(principal.id(), userIds);
         Map<UserGraphQLDto, Boolean> result = new HashMap<>();
-        users.forEach(u -> result.put(u, followerIds.contains(u.getId())));
+        users.forEach(u -> result.put(u, matchedIds.contains(u.getId())));
         return result;
     }
 
     @BatchMapping(typeName = "User", field = "followerCount")
     public Map<UserGraphQLDto, Integer> followerCount(List<UserGraphQLDto> users) {
-        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-        Map<String, Long> counts = followService.batchCountFollowers(userIds);
-        Map<UserGraphQLDto, Integer> result = new HashMap<>();
-        users.forEach(u -> result.put(u, counts.getOrDefault(u.getId(), 0L).intValue()));
-        return result;
+        return resolveCount(users, followService::batchCountFollowers);
     }
 
     @BatchMapping(typeName = "User", field = "followingCount")
     public Map<UserGraphQLDto, Integer> followingCount(List<UserGraphQLDto> users) {
+        return resolveCount(users, followService::batchCountFollowing);
+    }
+
+    private Map<UserGraphQLDto, Integer> resolveCount(
+            List<UserGraphQLDto> users, Function<Set<String>, Map<String, Long>> countFn) {
         Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-        Map<String, Long> counts = followService.batchCountFollowing(userIds);
+        Map<String, Long> counts = countFn.apply(userIds);
         Map<UserGraphQLDto, Integer> result = new HashMap<>();
         users.forEach(u -> result.put(u, counts.getOrDefault(u.getId(), 0L).intValue()));
         return result;
@@ -271,7 +277,7 @@ public class FollowController {
 
     private Map<FollowGraphQLDto, UserGraphQLDto> resolveUsersForFollows(
             List<FollowGraphQLDto> follows,
-            java.util.function.Function<FollowGraphQLDto, String> idExtractor,
+            Function<FollowGraphQLDto, String> idExtractor,
             PlaygroundPrincipal principal) {
         Set<String> userIds =
                 follows.stream().map(idExtractor).filter(Objects::nonNull).collect(Collectors.toSet());
@@ -321,49 +327,43 @@ public class FollowController {
     @BatchMapping(typeName = "DirectMessageChatRoom", field = "canMessage")
     public Map<DirectMessageChatRoomGraphQLDto, Boolean> canMessage(
             List<DirectMessageChatRoomGraphQLDto> chatRooms, @ContextValue PlaygroundPrincipal principal) {
+        // Phase 1: Resolve the "other user" for each DM room
         Map<DirectMessageChatRoomGraphQLDto, String> roomToOtherUser = new HashMap<>();
-        Set<String> otherUserIds = new HashSet<>();
+        Set<Long> roomIdsNeedingMembers = new HashSet<>();
+
         for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
             Set<String> memberIds = room.getMemberUserIds();
-            String otherUserId = null;
             if (memberIds != null && !memberIds.isEmpty()) {
-                otherUserId = memberIds.stream()
+                String otherUserId = memberIds.stream()
                         .filter(id -> !id.equals(principal.id()))
                         .findFirst()
                         .orElse(null);
-            }
-            roomToOtherUser.put(room, otherUserId);
-            if (otherUserId != null) {
-                otherUserIds.add(otherUserId);
-            }
-        }
-
-        Set<Long> roomIdsNeedingMembers = new HashSet<>();
-        for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
-            if (room.getMemberUserIds() == null || room.getMemberUserIds().isEmpty()) {
+                roomToOtherUser.put(room, otherUserId);
+            } else {
                 roomIdsNeedingMembers.add(room.getId());
             }
         }
+
+        // Phase 2: Batch-load members for rooms that didn't have them populated
         if (!roomIdsNeedingMembers.isEmpty()) {
-            List<ChatRoomMember> members = chatRoomMemberRepository.findByChatRoomIdIn(roomIdsNeedingMembers);
-            Map<Long, List<ChatRoomMember>> membersByRoom = members.stream()
-                    .collect(Collectors.groupingBy(m -> m.getChatRoom().getId()));
+            Map<Long, List<ChatRoomMember>> membersByRoom =
+                    chatRoomMemberRepository.findByChatRoomIdIn(roomIdsNeedingMembers).stream()
+                            .collect(Collectors.groupingBy(m -> m.getChatRoom().getId()));
             for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
                 if (roomIdsNeedingMembers.contains(room.getId())) {
-                    List<ChatRoomMember> roomMembers = membersByRoom.getOrDefault(room.getId(), List.of());
-                    String otherUserId = roomMembers.stream()
+                    String otherUserId = membersByRoom.getOrDefault(room.getId(), List.of()).stream()
                             .map(m -> m.getUser().getId())
                             .filter(id -> !id.equals(principal.id()))
                             .findFirst()
                             .orElse(null);
                     roomToOtherUser.put(room, otherUserId);
-                    if (otherUserId != null) {
-                        otherUserIds.add(otherUserId);
-                    }
                 }
             }
         }
 
+        // Phase 3: Batch-check mutual follow status
+        Set<String> otherUserIds =
+                roomToOtherUser.values().stream().filter(Objects::nonNull).collect(Collectors.toSet());
         Set<String> viewerFollows = followService.filterFollowing(principal.id(), otherUserIds);
         Set<String> followViewer = followService.filterFollowers(principal.id(), otherUserIds);
 

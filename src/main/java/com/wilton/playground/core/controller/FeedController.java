@@ -6,6 +6,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
@@ -24,6 +25,7 @@ public class FeedController {
     private final GameMetadataService gameMetadataService;
     private final ConversionService conversionService;
 
+    @Autowired
     public FeedController(
             FollowingActivityFeedService feedService,
             GameMetadataService gameMetadataService,

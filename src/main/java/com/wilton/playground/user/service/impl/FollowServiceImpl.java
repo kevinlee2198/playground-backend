@@ -217,17 +217,15 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     public Map<String, Long> batchCountFollowers(Set<String> userIds) {
-        List<Object[]> rows = followRepository.countFollowersByFollowingIdIn(userIds);
-        Map<String, Long> result = new HashMap<>();
-        for (Object[] row : rows) {
-            result.put((String) row[0], (Long) row[1]);
-        }
-        return result;
+        return toCountMap(followRepository.countFollowersByFollowingIdIn(userIds));
     }
 
     @Override
     public Map<String, Long> batchCountFollowing(Set<String> userIds) {
-        List<Object[]> rows = followRepository.countFollowingByFollowerIdIn(userIds);
+        return toCountMap(followRepository.countFollowingByFollowerIdIn(userIds));
+    }
+
+    private Map<String, Long> toCountMap(List<Object[]> rows) {
         Map<String, Long> result = new HashMap<>();
         for (Object[] row : rows) {
             result.put((String) row[0], (Long) row[1]);

@@ -12,8 +12,6 @@ public interface UserBlockRepository extends JpaRepository<UserBlock, Long> {
 
     Optional<UserBlock> findByBlockerIdAndBlockedId(String blockerId, String blockedId);
 
-    boolean existsByBlockerIdAndBlockedId(String blockerId, String blockedId);
-
     // Check if either user has blocked the other
     boolean existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
             String blockerId1, String blockedId1, String blockerId2, String blockedId2);
@@ -24,6 +22,4 @@ public interface UserBlockRepository extends JpaRepository<UserBlock, Long> {
     // For BlockedUserContext: all blocks involving a user (both directions)
     Window<UserBlock> findByBlockerIdOrBlockedId(
             String blockerId, String blockedId, ScrollPosition position, Limit limit, Sort sort);
-
-    void deleteByBlockerIdAndBlockedId(String blockerId, String blockedId);
 }

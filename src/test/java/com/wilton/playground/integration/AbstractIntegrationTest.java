@@ -144,7 +144,7 @@ public abstract class AbstractIntegrationTest {
 
     /**
      * Establishes a mutual follow between two users — each follows the other.
-     * This is the follow-model equivalent of the old friendship setup.
+     * Both users call followUser on each other to establish mutual follow.
      */
     protected void makeMutualFollows(HttpGraphQlTester user1, String user1Id, HttpGraphQlTester user2, String user2Id) {
         user1.document("""
