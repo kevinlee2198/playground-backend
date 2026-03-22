@@ -90,7 +90,8 @@ public class VolleyballStatisticsServiceImpl
             Set<VolleyballStatisticsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        List<VolleyballStatistics> toSave = super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
+        List<VolleyballStatistics> toSave =
+                super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
         return volleyballStatisticsRepository.saveAll(toSave);
     }
 
@@ -152,8 +153,7 @@ public class VolleyballStatisticsServiceImpl
     }
 
     @Override
-    protected Window<VolleyballStatistics> fetchFromDb(
-            Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable) {
+    protected Window<VolleyballStatistics> fetchFromDb(Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable) {
         if (!CollectionUtils.isEmpty(gameIds) && !CollectionUtils.isEmpty(playerIds)) {
             return volleyballStatisticsRepository.findAllByGame_IdInAndPlayer_IdIn(
                     gameIds, playerIds, scrollable.position(), scrollable.limit(), scrollable.sort());

@@ -18,8 +18,7 @@ public interface VolleyballStatisticsRepository
     Window<VolleyballStatistics> findAllByPlayer_IdIn(
             Set<Long> playerIds, ScrollPosition position, Limit limit, Sort sort);
 
-    Window<VolleyballStatistics> findAllByGame_IdIn(
-            Set<Long> gameIds, ScrollPosition position, Limit limit, Sort sort);
+    Window<VolleyballStatistics> findAllByGame_IdIn(Set<Long> gameIds, ScrollPosition position, Limit limit, Sort sort);
 
     Window<VolleyballStatistics> findAllByGame_IdInAndPlayer_IdIn(
             Set<Long> gameIds, Set<Long> playerIds, ScrollPosition position, Limit limit, Sort sort);
