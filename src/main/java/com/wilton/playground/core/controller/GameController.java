@@ -27,7 +27,7 @@ import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsInputGraph
 import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameResponseGraphQLDto;
-import com.wilton.playground.core.controller.dto.ViewerFriendPlayersGraphQLDto;
+import com.wilton.playground.core.controller.dto.ViewerFollowingPlayersGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.baseball.BaseballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.football.FootballGameMetadataGraphQLDto;
@@ -42,7 +42,7 @@ import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
-import com.wilton.playground.core.service.FriendsActivityFeedService;
+import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
@@ -50,7 +50,7 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
-import com.wilton.playground.core.service.dto.ViewerFriendPlayersResult;
+import com.wilton.playground.core.service.dto.ViewerFollowingPlayersResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.service.BlockedUserContext;
 import graphql.relay.Edge;
@@ -84,7 +84,7 @@ public class GameController {
     private final GameService gameService;
     private final GameLifecycleService gameLifecycleService;
     private final GameMetadataService gameMetadataService;
-    private final FriendsActivityFeedService friendsActivityFeedService;
+    private final FollowingActivityFeedService friendsActivityFeedService;
     private final ConversionService conversionService;
 
     @Autowired
@@ -92,7 +92,7 @@ public class GameController {
             GameService gameService,
             GameLifecycleService gameLifecycleService,
             GameMetadataService gameMetadataService,
-            FriendsActivityFeedService friendsActivityFeedService,
+            FollowingActivityFeedService friendsActivityFeedService,
             ConversionService conversionService) {
         this.gameService = gameService;
         this.gameLifecycleService = gameLifecycleService;
@@ -233,29 +233,29 @@ public class GameController {
         return result;
     }
 
-    @BatchMapping(typeName = "Game", field = "viewerFriendPlayers")
-    public Map<GameGraphQLDto, ViewerFriendPlayersGraphQLDto> viewerFriendPlayers(
+    @BatchMapping(typeName = "Game", field = "viewerFollowingPlayers")
+    public Map<GameGraphQLDto, ViewerFollowingPlayersGraphQLDto> viewerFollowingPlayers(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         if (principal == null) {
-            ViewerFriendPlayersGraphQLDto empty = new ViewerFriendPlayersGraphQLDto(List.of(), 0);
+            ViewerFollowingPlayersGraphQLDto empty = new ViewerFollowingPlayersGraphQLDto(List.of(), 0);
             return games.stream().collect(Collectors.toMap(Function.identity(), g -> empty));
         }
 
         List<Long> gameIds = games.stream().map(GameGraphQLDto::getId).toList();
 
-        Map<Long, ViewerFriendPlayersResult> friendPlayersByGame =
-                friendsActivityFeedService.findViewerFriendPlayersForGames(gameIds, principal);
+        Map<Long, ViewerFollowingPlayersResult> followingPlayersByGame =
+                friendsActivityFeedService.findViewerFollowingPlayersForGames(gameIds, principal);
 
-        ViewerFriendPlayersGraphQLDto empty = new ViewerFriendPlayersGraphQLDto(List.of(), 0);
+        ViewerFollowingPlayersGraphQLDto empty = new ViewerFollowingPlayersGraphQLDto(List.of(), 0);
         return games.stream().collect(Collectors.toMap(Function.identity(), game -> {
-            ViewerFriendPlayersResult result = friendPlayersByGame.get(game.getId());
+            ViewerFollowingPlayersResult result = followingPlayersByGame.get(game.getId());
             if (result == null) {
                 return empty;
             }
             List<PlayerGraphQLDto> nodes = result.players().stream()
                     .map(p -> conversionService.convert(p, PlayerGraphQLDto.class))
                     .toList();
-            return new ViewerFriendPlayersGraphQLDto(nodes, result.totalCount());
+            return new ViewerFollowingPlayersGraphQLDto(nodes, result.totalCount());
         }));
     }
 
