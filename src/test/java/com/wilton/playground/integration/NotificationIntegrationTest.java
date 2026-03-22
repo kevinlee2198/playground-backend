@@ -33,6 +33,8 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("PENDING");
 
+            awaitNotificationCount(user2, 1);
+
             // user2 should have a FriendRequestReceivedNotification
             user2.document("""
                             query {
@@ -90,6 +92,8 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                     .execute()
                     .path("sendFriendRequest.friendship.status")
                     .hasValue();
+
+            awaitNotificationCount(user2, 1);
 
             // Get notification ID
             String notificationId = user2.document("""

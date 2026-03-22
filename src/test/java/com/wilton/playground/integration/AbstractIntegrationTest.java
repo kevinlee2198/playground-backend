@@ -5,9 +5,11 @@ import static org.mockito.Mockito.when;
 import dev.cerbos.sdk.CerbosContainer;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.awaitility.Awaitility;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -184,6 +186,29 @@ public abstract class AbstractIntegrationTest {
         String token = TOKEN_PREFIX + userId;
         when(jwtDecoder.decode(token)).thenReturn(buildTestJwt(userId, username));
         return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
+    }
+
+    /**
+     * Polls the {@code notifications} query until the expected number of notifications appear,
+     * or fails after 5 seconds. Use this before detailed notification assertions to account for
+     * the async nature of {@code @ApplicationModuleListener} (which is {@code @Async} +
+     * {@code @TransactionalEventListener(AFTER_COMMIT)}).
+     */
+    protected void awaitNotificationCount(HttpGraphQlTester tester, int expectedCount) {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(200))
+                .untilAsserted(() -> tester.document("""
+                                query {
+                                  notifications(first: 10) {
+                                    edges { node { id } }
+                                  }
+                                }
+                                """)
+                        .execute()
+                        .path("notifications.edges")
+                        .entityList(Object.class)
+                        .hasSize(expectedCount));
     }
 
     private static Jwt buildTestJwt(String userId, String username) {

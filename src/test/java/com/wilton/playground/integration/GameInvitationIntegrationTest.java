@@ -679,6 +679,8 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
             sendInvitation(ownerTester, gameId, INVITEE_ID);
 
+            awaitNotificationCount(inviteeTester, 1);
+
             inviteeTester
                     .document("""
                             query {
