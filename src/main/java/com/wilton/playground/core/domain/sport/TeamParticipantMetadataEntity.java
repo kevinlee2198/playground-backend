@@ -11,7 +11,8 @@ public sealed interface TeamParticipantMetadataEntity extends ParticipantMetadat
                 BasketballTeamMetadata,
                 TennisTeamMetadata,
                 FootballTeamMetadata,
-                PickleballTeamMetadata {
+                PickleballTeamMetadata,
+                VolleyballTeamMetadata {
 
     TeamInstance getTeamInstance();
 }

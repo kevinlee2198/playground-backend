@@ -10,11 +10,13 @@ import com.wilton.playground.core.domain.sport.FootballGameMetadata;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
+import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
 import com.wilton.playground.core.repository.sport.baseball.BaseballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.basketball.BasketballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.football.FootballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.pickleball.PickleballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.tennis.TennisGameMetadataRepository;
+import com.wilton.playground.core.repository.sport.volleyball.VolleyballGameMetadataRepository;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
@@ -22,6 +24,7 @@ import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import java.util.Collection;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
@@ -36,6 +39,7 @@ public class GameMetadataServiceImpl implements GameMetadataService {
     private final TennisGameMetadataRepository tennisGameMetadataRepository;
     private final FootballGameMetadataRepository footballGameMetadataRepository;
     private final PickleballGameMetadataRepository pickleballGameMetadataRepository;
+    private final VolleyballGameMetadataRepository volleyballGameMetadataRepository;
 
     @Autowired
     public GameMetadataServiceImpl(
@@ -43,12 +47,14 @@ public class GameMetadataServiceImpl implements GameMetadataService {
             BasketballGameMetadataRepository basketballGameMetadataRepository,
             TennisGameMetadataRepository tennisGameMetadataRepository,
             FootballGameMetadataRepository footballGameMetadataRepository,
-            PickleballGameMetadataRepository pickleballGameMetadataRepository) {
+            PickleballGameMetadataRepository pickleballGameMetadataRepository,
+            VolleyballGameMetadataRepository volleyballGameMetadataRepository) {
         this.baseballGameMetadataRepository = baseballGameMetadataRepository;
         this.basketballGameMetadataRepository = basketballGameMetadataRepository;
         this.tennisGameMetadataRepository = tennisGameMetadataRepository;
         this.footballGameMetadataRepository = footballGameMetadataRepository;
         this.pickleballGameMetadataRepository = pickleballGameMetadataRepository;
+        this.volleyballGameMetadataRepository = volleyballGameMetadataRepository;
     }
 
     @Override
@@ -80,6 +86,11 @@ public class GameMetadataServiceImpl implements GameMetadataService {
                         .findById(game.getId())
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("pickleball_game_metadata", "game_id", game.getId()));
+            case VOLLEYBALL ->
+                volleyballGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("volleyball_game_metadata", "game_id", game.getId()));
             default ->
                 throw new UnsupportedOperationException(
                         "Metadata not supported for sport type: " + game.getSportType());
@@ -109,6 +120,10 @@ public class GameMetadataServiceImpl implements GameMetadataService {
                         .map(m -> m);
             case PICKLEBALL ->
                 pickleballGameMetadataRepository
+                        .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            case VOLLEYBALL ->
+                volleyballGameMetadataRepository
                         .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
                         .map(m -> m);
             default -> throw new UnsupportedOperationException("Metadata not supported for sport type: " + sportType);
@@ -156,6 +171,16 @@ public class GameMetadataServiceImpl implements GameMetadataService {
                 metadata.setWinByTwo(r.winByTwo());
                 metadata.setScoringType(r.scoringType());
                 yield pickleballGameMetadataRepository.save(metadata);
+            }
+            case VolleyballGameMetadataRequest r -> {
+                VolleyballGameMetadata metadata = new VolleyballGameMetadata();
+                metadata.setGame(game);
+                metadata.setFormat(r.format());
+                metadata.setBestOf(r.bestOf());
+                metadata.setPointsPerSet(r.pointsPerSet());
+                metadata.setPointsPerFinalSet(r.pointsPerFinalSet());
+                metadata.setWinByTwo(r.winByTwo());
+                yield volleyballGameMetadataRepository.save(metadata);
             }
         };
     }
@@ -225,6 +250,25 @@ public class GameMetadataServiceImpl implements GameMetadataService {
                     metadata.setScoringType(r.scoringType());
                 }
                 yield pickleballGameMetadataRepository.save(metadata);
+            }
+            case VolleyballGameMetadataRequest r -> {
+                VolleyballGameMetadata metadata = volleyballGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("volleyball_game_metadata", "game_id", game.getId()));
+                if (r.bestOf() != null) {
+                    metadata.setBestOf(r.bestOf());
+                }
+                if (r.pointsPerSet() != null) {
+                    metadata.setPointsPerSet(r.pointsPerSet());
+                }
+                if (r.pointsPerFinalSet() != null) {
+                    metadata.setPointsPerFinalSet(r.pointsPerFinalSet());
+                }
+                if (r.winByTwo() != null) {
+                    metadata.setWinByTwo(r.winByTwo());
+                }
+                yield volleyballGameMetadataRepository.save(metadata);
             }
         };
     }

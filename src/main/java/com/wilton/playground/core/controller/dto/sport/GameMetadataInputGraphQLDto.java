@@ -5,10 +5,12 @@ import com.wilton.playground.core.controller.dto.sport.basketball.BasketballGame
 import com.wilton.playground.core.controller.dto.sport.football.FootballGameMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballGameMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisGameMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballGameMetadataInputGraphQLDto;
 
 public record GameMetadataInputGraphQLDto(
         BaseballGameMetadataInputGraphQLDto baseball,
         BasketballGameMetadataInputGraphQLDto basketball,
         TennisGameMetadataInputGraphQLDto tennis,
         FootballGameMetadataInputGraphQLDto football,
-        PickleballGameMetadataInputGraphQLDto pickleball) {}
+        PickleballGameMetadataInputGraphQLDto pickleball,
+        VolleyballGameMetadataInputGraphQLDto volleyball) {}

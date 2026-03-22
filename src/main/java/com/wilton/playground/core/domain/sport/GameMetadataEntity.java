@@ -12,7 +12,8 @@ public sealed interface GameMetadataEntity
                 TennisGameMetadata,
                 FootballGameMetadata,
                 PickleballGameMetadata,
-                BaseballGameMetadata {
+                BaseballGameMetadata,
+                VolleyballGameMetadata {
 
     Long getId();
 

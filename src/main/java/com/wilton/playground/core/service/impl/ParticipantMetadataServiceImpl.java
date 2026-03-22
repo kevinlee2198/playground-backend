@@ -6,6 +6,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballGameScoreInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisSetScoreInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballSetScoreInputGraphQLDto;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.BaseballTeamMetadata;
@@ -20,6 +21,8 @@ import com.wilton.playground.core.domain.sport.TeamParticipantMetadataEntity;
 import com.wilton.playground.core.domain.sport.TennisIndividualMetadata;
 import com.wilton.playground.core.domain.sport.TennisSetScore;
 import com.wilton.playground.core.domain.sport.TennisTeamMetadata;
+import com.wilton.playground.core.domain.sport.VolleyballSetScore;
+import com.wilton.playground.core.domain.sport.VolleyballTeamMetadata;
 import com.wilton.playground.core.repository.sport.baseball.BaseballTeamMetadataRepository;
 import com.wilton.playground.core.repository.sport.basketball.BasketballIndividualMetadataRepository;
 import com.wilton.playground.core.repository.sport.basketball.BasketballTeamMetadataRepository;
@@ -28,6 +31,7 @@ import com.wilton.playground.core.repository.sport.pickleball.PickleballIndividu
 import com.wilton.playground.core.repository.sport.pickleball.PickleballTeamMetadataRepository;
 import com.wilton.playground.core.repository.sport.tennis.TennisIndividualMetadataRepository;
 import com.wilton.playground.core.repository.sport.tennis.TennisTeamMetadataRepository;
+import com.wilton.playground.core.repository.sport.volleyball.VolleyballTeamMetadataRepository;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import java.util.Collection;
 import java.util.List;
@@ -49,6 +53,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
     private final FootballTeamMetadataRepository footballTeamMetadataRepository;
     private final PickleballTeamMetadataRepository pickleballTeamMetadataRepository;
     private final PickleballIndividualMetadataRepository pickleballIndividualMetadataRepository;
+    private final VolleyballTeamMetadataRepository volleyballTeamMetadataRepository;
 
     @Autowired
     public ParticipantMetadataServiceImpl(
@@ -59,7 +64,8 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
             TennisIndividualMetadataRepository tennisIndividualMetadataRepository,
             FootballTeamMetadataRepository footballTeamMetadataRepository,
             PickleballTeamMetadataRepository pickleballTeamMetadataRepository,
-            PickleballIndividualMetadataRepository pickleballIndividualMetadataRepository) {
+            PickleballIndividualMetadataRepository pickleballIndividualMetadataRepository,
+            VolleyballTeamMetadataRepository volleyballTeamMetadataRepository) {
         this.baseballTeamMetadataRepository = baseballTeamMetadataRepository;
         this.basketballTeamMetadataRepository = basketballTeamMetadataRepository;
         this.basketballIndividualMetadataRepository = basketballIndividualMetadataRepository;
@@ -68,6 +74,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
         this.footballTeamMetadataRepository = footballTeamMetadataRepository;
         this.pickleballTeamMetadataRepository = pickleballTeamMetadataRepository;
         this.pickleballIndividualMetadataRepository = pickleballIndividualMetadataRepository;
+        this.volleyballTeamMetadataRepository = volleyballTeamMetadataRepository;
     }
 
     @Override
@@ -99,6 +106,11 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                 PickleballTeamMetadata metadata = new PickleballTeamMetadata();
                 metadata.setTeamInstance(teamInstance);
                 yield pickleballTeamMetadataRepository.save(metadata);
+            }
+            case VOLLEYBALL -> {
+                VolleyballTeamMetadata metadata = new VolleyballTeamMetadata();
+                metadata.setTeamInstance(teamInstance);
+                yield volleyballTeamMetadataRepository.save(metadata);
             }
             default ->
                 throw new UnsupportedOperationException("Team metadata not supported for sport type: " + sportType);
@@ -155,6 +167,10 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                 pickleballTeamMetadataRepository
                         .findByTeamInstanceId(teamInstanceId)
                         .map(m -> m);
+            case VOLLEYBALL ->
+                volleyballTeamMetadataRepository
+                        .findByTeamInstanceId(teamInstanceId)
+                        .map(m -> m);
             default -> Optional.empty();
         };
     }
@@ -203,6 +219,10 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                         .map(m -> m);
             case PICKLEBALL ->
                 pickleballTeamMetadataRepository
+                        .findByIdIn(teamInstanceIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            case VOLLEYBALL ->
+                volleyballTeamMetadataRepository
                         .findByIdIn(teamInstanceIds, scrollable.position(), scrollable.limit(), scrollable.sort())
                         .map(m -> m);
             default -> Window.from(List.of(), i -> ScrollPosition.keyset());
@@ -322,6 +342,30 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                     metadata.getGames().add(gameScore);
                 }
                 yield pickleballTeamMetadataRepository.save(metadata);
+            }
+            case VOLLEYBALL -> {
+                if (metadataInput.volleyball() == null) {
+                    throw new IllegalArgumentException(
+                            "Volleyball metadata expected for sport type VOLLEYBALL but got: " + metadataInput);
+                }
+                VolleyballTeamMetadata metadata = volleyballTeamMetadataRepository
+                        .findByTeamInstanceId(teamInstanceId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "volleyball-team-metadata", "teamInstanceId", teamInstanceId));
+                metadata.setSetsWon(metadataInput.volleyball().setsWon());
+
+                // Replace sets: clear existing and add new ones
+                metadata.getSets().clear();
+                int setNumber = 1;
+                for (VolleyballSetScoreInputGraphQLDto setInput :
+                        metadataInput.volleyball().sets()) {
+                    VolleyballSetScore setScore = new VolleyballSetScore();
+                    setScore.setSetNumber(setNumber++);
+                    setScore.setPointsScored(setInput.pointsScored());
+                    setScore.setVolleyballTeamMetadata(metadata);
+                    metadata.getSets().add(setScore);
+                }
+                yield volleyballTeamMetadataRepository.save(metadata);
             }
             default ->
                 throw new UnsupportedOperationException(

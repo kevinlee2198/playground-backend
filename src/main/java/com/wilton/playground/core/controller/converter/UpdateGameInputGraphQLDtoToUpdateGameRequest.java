@@ -12,6 +12,7 @@ import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.graphql.data.ArgumentValue;
@@ -80,6 +81,13 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
                     input.pickleball().pointsPerGame(),
                     input.pickleball().winByTwo(),
                     input.pickleball().scoringType());
+        } else if (input.volleyball() != null) {
+            return new VolleyballGameMetadataRequest(
+                    input.volleyball().format(),
+                    input.volleyball().bestOf(),
+                    input.volleyball().pointsPerSet(),
+                    input.volleyball().pointsPerFinalSet(),
+                    input.volleyball().winByTwo());
         }
         throw new IllegalArgumentException("GameMetadataInput must have exactly one sport field set");
     }
