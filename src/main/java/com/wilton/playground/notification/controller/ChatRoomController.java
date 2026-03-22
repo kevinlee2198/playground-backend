@@ -7,6 +7,7 @@ import com.wilton.playground.common.controller.dto.error.DirectMessageNotAllowed
 import com.wilton.playground.common.controller.dto.error.EmptyChatRoomError;
 import com.wilton.playground.common.controller.dto.error.InsufficientRoleError;
 import com.wilton.playground.common.controller.dto.error.InvalidRoleTransitionError;
+import com.wilton.playground.common.controller.dto.error.MutualFollowRequiredError;
 import com.wilton.playground.common.controller.dto.error.OwnerCannotLeaveError;
 import com.wilton.playground.common.controller.dto.error.UserBlockedError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
@@ -39,6 +40,7 @@ import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -182,6 +184,8 @@ public class ChatRoomController {
                     conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
         } catch (AccessDeniedException e) {
             return new UserBlockedError(e.getMessage());
+        } catch (MutualFollowRequiredException e) {
+            return new MutualFollowRequiredError(e.getMessage());
         }
     }
 
@@ -211,6 +215,8 @@ public class ChatRoomController {
             return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (DirectMessageNotAllowedException e) {
             return new DirectMessageNotAllowedError(e.getMessage());
+        } catch (MutualFollowRequiredException e) {
+            return new MutualFollowRequiredError(e.getMessage());
         }
     }
 
