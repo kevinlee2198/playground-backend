@@ -852,7 +852,7 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void acceptedFriendship_createsDmSuccessfully() {
+        void mutualFollow_createsDmSuccessfully() {
             PlaygroundPrincipal principal = createPrincipal("user-a");
             DirectMessageChatRoom savedRoom = createDmChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, "user-a", ChatRoomRole.OWNER);

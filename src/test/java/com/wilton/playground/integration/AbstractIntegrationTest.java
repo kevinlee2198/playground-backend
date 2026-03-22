@@ -143,39 +143,37 @@ public abstract class AbstractIntegrationTest {
     }
 
     /**
-     * Sends a friend request and accepts it, establishing a friendship between two users.
+     * Establishes a mutual follow between two users — each follows the other.
+     * This is the follow-model equivalent of the old friendship setup.
      */
-    protected void makeFriends(
-            HttpGraphQlTester requester, String requesterId, HttpGraphQlTester addressee, String addresseeId) {
-        requester
-                .document("""
+    protected void makeMutualFollows(HttpGraphQlTester user1, String user1Id, HttpGraphQlTester user2, String user2Id) {
+        user1.document("""
                         mutation {
-                          sendFriendRequest(input: { userId: "%s" }) {
-                            ... on SendFriendRequestResponse {
-                              friendship { status }
+                          followUser(input: { userId: "%s" }) {
+                            ... on FollowUserResponse {
+                              user { id }
                             }
                           }
                         }
-                        """.formatted(addresseeId))
+                        """.formatted(user2Id))
                 .execute()
-                .path("sendFriendRequest.friendship.status")
+                .path("followUser.user.id")
                 .entity(String.class)
-                .isEqualTo("PENDING");
+                .isEqualTo(user2Id);
 
-        addressee
-                .document("""
+        user2.document("""
                         mutation {
-                          acceptFriendRequest(input: { requesterId: "%s" }) {
-                            ... on AcceptFriendRequestResponse {
-                              friendship { status }
+                          followUser(input: { userId: "%s" }) {
+                            ... on FollowUserResponse {
+                              user { id }
                             }
                           }
                         }
-                        """.formatted(requesterId))
+                        """.formatted(user1Id))
                 .execute()
-                .path("acceptFriendRequest.friendship.status")
+                .path("followUser.user.id")
                 .entity(String.class)
-                .isEqualTo("ACCEPTED");
+                .isEqualTo(user1Id);
     }
 
     /**

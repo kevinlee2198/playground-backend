@@ -30,10 +30,12 @@ import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -253,6 +255,67 @@ public class FollowController {
         Map<UserGraphQLDto, Integer> result = new HashMap<>();
         users.forEach(u -> result.put(u, counts.getOrDefault(u.getId(), 0L).intValue()));
         return result;
+    }
+
+    @BatchMapping(typeName = "Follow", field = "follower")
+    public Map<FollowGraphQLDto, UserGraphQLDto> follower(
+            List<FollowGraphQLDto> follows, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveUsersForFollows(follows, FollowGraphQLDto::getFollowerId, principal);
+    }
+
+    @BatchMapping(typeName = "Follow", field = "following")
+    public Map<FollowGraphQLDto, UserGraphQLDto> following(
+            List<FollowGraphQLDto> follows, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveUsersForFollows(follows, FollowGraphQLDto::getFollowingId, principal);
+    }
+
+    private Map<FollowGraphQLDto, UserGraphQLDto> resolveUsersForFollows(
+            List<FollowGraphQLDto> follows,
+            java.util.function.Function<FollowGraphQLDto, String> idExtractor,
+            PlaygroundPrincipal principal) {
+        Set<String> userIds =
+                follows.stream().map(idExtractor).filter(Objects::nonNull).collect(Collectors.toSet());
+
+        Map<FollowGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+
+        if (userIds.isEmpty()) {
+            follows.forEach(f -> response.put(f, null));
+            return response;
+        }
+
+        Scrollable scrollable = Scrollable.unbounded();
+
+        Map<String, List<FollowGraphQLDto>> followsByUserId = new HashMap<>();
+        for (FollowGraphQLDto follow : follows) {
+            String userId = idExtractor.apply(follow);
+            if (userId != null) {
+                followsByUserId
+                        .computeIfAbsent(userId, unused -> new ArrayList<>())
+                        .add(follow);
+            } else {
+                response.put(follow, null);
+            }
+        }
+
+        boolean hasNext;
+        do {
+            Window<PlaygroundUser> window = playgroundUserService.getUsers(userIds, scrollable, principal);
+
+            for (PlaygroundUser user : window) {
+                UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
+                List<FollowGraphQLDto> sources = followsByUserId.get(user.getId());
+                if (sources != null) {
+                    sources.forEach(f -> response.put(f, userGraphQLDto));
+                }
+            }
+
+            hasNext = window.hasNext();
+            if (hasNext) {
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
+            }
+        } while (hasNext);
+
+        return response;
     }
 
     @BatchMapping(typeName = "DirectMessageChatRoom", field = "canMessage")

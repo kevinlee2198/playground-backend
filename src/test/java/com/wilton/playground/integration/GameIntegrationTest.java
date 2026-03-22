@@ -285,7 +285,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                   edges { node { id } }
                                 }
                                 viewerGameRole
-                                viewerFriendPlayers {
+                                viewerFollowingPlayers {
                                   nodes { id }
                                   totalCount
                                 }
@@ -319,7 +319,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .hasSize(1)
                     .path("game.viewerGameRole")
                     .valueIsNull()
-                    .path("game.viewerFriendPlayers.totalCount")
+                    .path("game.viewerFollowingPlayers.totalCount")
                     .entity(Integer.class)
                     .isEqualTo(0);
         }

@@ -54,6 +54,8 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
             provisionUser(user2);
 
+            makeMutualFollows(user1, USER1_ID, user2, USER2_ID);
+
             String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID);
 
             user1.document("""
@@ -87,6 +89,8 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-reply");
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-reply");
             provisionUser(user2);
+
+            makeMutualFollows(user1, USER1_ID + "-reply", user2, USER2_ID + "-reply");
 
             String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-reply");
             String messageId = sendTextMessageAndGetId(user1, chatRoomId, "Original message");
@@ -131,6 +135,8 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-upd");
             provisionUser(user2);
 
+            makeMutualFollows(user1, USER1_ID + "-upd", user2, USER2_ID + "-upd");
+
             String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-upd");
             String messageId = sendTextMessageAndGetId(user1, chatRoomId, "Original");
 
@@ -168,6 +174,8 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-del");
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-del");
             provisionUser(user2);
+
+            makeMutualFollows(user1, USER1_ID + "-del", user2, USER2_ID + "-del");
 
             String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-del");
             String messageId = sendTextMessageAndGetId(user1, chatRoomId, "To be deleted");
@@ -220,6 +228,8 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-page");
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-page");
             provisionUser(user2);
+
+            makeMutualFollows(user1, USER1_ID + "-page", user2, USER2_ID + "-page");
 
             String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-page");
 

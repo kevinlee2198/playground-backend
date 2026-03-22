@@ -57,6 +57,8 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
             provisionUser(user2);
 
+            makeMutualFollows(user1, USER1_ID, user2, USER2_ID);
+
             String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID);
 
             // Query the chat room
@@ -91,6 +93,8 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-idem");
             provisionUser(user2);
 
+            makeMutualFollows(user1, USER1_ID + "-idem", user2, USER2_ID + "-idem");
+
             String firstId = createDirectMessageAndGetId(user1, USER2_ID + "-idem");
             String secondId = createDirectMessageAndGetId(user1, USER2_ID + "-idem");
 
@@ -111,6 +115,8 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-find");
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-find");
             provisionUser(user2);
+
+            makeMutualFollows(user1, USER1_ID + "-find", user2, USER2_ID + "-find");
 
             String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-find");
 
@@ -183,6 +189,9 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester member3 = authenticatedTester(MEMBER3_ID + "-ar");
             provisionUser(member1);
             provisionUser(member3);
+
+            // Mutual follow required to add member3 to group chat
+            makeMutualFollows(owner, OWNER_ID + "-ar", member3, MEMBER3_ID + "-ar");
 
             String chatRoomId = createGroupChatAndGetId(owner, "Add/Remove Group", MEMBER1_ID + "-ar");
 

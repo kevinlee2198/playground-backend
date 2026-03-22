@@ -59,10 +59,9 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                             similarity(:query, COALESCE(u.username, ''))
                         ) + CASE WHEN f.id IS NOT NULL THEN 0.3 ELSE 0.0 END)::double precision AS weightedScore
                     FROM playground_user u
-                    LEFT JOIN friendship f ON (
-                        (f.requester_id = :currentUserId AND f.addressee_id = u.id)
-                        OR (f.addressee_id = :currentUserId AND f.requester_id = u.id)
-                    ) AND f.friendship_status = 'ACCEPTED'
+                    LEFT JOIN follow f ON (
+                        f.follower_id = :currentUserId AND f.following_id = u.id
+                    )
                     WHERE u.id NOT IN (:excludedUserIds)
                       AND (
                           u.first_name || ' ' ||
