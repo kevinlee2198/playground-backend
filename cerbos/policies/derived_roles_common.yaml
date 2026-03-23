@@ -15,8 +15,8 @@ derivedRoles:
         match:
           expr: request.resource.attr.message_author_id == request.principal.id
 
-    - name: livestream_creator
+    - name: game_media_creator
       parentRoles: ["user"]
       condition:
         match:
-          expr: request.resource.attr.livestream_creator_id == request.principal.id
+          expr: request.resource.attr.game_media_creator_id == request.principal.id

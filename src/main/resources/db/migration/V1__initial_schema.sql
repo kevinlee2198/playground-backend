@@ -18,7 +18,7 @@ CREATE SEQUENCE follow_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE user_block_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE team_instance_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE individual_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE livestream_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE game_media_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE location_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -346,30 +346,6 @@ CREATE TABLE individual_participant
 
 CREATE INDEX individual_participant_game_id_idx ON individual_participant (game_id);
 CREATE INDEX individual_participant_player_id_idx ON individual_participant (player_id);
-
-
-CREATE TABLE livestream
-(
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('livestream_seq'),
-    game_id            BIGINT NOT NULL,
-    user_id            TEXT   NOT NULL,
-    title              TEXT   NOT NULL,
-    description        TEXT,
-    provider           TEXT   NOT NULL,
-    status             TEXT   NOT NULL,
-    stream_url         TEXT   NOT NULL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
-
-    CONSTRAINT fk_livestream_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_livestream_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
-    CONSTRAINT uq_livestream_game_user UNIQUE (game_id, user_id)
-);
-
-CREATE INDEX livestream_game_id_idx ON livestream (game_id);
-CREATE INDEX livestream_user_id_idx ON livestream (user_id);
 
 
 CREATE TABLE notification
@@ -990,6 +966,39 @@ CREATE TABLE resource_metadata
 CREATE INDEX resource_metadata_owner_idx ON resource_metadata (owner_type, owner_entity_id);
 CREATE INDEX resource_metadata_cleanup_idx ON resource_metadata (resource_status, created_date);
 CREATE INDEX resource_metadata_key_idx ON resource_metadata (key);
+
+
+CREATE TABLE game_media
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('game_media_seq'),
+    game_id            BIGINT      NOT NULL,
+    user_id            TEXT        NOT NULL,
+    media_type         TEXT        NOT NULL,
+    media_source       TEXT        NOT NULL,
+    url                TEXT        NOT NULL CHECK (length(url) <= 2048),
+    embed_url          TEXT,
+    embed_width        INTEGER,
+    embed_height       INTEGER,
+    thumbnail_url      TEXT,
+    title              TEXT,
+    description        TEXT,
+    resource_id        BIGINT,
+    last_heartbeat_at  TIMESTAMPTZ,
+    created_by         TEXT,
+    last_modified_by   TEXT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_game_media_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_media_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_media_resource FOREIGN KEY (resource_id) REFERENCES resource_metadata (id) ON DELETE CASCADE
+);
+
+CREATE INDEX game_media_game_id_idx ON game_media (game_id);
+CREATE INDEX game_media_game_type_idx ON game_media (game_id, media_type);
+CREATE INDEX game_media_heartbeat_idx ON game_media (last_heartbeat_at) WHERE media_type = 'LIVESTREAM';
+CREATE UNIQUE INDEX game_media_url_game_uniq ON game_media (url, game_id);
+CREATE UNIQUE INDEX game_media_live_per_game_uniq ON game_media (game_id) WHERE media_type = 'LIVESTREAM';
 
 
 -- ===============================

@@ -1,0 +1,79 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - common_roles
+    - game_roles
+  resource: "game_media"
+  rules:
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: |-
+            !has(request.principal.attr.blocked_user_ids) ||
+            size(request.principal.attr.blocked_user_ids) == 0 ||
+            !(request.resource.attr.game_media_creator_id in request.principal.attr.blocked_user_ids)
+
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      roles:
+        - anonymous
+
+    - actions:
+        - create
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+        - game_participant
+
+    - actions:
+        - start_livestream
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_participant
+
+    - actions:
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_media_creator
+
+    - actions:
+        - delete
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_media_creator
+
+    - actions:
+        - delete
+        - end_livestream
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+
+    - actions:
+        - end_livestream
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_media_creator
+
+    - actions:
+        - heartbeat
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_media_creator
+
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system

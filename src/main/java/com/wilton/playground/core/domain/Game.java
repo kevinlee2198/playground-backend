@@ -88,7 +88,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     private Set<TeamInstance> teamInstances = new HashSet<>();
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
-    private Set<Livestream> livestreams = new HashSet<>();
+    private Set<GameMedia> gameMediaItems = new HashSet<>();
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<GameMember> gameMembers = new HashSet<>();
@@ -187,12 +187,12 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.gameStatus = gameStatus;
     }
 
-    public Set<Livestream> getLivestreams() {
-        return livestreams;
+    public Set<GameMedia> getGameMediaItems() {
+        return gameMediaItems;
     }
 
-    public void setLivestreams(Set<Livestream> livestreams) {
-        this.livestreams = livestreams;
+    public void setGameMediaItems(Set<GameMedia> gameMediaItems) {
+        this.gameMediaItems = gameMediaItems;
     }
 
     public GameVisibility getVisibility() {
