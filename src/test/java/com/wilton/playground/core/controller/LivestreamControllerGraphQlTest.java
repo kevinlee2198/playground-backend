@@ -178,7 +178,7 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
                 LivestreamStatus.LIVE);
 
         when(conversionService.convert(any(), eq(StartLivestreamRequest.class)))
-                .thenReturn(new StartLivestreamRequest());
+                .thenReturn(new StartLivestreamRequest(null, null, null, null, null, null));
         when(livestreamService.startLivestream(any(StartLivestreamRequest.class), eq(principal)))
                 .thenReturn(livestream);
         when(conversionService.convert(livestream, LivestreamGraphQLDto.class)).thenReturn(livestreamDto);
@@ -224,7 +224,7 @@ class LivestreamControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         when(conversionService.convert(any(), eq(StartLivestreamRequest.class)))
-                .thenReturn(new StartLivestreamRequest());
+                .thenReturn(new StartLivestreamRequest(null, null, null, null, null, null));
         when(livestreamService.startLivestream(any(StartLivestreamRequest.class), eq(principal)))
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 

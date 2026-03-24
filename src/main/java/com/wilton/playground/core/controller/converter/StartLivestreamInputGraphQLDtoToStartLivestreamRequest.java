@@ -1,5 +1,6 @@
 package com.wilton.playground.core.controller.converter;
 
+import com.wilton.playground.common.core.MediaSource;
 import com.wilton.playground.core.controller.dto.StartLivestreamInputGraphQLDto;
 import com.wilton.playground.core.service.dto.StartLivestreamRequest;
 import org.jspecify.annotations.Nullable;
@@ -9,12 +10,13 @@ public class StartLivestreamInputGraphQLDtoToStartLivestreamRequest
         implements Converter<StartLivestreamInputGraphQLDto, StartLivestreamRequest> {
     @Override
     public @Nullable StartLivestreamRequest convert(StartLivestreamInputGraphQLDto source) {
-        StartLivestreamRequest destination = new StartLivestreamRequest();
-        destination.setGameId(source.gameId());
-        destination.setProvider(source.provider());
-        destination.setTitle(source.title());
-        destination.setDescription(source.description());
-        destination.setStreamUrl(source.streamUrl());
-        return destination;
+        MediaSource mediaSource =
+                switch (source.provider()) {
+                    case YOUTUBE -> MediaSource.YOUTUBE;
+                    case TWITCH -> MediaSource.TWITCH;
+                };
+        String url = source.streamUrl() != null ? source.streamUrl().toString() : null;
+        return new StartLivestreamRequest(
+                source.gameId(), mediaSource, source.title(), source.description(), url, null);
     }
 }

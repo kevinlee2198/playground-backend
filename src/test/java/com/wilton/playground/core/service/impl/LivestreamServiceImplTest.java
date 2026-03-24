@@ -115,9 +115,7 @@ class LivestreamServiceImplTest {
                 return ls;
             });
 
-            StartLivestreamRequest request = new StartLivestreamRequest();
-            request.setGameId(1L);
-            request.setTitle("My Stream");
+            StartLivestreamRequest request = new StartLivestreamRequest(1L, null, "My Stream", null, null, null);
 
             Livestream result = service.startLivestream(request, createPrincipal("participant1"));
 
@@ -141,9 +139,7 @@ class LivestreamServiceImplTest {
                 return ls;
             });
 
-            StartLivestreamRequest request = new StartLivestreamRequest();
-            request.setGameId(1L);
-            request.setTitle("Organizer Stream");
+            StartLivestreamRequest request = new StartLivestreamRequest(1L, null, "Organizer Stream", null, null, null);
 
             Livestream result = service.startLivestream(request, createPrincipal("organizer1"));
 
@@ -158,9 +154,8 @@ class LivestreamServiceImplTest {
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.START);
 
-            StartLivestreamRequest request = new StartLivestreamRequest();
-            request.setGameId(1L);
-            request.setTitle("Unauthorized Stream");
+            StartLivestreamRequest request =
+                    new StartLivestreamRequest(1L, null, "Unauthorized Stream", null, null, null);
 
             assertThrows(
                     AccessDeniedException.class,
@@ -173,8 +168,7 @@ class LivestreamServiceImplTest {
         void gameNotFound_throwsResourceNotFoundException() {
             when(gameRepository.findById(999L)).thenReturn(Optional.empty());
 
-            StartLivestreamRequest request = new StartLivestreamRequest();
-            request.setGameId(999L);
+            StartLivestreamRequest request = new StartLivestreamRequest(999L, null, null, null, null, null);
 
             assertThrows(
                     ResourceNotFoundException.class, () -> service.startLivestream(request, createPrincipal("user1")));
@@ -201,9 +195,7 @@ class LivestreamServiceImplTest {
                 return ls;
             });
 
-            StartLivestreamRequest request = new StartLivestreamRequest();
-            request.setGameId(1L);
-            request.setTitle("Stream");
+            StartLivestreamRequest request = new StartLivestreamRequest(1L, null, "Stream", null, null, null);
 
             service.startLivestream(request, createPrincipal("participant1"));
 

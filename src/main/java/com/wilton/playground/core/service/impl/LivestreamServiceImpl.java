@@ -110,8 +110,8 @@ public class LivestreamServiceImpl implements LivestreamService {
     @Transactional
     public Livestream startLivestream(StartLivestreamRequest request, PlaygroundPrincipal principal) {
         Game game = gameRepository
-                .findById(request.getGameId())
-                .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
+                .findById(request.gameId())
+                .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.gameId()));
         Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
         var ownership = gameOwnershipResolver.resolve(game.getId());
 
@@ -128,10 +128,11 @@ public class LivestreamServiceImpl implements LivestreamService {
         livestream.setGame(game);
         livestream.setUser(playgroundUserRepository.getReferenceById(principal.id()));
         livestream.setStatus(LivestreamStatus.LIVE);
-        livestream.setProvider(request.getProvider());
-        livestream.setTitle(request.getTitle());
-        livestream.setDescription(request.getDescription());
-        livestream.setStreamUrl(request.getStreamUrl());
+        livestream.setTitle(request.title());
+        livestream.setDescription(request.description());
+        if (request.url() != null) {
+            livestream.setStreamUrl(java.net.URI.create(request.url()));
+        }
         return livestreamRepository.save(livestream);
     }
 

@@ -359,6 +359,30 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
+     * Enricher that sets game_media_creator_id, game_owner_id, game_editor_ids, and
+     * game_participant_ids attributes. Used for game media resources where authorization
+     * depends on who created the media and the game context.
+     *
+     * @param creatorUserId      the createdBy user ID of the game media entity
+     * @param ownerUserId        user ID of the game owner
+     * @param editorUserIds      user IDs of game editors
+     * @param participantUserIds user IDs of all participants in the game
+     */
+    public static ResourceAttributeEnricher gameMediaContext(
+            String creatorUserId, String ownerUserId, List<String> editorUserIds, List<String> participantUserIds) {
+        PermissionAttribute editors = toUserIdList(editorUserIds);
+        PermissionAttribute participants = toUserIdList(participantUserIds);
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>();
+            attrs.put("game_media_creator_id", PermissionAttribute.stringValue(creatorUserId));
+            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
+            attrs.put(GAME_EDITOR_IDS, editors);
+            attrs.put(GAME_PARTICIPANT_IDS, participants);
+            return attrs;
+        };
+    }
+
+    /**
      * Enricher for statistic resources (box scores, etc.) that sets all attributes needed
      * by Cerbos to evaluate create/update/delete policies: game ownership, participant list,
      * results-finalized flag, stat-entry-mode, and target player identity.
