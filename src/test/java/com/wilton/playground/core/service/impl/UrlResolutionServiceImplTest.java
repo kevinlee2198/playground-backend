@@ -90,6 +90,46 @@ class UrlResolutionServiceImplTest {
                     .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
                             .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
         }
+
+        @Test
+        void rejects_ipv6Loopback() {
+            assertThatThrownBy(() -> service.resolveAndValidateIp("::1"))
+                    .isInstanceOf(UrlResolutionException.class)
+                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
+                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+        }
+
+        @Test
+        void rejects_carrierGradeNat() {
+            assertThatThrownBy(() -> service.resolveAndValidateIp("100.64.0.1"))
+                    .isInstanceOf(UrlResolutionException.class)
+                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
+                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+        }
+
+        @Test
+        void rejects_benchmarkRange() {
+            assertThatThrownBy(() -> service.resolveAndValidateIp("198.18.0.1"))
+                    .isInstanceOf(UrlResolutionException.class)
+                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
+                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+        }
+
+        @Test
+        void rejects_reservedRange() {
+            assertThatThrownBy(() -> service.resolveAndValidateIp("240.0.0.1"))
+                    .isInstanceOf(UrlResolutionException.class)
+                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
+                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+        }
+
+        @Test
+        void rejects_testNet1() {
+            assertThatThrownBy(() -> service.resolveAndValidateIp("192.0.2.1"))
+                    .isInstanceOf(UrlResolutionException.class)
+                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
+                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+        }
     }
 
     @Nested

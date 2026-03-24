@@ -7,10 +7,15 @@ import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.core.service.exception.UrlResolutionException;
 import java.io.IOException;
+import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLEncoder;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -21,6 +26,14 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.net.ssl.SSLContext;
+import org.apache.hc.client5.http.ConnectTimeoutException;
+import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
+import org.apache.hc.core5.util.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +41,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpResponse;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -104,9 +117,47 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
     public UrlResolutionServiceImpl(
             RestClient.Builder restClientBuilder,
             @Value("${playground.media.instagram.app-token:}") String instagramAppToken) {
-        var requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(2));
-        requestFactory.setReadTimeout(Duration.ofSeconds(3));
+        DnsResolver dnsResolver = new DnsResolver() {
+            @Override
+            public InetAddress[] resolve(String host) throws UnknownHostException {
+                InetAddress[] addresses = InetAddress.getAllByName(host);
+                for (InetAddress addr : addresses) {
+                    validateNotPrivateIp(addr);
+                }
+                return addresses;
+            }
+
+            @Override
+            public String resolveCanonicalHostname(String host) throws UnknownHostException {
+                return host;
+            }
+        };
+
+        SSLContext sslContext;
+        try {
+            sslContext = SSLContext.getDefault();
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException("Failed to obtain default SSLContext", e);
+        }
+
+        var connectionConfig = ConnectionConfig.custom()
+                .setConnectTimeout(Timeout.ofSeconds(2))
+                .setSocketTimeout(Timeout.ofSeconds(3))
+                .build();
+
+        var connectionManager = PoolingHttpClientConnectionManagerBuilder.create()
+                .setDnsResolver(dnsResolver)
+                .setTlsSocketStrategy(new DefaultClientTlsStrategy(sslContext))
+                .setDefaultConnectionConfig(connectionConfig)
+                .build();
+
+        var httpClient = HttpClients.custom()
+                .setConnectionManager(connectionManager)
+                .disableRedirectHandling()
+                .build();
+
+        var requestFactory = new HttpComponentsClientHttpRequestFactory(httpClient);
+
         this.restClient = restClientBuilder
                 .requestFactory(requestFactory)
                 .defaultHeader(HttpHeaders.USER_AGENT, "PlaygroundBot/1.0")
@@ -121,8 +172,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
     @Override
     public void validateUrl(String url) {
         validateScheme(url);
-        URI uri = parseUri(url);
-        resolveAndValidateIp(uri.getHost());
+        resolveAndValidateIp(parseUri(url).getHost());
     }
 
     @Override
@@ -132,30 +182,32 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
 
         String normalizedUrl = normalizeUrl(rawUrl);
 
-        URI uri = parseUri(normalizedUrl);
-        InetAddress resolvedIp = resolveAndValidateIp(uri.getHost());
+        resolveAndValidateIp(parseUri(normalizedUrl).getHost());
 
-        String finalUrl = followRedirects(normalizedUrl, uri, resolvedIp);
+        String finalUrl = followRedirects(normalizedUrl);
         URI finalUri = parseUri(finalUrl);
 
         MediaSource source = detectProvider(finalUri.getHost());
         MediaType type = detectType(source);
 
-        OEmbedData oEmbedData = fetchOEmbedData(source, finalUrl);
-        if (oEmbedData == null) {
-            oEmbedData = fetchOpenGraphData(finalUrl, finalUri, resolvedIp);
+        OEmbedData oEmbed = fetchOEmbedData(source, finalUrl);
+        if (oEmbed == null) {
+            oEmbed = fetchOpenGraphData(finalUrl);
+        }
+        if (oEmbed == null) {
+            oEmbed = OEmbedData.EMPTY;
         }
 
         return new UrlResolutionResult(
                 type,
                 source,
                 finalUrl,
-                oEmbedData != null ? oEmbedData.title : null,
-                oEmbedData != null ? oEmbedData.description : null,
-                oEmbedData != null ? oEmbedData.thumbnailUrl : null,
-                oEmbedData != null ? oEmbedData.embedUrl : null,
-                oEmbedData != null ? oEmbedData.embedWidth : null,
-                oEmbedData != null ? oEmbedData.embedHeight : null);
+                oEmbed.title,
+                oEmbed.description,
+                oEmbed.thumbnailUrl,
+                oEmbed.embedUrl,
+                oEmbed.embedWidth,
+                oEmbed.embedHeight);
     }
 
     void validateUrlLength(String url) {
@@ -167,7 +219,8 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
     }
 
     void validateScheme(String url) {
-        if (!url.toLowerCase().startsWith("https://")) {
+        URI uri = parseUri(url);
+        if (!"https".equalsIgnoreCase(uri.getScheme())) {
             throw new UrlResolutionException("Only HTTPS URLs are allowed", UrlResolutionErrorCode.INVALID_SCHEME);
         }
     }
@@ -175,6 +228,9 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
     String normalizeUrl(String url) {
         URI uri = parseUri(url);
         String host = uri.getHost();
+        if (host == null || host.isEmpty()) {
+            throw new UrlResolutionException("URL has no hostname", UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
+        }
         String path = uri.getPath() != null ? uri.getPath() : "";
 
         // Normalize www prefix for known providers
@@ -205,9 +261,6 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
     }
 
     private String normalizeHost(String host) {
-        if (host == null) {
-            return "";
-        }
         String lower = host.toLowerCase();
         if (lower.equals("youtube.com")) {
             return "www.youtube.com";
@@ -259,15 +312,16 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         }
     }
 
-    InetAddress resolveAndValidateIp(String hostname) {
+    void resolveAndValidateIp(String hostname) {
         if (hostname == null || hostname.isEmpty()) {
             throw new UrlResolutionException("URL has no hostname", UrlResolutionErrorCode.UNREACHABLE);
         }
 
         try {
-            InetAddress address = InetAddress.getByName(hostname);
-            validateNotPrivateIp(address);
-            return address;
+            InetAddress[] addresses = InetAddress.getAllByName(hostname);
+            for (InetAddress address : addresses) {
+                validateNotPrivateIp(address);
+            }
         } catch (UnknownHostException e) {
             throw new UrlResolutionException(
                     "DNS resolution failed for " + hostname, UrlResolutionErrorCode.UNREACHABLE);
@@ -279,10 +333,43 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
                 || address.isSiteLocalAddress()
                 || address.isLinkLocalAddress()
                 || address.isAnyLocalAddress()
-                || isCarrierGradeNat(address)) {
+                || address.isMulticastAddress()
+                || isCarrierGradeNat(address)
+                || isBenchmarkOrReserved(address)) {
             throw new UrlResolutionException(
                     "URL resolves to a private/reserved IP address", UrlResolutionErrorCode.SSRF_BLOCKED);
         }
+
+        // IPv4-mapped IPv6 (::ffff:x.x.x.x): validate the embedded IPv4 address too
+        if (address instanceof Inet6Address inet6) {
+            byte[] ipv4Bytes = extractMappedIpv4(inet6);
+            if (ipv4Bytes != null) {
+                try {
+                    validateNotPrivateIp(InetAddress.getByAddress(ipv4Bytes));
+                } catch (UnknownHostException e) {
+                    // Cannot happen with a 4-byte array
+                    log.warn("Unexpected error extracting IPv4-mapped address from IPv6", e);
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns the embedded IPv4 bytes if the given IPv6 address is an IPv4-mapped address
+     * (::ffff:x.x.x.x), or null otherwise.
+     */
+    private static byte[] extractMappedIpv4(Inet6Address inet6) {
+        byte[] bytes = inet6.getAddress();
+        // Bytes 0-9 must be 0, bytes 10-11 must be 0xFF
+        for (int i = 0; i < 10; i++) {
+            if (bytes[i] != 0) {
+                return null;
+            }
+        }
+        if ((bytes[10] & 0xFF) != 0xFF || (bytes[11] & 0xFF) != 0xFF) {
+            return null;
+        }
+        return new byte[] {bytes[12], bytes[13], bytes[14], bytes[15]};
     }
 
     private boolean isCarrierGradeNat(InetAddress address) {
@@ -291,55 +378,74 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             int first = bytes[0] & 0xFF;
             int second = bytes[1] & 0xFF;
             // 100.64.0.0/10
-            if (first == 100 && (second >= 64 && second <= 127)) {
-                return true;
-            }
+            return first == 100 && (second >= 64 && second <= 127);
         }
         return false;
     }
 
-    private String followRedirects(String url, URI uri, InetAddress resolvedIp) {
+    private boolean isBenchmarkOrReserved(InetAddress address) {
+        byte[] bytes = address.getAddress();
+        if (bytes.length != 4) {
+            return false;
+        }
+        int first = bytes[0] & 0xFF;
+        int second = bytes[1] & 0xFF;
+        int third = bytes[2] & 0xFF;
+
+        // 198.18.0.0/15 — benchmark testing (RFC 2544), also used by Tailscale
+        if (first == 198 && (second == 18 || second == 19)) {
+            return true;
+        }
+        // 192.0.0.0/24 — IETF protocol assignments
+        if (first == 192 && second == 0 && third == 0) {
+            return true;
+        }
+        // 192.0.2.0/24 — TEST-NET-1
+        if (first == 192 && second == 0 && third == 2) {
+            return true;
+        }
+        // 198.51.100.0/24 — TEST-NET-2
+        if (first == 198 && second == 51 && third == 100) {
+            return true;
+        }
+        // 203.0.113.0/24 — TEST-NET-3
+        if (first == 203 && second == 0 && third == 113) {
+            return true;
+        }
+        // 240.0.0.0/4 — reserved for future use
+        return first >= 240;
+    }
+
+    private String followRedirects(String url) {
         String currentUrl = url;
 
         for (int hop = 0; hop < MAX_REDIRECTS; hop++) {
             try {
-                String host = uri.getHost();
-                String path = uri.getRawPath() != null ? uri.getRawPath() : "/";
-                String query = uri.getRawQuery();
-                String pinnedUri = "https://" + resolvedIp.getHostAddress() + path + (query != null ? "?" + query : "");
-                var response = restClient
-                        .head()
-                        .uri(pinnedUri)
-                        .header(HttpHeaders.HOST, host)
-                        .exchange((request, clientResponse) -> {
-                            HttpStatusCode status = clientResponse.getStatusCode();
-                            if (status.is3xxRedirection()) {
-                                String location = clientResponse.getHeaders().getFirst(HttpHeaders.LOCATION);
-                                return new RedirectResult(true, location);
-                            }
-                            return new RedirectResult(false, null);
-                        });
+                var response = restClient.head().uri(currentUrl).exchange((_, clientResponse) -> {
+                    HttpStatusCode status = clientResponse.getStatusCode();
+                    if (status.is3xxRedirection()) {
+                        String location = clientResponse.getHeaders().getFirst(HttpHeaders.LOCATION);
+                        return new RedirectResult(true, location);
+                    }
+                    return new RedirectResult(false, null);
+                });
 
                 if (!response.isRedirect() || response.location() == null) {
                     return currentUrl;
                 }
 
                 String newUrl = response.location();
-                // Resolve relative redirects
                 if (!newUrl.startsWith("http")) {
                     newUrl = URI.create(currentUrl).resolve(newUrl).toString();
                 }
 
                 validateScheme(newUrl);
-                URI newUri = parseUri(newUrl);
-                resolvedIp = resolveAndValidateIp(newUri.getHost());
-                uri = newUri;
+                parseUri(newUrl); // validate URL format
                 currentUrl = newUrl;
             } catch (UrlResolutionException e) {
                 throw e;
             } catch (Exception e) {
-                if (e.getCause() instanceof java.net.SocketTimeoutException
-                        || e.getCause() instanceof java.net.http.HttpTimeoutException) {
+                if (e.getCause() instanceof SocketTimeoutException || e.getCause() instanceof ConnectTimeoutException) {
                     throw new UrlResolutionException(
                             "Request timed out for " + currentUrl, UrlResolutionErrorCode.TIMEOUT);
                 }
@@ -349,6 +455,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             }
         }
 
+        log.warn("Redirect chain exceeded {} hops for URL: {}", MAX_REDIRECTS, url);
         return currentUrl;
     }
 
@@ -382,7 +489,8 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             return null;
         }
 
-        String oEmbedUrl = String.format(oEmbedEndpointTemplate, URI.create(url).toASCIIString());
+        String encodedUrl = URLEncoder.encode(URI.create(url).toASCIIString(), StandardCharsets.UTF_8);
+        String oEmbedUrl = String.format(oEmbedEndpointTemplate, encodedUrl);
 
         try {
             @SuppressWarnings("unchecked")
@@ -398,7 +506,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             oEmbedCache.put(url, new CachedOEmbedResult(data, Instant.now().plus(OEMBED_CACHE_TTL)));
             return data;
         } catch (Exception e) {
-            log.warn("oEmbed fetch failed for {} (source: {}): {}", url, source, e.getMessage());
+            log.warn("oEmbed fetch failed for {} (source: {})", url, source, e);
             return null;
         }
     }
@@ -408,9 +516,10 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             return null;
         }
 
+        String encodedUrl = URLEncoder.encode(URI.create(url).toASCIIString(), StandardCharsets.UTF_8);
         String oEmbedUrl = String.format(
                 "https://graph.facebook.com/v18.0/instagram_oembed?url=%s&access_token=%s",
-                URI.create(url).toASCIIString(), instagramAppToken);
+                encodedUrl, instagramAppToken);
 
         try {
             @SuppressWarnings("unchecked")
@@ -425,7 +534,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             oEmbedCache.put(url, new CachedOEmbedResult(data, Instant.now().plus(OEMBED_CACHE_TTL)));
             return data;
         } catch (Exception e) {
-            log.warn("Instagram oEmbed fetch failed for {}: {}", url, e.getMessage());
+            log.warn("Instagram oEmbed fetch failed for {}", url, e);
             return null;
         }
     }
@@ -448,18 +557,13 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         return new OEmbedData(title, null, thumbnailUrl, embedUrl, width, height);
     }
 
-    private OEmbedData fetchOpenGraphData(String url, URI uri, InetAddress resolvedIp) {
+    private OEmbedData fetchOpenGraphData(String url) {
         try {
-            String host = uri.getHost();
-            String path = uri.getRawPath() != null ? uri.getRawPath() : "/";
-            String query = uri.getRawQuery();
-            String pinnedUri = "https://" + resolvedIp.getHostAddress() + path + (query != null ? "?" + query : "");
             String htmlHead = restClient
                     .get()
-                    .uri(pinnedUri)
-                    .header(HttpHeaders.HOST, host)
+                    .uri(url)
                     .header(HttpHeaders.ACCEPT, "text/html")
-                    .exchange((request, response) -> {
+                    .exchange((_, response) -> {
                         if (!response.getStatusCode().is2xxSuccessful()) {
                             return null;
                         }
@@ -479,8 +583,10 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             }
 
             return new OEmbedData(ogTitle, ogDescription, ogImage, null, null, null);
+        } catch (UrlResolutionException e) {
+            throw e;
         } catch (Exception e) {
-            log.warn("OpenGraph extraction failed for {}: {}", url, e.getMessage());
+            log.warn("OpenGraph extraction failed for {}", url, e);
             return null;
         }
     }
@@ -497,7 +603,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             totalRead += read;
         }
 
-        String content = new String(buffer, 0, totalRead, java.nio.charset.StandardCharsets.UTF_8);
+        String content = new String(buffer, 0, totalRead, StandardCharsets.UTF_8);
         int headEnd = content.toLowerCase().indexOf("</head>");
         if (headEnd >= 0) {
             return content.substring(0, headEnd);
@@ -549,7 +655,9 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             String thumbnailUrl,
             String embedUrl,
             Integer embedWidth,
-            Integer embedHeight) {}
+            Integer embedHeight) {
+        static final OEmbedData EMPTY = new OEmbedData(null, null, null, null, null, null);
+    }
 
     private record CachedOEmbedResult(OEmbedData data, Instant expiresAt) {}
 }
