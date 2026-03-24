@@ -68,7 +68,7 @@ for gallery listings and use inline fragments for type-specific fields:
     ... on LivestreamMedia { embedUrl embedWidth embedHeight }
     ... on LinkMedia { description }
 """
-interface GameMedia {
+interface GameMedia implements Node {
   id: ID!
   source: MediaSource!
   """
