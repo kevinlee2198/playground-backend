@@ -349,16 +349,6 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
-     * Enricher that sets the livestream_creator_id attribute.
-     * Used for livestream resources to identify who created the livestream.
-     *
-     * @param creatorUserId the createdBy user ID of the livestream entity
-     */
-    public static ResourceAttributeEnricher livestreamCreator(String creatorUserId) {
-        return singleString("livestream_creator_id", creatorUserId);
-    }
-
-    /**
      * Enricher that sets game_media_creator_id, game_owner_id, game_editor_ids, and
      * game_participant_ids attributes. Used for game media resources where authorization
      * depends on who created the media and the game context.

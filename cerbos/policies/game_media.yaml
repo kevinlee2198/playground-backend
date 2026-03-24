@@ -34,7 +34,7 @@ resourcePolicy:
         - game_participant
 
     - actions:
-        - start_livestream
+        - start
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_owner
@@ -54,14 +54,14 @@ resourcePolicy:
 
     - actions:
         - delete
-        - end_livestream
+        - end
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_owner
         - game_editor
 
     - actions:
-        - end_livestream
+        - end
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_media_creator

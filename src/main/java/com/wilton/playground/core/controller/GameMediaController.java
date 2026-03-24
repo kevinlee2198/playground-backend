@@ -46,8 +46,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -67,8 +65,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class GameMediaController {
-
-    private static final Logger log = LoggerFactory.getLogger(GameMediaController.class);
 
     private final GameMediaService gameMediaService;
     private final ConversionService conversionService;
@@ -310,29 +306,21 @@ public class GameMediaController {
 
     private String resolveMediaUrl(GameMediaGraphQLDto gameMedia) {
         if (MediaSource.UPLOAD == gameMedia.getSource()) {
-            return generatePresignedUrl(gameMedia.getUrl(), gameMedia.getId());
+            if (gameMedia.getResourceId() != null) {
+                return resourceService.generateDownloadUrl(gameMedia.getResourceId());
+            }
+            return gameMedia.getUrl();
         }
         return gameMedia.getUrl();
     }
 
     private String resolveThumbnailUrl(GameMediaGraphQLDto gameMedia) {
         if (MediaSource.UPLOAD == gameMedia.getSource() && gameMedia.getThumbnailUrl() != null) {
-            return generatePresignedUrl(gameMedia.getThumbnailUrl(), gameMedia.getId());
+            if (gameMedia.getResourceId() != null) {
+                return resourceService.generateDownloadUrl(gameMedia.getResourceId());
+            }
+            return gameMedia.getThumbnailUrl();
         }
         return gameMedia.getThumbnailUrl();
-    }
-
-    /**
-     * For UPLOAD sources, the url/thumbnailUrl fields store numeric resource IDs.
-     * Converts them to presigned S3 download URLs.
-     */
-    private String generatePresignedUrl(String resourceIdStr, Long mediaId) {
-        try {
-            Long resourceId = Long.parseLong(resourceIdStr);
-            return resourceService.generateDownloadUrl(resourceId);
-        } catch (NumberFormatException e) {
-            log.warn("UPLOAD source media {} has non-numeric url: {}", mediaId, resourceIdStr);
-            return resourceIdStr;
-        }
     }
 }

@@ -10,6 +10,7 @@ public class GameMediaGraphQLDto {
     private String userId;
     private MediaType type;
     private MediaSource source;
+    private Long resourceId;
     private String url;
     private String embedUrl;
     private Integer embedWidth;
@@ -58,6 +59,14 @@ public class GameMediaGraphQLDto {
 
     public void setSource(MediaSource source) {
         this.source = source;
+    }
+
+    public Long getResourceId() {
+        return resourceId;
+    }
+
+    public void setResourceId(Long resourceId) {
+        this.resourceId = resourceId;
     }
 
     public String getUrl() {

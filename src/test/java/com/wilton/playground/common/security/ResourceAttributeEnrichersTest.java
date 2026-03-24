@@ -312,25 +312,4 @@ class ResourceAttributeEnrichersTest {
 
         assertEquals(first.keySet(), second.keySet());
     }
-
-    @Test
-    void livestreamCreator_returnsMapWithLivestreamCreatorIdKey() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.livestreamCreator("user-abc");
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertEquals(1, attrs.size());
-        assertTrue(attrs.containsKey("livestream_creator_id"));
-        assertNotNull(attrs.get("livestream_creator_id"));
-    }
-
-    @Test
-    void livestreamCreator_enrichIsIdempotent() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.livestreamCreator("user-abc");
-
-        Map<String, PermissionAttribute> first = enricher.enrich();
-        Map<String, PermissionAttribute> second = enricher.enrich();
-
-        assertEquals(first.keySet(), second.keySet());
-    }
 }

@@ -14,6 +14,7 @@ public class GameMediaToGameMediaGraphQLDto implements Converter<GameMedia, Game
         dto.setUserId(source.getAddedBy().getId());
         dto.setType(source.getType());
         dto.setSource(source.getSource());
+        dto.setResourceId(source.getResource().map(r -> r.getId()).orElse(null));
         dto.setUrl(source.getUrl());
         dto.setEmbedUrl(source.getEmbedUrl().orElse(null));
         dto.setEmbedWidth(source.getEmbedWidth().orElse(null));

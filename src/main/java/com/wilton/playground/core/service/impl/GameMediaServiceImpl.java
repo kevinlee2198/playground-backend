@@ -140,8 +140,7 @@ public class GameMediaServiceImpl implements GameMediaService {
             throw new UrlResolutionException("Invalid URL format", UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
         }
 
-        String host = uri.getHost();
-        MediaSource source = detectProviderFromHost(host);
+        MediaSource source = urlResolutionService.detectProvider(uri.getHost());
         MediaType type = source == MediaSource.CUSTOM_URL ? MediaType.LINK : MediaType.VIDEO;
 
         GameMedia gameMedia = new GameMedia();
@@ -181,31 +180,16 @@ public class GameMediaServiceImpl implements GameMediaService {
     @Override
     @Transactional
     public void deleteGameMedia(Long id, PlaygroundPrincipal principal) {
-        GameMedia gameMedia = gameMediaRepository
-                .findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_MEDIA_ENTITY_NAME, "id", id));
+        GameMedia gameMedia = findGameMediaOrThrow(id);
+        authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.DELETE);
 
-        Game game = gameMedia.getGame();
-        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
-        var ownership = gameOwnershipResolver.resolve(game.getId());
-
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                GAME_MEDIA_ENTITY_NAME,
-                gameMedia,
-                PlaygroundResourceAction.DELETE,
-                ResourceAttributeEnrichers.gameMediaContext(
-                        gameMedia.getCreatedBy(),
-                        ownership.ownerId(),
-                        ownership.editorIds(),
-                        List.copyOf(participantUserIds)));
-
-        if (gameMedia.getSource() == MediaSource.UPLOAD) {
-            gameMedia.getResource().ifPresent(resource -> resourceService.deleteResource(resource.getId(), principal));
-        }
+        Optional<Long> resourceId = gameMedia.getSource() == MediaSource.UPLOAD
+                ? gameMedia.getResource().map(resource -> resource.getId())
+                : Optional.empty();
 
         gameMediaRepository.delete(gameMedia);
+
+        resourceId.ifPresent(resId -> resourceService.deleteResource(resId, principal));
     }
 
     @Override
@@ -248,9 +232,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     @Override
     @Transactional
     public GameMedia endLivestream(Long id, PlaygroundPrincipal principal) {
-        GameMedia gameMedia = gameMediaRepository
-                .findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_MEDIA_ENTITY_NAME, "id", id));
+        GameMedia gameMedia = findGameMediaOrThrow(id);
 
         // If already VIDEO (e.g., race between manual end and heartbeat timeout),
         // return as-is without error
@@ -258,21 +240,7 @@ public class GameMediaServiceImpl implements GameMediaService {
             return gameMedia;
         }
 
-        Game game = gameMedia.getGame();
-        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
-        var ownership = gameOwnershipResolver.resolve(game.getId());
-
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                GAME_MEDIA_ENTITY_NAME,
-                gameMedia,
-                PlaygroundResourceAction.END,
-                ResourceAttributeEnrichers.gameMediaContext(
-                        gameMedia.getCreatedBy(),
-                        ownership.ownerId(),
-                        ownership.editorIds(),
-                        List.copyOf(participantUserIds)));
+        authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.END);
 
         gameMedia.setType(MediaType.VIDEO);
         gameMedia.setLastHeartbeatAt(null);
@@ -283,25 +251,8 @@ public class GameMediaServiceImpl implements GameMediaService {
     @Override
     @Transactional
     public GameMedia updateLivestream(UpdateLivestreamRequest request, PlaygroundPrincipal principal) {
-        GameMedia gameMedia = gameMediaRepository
-                .findById(request.getId())
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_MEDIA_ENTITY_NAME, "id", request.getId()));
-
-        Game game = gameMedia.getGame();
-        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
-        var ownership = gameOwnershipResolver.resolve(game.getId());
-
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                GAME_MEDIA_ENTITY_NAME,
-                gameMedia,
-                PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.gameMediaContext(
-                        gameMedia.getCreatedBy(),
-                        ownership.ownerId(),
-                        ownership.editorIds(),
-                        List.copyOf(participantUserIds)));
+        GameMedia gameMedia = findGameMediaOrThrow(request.getId());
+        authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.UPDATE);
 
         callIfNotOmitted(request.getTitle(), gameMedia::setTitle);
         callIfNotOmitted(request.getDescription(), gameMedia::setDescription);
@@ -312,25 +263,8 @@ public class GameMediaServiceImpl implements GameMediaService {
     @Override
     @Transactional
     public GameMedia livestreamHeartbeat(Long id, PlaygroundPrincipal principal) {
-        GameMedia gameMedia = gameMediaRepository
-                .findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_MEDIA_ENTITY_NAME, "id", id));
-
-        Game game = gameMedia.getGame();
-        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
-        var ownership = gameOwnershipResolver.resolve(game.getId());
-
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                GAME_MEDIA_ENTITY_NAME,
-                gameMedia,
-                PlaygroundResourceAction.HEARTBEAT,
-                ResourceAttributeEnrichers.gameMediaContext(
-                        gameMedia.getCreatedBy(),
-                        ownership.ownerId(),
-                        ownership.editorIds(),
-                        List.copyOf(participantUserIds)));
+        GameMedia gameMedia = findGameMediaOrThrow(id);
+        authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.HEARTBEAT);
 
         int updated = gameMediaRepository.updateHeartbeat(id, Instant.now());
         if (updated == 0) {
@@ -395,6 +329,31 @@ public class GameMediaServiceImpl implements GameMediaService {
                         .scroll(scrollable.position()));
     }
 
+    private GameMedia findGameMediaOrThrow(Long id) {
+        return gameMediaRepository
+                .findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_MEDIA_ENTITY_NAME, "id", id));
+    }
+
+    private void authorizeGameMediaAction(
+            GameMedia gameMedia, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
+        Game game = gameMedia.getGame();
+        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+        var ownership = gameOwnershipResolver.resolve(game.getId());
+
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                GAME_MEDIA_ENTITY_NAME,
+                gameMedia,
+                action,
+                ResourceAttributeEnrichers.gameMediaContext(
+                        gameMedia.getCreatedBy(),
+                        ownership.ownerId(),
+                        ownership.editorIds(),
+                        List.copyOf(participantUserIds)));
+    }
+
     private Game findGameOrThrow(Long gameId) {
         return gameRepository
                 .findById(gameId)
@@ -445,21 +404,5 @@ public class GameMediaServiceImpl implements GameMediaService {
             return MediaType.VIDEO;
         }
         return MediaType.IMAGE;
-    }
-
-    private MediaSource detectProviderFromHost(String host) {
-        if (host == null) {
-            return MediaSource.CUSTOM_URL;
-        }
-        String lowerHost = host.toLowerCase();
-        return switch (lowerHost) {
-            case "youtube.com", "www.youtube.com", "youtu.be", "m.youtube.com" -> MediaSource.YOUTUBE;
-            case "twitch.tv", "www.twitch.tv" -> MediaSource.TWITCH;
-            case "hudl.com", "www.hudl.com" -> MediaSource.HUDL;
-            case "vimeo.com", "www.vimeo.com", "player.vimeo.com" -> MediaSource.VIMEO;
-            case "tiktok.com", "www.tiktok.com" -> MediaSource.TIKTOK;
-            case "instagram.com", "www.instagram.com" -> MediaSource.INSTAGRAM;
-            default -> MediaSource.CUSTOM_URL;
-        };
     }
 }

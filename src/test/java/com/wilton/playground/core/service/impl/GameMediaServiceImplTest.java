@@ -290,6 +290,8 @@ class GameMediaServiceImplTest {
             when(gameMediaRepository.findByUrlAndGame_Id("https://example.com", 1L))
                     .thenReturn(Optional.empty());
 
+            when(urlResolutionService.detectProvider("example.com")).thenReturn(MediaSource.CUSTOM_URL);
+
             PlaygroundUser userRef = new PlaygroundUser();
             userRef.setId("user1");
             when(playgroundUserRepository.getReferenceById("user1")).thenReturn(userRef);
@@ -316,6 +318,7 @@ class GameMediaServiceImplTest {
             doNothing().when(linkSubmissionRateLimiter).checkRateLimit("user1", 1L);
             when(gameMediaRepository.findByUrlAndGame_Id("https://example.com", 1L))
                     .thenReturn(Optional.empty());
+            when(urlResolutionService.detectProvider("example.com")).thenReturn(MediaSource.CUSTOM_URL);
 
             PlaygroundUser userRef = new PlaygroundUser();
             userRef.setId("user1");

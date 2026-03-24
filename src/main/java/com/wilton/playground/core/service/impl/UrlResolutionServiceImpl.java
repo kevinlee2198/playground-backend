@@ -459,7 +459,8 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         return currentUrl;
     }
 
-    MediaSource detectProvider(String host) {
+    @Override
+    public MediaSource detectProvider(String host) {
         if (host == null) {
             return MediaSource.CUSTOM_URL;
         }

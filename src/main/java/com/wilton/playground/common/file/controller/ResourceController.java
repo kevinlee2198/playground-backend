@@ -43,6 +43,7 @@ import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -99,6 +100,7 @@ public class ResourceController {
         }
     }
 
+    @Transactional
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object confirmUpload(
