@@ -1,15 +1,12 @@
 package com.wilton.playground.integration;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.core.MediaSource;
 import com.wilton.playground.common.core.MediaType;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import java.net.URI;
-import java.net.URISyntaxException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -18,29 +15,18 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 class GameMediaIntegrationTest extends AbstractIntegrationTest {
 
-    // -------------------------------------------------------------------------
-    // Shared test URLs
-    // -------------------------------------------------------------------------
     private static final String YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
     private static final String YOUTUBE_URL_2 = "https://www.youtube.com/watch?v=abcdefghijk";
 
     /**
-     * Mock UrlResolutionService to avoid external HTTP calls and the RestClient.Builder
-     * dependency that is unavailable in the reactive test context loaded by
-     * {@code @AutoConfigureHttpGraphQlTester}.
-     *
-     * <p>validateUrl is a no-op (void, Mockito default). detectProvider is stubbed to return
-     * YOUTUBE for YouTube hosts and TWITCH for Twitch hosts, matching production behaviour for
-     * the URLs used in these tests.
+     * Mocked to avoid external HTTP calls and the RestClient.Builder dependency
+     * unavailable in the reactive test context loaded by {@code @AutoConfigureHttpGraphQlTester}.
      */
     @MockitoBean
     private UrlResolutionService urlResolutionService;
 
     @BeforeEach
     void stubUrlResolutionService() {
-        // validateUrl is void — no-op by default
-        doNothing().when(urlResolutionService).validateUrl(any());
-
         // detectProvider: matches known providers by hostname substring, falls back to CUSTOM_URL
         when(urlResolutionService.detectProvider(any())).thenAnswer(invocation -> {
             String host = invocation.getArgument(0);
@@ -57,29 +43,26 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             return MediaSource.CUSTOM_URL;
         });
 
-        // resolve: used by the resolveUrl query
         when(urlResolutionService.resolve(any())).thenAnswer(invocation -> {
             String url = invocation.getArgument(0);
-            MediaSource source = urlResolutionService.detectProvider(extractHostFromUrl(url));
+            MediaSource source = detectSourceFromHost(url);
             MediaType type = (source == MediaSource.CUSTOM_URL) ? MediaType.LINK : MediaType.VIDEO;
             return new UrlResolutionResult(type, source, url, null, null, null, null, null, null);
         });
     }
 
-    // -------------------------------------------------------------------------
-    // Helper methods
-    // -------------------------------------------------------------------------
-
-    private static String extractHostFromUrl(String url) {
+    private static MediaSource detectSourceFromHost(String url) {
         if (url == null) {
-            return null;
+            return MediaSource.CUSTOM_URL;
         }
-        try {
-            URI uri = new URI(url);
-            return uri.getHost();
-        } catch (URISyntaxException e) {
-            return null;
+        String lower = url.toLowerCase();
+        if (lower.contains("youtube")) {
+            return MediaSource.YOUTUBE;
         }
+        if (lower.contains("twitch")) {
+            return MediaSource.TWITCH;
+        }
+        return MediaSource.CUSTOM_URL;
     }
 
     private String createBasketballGameAndGetId(HttpGraphQlTester tester) {
@@ -188,10 +171,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    // -------------------------------------------------------------------------
-    // LinkFlow
-    // -------------------------------------------------------------------------
-
     @Nested
     class LinkFlow {
 
@@ -242,7 +221,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             // Add the URL the first time
             addGameMediaLinkAndGetId(tester, gameId, YOUTUBE_URL);
 
-            // Add the same URL again — should return DuplicateMediaError
             tester.document("""
                             mutation {
                               addGameMediaLink(input: { gameId: %s, url: "%s" }) {
@@ -332,10 +310,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(YOUTUBE_URL);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // LivestreamLifecycle
-    // -------------------------------------------------------------------------
 
     @Nested
     class LivestreamLifecycle {
@@ -498,10 +472,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // DeleteGameMedia
-    // -------------------------------------------------------------------------
-
     @Nested
     class DeleteGameMedia {
 
@@ -516,7 +486,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
 
             String mediaId = addGameMediaLinkAndGetId(tester, gameId, YOUTUBE_URL);
 
-            // Delete the media
             tester.document("""
                             mutation {
                               deleteGameMedia(input: { id: %s }) {
@@ -535,7 +504,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(mediaId);
 
-            // Verify removed from gallery
             tester.document("""
                             query {
                               game(id: %s) {
@@ -589,10 +557,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(mediaId);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Authorization
-    // -------------------------------------------------------------------------
 
     @Nested
     class Authorization {
@@ -664,7 +628,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             addIndividualParticipantAndGetPlayerId(owner, gameId, blockedPlayerId);
             addGameMediaLinkAndGetId(blocked, gameId, YOUTUBE_URL);
 
-            // Owner also adds media (so there are two items total)
             addGameMediaLinkAndGetId(owner, gameId, YOUTUBE_URL_2);
 
             // Before block: owner sees both items (authenticated pre-condition check)
@@ -711,10 +674,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .hasSize(1);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // GameStatusCheck
-    // -------------------------------------------------------------------------
 
     @Nested
     class GameStatusCheck {

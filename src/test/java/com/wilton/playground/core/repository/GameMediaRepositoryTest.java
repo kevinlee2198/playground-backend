@@ -41,7 +41,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
 
         gameId = insertGame();
         game2Id = insertGame();
-        resourceId = insertResource("user-1");
+        resourceId = insertResource("user-1", gameId);
 
         entityManager.flush();
         entityManager.clear();
@@ -286,7 +286,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
         @Test
         void transitionStaleLivestreams_transitionsLivestreamWithOldHeartbeatToVideo() {
             Instant staleHeartbeat = Instant.now().minus(2, ChronoUnit.HOURS);
-            insertGameMediaWithHeartbeat(
+            insertGameMedia(
                     gameId,
                     "user-1",
                     MediaType.LIVESTREAM,
@@ -320,7 +320,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
         @Test
         void transitionStaleLivestreams_doesNotTransitionFreshLivestream() {
             Instant freshHeartbeat = Instant.now().minus(30, ChronoUnit.SECONDS);
-            insertGameMediaWithHeartbeat(
+            insertGameMedia(
                     gameId,
                     "user-1",
                     MediaType.LIVESTREAM,
@@ -470,13 +470,14 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
                 .longValue();
     }
 
-    private long insertResource(String userId) {
+    private long insertResource(String userId, Long ownerEntityId) {
         return ((Number) entityManager
                         .createNativeQuery("INSERT INTO resource_metadata "
                                 + "(owner_type, owner_entity_id, user_id, filename, key, size, mime_type, "
                                 + "storage_type, resource_status) "
-                                + "VALUES ('GAME_MEDIA', '1', :userId, 'image.jpg', 'uploads/image.jpg', "
+                                + "VALUES ('GAME_MEDIA', :ownerEntityId, :userId, 'image.jpg', 'uploads/image.jpg', "
                                 + "1024, 'image/jpeg', 'S3', 'ACTIVE') RETURNING id")
+                        .setParameter("ownerEntityId", String.valueOf(ownerEntityId))
                         .setParameter("userId", userId)
                         .getSingleResult())
                 .longValue();
@@ -511,11 +512,6 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
                         .setParameter("url", url)
                         .getSingleResult())
                 .longValue();
-    }
-
-    private long insertGameMediaWithHeartbeat(
-            Long gameId, String userId, MediaType type, MediaSource source, String url, Instant lastHeartbeatAt) {
-        return insertGameMedia(gameId, userId, type, source, url, lastHeartbeatAt);
     }
 
     private long insertGameMediaWithResource(
