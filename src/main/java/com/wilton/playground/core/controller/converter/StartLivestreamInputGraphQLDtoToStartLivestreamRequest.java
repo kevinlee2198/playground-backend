@@ -11,12 +11,11 @@ public class StartLivestreamInputGraphQLDtoToStartLivestreamRequest
     @Override
     public @Nullable StartLivestreamRequest convert(StartLivestreamInputGraphQLDto source) {
         MediaSource mediaSource =
-                switch (source.provider()) {
+                switch (source.source()) {
                     case YOUTUBE -> MediaSource.YOUTUBE;
                     case TWITCH -> MediaSource.TWITCH;
                 };
-        String url = source.streamUrl() != null ? source.streamUrl().toString() : null;
         return new StartLivestreamRequest(
-                source.gameId(), mediaSource, source.title(), source.description(), url, null);
+                source.gameId(), mediaSource, source.title(), source.description(), source.url(), source.embedUrl());
     }
 }

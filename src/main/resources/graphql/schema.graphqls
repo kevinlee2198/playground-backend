@@ -325,6 +325,12 @@ type Query {
     last: Int
     before: String
   ): VolleyballStatisticsConnection!
+  """
+  Resolve a URL to detect its media type, fetch oEmbed/OpenGraph metadata,
+  and check for duplicates. Phase 1 of the Add Link flow.
+  The caller must have a role on the game (participant, editor, or owner).
+  """
+  resolveUrl(input: ResolveUrlInput!): ResolveUrlResult!
 }
 
 """
@@ -425,17 +431,31 @@ type Mutation {
   """
   transferGameOwnership(input: TransferGameOwnershipInput!): TransferGameOwnershipResult!
   """
-  Start a livestream on a game
+  Start a livestream on a game. Creates a LivestreamMedia item.
   """
   startLivestream(input: StartLivestreamInput!): StartLivestreamResult!
   """
-  End a livestream on a game
+  End a livestream on a game. Transitions LivestreamMedia to VideoMedia.
   """
   endLivestream(input: EndLivestreamInput!): EndLivestreamResult!
   """
   Update a livestream's title or description. Only the streamer can do this.
   """
   updateLivestream(input: UpdateLivestreamInput!): UpdateLivestreamResult!
+  """
+  Add an external link (URL) as a GameMedia item to a game.
+  Phase 2 of the Add Link flow -- call resolveUrl first to obtain the preview.
+  """
+  addGameMediaLink(input: AddGameMediaLinkInput!): AddGameMediaLinkResult!
+  """
+  Delete a GameMedia item. For uploads, also deletes the backing Resource and S3 object.
+  """
+  deleteGameMedia(input: DeleteGameMediaInput!): DeleteGameMediaResult!
+  """
+  Send a heartbeat for an active livestream to keep it alive.
+  Missed heartbeats trigger auto-transition to VideoMedia.
+  """
+  livestreamHeartbeat(input: LivestreamHeartbeatInput!): LivestreamHeartbeatResult!
   """
   Follow a user. Idempotent.
   """

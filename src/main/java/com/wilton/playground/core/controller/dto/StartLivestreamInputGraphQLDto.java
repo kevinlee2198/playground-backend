@@ -1,8 +1,13 @@
 package com.wilton.playground.core.controller.dto;
 
-import com.wilton.playground.common.core.LivestreamProvider;
+import com.wilton.playground.common.core.LivestreamSource;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
-import java.net.URI;
 
 public record StartLivestreamInputGraphQLDto(
-        @NotNull Long gameId, LivestreamProvider provider, String title, String description, URI streamUrl) {}
+        @NotNull Long gameId,
+        @NotNull LivestreamSource source,
+        @NotEmpty String title,
+        String description,
+        @NotEmpty String url,
+        @NotEmpty String embedUrl) {}

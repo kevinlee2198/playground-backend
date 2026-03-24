@@ -40,10 +40,14 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("CreatePlayerResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UpdatePlayerResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("DeletePlayerResult", b -> b.typeResolver(resolver));
-            // Livestream unions
+            // Game media unions
+            wiringBuilder.type("ResolveUrlResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddGameMediaLinkResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeleteGameMediaResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("StartLivestreamResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("EndLivestreamResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UpdateLivestreamResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("LivestreamHeartbeatResult", b -> b.typeResolver(resolver));
             // User unions
             wiringBuilder.type("UpdateUserResult", b -> b.typeResolver(resolver));
             // Follow unions
