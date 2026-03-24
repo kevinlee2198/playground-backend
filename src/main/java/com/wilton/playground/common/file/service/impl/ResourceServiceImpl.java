@@ -23,6 +23,7 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.configuration.PlaygroundConfigurationProperties;
 import com.wilton.playground.configuration.ResourceStorageProperties;
+import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
@@ -60,6 +61,7 @@ public class ResourceServiceImpl implements ResourceService {
     private final ResourceStorageProperties storageProperties;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
+    private final GameMediaRepository gameMediaRepository;
 
     @Autowired
     public ResourceServiceImpl(
@@ -67,12 +69,14 @@ public class ResourceServiceImpl implements ResourceService {
             S3StorageClient s3StorageClient,
             PlaygroundConfigurationProperties configProperties,
             PlaygroundUserRepository playgroundUserRepository,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            GameMediaRepository gameMediaRepository) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.s3StorageClient = s3StorageClient;
         this.storageProperties = configProperties.getStorage();
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
+        this.gameMediaRepository = gameMediaRepository;
     }
 
     @Override
@@ -148,6 +152,10 @@ public class ResourceServiceImpl implements ResourceService {
         ResourceMetadata resourceMetadata = resourceMetadataRepository
                 .findById(resourceId)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+
+        if (gameMediaRepository.findByResource_Id(resourceId).isPresent()) {
+            throw new IllegalStateException("Resource is linked to GameMedia, use deleteGameMedia instead");
+        }
 
         SecurityUtil.canUserPerformActionStrict(
                 permissionService,

@@ -30,6 +30,8 @@ public interface GameMediaService {
 
     void endLivestreamsByGame(Long gameId);
 
+    void endLivestreamByUserAndGame(String userId, Long gameId);
+
     Window<GameMedia> getGameMedia(
             Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 }

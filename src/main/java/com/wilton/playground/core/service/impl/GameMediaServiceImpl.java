@@ -351,6 +351,18 @@ public class GameMediaServiceImpl implements GameMediaService {
     }
 
     @Override
+    @Transactional
+    public void endLivestreamByUserAndGame(String userId, Long gameId) {
+        gameMediaRepository
+                .findByAddedBy_IdAndGame_IdAndType(userId, gameId, MediaType.LIVESTREAM)
+                .ifPresent(gameMedia -> {
+                    gameMedia.setType(MediaType.VIDEO);
+                    gameMedia.setLastHeartbeatAt(null);
+                    gameMediaRepository.save(gameMedia);
+                });
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Window<GameMedia> getGameMedia(
             Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {

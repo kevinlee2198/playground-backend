@@ -15,6 +15,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.configuration.PlaygroundConfigurationProperties;
 import com.wilton.playground.configuration.ResourceStorageProperties;
+import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
@@ -57,6 +58,9 @@ class ResourceServiceImplGameMediaTest {
     private PermissionService permissionService;
 
     @Mock
+    private GameMediaRepository gameMediaRepository;
+
+    @Mock
     private BlockedUserContext blockedUserContext;
 
     @BeforeEach
@@ -69,7 +73,8 @@ class ResourceServiceImplGameMediaTest {
                 s3StorageClient,
                 configProperties,
                 playgroundUserRepository,
-                permissionService);
+                permissionService,
+                gameMediaRepository);
     }
 
     @Test

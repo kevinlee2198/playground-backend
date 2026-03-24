@@ -594,10 +594,12 @@ class GameMediaServiceImplTest {
 
         @Test
         void livestreamHeartbeat_success() {
-            when(gameMediaRepository.updateHeartbeat(eq(10L), any(Instant.class)))
-                    .thenReturn(1);
             GameMedia gameMedia = createGameMedia(10L, MediaType.LIVESTREAM, MediaSource.YOUTUBE, "user1");
             when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.HEARTBEAT);
+            when(gameMediaRepository.updateHeartbeat(eq(10L), any(Instant.class)))
+                    .thenReturn(1);
 
             GameMedia result = service.livestreamHeartbeat(10L, createPrincipal("user1"));
 
