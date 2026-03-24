@@ -275,9 +275,6 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 participants(first: 10) {
                                   edges { node { id } }
                                 }
-                                livestreams(first: 10) {
-                                  edges { node { id } }
-                                }
                                 media(first: 10) {
                                   edges { node { id } }
                                 }
@@ -306,9 +303,6 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("FIVE_ON_FIVE")
                     .path("game.participants.edges")
-                    .entityList(Object.class)
-                    .hasSize(0)
-                    .path("game.livestreams.edges")
                     .entityList(Object.class)
                     .hasSize(0)
                     .path("game.media.edges")

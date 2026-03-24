@@ -36,10 +36,10 @@ import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
+import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
@@ -95,7 +95,7 @@ class GameParticipantServiceImplTest {
     private ParticipantMetadataService participantMetadataService;
 
     @Mock
-    private LivestreamService livestreamService;
+    private GameMediaService gameMediaService;
 
     @Mock
     private GameOwnershipResolver gameOwnershipResolver;
@@ -117,7 +117,7 @@ class GameParticipantServiceImplTest {
                 permissionService,
                 gameMetadataService,
                 participantMetadataService,
-                livestreamService,
+                gameMediaService,
                 gameOwnershipResolver,
                 gameEventPublisher,
                 gameInviteeResolver);
@@ -748,10 +748,8 @@ class GameParticipantServiceImplTest {
 
             service.deleteIndividualParticipants(Set.of(100L, 101L), createPrincipal("user1"));
 
-            verify(livestreamService)
-                    .endLivestreamByUserAndGame(eq("player-user-1"), eq(1L), any(PlaygroundPrincipal.class));
-            verify(livestreamService)
-                    .endLivestreamByUserAndGame(eq("player-user-2"), eq(1L), any(PlaygroundPrincipal.class));
+            verify(gameMediaService).endLivestreamByUserAndGame(eq("player-user-1"), eq(1L));
+            verify(gameMediaService).endLivestreamByUserAndGame(eq("player-user-2"), eq(1L));
         }
 
         @Test
@@ -817,10 +815,8 @@ class GameParticipantServiceImplTest {
 
             service.deleteTeamInstance(20L, createPrincipal("user1"));
 
-            verify(livestreamService)
-                    .endLivestreamByUserAndGame(eq("player-user-1"), eq(1L), any(PlaygroundPrincipal.class));
-            verify(livestreamService)
-                    .endLivestreamByUserAndGame(eq("player-user-2"), eq(1L), any(PlaygroundPrincipal.class));
+            verify(gameMediaService).endLivestreamByUserAndGame(eq("player-user-1"), eq(1L));
+            verify(gameMediaService).endLivestreamByUserAndGame(eq("player-user-2"), eq(1L));
         }
 
         @Test
@@ -837,7 +833,7 @@ class GameParticipantServiceImplTest {
 
             service.deleteTeamInstance(20L, createPrincipal("user1"));
 
-            verify(livestreamService, never()).endLivestreamByUserAndGame(any(), any(), any());
+            verify(gameMediaService, never()).endLivestreamByUserAndGame(any(), any());
         }
     }
 
@@ -890,10 +886,8 @@ class GameParticipantServiceImplTest {
 
             service.deleteTeamInstances(Set.of(20L, 21L), createPrincipal("user1"));
 
-            verify(livestreamService)
-                    .endLivestreamByUserAndGame(eq("player-user-1"), eq(1L), any(PlaygroundPrincipal.class));
-            verify(livestreamService)
-                    .endLivestreamByUserAndGame(eq("player-user-2"), eq(1L), any(PlaygroundPrincipal.class));
+            verify(gameMediaService).endLivestreamByUserAndGame(eq("player-user-1"), eq(1L));
+            verify(gameMediaService).endLivestreamByUserAndGame(eq("player-user-2"), eq(1L));
         }
     }
 

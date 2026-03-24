@@ -31,6 +31,7 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-graphql")
 //	implementation("org.springframework.boot:spring-boot-starter-mail")
 	implementation("org.springframework.boot:spring-boot-starter-quartz")
+	implementation("org.springframework.boot:spring-boot-starter-restclient")
 	implementation("org.springframework.boot:spring-boot-starter-security")
 	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 	implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
@@ -45,6 +46,8 @@ dependencies {
     implementation("dev.cerbos:cerbos-sdk-java:0.18.0")
     implementation("com.google.protobuf:protobuf-java:4.33.5")
     implementation("org.apache.commons:commons-collections4:4.5.0")
+    implementation("com.bucket4j:bucket4j_jdk17-core:8.17.0")
+    implementation("org.apache.httpcomponents.client5:httpclient5:5.6")
 	implementation("org.hibernate.orm:hibernate-spatial") {
 		exclude(group = "org.geolatte", module = "geom")
 	}
@@ -68,6 +71,7 @@ dependencies {
 	testImplementation("org.springframework.boot:spring-boot-starter-graphql-test")
 //	testImplementation("org.springframework.boot:spring-boot-starter-mail-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-quartz-test")
+	testImplementation("org.springframework.boot:spring-boot-starter-restclient-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-security-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-thymeleaf-test")

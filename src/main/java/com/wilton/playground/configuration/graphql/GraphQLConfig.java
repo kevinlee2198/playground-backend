@@ -1,7 +1,9 @@
 package com.wilton.playground.configuration.graphql;
 
+import com.wilton.playground.common.core.MediaType;
 import com.wilton.playground.common.file.controller.dto.FileResourceGraphQLDto;
 import com.wilton.playground.common.file.controller.dto.ImageResourceGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.BoxScoreSavedEventGraphQLDto;
@@ -250,6 +252,20 @@ public class GraphQLConfig {
                                 case GameInvitationReceivedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameInvitationReceivedNotification");
                                 case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "GameMedia",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            Object javaObject = env.getObject();
+                            if (!(javaObject instanceof GameMediaGraphQLDto dto)) {
+                                return null;
+                            }
+                            return switch (dto.getType()) {
+                                case MediaType.IMAGE -> env.getSchema().getObjectType("ImageMedia");
+                                case MediaType.VIDEO -> env.getSchema().getObjectType("VideoMedia");
+                                case MediaType.LIVESTREAM -> env.getSchema().getObjectType("LivestreamMedia");
+                                case MediaType.LINK -> env.getSchema().getObjectType("LinkMedia");
                             };
                         }));
     }

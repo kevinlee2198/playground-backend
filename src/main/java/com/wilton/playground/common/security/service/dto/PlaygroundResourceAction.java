@@ -23,7 +23,8 @@ public enum PlaygroundResourceAction {
     REMOVE_EDITOR,
     TRANSFER_OWNERSHIP,
     SEND_INVITATION,
-    CANCEL_INVITATION;
+    CANCEL_INVITATION,
+    HEARTBEAT;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

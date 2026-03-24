@@ -1,3 +1,3 @@
 package com.wilton.playground.core.controller.dto;
 
-public record UpdateLivestreamResponseGraphQLDto(LivestreamGraphQLDto livestream) {}
+public record UpdateLivestreamResponseGraphQLDto(GameMediaGraphQLDto gameMedia) {}

@@ -282,21 +282,15 @@ type Game implements Node & HasLocation {
     last: Int
     before: String
   ): GameParticipantConnection!
-  livestreams(
-    first: Int
-    after: String
-    last: Int
-    before: String
-  ): LivestreamConnection!
   """
-  Media (photos, videos) attached to this game.
+  Media (images, videos, livestreams, links) attached to this game.
   """
   media(
     first: Int
     after: String
     last: Int
     before: String
-  ): ResourceConnection!
+  ): GameMediaConnection!
   """
   The current user's followed users who are players in this game.
   Returns an empty wrapper if the viewer is unauthenticated or has no followed users in the game.

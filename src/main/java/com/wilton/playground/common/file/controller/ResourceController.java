@@ -1,6 +1,5 @@
 package com.wilton.playground.common.file.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.InvalidUploadContextError;
 import com.wilton.playground.common.controller.dto.error.ResourceNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
@@ -19,12 +18,14 @@ import com.wilton.playground.common.file.domain.ResourceStorageType;
 import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.file.service.dto.PresignedUrlResponse;
 import com.wilton.playground.common.file.service.dto.RequestUploadRequest;
-import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.ConfirmGameMediaUploadResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
+import com.wilton.playground.core.domain.GameMedia;
+import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -35,18 +36,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
-import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
-import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -55,11 +52,14 @@ public class ResourceController {
 
     private final ResourceService resourceService;
     private final ConversionService conversionService;
+    private final GameMediaService gameMediaService;
 
     @Autowired
-    public ResourceController(ResourceService resourceService, ConversionService conversionService) {
+    public ResourceController(
+            ResourceService resourceService, ConversionService conversionService, GameMediaService gameMediaService) {
         this.resourceService = resourceService;
         this.conversionService = conversionService;
+        this.gameMediaService = gameMediaService;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -100,12 +100,19 @@ public class ResourceController {
         }
     }
 
+    @Transactional
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object confirmUpload(
             @Argument ConfirmUploadInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             ResourceMetadata resourceMetadata = resourceService.confirmUpload(input.resourceId(), principal);
+            if (resourceMetadata.getOwnerType() == ResourceOwnerType.GAME) {
+                Long gameId = Long.parseLong(resourceMetadata.getOwnerEntityId());
+                GameMedia gameMedia = gameMediaService.createGameMediaForUpload(resourceMetadata, gameId, principal);
+                return new ConfirmGameMediaUploadResponseGraphQLDto(
+                        conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
+            }
             return new ConfirmUploadResponseGraphQLDto(
                     conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
@@ -123,22 +130,6 @@ public class ResourceController {
         } catch (ResourceNotFoundException e) {
             return new ResourceNotFoundError(e.getMessage());
         }
-    }
-
-    @SchemaMapping(typeName = "Game", field = "media")
-    public Window<ResourceGraphQLDto> gameMedia(
-            GameGraphQLDto game,
-            ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("id").ascending();
-
-        Scrollable scrollable = new Scrollable(position, limit, sort);
-        Window<ResourceMetadata> window =
-                resourceService.getGameMedia(game.getId(), scrollable, principal, blockedUserContext);
-        return window.map(resource -> conversionService.convert(resource, ResourceGraphQLDto.class));
     }
 
     @BatchMapping(typeName = "User", field = "profilePicture")

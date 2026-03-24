@@ -1,6 +1,6 @@
 package com.wilton.playground.common.core;
 
-public enum LivestreamProvider {
+public enum LivestreamSource {
     YOUTUBE,
     TWITCH
 }

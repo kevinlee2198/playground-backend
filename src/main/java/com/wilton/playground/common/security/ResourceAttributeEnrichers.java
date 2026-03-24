@@ -349,13 +349,27 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
-     * Enricher that sets the livestream_creator_id attribute.
-     * Used for livestream resources to identify who created the livestream.
+     * Enricher that sets game_media_creator_id, game_owner_id, game_editor_ids, and
+     * game_participant_ids attributes. Used for game media resources where authorization
+     * depends on who created the media and the game context.
      *
-     * @param creatorUserId the createdBy user ID of the livestream entity
+     * @param creatorUserId      the createdBy user ID of the game media entity
+     * @param ownerUserId        user ID of the game owner
+     * @param editorUserIds      user IDs of game editors
+     * @param participantUserIds user IDs of all participants in the game
      */
-    public static ResourceAttributeEnricher livestreamCreator(String creatorUserId) {
-        return singleString("livestream_creator_id", creatorUserId);
+    public static ResourceAttributeEnricher gameMediaContext(
+            String creatorUserId, String ownerUserId, List<String> editorUserIds, List<String> participantUserIds) {
+        PermissionAttribute editors = toUserIdList(editorUserIds);
+        PermissionAttribute participants = toUserIdList(participantUserIds);
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>();
+            attrs.put("game_media_creator_id", PermissionAttribute.stringValue(creatorUserId));
+            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
+            attrs.put(GAME_EDITOR_IDS, editors);
+            attrs.put(GAME_PARTICIPANT_IDS, participants);
+            return attrs;
+        };
     }
 
     /**

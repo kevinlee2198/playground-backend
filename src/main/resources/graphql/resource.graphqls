@@ -175,5 +175,5 @@ type DeleteResourceResponse implements DeleteResponse {
 # ============================================================================
 
 union RequestUploadResult = RequestUploadResponse | InvalidUploadContextError
-union ConfirmUploadResult = ConfirmUploadResponse | ResourceNotFoundError
+union ConfirmUploadResult = ConfirmUploadResponse | ConfirmGameMediaUploadResponse | ResourceNotFoundError
 union DeleteResourceResult = DeleteResourceResponse | ResourceNotFoundError

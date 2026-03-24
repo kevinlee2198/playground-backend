@@ -8,10 +8,10 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.notification.service.NotificationPublisher;
@@ -40,7 +40,7 @@ public class GameNotificationListener {
     private final GameParticipantService gameParticipantService;
     private final NotificationPublisher notificationPublisher;
     private final PlaygroundUserService playgroundUserService;
-    private final LivestreamService livestreamService;
+    private final GameMediaService gameMediaService;
 
     @Autowired
     public GameNotificationListener(
@@ -49,13 +49,13 @@ public class GameNotificationListener {
             GameParticipantService gameParticipantService,
             NotificationPublisher notificationPublisher,
             PlaygroundUserService playgroundUserService,
-            LivestreamService livestreamService) {
+            GameMediaService gameMediaService) {
         this.gameService = gameService;
         this.gameMetadataService = gameMetadataService;
         this.gameParticipantService = gameParticipantService;
         this.notificationPublisher = notificationPublisher;
         this.playgroundUserService = playgroundUserService;
-        this.livestreamService = livestreamService;
+        this.gameMediaService = gameMediaService;
     }
 
     @ApplicationModuleListener
@@ -126,6 +126,6 @@ public class GameNotificationListener {
     @ApplicationModuleListener
     public void onGameEnd(GameEndedEvent event) {
         log.info("Game finished: {}", event.gameId());
-        livestreamService.endLivestreamsByGame(event.gameId(), SecurityUtil.getSystemUser());
+        gameMediaService.endLivestreamsByGame(event.gameId());
     }
 }

@@ -23,10 +23,10 @@ import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
+import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.LivestreamService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
@@ -71,7 +71,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final PermissionService permissionService;
     private final GameMetadataService gameMetadataService;
     private final ParticipantMetadataService participantMetadataService;
-    private final LivestreamService livestreamService;
+    private final GameMediaService gameMediaService;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameEventPublisher gameEventPublisher;
     private final GameInviteeResolver gameInviteeResolver;
@@ -85,7 +85,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             PermissionService permissionService,
             GameMetadataService gameMetadataService,
             ParticipantMetadataService participantMetadataService,
-            LivestreamService livestreamService,
+            GameMediaService gameMediaService,
             GameOwnershipResolver gameOwnershipResolver,
             GameEventPublisher gameEventPublisher,
             GameInviteeResolver gameInviteeResolver) {
@@ -96,7 +96,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.permissionService = permissionService;
         this.gameMetadataService = gameMetadataService;
         this.participantMetadataService = participantMetadataService;
-        this.livestreamService = livestreamService;
+        this.gameMediaService = gameMediaService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
         this.gameInviteeResolver = gameInviteeResolver;
@@ -477,8 +477,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         individualParticipantRepository.delete(participant);
 
         if (player.getPlaygroundUser() != null) {
-            livestreamService.endLivestreamByUserAndGame(
-                    player.getPlaygroundUser().getId(), game.getId(), principal);
+            gameMediaService.endLivestreamByUserAndGame(
+                    player.getPlaygroundUser().getId(), game.getId());
         }
 
         gameEventPublisher.publishAfterCommit(
@@ -512,10 +512,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         participants.forEach(participant -> {
             Player player = participant.getPlayer();
             if (player.getPlaygroundUser() != null) {
-                livestreamService.endLivestreamByUserAndGame(
+                gameMediaService.endLivestreamByUserAndGame(
                         player.getPlaygroundUser().getId(),
-                        participant.getGame().getId(),
-                        principal);
+                        participant.getGame().getId());
             }
         });
 
@@ -549,8 +548,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         teamInstance.getPlayers().forEach(player -> {
             if (player.getPlaygroundUser() != null) {
-                livestreamService.endLivestreamByUserAndGame(
-                        player.getPlaygroundUser().getId(), game.getId(), principal);
+                gameMediaService.endLivestreamByUserAndGame(
+                        player.getPlaygroundUser().getId(), game.getId());
             }
         });
 
@@ -587,8 +586,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             Long gameId = teamInstance.getGame().getId();
             teamInstance.getPlayers().forEach(player -> {
                 if (player.getPlaygroundUser() != null) {
-                    livestreamService.endLivestreamByUserAndGame(
-                            player.getPlaygroundUser().getId(), gameId, principal);
+                    gameMediaService.endLivestreamByUserAndGame(
+                            player.getPlaygroundUser().getId(), gameId);
                 }
             });
         });
@@ -692,7 +691,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         teamInstanceRepository.removePlayerFromTeamInstance(teamInstanceId, playerId);
 
         playerRepository.findUserIdByPlayerId(playerId).ifPresent(userId -> {
-            livestreamService.endLivestreamByUserAndGame(userId, gameId, principal);
+            gameMediaService.endLivestreamByUserAndGame(userId, gameId);
         });
 
         gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(gameId, Instant.now(), teamInstanceId));
@@ -718,8 +717,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 .findWithUserByIdIn(playerIds, ps.position(), ps.limit(), ps.sort())
                 .forEach(player -> {
                     if (player.getPlaygroundUser() != null) {
-                        livestreamService.endLivestreamByUserAndGame(
-                                player.getPlaygroundUser().getId(), gameId, principal);
+                        gameMediaService.endLivestreamByUserAndGame(
+                                player.getPlaygroundUser().getId(), gameId);
                     }
                 });
 

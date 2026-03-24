@@ -1,0 +1,436 @@
+# ============================================================================
+# Game Media
+#
+# Unified content hub for game-related media: direct uploads, external video
+# embeds, livestreams, and rich link previews. Replaces the previous
+# Resource-based game.media connection and the separate Livestream entity.
+#
+# DESIGN: Interface + concrete types (not a single GameMedia type)
+#
+# Each content kind (image, video, livestream, link) has type-specific fields
+# that only make sense for that kind. Rather than a single type with ~5
+# nullable fields valid only for certain enum values, we use a GameMedia
+# interface with four concrete types. This follows GraphQL best practices:
+#
+#   - __typename is the type discriminator, replacing the MediaType enum on
+#     the entity. The runtime validates __typename; enums are unchecked.
+#   - Clients use inline fragments to access type-specific fields, which is
+#     self-documenting and IDE-friendly.
+#   - Adding a new media kind means adding a new concrete type without
+#     touching existing types.
+#
+# MediaStatus is also removed. A LivestreamMedia is always live by
+# definition. When it ends, the backend changes the entity's type to VIDEO,
+# and the GraphQL layer returns a VideoMedia. Status is implicit in
+# __typename, eliminating a redundant field.
+#
+# The frontend uses plain fetch() + json-to-graphql-query with no normalized
+# cache, so __typename changes during livestream-to-video transitions are
+# free -- no cache invalidation needed.
+# ============================================================================
+
+# ============================================================================
+# Enums
+# ============================================================================
+
+"""
+Used ONLY on ResolveUrlResponse to tell the client what type of media was
+detected before the entity is created. NOT a field on GameMedia or any
+concrete type -- __typename is the type discriminator for persisted entities.
+"""
+enum MediaType {
+  IMAGE
+  VIDEO
+  LIVESTREAM
+  LINK
+}
+
+enum MediaSource {
+  UPLOAD
+  YOUTUBE
+  TWITCH
+  HUDL
+  VIMEO
+  TIKTOK
+  INSTAGRAM
+  CUSTOM_URL
+}
+
+# ============================================================================
+# GameMedia Interface + Concrete Types
+# ============================================================================
+
+"""
+Common fields shared by all game media items. Clients query the interface
+for gallery listings and use inline fragments for type-specific fields:
+
+    ... on VideoMedia { embedUrl embedWidth embedHeight }
+    ... on LivestreamMedia { embedUrl embedWidth embedHeight }
+    ... on LinkMedia { description }
+"""
+interface GameMedia implements Node {
+  id: ID!
+  source: MediaSource!
+  """
+  Content URL -- S3 presigned URL for uploads, external URL for everything else.
+  """
+  url: String!
+  """
+  Gallery thumbnail. Auto-generated for uploads, fetched via oEmbed for
+  external providers, extracted from og:image for links.
+  """
+  thumbnailUrl: String
+  """
+  Display title. Optional for uploads, auto-populated from oEmbed/meta tags
+  for external sources.
+  """
+  title: String
+  """The user who added this media."""
+  addedBy: User!
+  """When this media was added."""
+  createdAt: DateTime!
+  """When this media was last updated."""
+  updatedAt: DateTime
+}
+
+"""An uploaded or externally-sourced image."""
+type ImageMedia implements GameMedia & Node {
+  id: ID!
+  source: MediaSource!
+  url: String!
+  thumbnailUrl: String
+  title: String
+  addedBy: User!
+  createdAt: DateTime!
+  updatedAt: DateTime
+}
+
+"""
+An uploaded or externally-sourced video. When a livestream ends, the backend
+transitions the entity's type from LIVESTREAM to VIDEO -- the GraphQL layer
+then returns a VideoMedia instead of LivestreamMedia.
+"""
+type VideoMedia implements GameMedia & Node {
+  id: ID!
+  source: MediaSource!
+  url: String!
+  thumbnailUrl: String
+  title: String
+  """Description from oEmbed/meta tags, or carried over from the livestream."""
+  description: String
+  addedBy: User!
+  createdAt: DateTime!
+  updatedAt: DateTime
+  """Iframe src URL from oEmbed. Null for uploaded videos."""
+  embedUrl: String
+  """Embed width from oEmbed response."""
+  embedWidth: Int
+  """Embed height from oEmbed response."""
+  embedHeight: Int
+}
+
+"""
+A live stream. Always live by definition -- when it ends, the entity becomes
+a VideoMedia. The embedUrl is always present because livestreams require an
+embeddable player URL.
+"""
+type LivestreamMedia implements GameMedia & Node {
+  id: ID!
+  source: MediaSource!
+  url: String!
+  thumbnailUrl: String
+  title: String
+  """Description provided when starting the stream."""
+  description: String
+  addedBy: User!
+  createdAt: DateTime!
+  updatedAt: DateTime
+  """Iframe src URL for the stream player. Always present for livestreams."""
+  embedUrl: String!
+  """Embed width from oEmbed response."""
+  embedWidth: Int
+  """Embed height from oEmbed response."""
+  embedHeight: Int
+}
+
+"""
+A rich link preview (article, Hudl film, any non-embeddable URL).
+No embed fields -- links are never rendered as iframes.
+"""
+type LinkMedia implements GameMedia & Node {
+  id: ID!
+  source: MediaSource!
+  url: String!
+  thumbnailUrl: String
+  title: String
+  addedBy: User!
+  createdAt: DateTime!
+  updatedAt: DateTime
+  """Description from oEmbed/meta tags."""
+  description: String
+}
+
+type GameMediaEdge implements Edge {
+  cursor: String!
+  node: GameMedia!
+}
+
+type GameMediaConnection implements Connection {
+  edges: [GameMediaEdge!]!
+  pageInfo: PageInfo!
+}
+
+# ============================================================================
+# URL Resolution (Phase 1 of Add Link flow)
+#
+# Client submits a URL. Backend resolves redirects, detects the provider,
+# fetches oEmbed/OpenGraph data, checks for duplicates, and returns a
+# preview for the user to confirm before creating the GameMedia item.
+#
+# This is a Query, not a Mutation -- it is a read-only operation that does
+# not create or modify any state. The caller must have a role on the game
+# (participant, editor, or owner) to resolve URLs for that game.
+# ============================================================================
+
+input ResolveUrlInput {
+  """The URL pasted by the user."""
+  url: String!
+  """The game this link will be added to (for duplicate checking and authorization)."""
+  gameId: ID!
+}
+
+"""
+Preview data returned after resolving a URL. The client displays this
+for the user to confirm before calling addGameMediaLink.
+
+The `type` field uses the MediaType enum to tell the client what kind of
+media was detected. This is for preview purposes only -- once the entity is
+created, __typename is the discriminator.
+"""
+type ResolveUrlResponse {
+  """Detected media type (preview only -- not stored on the entity)."""
+  type: MediaType!
+  """Detected provider/source."""
+  source: MediaSource!
+  """The final resolved URL (after following redirects)."""
+  resolvedUrl: String!
+  """Display title from oEmbed or og:title."""
+  title: String
+  """Description from oEmbed or og:description."""
+  description: String
+  """Thumbnail URL from oEmbed or og:image."""
+  thumbnailUrl: String
+  """Iframe embed URL from oEmbed (null for links and uploads)."""
+  embedUrl: String
+  """Embed width from oEmbed."""
+  embedWidth: Int
+  """Embed height from oEmbed."""
+  embedHeight: Int
+}
+
+union ResolveUrlResult =
+    ResolveUrlResponse
+  | GameNotFoundError
+  | GameNotInProgressError
+  | DuplicateMediaError
+  | UrlResolutionError
+  | RateLimitedError
+
+# ============================================================================
+# Add Game Media Link (Phase 2 of Add Link flow)
+#
+# After the user confirms the preview, client calls this to create the
+# GameMedia record. The resolvedUrl is passed back so the backend can
+# re-validate and avoid a TOCTOU race.
+# ============================================================================
+
+input AddGameMediaLinkInput {
+  gameId: ID!
+  """The resolved URL from the ResolveUrlResponse."""
+  url: String!
+}
+
+type AddGameMediaLinkResponse {
+  gameMedia: GameMedia!
+}
+
+union AddGameMediaLinkResult =
+    AddGameMediaLinkResponse
+  | GameNotFoundError
+  | GameNotInProgressError
+  | DuplicateMediaError
+  | UrlResolutionError
+  | RateLimitedError
+
+# ============================================================================
+# Delete Game Media
+#
+# For UPLOAD sources: deletes the GameMedia record, the underlying Resource,
+# and the S3 object. For external sources: deletes just the GameMedia record.
+# ============================================================================
+
+input DeleteGameMediaInput {
+  id: ID!
+}
+
+type DeleteGameMediaResponse implements DeleteResponse {
+  id: ID!
+}
+
+union DeleteGameMediaResult =
+    DeleteGameMediaResponse
+  | GameMediaNotFoundError
+
+# ============================================================================
+# Livestream Mutations (now operate on GameMedia)
+#
+# startLivestream creates a LivestreamMedia (type=LIVESTREAM in the DB).
+# endLivestream transitions it to a VideoMedia (type=VIDEO in the DB).
+# livestreamHeartbeat keeps it alive; missed heartbeats trigger auto-transition.
+# ============================================================================
+
+input StartLivestreamInput {
+  gameId: ID!
+  """YouTube or Twitch."""
+  source: LivestreamSource!
+  title: String!
+  description: String
+  """The stream/broadcast URL (e.g., youtube.com/live/abc)."""
+  url: String!
+  """The embeddable URL for the stream player."""
+  embedUrl: String!
+}
+
+"""
+Restricted to providers that support livestreaming.
+"""
+enum LivestreamSource {
+  YOUTUBE
+  TWITCH
+}
+
+type StartLivestreamResponse {
+  """The created livestream. Always a LivestreamMedia."""
+  gameMedia: LivestreamMedia!
+}
+
+union StartLivestreamResult =
+    StartLivestreamResponse
+  | GameNotFoundError
+  | GameNotInProgressError
+
+input EndLivestreamInput {
+  """The GameMedia ID of the livestream."""
+  id: ID!
+}
+
+type EndLivestreamResponse {
+  """The transitioned media. Now a VideoMedia (was LivestreamMedia)."""
+  gameMedia: VideoMedia!
+}
+
+union EndLivestreamResult =
+    EndLivestreamResponse
+  | GameMediaNotFoundError
+
+input UpdateLivestreamInput {
+  """The GameMedia ID of the livestream."""
+  id: ID!
+  title: String
+  description: String
+}
+
+type UpdateLivestreamResponse {
+  gameMedia: GameMedia!
+}
+
+union UpdateLivestreamResult =
+    UpdateLivestreamResponse
+  | GameMediaNotFoundError
+
+input LivestreamHeartbeatInput {
+  """The GameMedia ID of the livestream."""
+  id: ID!
+}
+
+type LivestreamHeartbeatResponse {
+  """Echoes back the GameMedia to confirm it's still live."""
+  gameMedia: GameMedia!
+}
+
+union LivestreamHeartbeatResult =
+    LivestreamHeartbeatResponse
+  | GameMediaNotFoundError
+
+# ============================================================================
+# Confirm Upload Override
+#
+# When the upload context is gameMedia, confirmUpload returns the GameMedia
+# wrapper instead of a bare Resource. This extends the existing
+# ConfirmUploadResult union.
+# ============================================================================
+
+type ConfirmGameMediaUploadResponse {
+  gameMedia: GameMedia!
+}
+
+# ============================================================================
+# Error Types
+# ============================================================================
+
+"""
+The resolved URL already exists as a GameMedia item in this game.
+"""
+type DuplicateMediaError implements Error {
+  message: String!
+  """Reference to the existing GameMedia item with this URL."""
+  existingGameMediaId: ID!
+}
+
+"""
+The URL could not be resolved -- invalid scheme, SSRF blocked, timeout,
+unreachable, or unsupported format.
+"""
+type UrlResolutionError implements Error {
+  message: String!
+  """
+  Machine-readable error code for client-side handling.
+  """
+  errorCode: UrlResolutionErrorCode!
+}
+
+"""
+Granular error codes for URL resolution failures.
+"""
+enum UrlResolutionErrorCode {
+  """URL scheme is not https."""
+  INVALID_SCHEME
+  """Resolved IP is in a private/reserved range (SSRF protection)."""
+  SSRF_BLOCKED
+  """URL resolution timed out."""
+  TIMEOUT
+  """Host is unreachable or DNS resolution failed."""
+  UNREACHABLE
+  """Response format is not supported (e.g., binary content)."""
+  UNSUPPORTED_FORMAT
+}
+
+"""
+Rate limit exceeded for link submissions.
+"""
+type RateLimitedError implements Error {
+  message: String!
+  """Seconds until the user can submit again."""
+  retryAfterSeconds: Int!
+}
+
+type GameMediaNotFoundError implements Error {
+  message: String!
+}
+
+"""
+The game is not in a valid status for this operation (must be IN_PROGRESS or COMPLETE).
+"""
+type GameNotInProgressError implements Error {
+  message: String!
+}

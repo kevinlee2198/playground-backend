@@ -7,13 +7,12 @@ import com.wilton.playground.core.controller.converter.AddIndividualParticipantI
 import com.wilton.playground.core.controller.converter.AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest;
 import com.wilton.playground.core.controller.converter.AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest;
 import com.wilton.playground.core.controller.converter.CreateGameInputGraphQLDtoToCreateGameRequest;
-import com.wilton.playground.core.controller.converter.EndLivestreamInputGraphQLDtoToEndLivestreamRequest;
 import com.wilton.playground.core.controller.converter.GameFilterInputGraphQLDtoToQueryGameRequest;
 import com.wilton.playground.core.controller.converter.GameInvitationToGameInvitationGraphQLDto;
+import com.wilton.playground.core.controller.converter.GameMediaToGameMediaGraphQLDto;
 import com.wilton.playground.core.controller.converter.GameSubscriptionEventToGameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.converter.GameToGameGraphQLDto;
 import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
-import com.wilton.playground.core.controller.converter.LivestreamToLivestreamGraphQLDto;
 import com.wilton.playground.core.controller.converter.PlayerToPlayerGraphQLDto;
 import com.wilton.playground.core.controller.converter.StartLivestreamInputGraphQLDtoToStartLivestreamRequest;
 import com.wilton.playground.core.controller.converter.TeamInstanceToTeamGraphQLDto;
@@ -128,7 +127,6 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new CreateDirectMessageInputGraphQLDtoToCreateDirectMessageRequest());
         registry.addConverter(new CreateGameInputGraphQLDtoToCreateGameRequest());
         registry.addConverter(new CreateGroupChatInputGraphQLDtoToCreateGroupChatRequest());
-        registry.addConverter(new EndLivestreamInputGraphQLDtoToEndLivestreamRequest());
         registry.addConverter(new FootballDefensiveStatsToFootballDefensiveStatsGraphQLDto());
         registry.addConverter(new FootballGameMetadataToFootballGameMetadataGraphQLDto());
         registry.addConverter(new FootballOffensiveStatsToFootballOffensiveStatsGraphQLDto());
@@ -137,10 +135,10 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new FollowToFollowGraphQLDto());
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
         registry.addConverter(new GameInvitationToGameInvitationGraphQLDto());
+        registry.addConverter(new GameMediaToGameMediaGraphQLDto());
         registry.addConverter(new GameSubscriptionEventToGameSubscriptionEventGraphQLDto());
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new IndividualParticipantToIndividualParticipantGraphQLDto());
-        registry.addConverter(new LivestreamToLivestreamGraphQLDto());
         registry.addConverter(new LocationInputGraphQlDtoToLocation());
         registry.addConverter(new LocationToLocationGraphQLDto());
         registry.addConverter(new NotificationEventToNotificationEventGraphQLDto());
