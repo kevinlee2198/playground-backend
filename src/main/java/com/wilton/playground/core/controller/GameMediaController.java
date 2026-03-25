@@ -190,7 +190,10 @@ public class GameMediaController {
     public Object addGameMediaLink(
             @Argument AddGameMediaLinkInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            GameMedia gameMedia = gameMediaService.addGameMediaLink(input.url(), input.gameId(), principal);
+            // Phase 1: resolve URL (HTTP calls, oEmbed fetch) — outside the transaction
+            var resolution = gameMediaService.resolveUrl(input.url(), input.gameId(), principal);
+            // Phase 2: persist the resolved metadata — @Transactional, pure DB work
+            GameMedia gameMedia = gameMediaService.addGameMediaLink(resolution, input.gameId(), principal);
             return new AddGameMediaLinkResponseGraphQLDto(
                     conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
@@ -305,11 +308,8 @@ public class GameMediaController {
     }
 
     private String resolveMediaUrl(GameMediaGraphQLDto gameMedia) {
-        if (MediaSource.UPLOAD == gameMedia.getSource()) {
-            if (gameMedia.getResourceId() != null) {
-                return resourceService.generateDownloadUrl(gameMedia.getResourceId());
-            }
-            return gameMedia.getUrl();
+        if (MediaSource.UPLOAD == gameMedia.getSource() && gameMedia.getResourceId() != null) {
+            return resourceService.generateDownloadUrl(gameMedia.getResourceId());
         }
         return gameMedia.getUrl();
     }

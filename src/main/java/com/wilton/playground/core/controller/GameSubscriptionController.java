@@ -1,6 +1,7 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.core.ParticipationType;
+import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
@@ -103,13 +104,13 @@ public class GameSubscriptionController {
     @SchemaMapping(typeName = "GameScoreUpdatedEvent", field = "participant")
     public Object scoreUpdatedParticipant(
             GameScoreUpdatedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
-        return resolveParticipant(event.participantId(), event.participationType(), principal);
+        return resolveParticipant(event.participantId(), event.participationType(), event.gameId(), principal);
     }
 
     @SchemaMapping(typeName = "GameParticipantAddedEvent", field = "participant")
     public Object participantAddedParticipant(
             GameParticipantAddedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
-        return resolveParticipant(event.participantId(), event.participationType(), principal);
+        return resolveParticipant(event.participantId(), event.participationType(), event.gameId(), principal);
     }
 
     @SchemaMapping(typeName = "TeamRosterUpdatedEvent", field = "teamInstance")
@@ -117,7 +118,7 @@ public class GameSubscriptionController {
             TeamRosterUpdatedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
         TeamInstance teamInstance = gameParticipantService.getTeamInstanceStrict(event.teamInstanceId(), principal);
         TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(teamInstance.getGame().getSportType());
+        dto.setSportType(getSportType(event.gameId(), principal));
         return dto;
     }
 
@@ -136,19 +137,25 @@ public class GameSubscriptionController {
                 .toList();
     }
 
-    private Object resolveParticipant(Long participantId, ParticipationType type, PlaygroundPrincipal principal) {
+    private Object resolveParticipant(
+            Long participantId, ParticipationType type, Long gameId, PlaygroundPrincipal principal) {
+        SportType sportType = getSportType(gameId, principal);
         if (type == ParticipationType.TEAM) {
             TeamInstance teamInstance = gameParticipantService.getTeamInstanceStrict(participantId, principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(teamInstance.getGame().getSportType());
+            dto.setSportType(sportType);
             return dto;
         } else {
             IndividualParticipant participant =
                     gameParticipantService.getIndividualParticipantStrict(participantId, principal);
             IndividualParticipantGraphQLDto dto =
                     conversionService.convert(participant, IndividualParticipantGraphQLDto.class);
-            dto.setSportType(participant.getGame().getSportType());
+            dto.setSportType(sportType);
             return dto;
         }
+    }
+
+    private SportType getSportType(Long gameId, PlaygroundPrincipal principal) {
+        return gameService.getGame(gameId, principal).map(Game::getSportType).orElse(null);
     }
 }

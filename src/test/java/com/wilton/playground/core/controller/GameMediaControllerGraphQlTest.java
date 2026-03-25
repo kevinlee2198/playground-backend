@@ -286,6 +286,17 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
     @Nested
     class AddGameMediaLink {
 
+        private final UrlResolutionResult dummyResolution = new UrlResolutionResult(
+                MediaType.VIDEO,
+                MediaSource.YOUTUBE,
+                "https://www.youtube.com/watch?v=abc123",
+                "Title",
+                null,
+                "https://img.youtube.com/thumb.jpg",
+                "https://www.youtube.com/embed/abc123",
+                480,
+                270);
+
         @Test
         void success_returnsAddGameMediaLinkResponse() {
             PlaygroundPrincipal principal = createPrincipal("user-10");
@@ -294,7 +305,9 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             GameMedia gameMedia = buildGameMedia(100L, MediaType.VIDEO);
             GameMediaGraphQLDto dto = buildGameMediaDto(100L, MediaType.VIDEO, MediaSource.YOUTUBE);
 
-            when(gameMediaService.addGameMediaLink(eq("https://www.youtube.com/watch?v=abc123"), eq(1L), eq(principal)))
+            when(gameMediaService.resolveUrl(eq("https://www.youtube.com/watch?v=abc123"), eq(1L), eq(principal)))
+                    .thenReturn(dummyResolution);
+            when(gameMediaService.addGameMediaLink(eq(dummyResolution), eq(1L), eq(principal)))
                     .thenReturn(gameMedia);
             when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
                     .thenReturn(dto);
@@ -330,7 +343,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             PlaygroundPrincipal principal = createPrincipal("user-11");
             setAuthentication(principal);
 
-            when(gameMediaService.addGameMediaLink(eq("https://example.com/video"), eq(1L), eq(principal)))
+            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
                     .thenThrow(new DuplicateMediaException("URL already exists in this game", 55L));
 
             graphQlTester
@@ -358,7 +371,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             PlaygroundPrincipal principal = createPrincipal("user-12");
             setAuthentication(principal);
 
-            when(gameMediaService.addGameMediaLink(eq("https://example.com/video"), eq(1L), eq(principal)))
+            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
                     .thenThrow(new RateLimitExceededException("Too many requests", 60));
 
             graphQlTester
@@ -386,7 +399,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             PlaygroundPrincipal principal = createPrincipal("user-13");
             setAuthentication(principal);
 
-            when(gameMediaService.addGameMediaLink(eq("https://example.com/video"), eq(1L), eq(principal)))
+            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
                     .thenThrow(new GameNotInProgressException("Game is not in progress"));
 
             graphQlTester
@@ -410,7 +423,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             PlaygroundPrincipal principal = createPrincipal("user-14");
             setAuthentication(principal);
 
-            when(gameMediaService.addGameMediaLink(eq("https://example.com/video"), eq(99L), eq(principal)))
+            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(99L), eq(principal)))
                     .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
             graphQlTester
@@ -438,7 +451,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             PlaygroundPrincipal principal = createPrincipal("user-15");
             setAuthentication(principal);
 
-            when(gameMediaService.addGameMediaLink(eq("https://192.168.1.1/resource"), eq(1L), eq(principal)))
+            when(gameMediaService.resolveUrl(eq("https://192.168.1.1/resource"), eq(1L), eq(principal)))
                     .thenThrow(new UrlResolutionException(
                             "SSRF blocked: private IP address", UrlResolutionErrorCode.SSRF_BLOCKED));
 
@@ -460,6 +473,36 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("addGameMediaLink.errorCode")
                     .entity(String.class)
                     .isEqualTo("SSRF_BLOCKED");
+        }
+
+        @Test
+        void phase2DuplicateUrl_returnsDuplicateMediaError() {
+            PlaygroundPrincipal principal = createPrincipal("user-16");
+            setAuthentication(principal);
+
+            when(gameMediaService.resolveUrl(eq("https://www.youtube.com/watch?v=abc123"), eq(1L), eq(principal)))
+                    .thenReturn(dummyResolution);
+            when(gameMediaService.addGameMediaLink(eq(dummyResolution), eq(1L), eq(principal)))
+                    .thenThrow(new DuplicateMediaException("URL already exists in this game", 77L));
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              addGameMediaLink(input: { gameId: "1", url: "https://www.youtube.com/watch?v=abc123" }) {
+                                ... on DuplicateMediaError {
+                                  message
+                                  existingGameMediaId
+                                }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("addGameMediaLink.message")
+                    .entity(String.class)
+                    .isEqualTo("URL already exists in this game")
+                    .path("addGameMediaLink.existingGameMediaId")
+                    .entity(String.class)
+                    .isEqualTo("77");
         }
     }
 
@@ -996,7 +1039,19 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             GameMedia gameMedia = buildGameMedia(501L, MediaType.IMAGE);
             GameMediaGraphQLDto dto = buildGameMediaDto(501L, MediaType.IMAGE, MediaSource.UPLOAD);
 
-            when(gameMediaService.addGameMediaLink(eq("https://example.com/image.jpg"), eq(1L), eq(principal)))
+            UrlResolutionResult resolution = new UrlResolutionResult(
+                    MediaType.IMAGE,
+                    MediaSource.UPLOAD,
+                    "https://example.com/image.jpg",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+            when(gameMediaService.resolveUrl(eq("https://example.com/image.jpg"), eq(1L), eq(principal)))
+                    .thenReturn(resolution);
+            when(gameMediaService.addGameMediaLink(eq(resolution), eq(1L), eq(principal)))
                     .thenReturn(gameMedia);
             when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
                     .thenReturn(dto);
@@ -1027,7 +1082,19 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             GameMedia gameMedia = buildGameMedia(502L, MediaType.VIDEO);
             GameMediaGraphQLDto dto = buildGameMediaDto(502L, MediaType.VIDEO, MediaSource.YOUTUBE);
 
-            when(gameMediaService.addGameMediaLink(eq("https://www.youtube.com/watch?v=xyz"), eq(1L), eq(principal)))
+            UrlResolutionResult resolution = new UrlResolutionResult(
+                    MediaType.VIDEO,
+                    MediaSource.YOUTUBE,
+                    "https://www.youtube.com/watch?v=xyz",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+            when(gameMediaService.resolveUrl(eq("https://www.youtube.com/watch?v=xyz"), eq(1L), eq(principal)))
+                    .thenReturn(resolution);
+            when(gameMediaService.addGameMediaLink(eq(resolution), eq(1L), eq(principal)))
                     .thenReturn(gameMedia);
             when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
                     .thenReturn(dto);
@@ -1104,7 +1171,19 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             GameMedia gameMedia = buildGameMedia(504L, MediaType.LINK);
             GameMediaGraphQLDto dto = buildGameMediaDto(504L, MediaType.LINK, MediaSource.CUSTOM_URL);
 
-            when(gameMediaService.addGameMediaLink(eq("https://news.example.com/article"), eq(1L), eq(principal)))
+            UrlResolutionResult resolution = new UrlResolutionResult(
+                    MediaType.LINK,
+                    MediaSource.CUSTOM_URL,
+                    "https://news.example.com/article",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+            when(gameMediaService.resolveUrl(eq("https://news.example.com/article"), eq(1L), eq(principal)))
+                    .thenReturn(resolution);
+            when(gameMediaService.addGameMediaLink(eq(resolution), eq(1L), eq(principal)))
                     .thenReturn(gameMedia);
             when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
                     .thenReturn(dto);
