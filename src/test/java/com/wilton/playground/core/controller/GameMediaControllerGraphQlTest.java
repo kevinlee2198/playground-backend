@@ -17,10 +17,9 @@ import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMedia;
-import com.wilton.playground.core.domain.sport.BasketballFormat;
-import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMediaService;
@@ -69,6 +68,9 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameMetadataService gameMetadataService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
@@ -946,12 +948,8 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             gameDto.setResultsFinalized(false);
             gameDto.setStatEntryMode(StatEntryMode.OPEN);
 
-            BasketballGameMetadata metadata = new BasketballGameMetadata();
-            metadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
-
             when(gameService.getGameStrict(eq(400L), eq(principal))).thenReturn(game);
-            when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-            when(gameMetadataService.getGameMetadata(game)).thenReturn(metadata);
+            when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
 
             // Set up the media items returned by the Game.media SchemaMapping
             GameMedia linkMedia = buildGameMedia(401L, MediaType.LINK);

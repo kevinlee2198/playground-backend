@@ -30,6 +30,7 @@ import com.wilton.playground.core.controller.dto.SendGameInvitationItemResultGra
 import com.wilton.playground.core.controller.dto.SendGameInvitationResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.SendGameInvitationsInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.SendGameInvitationsResponseGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameMemberService;
@@ -75,6 +76,7 @@ public class GameInvitationController {
     private final GameService gameService;
     private final ConversionService conversionService;
     private final PlaygroundUserService playgroundUserService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
     public GameInvitationController(
@@ -82,12 +84,14 @@ public class GameInvitationController {
             GameMemberService gameMemberService,
             GameService gameService,
             ConversionService conversionService,
-            PlaygroundUserService playgroundUserService) {
+            PlaygroundUserService playgroundUserService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameInvitationService = gameInvitationService;
         this.gameMemberService = gameMemberService;
         this.gameService = gameService;
         this.conversionService = conversionService;
         this.playgroundUserService = playgroundUserService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -255,14 +259,9 @@ public class GameInvitationController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, GameGraphQLDto> gameCache = new HashMap<>();
-        if (!gameIds.isEmpty()) {
-            var scrollable = Scrollable.ofSize(gameIds.size());
-            gameService
-                    .getGames(gameIds, scrollable, principal, blockedUserContext)
-                    .getContent()
-                    .forEach(g -> gameCache.put(g.getId(), conversionService.convert(g, GameGraphQLDto.class)));
-        }
+        Map<Long, GameGraphQLDto> gameCache = gameGraphQLDtoFactory.createMap(gameService
+                .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal, blockedUserContext)
+                .getContent());
 
         Map<GameInvitationGraphQLDto, GameGraphQLDto> result = new HashMap<>();
         for (GameInvitationGraphQLDto inv : invitations) {

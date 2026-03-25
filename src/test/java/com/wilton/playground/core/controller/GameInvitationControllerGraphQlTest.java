@@ -17,10 +17,9 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameInvitationGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
-import com.wilton.playground.core.domain.sport.BasketballFormat;
-import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -66,6 +65,9 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     // =========================================================================
     // Helpers
@@ -130,11 +132,8 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     private void stubGameQuery(Long gameId, PlaygroundPrincipal principal, GameGraphQLDto gameDto) {
         Game game = buildGame(gameId);
-        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
-        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameService.getGameStrict(eq(gameId), eq(principal))).thenReturn(game);
-        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameMemberService.getMembersByGameIds(any(), eq(principal.id()))).thenReturn(Map.of());
     }
 

@@ -13,10 +13,9 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
-import com.wilton.playground.core.domain.sport.BasketballFormat;
-import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMemberService;
@@ -47,6 +46,9 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameMetadataService gameMetadataService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
@@ -91,11 +93,8 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<GameMember> membersWindow = Window.from(List.of(member), ScrollPosition::offset, false);
 
-        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
-        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
-        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameMemberService.getMembers(eq(1L), any(Scrollable.class))).thenReturn(membersWindow);
         when(gameMemberService.getMembersByGameIds(any(), eq("user-1"))).thenReturn(Map.of());
 
@@ -150,11 +149,8 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setResultsFinalized(false);
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
 
-        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
-        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
-        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameMemberService.getMembersByGameIds(any(), eq("user-1"))).thenReturn(Map.of(1L, GameRole.OWNER));
 
         graphQlTester

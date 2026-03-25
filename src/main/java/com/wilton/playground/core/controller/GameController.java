@@ -34,6 +34,7 @@ import com.wilton.playground.core.controller.dto.sport.football.FootballGameMeta
 import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballGameMetadataGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BaseballGameMetadata;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
@@ -86,6 +87,7 @@ public class GameController {
     private final GameMetadataService gameMetadataService;
     private final FollowingActivityFeedService followingActivityFeedService;
     private final ConversionService conversionService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
     public GameController(
@@ -93,12 +95,14 @@ public class GameController {
             GameLifecycleService gameLifecycleService,
             GameMetadataService gameMetadataService,
             FollowingActivityFeedService followingActivityFeedService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameService = gameService;
         this.gameLifecycleService = gameLifecycleService;
         this.gameMetadataService = gameMetadataService;
         this.followingActivityFeedService = followingActivityFeedService;
         this.conversionService = conversionService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
     @QueryMapping
@@ -107,7 +111,7 @@ public class GameController {
             principal = SecurityUtil.getAnonymousUser();
         }
         Game game = gameService.getGameStrict(id, principal);
-        return toGameGraphQLDto(game);
+        return gameGraphQLDtoFactory.create(game);
     }
 
     @QueryMapping
@@ -144,16 +148,18 @@ public class GameController {
                 .collect(Collectors.toMap(Game::getId, Function.identity()));
 
         // 4. Map back preserving cursor order — filter out games not found
+        List<Game> loadedGames = gameById.values().stream().toList();
+        Map<Long, GameGraphQLDto> dtoById = gameGraphQLDtoFactory.createMap(loadedGames);
+
         List<GameSearchResult> searchContent = searchWindow.getContent();
         List<GameGraphQLDto> orderedDtos = new ArrayList<>();
         List<Integer> keptIndices = new ArrayList<>();
         for (int i = 0; i < searchContent.size(); i++) {
             GameSearchResult result = searchContent.get(i);
-            Game game = gameById.get(result.id());
-            if (game == null) {
+            GameGraphQLDto dto = dtoById.get(result.id());
+            if (dto == null) {
                 continue;
             }
-            GameGraphQLDto dto = toGameGraphQLDto(game);
             dto.setDistance(result.distance());
             orderedDtos.add(dto);
             keptIndices.add(i);
@@ -178,7 +184,7 @@ public class GameController {
             @Argument CreateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Game game = gameService.createGame(conversionService.convert(input, CreateGameRequest.class), principal);
-            return new CreateGameResponseGraphQLDto(toGameGraphQLDto(game));
+            return new CreateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (IllegalArgumentException e) {
             return new InvalidSportConfigError(e.getMessage());
         }
@@ -190,7 +196,7 @@ public class GameController {
             @Argument UpdateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Game game = gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), principal);
-            return new UpdateGameResponseGraphQLDto(toGameGraphQLDto(game));
+            return new UpdateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (IllegalArgumentException e) {
@@ -277,7 +283,7 @@ public class GameController {
         try {
             Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
             Game game = gameLifecycleService.startGame(input.id(), startDate, principal);
-            return new StartGameResponseGraphQLDto(toGameGraphQLDto(game));
+            return new StartGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidGameStatusTransitionException e) {
@@ -292,7 +298,7 @@ public class GameController {
         try {
             Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
             Game game = gameLifecycleService.endGame(input.id(), endDate, principal);
-            return new EndGameResponseGraphQLDto(toGameGraphQLDto(game));
+            return new EndGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidGameStatusTransitionException e) {
@@ -307,7 +313,7 @@ public class GameController {
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         try {
             Game game = gameLifecycleService.finalizeGameResults(input.id(), playgroundPrincipal);
-            return new FinalizeGameResultsResponseGraphQLDto(toGameGraphQLDto(game));
+            return new FinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         }
@@ -320,19 +326,9 @@ public class GameController {
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
         try {
             Game game = gameLifecycleService.unfinalizeGameResults(input.id(), playgroundPrincipal);
-            return new UnfinalizeGameResultsResponseGraphQLDto(toGameGraphQLDto(game));
+            return new UnfinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         }
-    }
-
-    /**
-     * Converts a Game entity to a GameGraphQLDto, populating the participationType
-     * from the game metadata service.
-     */
-    private GameGraphQLDto toGameGraphQLDto(Game game) {
-        GameGraphQLDto dto = conversionService.convert(game, GameGraphQLDto.class);
-        dto.setParticipationType(gameMetadataService.getGameMetadata(game).getParticipationType());
-        return dto;
     }
 }

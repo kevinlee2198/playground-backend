@@ -9,16 +9,13 @@ import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.sport.BasketballFormat;
-import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
-import com.wilton.playground.core.service.GameMetadataService;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
-import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -30,10 +27,7 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
     private FollowingActivityFeedService feedService;
 
     @MockitoBean
-    private GameMetadataService gameMetadataService;
-
-    @MockitoBean
-    private ConversionService conversionService;
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     // =========================================================================
     // Query: followingActivityFeed
@@ -57,14 +51,10 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setStartDate(Instant.parse("2026-03-15T18:00:00Z"));
         dto.setParticipationType(ParticipationType.TEAM);
 
-        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
-        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
-
         Window<Game> gameWindow = Window.from(List.of(game), ScrollPosition::offset, false);
 
         when(feedService.getFollowingActivityFeed(any(), any())).thenReturn(gameWindow);
-        when(conversionService.convert(eq(game), eq(GameGraphQLDto.class))).thenReturn(dto);
-        when(gameMetadataService.getGameMetadata(eq(game))).thenReturn(mockMetadata);
+        when(gameGraphQLDtoFactory.create(eq(game))).thenReturn(dto);
 
         graphQlTester
                 .document("""

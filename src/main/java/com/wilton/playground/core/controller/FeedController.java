@@ -3,11 +3,10 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
-import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -22,17 +21,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class FeedController {
 
     private final FollowingActivityFeedService feedService;
-    private final GameMetadataService gameMetadataService;
-    private final ConversionService conversionService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
-    public FeedController(
-            FollowingActivityFeedService feedService,
-            GameMetadataService gameMetadataService,
-            ConversionService conversionService) {
+    public FeedController(FollowingActivityFeedService feedService, GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.feedService = feedService;
-        this.gameMetadataService = gameMetadataService;
-        this.conversionService = conversionService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -45,11 +39,6 @@ public class FeedController {
 
         return feedService
                 .getFollowingActivityFeed(new Scrollable(position, limit, Sort.unsorted()), principal)
-                .map(game -> {
-                    GameGraphQLDto dto = conversionService.convert(game, GameGraphQLDto.class);
-                    dto.setParticipationType(
-                            gameMetadataService.getGameMetadata(game).getParticipationType());
-                    return dto;
-                });
+                .map(gameGraphQLDtoFactory::create);
     }
 }

@@ -7,7 +7,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
-import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreFilterInputGraphQLDto;
@@ -52,9 +52,9 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
             BasketballBoxScoreService basketballBoxScoreService,
             PlayerService playerService,
             GameService gameService,
-            GameMetadataService gameMetadataService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory,
             ConversionService conversionService) {
-        super(playerService, gameService, gameMetadataService, conversionService);
+        super(playerService, gameService, gameGraphQLDtoFactory, conversionService);
         this.basketballBoxScoreService = basketballBoxScoreService;
     }
 

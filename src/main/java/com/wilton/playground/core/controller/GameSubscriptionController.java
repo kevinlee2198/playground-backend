@@ -11,6 +11,7 @@ import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEvent
 import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -47,6 +48,7 @@ public class GameSubscriptionController {
     private final GameParticipantService gameParticipantService;
     private final BasketballBoxScoreService basketballBoxScoreService;
     private final ConversionService conversionService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
     public GameSubscriptionController(
@@ -54,12 +56,14 @@ public class GameSubscriptionController {
             GameService gameService,
             GameParticipantService gameParticipantService,
             BasketballBoxScoreService basketballBoxScoreService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameEventPublisher = gameEventPublisher;
         this.gameService = gameService;
         this.gameParticipantService = gameParticipantService;
         this.basketballBoxScoreService = basketballBoxScoreService;
         this.conversionService = conversionService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -87,11 +91,9 @@ public class GameSubscriptionController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, GameGraphQLDto> gameCache = gameService
+        Map<Long, GameGraphQLDto> gameCache = gameGraphQLDtoFactory.createMap(gameService
                 .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal, blockedUserContext)
-                .getContent()
-                .stream()
-                .collect(Collectors.toMap(Game::getId, game -> conversionService.convert(game, GameGraphQLDto.class)));
+                .getContent());
 
         // Use HashMap — Collectors.toMap throws NPE on null values
         Map<GameSubscriptionEventGraphQLDto, GameGraphQLDto> result = new HashMap<>();

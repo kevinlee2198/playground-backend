@@ -7,9 +7,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
@@ -39,7 +41,7 @@ class AbstractStatisticControllerTest {
     private GameService gameService;
 
     @Mock
-    private GameMetadataService gameMetadataService;
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Mock
     private ConversionService conversionService;
@@ -52,7 +54,7 @@ class AbstractStatisticControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new TestStatisticController(playerService, gameService, gameMetadataService, conversionService);
+        controller = new TestStatisticController(playerService, gameService, gameGraphQLDtoFactory, conversionService);
     }
 
     @Nested
@@ -122,6 +124,72 @@ class AbstractStatisticControllerTest {
         }
     }
 
+    @Nested
+    class BatchMapGame {
+
+        @Test
+        void gamesAreMappedCorrectlyFromFactory() {
+            PlaygroundPrincipal principal = createPrincipal("viewer");
+            TestStatisticDto scoreDto = new TestStatisticDto(1L, 10L);
+
+            GameGraphQLDto gameDto = new GameGraphQLDto();
+            gameDto.setId(10L);
+
+            Game game = new Game();
+            game.setId(10L);
+
+            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any()))
+                    .thenReturn(Window.from(List.of(game), i -> ScrollPosition.offset(), false));
+            when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(10L, gameDto));
+
+            Map<TestStatisticDto, GameGraphQLDto> result =
+                    controller.exposedBatchMapGame(List.of(scoreDto), principal, null);
+
+            assertNotNull(result.get(scoreDto));
+            assertEquals(10L, result.get(scoreDto).getId());
+        }
+
+        @Test
+        void missingGame_mappedToNull() {
+            PlaygroundPrincipal principal = createPrincipal("viewer");
+            TestStatisticDto scoreDto = new TestStatisticDto(1L, 99L);
+
+            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any()))
+                    .thenReturn(Window.from(List.of(), i -> ScrollPosition.offset(), false));
+            when(gameGraphQLDtoFactory.createMap(List.of())).thenReturn(Map.of());
+
+            Map<TestStatisticDto, GameGraphQLDto> result =
+                    controller.exposedBatchMapGame(List.of(scoreDto), principal, null);
+
+            assertNull(result.get(scoreDto));
+        }
+
+        @Test
+        void multipleScoreDtosForSameGame_allMapped() {
+            PlaygroundPrincipal principal = createPrincipal("viewer");
+            TestStatisticDto scoreDto1 = new TestStatisticDto(1L, 10L);
+            TestStatisticDto scoreDto2 = new TestStatisticDto(2L, 10L);
+
+            GameGraphQLDto gameDto = new GameGraphQLDto();
+            gameDto.setId(10L);
+
+            Game game = new Game();
+            game.setId(10L);
+
+            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any()))
+                    .thenReturn(Window.from(List.of(game), i -> ScrollPosition.offset(), false));
+            when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(10L, gameDto));
+
+            Map<TestStatisticDto, GameGraphQLDto> result =
+                    controller.exposedBatchMapGame(List.of(scoreDto1, scoreDto2), principal, null);
+
+            assertNotNull(result.get(scoreDto1));
+            assertNotNull(result.get(scoreDto2));
+            assertEquals(10L, result.get(scoreDto1).getId());
+            assertEquals(10L, result.get(scoreDto2).getId());
+        }
+    }
+
     private PlaygroundPrincipal createPrincipal(String userId) {
         return new PlaygroundPrincipal(
                 userId,
@@ -152,14 +220,19 @@ class AbstractStatisticControllerTest {
         TestStatisticController(
                 PlayerService playerService,
                 GameService gameService,
-                GameMetadataService gameMetadataService,
+                GameGraphQLDtoFactory gameGraphQLDtoFactory,
                 ConversionService conversionService) {
-            super(playerService, gameService, gameMetadataService, conversionService);
+            super(playerService, gameService, gameGraphQLDtoFactory, conversionService);
         }
 
         <T extends AbstractStatisticGraphQLDto> Map<T, PlayerGraphQLDto> exposedBatchMapPlayer(
                 List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
             return batchMapPlayer(scoreDtos, principal, blockedUserContext);
+        }
+
+        <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> exposedBatchMapGame(
+                List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+            return batchMapGame(scoreDtos, principal, blockedUserContext);
         }
     }
 

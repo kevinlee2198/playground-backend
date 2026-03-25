@@ -5,9 +5,9 @@ import com.wilton.playground.common.api.SortInputGraphQLDto;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
@@ -26,17 +26,17 @@ import org.springframework.data.domain.Window;
 public abstract class AbstractStatisticController {
     protected final PlayerService playerService;
     protected final GameService gameService;
-    protected final GameMetadataService gameMetadataService;
+    protected final GameGraphQLDtoFactory gameGraphQLDtoFactory;
     protected final ConversionService conversionService;
 
     protected AbstractStatisticController(
             PlayerService playerService,
             GameService gameService,
-            GameMetadataService gameMetadataService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory,
             ConversionService conversionService) {
         this.playerService = playerService;
         this.gameService = gameService;
-        this.gameMetadataService = gameMetadataService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
         this.conversionService = conversionService;
     }
 
@@ -99,13 +99,11 @@ public abstract class AbstractStatisticController {
         boolean hasNext;
         do {
             Window<Game> window = gameService.getGames(gameIds, scrollable, principal, blockedUserContext);
-            for (Game game : window) {
-                GameGraphQLDto gameGraphQLDto = conversionService.convert(game, GameGraphQLDto.class);
-                gameGraphQLDto.setParticipationType(
-                        gameMetadataService.getGameMetadata(game).getParticipationType());
-                List<T> dtos = gameIdToScoreDto.get(game.getId());
+            Map<Long, GameGraphQLDto> dtoByGameId = gameGraphQLDtoFactory.createMap(window.getContent());
+            for (Map.Entry<Long, GameGraphQLDto> entry : dtoByGameId.entrySet()) {
+                List<T> dtos = gameIdToScoreDto.get(entry.getKey());
                 if (dtos != null) {
-                    dtos.forEach(scoreDto -> response.put(scoreDto, gameGraphQLDto));
+                    dtos.forEach(scoreDto -> response.put(scoreDto, entry.getValue()));
                 }
             }
 
