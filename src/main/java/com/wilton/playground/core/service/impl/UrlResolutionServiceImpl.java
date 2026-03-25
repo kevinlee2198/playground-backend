@@ -496,7 +496,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         try {
             @SuppressWarnings("unchecked")
             Map<String, Object> oEmbedResponse =
-                    restClient.get().uri(oEmbedUrl).retrieve().body(Map.class);
+                    restClient.get().uri(URI.create(oEmbedUrl)).retrieve().body(Map.class);
 
             if (oEmbedResponse == null) {
                 log.warn("oEmbed returned null for URL: {}", url);
@@ -525,7 +525,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         try {
             @SuppressWarnings("unchecked")
             Map<String, Object> oEmbedResponse =
-                    restClient.get().uri(oEmbedUrl).retrieve().body(Map.class);
+                    restClient.get().uri(URI.create(oEmbedUrl)).retrieve().body(Map.class);
 
             if (oEmbedResponse == null) {
                 return null;

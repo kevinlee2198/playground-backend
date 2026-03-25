@@ -116,7 +116,9 @@ public class GameSubscriptionController {
     public TeamInstanceGraphQLDto teamInstance(
             TeamRosterUpdatedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
         TeamInstance teamInstance = gameParticipantService.getTeamInstanceStrict(event.teamInstanceId(), principal);
-        return conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+        dto.setSportType(teamInstance.getGame().getSportType());
+        return dto;
     }
 
     @SchemaMapping(typeName = "BoxScoreSavedEvent", field = "basketballBoxScores")
@@ -137,11 +139,16 @@ public class GameSubscriptionController {
     private Object resolveParticipant(Long participantId, ParticipationType type, PlaygroundPrincipal principal) {
         if (type == ParticipationType.TEAM) {
             TeamInstance teamInstance = gameParticipantService.getTeamInstanceStrict(participantId, principal);
-            return conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(teamInstance.getGame().getSportType());
+            return dto;
         } else {
             IndividualParticipant participant =
                     gameParticipantService.getIndividualParticipantStrict(participantId, principal);
-            return conversionService.convert(participant, IndividualParticipantGraphQLDto.class);
+            IndividualParticipantGraphQLDto dto =
+                    conversionService.convert(participant, IndividualParticipantGraphQLDto.class);
+            dto.setSportType(participant.getGame().getSportType());
+            return dto;
         }
     }
 }
