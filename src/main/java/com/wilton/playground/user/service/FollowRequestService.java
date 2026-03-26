@@ -27,6 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FollowRequestService {
 
+    public sealed interface CreateFollowRequestResult {
+        record RequestCreated(FollowRequest followRequest) implements CreateFollowRequestResult {}
+
+        record InstantFollowCreated(Follow follow) implements CreateFollowRequestResult {}
+    }
+
     private static final Logger log = LoggerFactory.getLogger(FollowRequestService.class);
 
     private final FollowRequestRepository followRequestRepository;
@@ -35,12 +41,6 @@ public class FollowRequestService {
     private final UserBlockRepository userBlockRepository;
     private final NotificationPublisher notificationPublisher;
     private final NotificationRepository notificationRepository;
-
-    public sealed interface CreateFollowRequestResult {
-        record RequestCreated(FollowRequest followRequest) implements CreateFollowRequestResult {}
-
-        record InstantFollowCreated(Follow follow) implements CreateFollowRequestResult {}
-    }
 
     @Autowired
     public FollowRequestService(

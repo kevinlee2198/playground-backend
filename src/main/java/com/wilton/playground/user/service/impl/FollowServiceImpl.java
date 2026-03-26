@@ -18,6 +18,7 @@ import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.FollowRequestService;
+import com.wilton.playground.user.service.FollowRequestService.CreateFollowRequestResult;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
@@ -100,12 +101,10 @@ public class FollowServiceImpl implements FollowService {
                 return new FollowUserResult.RequestAlreadyExists(existingRequest.get());
             }
 
-            FollowRequestService.CreateFollowRequestResult createResult =
-                    followRequestService.create(principalUser, targetUser);
+            CreateFollowRequestResult createResult = followRequestService.create(principalUser, targetUser);
             return switch (createResult) {
-                case FollowRequestService.CreateFollowRequestResult.RequestCreated(var request) ->
-                    new FollowUserResult.RequestSent(request);
-                case FollowRequestService.CreateFollowRequestResult.InstantFollowCreated(var follow) ->
+                case CreateFollowRequestResult.RequestCreated(var request) -> new FollowUserResult.RequestSent(request);
+                case CreateFollowRequestResult.InstantFollowCreated(var follow) ->
                     new FollowUserResult.InstantFollow(follow);
             };
         }
