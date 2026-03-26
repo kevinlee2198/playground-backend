@@ -82,6 +82,8 @@ import com.wilton.playground.statistic.controller.converter.VolleyballStatistics
 import com.wilton.playground.user.controller.converter.FollowToFollowGraphQLDto;
 import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
 import com.wilton.playground.user.controller.converter.UpdateUserInputGraphQLDtoToUpdateUserRequest;
+import com.wilton.playground.user.controller.converter.UpdateUserPreferencesInputGraphQLDtoToUpdateUserPreferencesRequest;
+import com.wilton.playground.user.controller.converter.UserPreferencesToUserPreferencesGraphQLDto;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -186,6 +188,8 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest());
         registry.addConverter(new UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest());
         registry.addConverter(new UpdateUserInputGraphQLDtoToUpdateUserRequest());
+        registry.addConverter(new UpdateUserPreferencesInputGraphQLDtoToUpdateUserPreferencesRequest());
+        registry.addConverter(new UserPreferencesToUserPreferencesGraphQLDto());
         registry.addConverter(new VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto());
         registry.addConverter(new VolleyballSetScoreToVolleyballSetScoreGraphQLDto());
         registry.addConverter(new VolleyballStatisticsToVolleyballStatisticsGraphQLDto());
