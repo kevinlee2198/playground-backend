@@ -25,6 +25,8 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Chat Room Management](#chat-room-management)
   - [Chat Messages](#chat-messages)
   - [Direct Messages vs Group Chats](#direct-messages-vs-group-chats)
+- [User Preferences](#user-preferences)
+  - [Profile Visibility](#profile-visibility)
 - [Follows](#follows)
 - [Blocking](#blocking)
   - [What Happens When You Block](#what-happens-when-you-block)
@@ -312,6 +314,46 @@ When results are finalized (`resultsFinalized == true`):
 
 ---
 
+## User Preferences
+
+User preferences are **auto-created** when a user is first provisioned — there is no `createUserPreferences` mutation. Every user always has exactly one preferences record.
+
+| Operation | Who Can Do It | GraphQL |
+|---|---|---|
+| Read (own) | Any authenticated user | `me { preferences { ... } }` |
+| Update (own) | Any authenticated user | `updateUserPreferences` |
+
+Preferences are strictly self-owned — a user can only read and update their own preferences. There is no way to query another user's preferences. Authorization is enforced via `@PreAuthorize("isAuthenticated()")` and `principal.id()` scoping in the controller.
+
+`updateUserPreferences` uses partial update semantics — only fields included in the input are changed. Omitted fields retain their current values. Sending `null` for any field is rejected (`IllegalArgumentException`).
+
+### Profile Visibility
+
+The `profileVisibility` preference controls who can see a user's profile when queried by other users.
+
+| Value | Behavior |
+|---|---|
+| `PUBLIC` (default) | Anyone can see the profile, including anonymous users |
+| `PRIVATE` | Only the user themselves and their followers can see the profile |
+
+**Enforcement scope:** Profile visibility is enforced in the `user(input)` query only. It is **not** enforced in `searchUsers`, `@BatchMapping` resolvers, or nested user fields on games/teams. Private users can still be discovered through search results and seen in game contexts.
+
+**Enforcement logic in `user(input)` query:**
+1. If the viewer is the target user → always visible
+2. If the target user's `profileVisibility` is `PUBLIC` → visible
+3. If the target user's `profileVisibility` is `PRIVATE`:
+   - Anonymous viewers → `null` (hidden)
+   - Authenticated non-followers → `null` (hidden)
+   - Authenticated followers → visible
+
+**Interaction with blocking:** The blocked-user check runs before the visibility check. If user A has blocked user B, `user(input)` returns `null` for B regardless of A's visibility setting.
+
+**Frontend guidance:**
+- When `user(input)` returns `null`, the profile is either blocked or private — the frontend should show a generic "profile unavailable" message (do not distinguish between blocked and private)
+- The `me { preferences { profileVisibility } }` query tells the current user their own visibility setting for the settings UI
+
+---
+
 ## Follows
 
 The follow model is unidirectional and instant — no approval required. Following someone is a one-way action. When two users each follow the other, they are considered **mutual follows** (implicit, not a separate relationship state).
@@ -373,6 +415,7 @@ This section documents the **exact behavior** for every query and nested field w
 - **Behavior:** Returns **`null`** — the user profile is completely hidden
 - This is a social content query (direct profile lookup), so the blocked user is invisible
 - Anonymous (unauthenticated) users see the full user — blocking only applies to authenticated viewers
+- **Note:** Profile visibility (`PRIVATE`) is also checked after the blocking check — see [Profile Visibility](#profile-visibility)
 
 **`searchUsers(query)`** — User search
 - **Behavior:** **Blocked users are completely excluded** from search results (database-level filter).
@@ -514,7 +557,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 |---|---|
 | `player(id)` | **Hidden** — returns `null` for blocked players |
 | `me { player }` | **Unaffected** — always returns your own full player |
-| `user(id)` / `user(username)` | **Hidden** — returns `null` for blocked users |
+| `user(id)` / `user(username)` | **Hidden** — returns `null` for blocked users. Also `null` for PRIVATE profiles when viewer is not a follower (see [Profile Visibility](#profile-visibility)) |
 | `searchUsers` | **Hidden** — blocked users excluded from results |
 | `game(id)` | **Unaffected** — always returns the game |
 | `games(...)` | **Unaffected** — all matching games returned |
