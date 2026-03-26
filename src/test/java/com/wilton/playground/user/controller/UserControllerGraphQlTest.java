@@ -11,6 +11,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
@@ -22,7 +23,7 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest(UserController.class)
+@GraphQlTest({UserController.class, UserPreferencesController.class})
 class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
@@ -40,10 +41,15 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private FollowRepository followRepository;
 
+    @MockitoBean
+    private UserPreferencesRepository userPreferencesRepository;
+
     private void stubPublicVisibility(String userId) {
         UserPreferences prefs = new UserPreferences();
         prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
         when(userPreferencesService.getByUserId(userId)).thenReturn(prefs);
+        when(userPreferencesService.isProfileVisibleTo(eq(prefs), any(), eq(userId)))
+                .thenReturn(true);
     }
 
     // =========================================================================
@@ -176,6 +182,73 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                           }
                         }
                         """).execute().path("user").valueIsNull();
+    }
+
+    // =========================================================================
+    // Query: user (PRIVATE profile)
+    // =========================================================================
+
+    @Test
+    void user_privateProfile_returnsPartialUser() {
+        var principal = createPrincipal("viewer-4");
+        setAuthentication(principal);
+
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId("private-user");
+        user.setUsername("privateuser");
+
+        UserGraphQLDto dto = new UserGraphQLDto();
+        dto.setId("private-user");
+        dto.setUsername("privateuser");
+        dto.setDisplayName("Private Person");
+        dto.setFirstName("Private");
+        dto.setLastName("Person");
+        dto.setBiography("A private biography");
+
+        UserPreferences privatePrefs = new UserPreferences();
+        privatePrefs.setProfileVisibility(ProfileVisibility.PRIVATE);
+
+        PlaygroundUser prefUser = new PlaygroundUser();
+        prefUser.setId("private-user");
+        privatePrefs.setPlaygroundUser(prefUser);
+
+        when(playgroundUserService.getUserStrict(eq("private-user"), any())).thenReturn(user);
+        when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
+        when(userPreferencesService.getByUserId("private-user")).thenReturn(privatePrefs);
+        when(userPreferencesService.isProfileVisibleTo(eq(privatePrefs), any(), eq("private-user")))
+                .thenReturn(false);
+        when(userPreferencesRepository.findByPlaygroundUserIdIn(any())).thenReturn(List.of(privatePrefs));
+        stubNoBlockedUsers("viewer-4");
+
+        graphQlTester
+                .document("""
+                        query {
+                          user(input: { id: "private-user" }) {
+                            username
+                            displayName
+                            profileVisibility
+                            firstName
+                            lastName
+                            biography
+                          }
+                        }
+                        """)
+                .execute()
+                .path("user.username")
+                .entity(String.class)
+                .isEqualTo("privateuser")
+                .path("user.displayName")
+                .entity(String.class)
+                .isEqualTo("Private Person")
+                .path("user.profileVisibility")
+                .entity(String.class)
+                .isEqualTo("PRIVATE")
+                .path("user.firstName")
+                .valueIsNull()
+                .path("user.lastName")
+                .valueIsNull()
+                .path("user.biography")
+                .valueIsNull();
     }
 
     // =========================================================================

@@ -17,6 +17,7 @@ import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
@@ -58,6 +59,9 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private FollowRepository followRepository;
+
+    @MockitoBean
+    private UserPreferencesRepository userPreferencesRepository;
 
     // =========================================================================
     // Helpers

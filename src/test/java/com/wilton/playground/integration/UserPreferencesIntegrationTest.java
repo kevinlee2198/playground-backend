@@ -66,6 +66,7 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
 
         private static final String TARGET_USER_ID = "vis-target";
         private static final String TARGET_USERNAME = "vis-target";
+        private static final String TARGET_DISPLAY_NAME = TARGET_USERNAME;
         private static final String VIEWER_USER_ID = "vis-viewer";
 
         private void setTargetProfilePrivate(HttpGraphQlTester targetTester) {
@@ -116,13 +117,35 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID);
             provisionUser(viewerTester);
 
-            viewerTester.document("""
+            viewerTester
+                    .document("""
                             query {
                               user(input: { username: "vis-target" }) {
-                                id
+                                profileVisibility
+                                username
+                                displayName
+                                firstName
+                                lastName
+                                biography
                               }
                             }
-                            """).execute().path("user").valueIsNull();
+                            """)
+                    .execute()
+                    .path("user.profileVisibility")
+                    .entity(String.class)
+                    .isEqualTo("PRIVATE")
+                    .path("user.username")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USERNAME)
+                    .path("user.displayName")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_DISPLAY_NAME)
+                    .path("user.firstName")
+                    .valueIsNull()
+                    .path("user.lastName")
+                    .valueIsNull()
+                    .path("user.biography")
+                    .valueIsNull();
         }
 
         @Test
@@ -182,6 +205,233 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .path("user.id")
                     .entity(String.class)
                     .isEqualTo(TARGET_USER_ID);
+        }
+
+        @Test
+        void followerCanSeeFullProfile() {
+            HttpGraphQlTester targetTester =
+                    authenticatedTester(TARGET_USER_ID + "-follower", TARGET_USERNAME + "-follower");
+            provisionUser(targetTester);
+            setTargetProfilePrivate(targetTester);
+
+            HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID + "-follower");
+            provisionUser(viewerTester);
+
+            // Viewer follows target
+            viewerTester
+                    .document("""
+                            mutation {
+                              followUser(input: { userId: "%s" }) {
+                                ... on FollowUserResponse {
+                                  user { id }
+                                }
+                              }
+                            }
+                            """.formatted(TARGET_USER_ID + "-follower"))
+                    .execute()
+                    .path("followUser.user.id")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USER_ID + "-follower");
+
+            // Full profile is visible to follower
+            viewerTester
+                    .document("""
+                            query {
+                              user(input: { id: "%s" }) {
+                                profileVisibility
+                                firstName
+                                lastName
+                              }
+                            }
+                            """.formatted(TARGET_USER_ID + "-follower"))
+                    .execute()
+                    .path("user.profileVisibility")
+                    .entity(String.class)
+                    .isEqualTo("PRIVATE")
+                    .path("user.firstName")
+                    .entity(String.class)
+                    .isEqualTo("Test")
+                    .path("user.lastName")
+                    .entity(String.class)
+                    .isEqualTo("User");
+        }
+
+        @Test
+        void searchUsers_privateProfile_returnsPartialUser() {
+            HttpGraphQlTester targetTester =
+                    authenticatedTester(TARGET_USER_ID + "-search", TARGET_USERNAME + "-search");
+            provisionUser(targetTester);
+            setTargetProfilePrivate(targetTester);
+
+            HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID + "-search");
+            provisionUser(viewerTester);
+
+            viewerTester
+                    .document("""
+                            query {
+                              searchUsers(input: { query: "%s" }, first: 10) {
+                                edges {
+                                  node {
+                                    username
+                                    displayName
+                                    firstName
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(TARGET_USERNAME + "-search"))
+                    .execute()
+                    .path("searchUsers.edges")
+                    .entityList(Object.class)
+                    .hasSize(1)
+                    .path("searchUsers.edges[0].node.username")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USERNAME + "-search")
+                    .path("searchUsers.edges[0].node.displayName")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USERNAME + "-search")
+                    .path("searchUsers.edges[0].node.firstName")
+                    .valueIsNull();
+        }
+
+        @Test
+        void batchResolver_privateProfile_returnsPartialUser() {
+            String privateUserId = VIEWER_USER_ID + "-batch";
+            HttpGraphQlTester ownerTester = authenticatedTester(TARGET_USER_ID + "-batch");
+            provisionUser(ownerTester);
+
+            HttpGraphQlTester privateTester = authenticatedTester(privateUserId, privateUserId);
+            provisionUser(privateTester);
+
+            // Set the editor's profile to PRIVATE
+            privateTester
+                    .document("""
+                            mutation {
+                              updateUserPreferences(input: { profileVisibility: PRIVATE }) {
+                                ... on UpdateUserPreferencesResponse {
+                                  preferences { profileVisibility }
+                                }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("updateUserPreferences.preferences.profileVisibility")
+                    .entity(String.class)
+                    .isEqualTo("PRIVATE");
+
+            // Create a game and add the private user as editor
+            String gameId = createTennisSinglesGameAndGetId(ownerTester);
+            ownerTester
+                    .document("""
+                            mutation {
+                              addGameEditor(input: { gameId: %s, userId: "%s" }) {
+                                ... on AddGameEditorResponse {
+                                  gameMember { id }
+                                }
+                              }
+                            }
+                            """.formatted(gameId, privateUserId))
+                    .execute()
+                    .path("addGameEditor.gameMember.id")
+                    .hasValue();
+
+            // Owner queries game members — the private editor appears as partial User
+            // Owner is edges[0], editor (private) is edges[1] (members ordered by creation)
+            ownerTester
+                    .document("""
+                            query {
+                              game(id: %s) {
+                                members(first: 10) {
+                                  edges {
+                                    node {
+                                      user {
+                                        id
+                                        displayName
+                                        firstName
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(gameId))
+                    .execute()
+                    .path("game.members.edges[1].node.user.id")
+                    .entity(String.class)
+                    .isEqualTo(privateUserId)
+                    .path("game.members.edges[1].node.user.displayName")
+                    .entity(String.class)
+                    .isEqualTo(privateUserId)
+                    .path("game.members.edges[1].node.user.firstName")
+                    .valueIsNull();
+        }
+
+        @Test
+        void followFollowerFollowing_privateProfile_returnsPartialUser() {
+            HttpGraphQlTester userATester = authenticatedTester(TARGET_USER_ID + "-fol", TARGET_USERNAME + "-fol");
+            provisionUser(userATester);
+            setTargetProfilePrivate(userATester);
+
+            HttpGraphQlTester userBTester = authenticatedTester(VIEWER_USER_ID + "-fol");
+            provisionUser(userBTester);
+
+            HttpGraphQlTester userCTester = authenticatedTester("vis-third-fol");
+            provisionUser(userCTester);
+
+            // User B follows user A
+            userBTester
+                    .document("""
+                            mutation {
+                              followUser(input: { userId: "%s" }) {
+                                ... on FollowUserResponse {
+                                  user { id }
+                                }
+                              }
+                            }
+                            """.formatted(TARGET_USER_ID + "-fol"))
+                    .execute()
+                    .path("followUser.user.id")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USER_ID + "-fol");
+
+            // User C queries followers of user A — user B should appear (as full user),
+            // and the following entry's "following" (user A) should appear as partial user
+            userCTester
+                    .document("""
+                            query {
+                              followers(userId: "%s", first: 10) {
+                                edges {
+                                  node {
+                                    follower {
+                                      id
+                                      displayName
+                                      firstName
+                                    }
+                                    following {
+                                      id
+                                      displayName
+                                      firstName
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(TARGET_USER_ID + "-fol"))
+                    .execute()
+                    .path("followers.edges")
+                    .entityList(Object.class)
+                    .hasSize(1)
+                    .path("followers.edges[0].node.follower.id")
+                    .entity(String.class)
+                    .isEqualTo(VIEWER_USER_ID + "-fol")
+                    .path("followers.edges[0].node.following.id")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USER_ID + "-fol")
+                    .path("followers.edges[0].node.following.displayName")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USERNAME + "-fol")
+                    .path("followers.edges[0].node.following.firstName")
+                    .valueIsNull();
         }
     }
 
