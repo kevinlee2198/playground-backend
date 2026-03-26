@@ -1,5 +1,7 @@
 package com.wilton.playground.notification.controller.converter;
 
+import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
@@ -31,6 +33,22 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 Object inviterId = source.getTokenMap().get("inviterId");
                 dto.setInviterId(inviterId != null ? inviterId.toString() : null);
                 dto.setInvitationId(((Number) source.getTokenMap().get("invitationId")).longValue());
+                yield dto;
+            }
+            case FOLLOW_REQUEST_RECEIVED -> {
+                FollowRequestReceivedNotificationGraphQLDto dto = new FollowRequestReceivedNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                Object requesterId = source.getTokenMap().get("requesterId");
+                dto.setRequesterId(requesterId != null ? requesterId.toString() : null);
+                Object requestId = source.getTokenMap().get("requestId");
+                dto.setRequestId(requestId != null ? ((Number) requestId).longValue() : null);
+                yield dto;
+            }
+            case FOLLOW_REQUEST_APPROVED -> {
+                FollowRequestApprovedNotificationGraphQLDto dto = new FollowRequestApprovedNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                Object approverId = source.getTokenMap().get("approverId");
+                dto.setApproverId(approverId != null ? approverId.toString() : null);
                 yield dto;
             }
         };

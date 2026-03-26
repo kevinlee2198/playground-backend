@@ -194,6 +194,12 @@ type Query {
     before: String
   ): NotificationConnection!
   """
+  Get follow requests for the current user.
+  INCOMING: requests others have sent to you. OUTGOING: requests you have sent.
+  Ordered by createdDate DESC. Use first/after.
+  """
+  followRequests(direction: FollowRequestDirection!, first: Int, after: String, last: Int, before: String): FollowRequestConnection!
+  """
   Get a chat room
   User must be authenticated.
   """
@@ -476,6 +482,18 @@ type Mutation {
   Unblock a user you previously blocked.
   """
   unblockUser(input: UnblockUserInput!): UnblockUserResult!
+  """
+  Approve a follow request. Only the target can approve.
+  """
+  approveFollowRequest(input: ApproveFollowRequestInput!): ApproveFollowRequestResult!
+  """
+  Decline a follow request. Only the target can decline. Silent — no notification sent.
+  """
+  declineFollowRequest(input: DeclineFollowRequestInput!): DeclineFollowRequestResult!
+  """
+  Cancel an outgoing follow request. Only the requester can cancel.
+  """
+  cancelFollowRequest(input: CancelFollowRequestInput!): CancelFollowRequestResult!
   """
   Read notifications for the current user
   """

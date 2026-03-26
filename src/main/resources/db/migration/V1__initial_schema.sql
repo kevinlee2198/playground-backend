@@ -16,6 +16,7 @@ CREATE SEQUENCE chat_message_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_room_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE follow_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE user_block_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE follow_request_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE team_instance_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE individual_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_media_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -285,6 +286,22 @@ CREATE TABLE follow
 
 CREATE UNIQUE INDEX follow_follower_following_ux ON follow (follower_id, following_id);
 CREATE INDEX follow_following_id_idx ON follow (following_id);
+
+CREATE TABLE follow_request
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('follow_request_seq'),
+    requester_id       TEXT NOT NULL,
+    target_id          TEXT NOT NULL,
+    created_date       TIMESTAMPTZ NOT NULL,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_follow_request_requester FOREIGN KEY (requester_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_follow_request_target FOREIGN KEY (target_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT chk_no_self_request CHECK (requester_id <> target_id)
+);
+
+CREATE UNIQUE INDEX follow_request_requester_target_ux ON follow_request (requester_id, target_id);
+CREATE INDEX follow_request_target_id_idx ON follow_request (target_id);
 
 CREATE TABLE user_block
 (
