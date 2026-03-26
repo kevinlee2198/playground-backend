@@ -31,6 +31,7 @@ CREATE SEQUENCE football_special_teams_stats_seq START WITH 1 INCREMENT BY 50 CA
 CREATE SEQUENCE baseball_batting_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE baseball_pitching_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE baseball_fielding_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE user_preferences_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 
 -- ===============================
@@ -300,6 +301,35 @@ CREATE TABLE user_block
 
 CREATE UNIQUE INDEX user_block_blocker_blocked_ux ON user_block (blocker_id, blocked_id);
 CREATE INDEX user_block_blocked_id_idx ON user_block (blocked_id);
+
+CREATE TABLE user_preferences
+(
+    id                     BIGINT PRIMARY KEY DEFAULT nextval('user_preferences_seq'),
+    user_id                TEXT         NOT NULL,
+    measurement_unit       VARCHAR(20)  NOT NULL DEFAULT 'METRIC',
+    notifications_enabled  BOOLEAN      NOT NULL DEFAULT TRUE,
+    email_digest_frequency VARCHAR(20)  NOT NULL DEFAULT 'WEEKLY',
+    profile_visibility     VARCHAR(20)  NOT NULL DEFAULT 'PUBLIC',
+    show_online_status     BOOLEAN      NOT NULL DEFAULT TRUE,
+    show_game_history      BOOLEAN      NOT NULL DEFAULT TRUE,
+    show_statistics        BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_by             TEXT,
+    last_modified_by       TEXT,
+    created_date           TIMESTAMPTZ,
+    last_modified_date     TIMESTAMPTZ,
+
+    CONSTRAINT user_preferences_user_uq UNIQUE (user_id),
+    CONSTRAINT fk_user_preferences_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
+);
+
+CREATE TABLE user_preferred_sport
+(
+    user_preferences_id BIGINT NOT NULL,
+    sport_type          TEXT   NOT NULL,
+
+    PRIMARY KEY (user_preferences_id, sport_type),
+    CONSTRAINT fk_user_preferred_sport_prefs FOREIGN KEY (user_preferences_id) REFERENCES user_preferences (id) ON DELETE CASCADE
+);
 
 
 CREATE TABLE team_instance

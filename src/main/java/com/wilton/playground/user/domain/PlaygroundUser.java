@@ -6,6 +6,7 @@ import com.wilton.playground.core.domain.Player;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
@@ -39,6 +40,9 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
 
     @OneToOne(mappedBy = "playgroundUser")
     private Player player;
+
+    @OneToOne(mappedBy = "playgroundUser", fetch = FetchType.LAZY)
+    private UserPreferences userPreferences;
 
     @NotNull
     @Column(name = "locale")
@@ -115,5 +119,13 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
 
     public void setLocale(Locale locale) {
         this.locale = locale;
+    }
+
+    public UserPreferences getUserPreferences() {
+        return userPreferences;
+    }
+
+    public void setUserPreferences(UserPreferences userPreferences) {
+        this.userPreferences = userPreferences;
     }
 }
