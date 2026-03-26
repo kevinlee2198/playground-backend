@@ -19,6 +19,7 @@ import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
@@ -127,7 +128,8 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
             UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
             Follow follow = buildFollow(10L, buildUser("user-1", "viewer"), targetUser);
 
-            when(followService.followUser(eq("user-2"), eq(principal))).thenReturn(follow);
+            when(followService.followUser(eq("user-2"), eq(principal)))
+                    .thenReturn(new FollowUserResult.InstantFollow(follow));
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
 
             graphQlTester

@@ -38,10 +38,14 @@ class UserPreferencesServiceTest {
     @Mock
     private FollowRepository followRepository;
 
+    @Mock
+    private FollowRequestService followRequestService;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        userPreferencesService = new UserPreferencesService(userPreferencesRepository, followRepository);
+        userPreferencesService =
+                new UserPreferencesService(userPreferencesRepository, followRepository, followRequestService);
     }
 
     private PlaygroundPrincipal principal(String id) {
