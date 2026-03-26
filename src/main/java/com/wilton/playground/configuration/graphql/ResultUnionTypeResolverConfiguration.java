@@ -50,6 +50,7 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("LivestreamHeartbeatResult", b -> b.typeResolver(resolver));
             // User unions
             wiringBuilder.type("UpdateUserResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateUserPreferencesResult", b -> b.typeResolver(resolver));
             // Follow unions
             wiringBuilder.type("FollowUserResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UnfollowUserResult", b -> b.typeResolver(resolver));
