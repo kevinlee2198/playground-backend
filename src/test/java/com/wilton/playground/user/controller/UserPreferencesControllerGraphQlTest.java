@@ -161,7 +161,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             updatedDto.setPreferredSports(List.of());
 
             when(conversionService.convert(any(), eq(UpdateUserPreferencesRequest.class)))
-                    .thenReturn(null);
+                    .thenReturn(new UpdateUserPreferencesRequest());
             when(userPreferencesService.updatePreferences(eq("user-1"), any())).thenReturn(updatedPrefs);
             when(conversionService.convert(updatedPrefs, UserPreferencesGraphQLDto.class))
                     .thenReturn(updatedDto);

@@ -1,6 +1,5 @@
 package com.wilton.playground.user.service;
 
-import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -44,7 +43,7 @@ public class UserPreferencesService {
         callIfNotOmittedRejectNull(request.getShowOnlineStatus(), preferences::setShowOnlineStatus, "showOnlineStatus");
         callIfNotOmittedRejectNull(request.getShowGameHistory(), preferences::setShowGameHistory, "showGameHistory");
         callIfNotOmittedRejectNull(request.getShowStatistics(), preferences::setShowStatistics, "showStatistics");
-        callIfNotOmitted(request.getPreferredSports(), preferences::setPreferredSports);
+        callIfNotOmittedRejectNull(request.getPreferredSports(), preferences::setPreferredSports, "preferredSports");
 
         return userPreferencesRepository.save(preferences);
     }
