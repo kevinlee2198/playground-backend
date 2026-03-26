@@ -9,6 +9,8 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
@@ -18,8 +20,11 @@ import com.wilton.playground.notification.controller.dto.ReadNotificationsRespon
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.controller.dto.FollowRequestGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.ArrayList;
@@ -53,6 +58,7 @@ public class NotificationController {
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
     private final GameInvitationService gameInvitationService;
     private final ConversionService conversionService;
+    private final FollowRequestRepository followRequestRepository;
 
     @Autowired
     public NotificationController(
@@ -61,13 +67,15 @@ public class NotificationController {
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             GameInvitationService gameInvitationService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            FollowRequestRepository followRequestRepository) {
         this.notificationService = notificationService;
         this.playgroundUserService = playgroundUserService;
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
         this.gameInvitationService = gameInvitationService;
         this.conversionService = conversionService;
+        this.followRequestRepository = followRequestRepository;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -244,6 +252,79 @@ public class NotificationController {
         Map<GameInvitationReceivedNotificationGraphQLDto, GameInvitationGraphQLDto> response = new HashMap<>();
         for (GameInvitationReceivedNotificationGraphQLDto notification : notifications) {
             response.put(notification, invitationCache.get(notification.getInvitationId()));
+        }
+        return response;
+    }
+
+    @BatchMapping(typeName = "FollowRequestReceivedNotification", field = "requester")
+    public Map<FollowRequestReceivedNotificationGraphQLDto, UserGraphQLDto> followRequestRequester(
+            List<FollowRequestReceivedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<String> requesterIds = notifications.stream()
+                .map(FollowRequestReceivedNotificationGraphQLDto::getRequesterId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, UserGraphQLDto> userCache = new HashMap<>();
+        if (!requesterIds.isEmpty()) {
+            var scrollable = Scrollable.ofSize(requesterIds.size());
+            Window<PlaygroundUser> users = playgroundUserService.getUsers(requesterIds, scrollable, principal);
+            for (PlaygroundUser user : users) {
+                userCache.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
+            }
+        }
+
+        Map<FollowRequestReceivedNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+        for (FollowRequestReceivedNotificationGraphQLDto notification : notifications) {
+            response.put(notification, userCache.get(notification.getRequesterId()));
+        }
+        return response;
+    }
+
+    @BatchMapping(typeName = "FollowRequestReceivedNotification", field = "followRequest")
+    public Map<FollowRequestReceivedNotificationGraphQLDto, FollowRequestGraphQLDto> followRequestOnNotification(
+            List<FollowRequestReceivedNotificationGraphQLDto> notifications) {
+        Set<Long> requestIds = notifications.stream()
+                .map(FollowRequestReceivedNotificationGraphQLDto::getRequestId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, FollowRequestGraphQLDto> requestCache = new HashMap<>();
+        if (!requestIds.isEmpty()) {
+            List<FollowRequest> requests = followRequestRepository.findAllById(requestIds);
+            for (FollowRequest req : requests) {
+                requestCache.put(req.getId(), conversionService.convert(req, FollowRequestGraphQLDto.class));
+            }
+        }
+
+        Map<FollowRequestReceivedNotificationGraphQLDto, FollowRequestGraphQLDto> response = new HashMap<>();
+        for (FollowRequestReceivedNotificationGraphQLDto notification : notifications) {
+            response.put(notification, requestCache.get(notification.getRequestId()));
+        }
+        return response;
+    }
+
+    @BatchMapping(typeName = "FollowRequestApprovedNotification", field = "approver")
+    public Map<FollowRequestApprovedNotificationGraphQLDto, UserGraphQLDto> followRequestApprover(
+            List<FollowRequestApprovedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<String> approverIds = notifications.stream()
+                .map(FollowRequestApprovedNotificationGraphQLDto::getApproverId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, UserGraphQLDto> userCache = new HashMap<>();
+        if (!approverIds.isEmpty()) {
+            var scrollable = Scrollable.ofSize(approverIds.size());
+            Window<PlaygroundUser> users = playgroundUserService.getUsers(approverIds, scrollable, principal);
+            for (PlaygroundUser user : users) {
+                userCache.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
+            }
+        }
+
+        Map<FollowRequestApprovedNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+        for (FollowRequestApprovedNotificationGraphQLDto notification : notifications) {
+            response.put(notification, userCache.get(notification.getApproverId()));
         }
         return response;
     }

@@ -57,6 +57,10 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("RemoveFollowerResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("BlockUserResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UnblockUserResult", b -> b.typeResolver(resolver));
+            // Follow request unions
+            wiringBuilder.type("ApproveFollowRequestResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeclineFollowRequestResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("CancelFollowRequestResult", b -> b.typeResolver(resolver));
             // Chat unions
             wiringBuilder.type("CreateDirectMessageResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("CreateGroupChatResult", b -> b.typeResolver(resolver));

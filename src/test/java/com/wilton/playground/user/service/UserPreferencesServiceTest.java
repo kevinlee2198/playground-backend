@@ -3,6 +3,7 @@ package com.wilton.playground.user.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -131,6 +132,36 @@ class UserPreferencesServiceTest {
                             () -> userPreferencesService.updatePreferences(USER_ID, new UpdateUserPreferencesRequest()))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining(USER_ID);
+        }
+
+        @Test
+        void callsBulkApproveWhenVisibilityChangesFromPrivateToPublic() {
+            UserPreferences preferences = defaultPreferences();
+            preferences.setProfileVisibility(ProfileVisibility.PRIVATE);
+            when(userPreferencesRepository.findByPlaygroundUserId(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateUserPreferencesRequest request = new UpdateUserPreferencesRequest();
+            request.setProfileVisibility(ArgumentValue.ofNullable(ProfileVisibility.PUBLIC));
+
+            userPreferencesService.updatePreferences(USER_ID, request);
+
+            verify(followRequestService).bulkApprove(USER_ID);
+        }
+
+        @Test
+        void doesNotCallBulkApproveWhenVisibilityRemainsPublic() {
+            UserPreferences preferences = defaultPreferences();
+            preferences.setProfileVisibility(ProfileVisibility.PUBLIC);
+            when(userPreferencesRepository.findByPlaygroundUserId(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateUserPreferencesRequest request = new UpdateUserPreferencesRequest();
+            request.setProfileVisibility(ArgumentValue.ofNullable(ProfileVisibility.PUBLIC));
+
+            userPreferencesService.updatePreferences(USER_ID, request);
+
+            verify(followRequestService, never()).bulkApprove(any());
         }
     }
 
