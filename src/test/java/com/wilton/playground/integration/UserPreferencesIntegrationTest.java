@@ -62,6 +62,130 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class ProfileVisibilityEnforcement {
+
+        private static final String TARGET_USER_ID = "vis-target";
+        private static final String TARGET_USERNAME = "vis-target";
+        private static final String VIEWER_USER_ID = "vis-viewer";
+
+        private void setTargetProfilePrivate(HttpGraphQlTester targetTester) {
+            targetTester
+                    .document("""
+                            mutation {
+                              updateUserPreferences(input: { profileVisibility: PRIVATE }) {
+                                ... on UpdateUserPreferencesResponse {
+                                  preferences { profileVisibility }
+                                }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("updateUserPreferences.preferences.profileVisibility")
+                    .entity(String.class)
+                    .isEqualTo("PRIVATE");
+        }
+
+        @Test
+        void publicUserVisibleToEveryone() {
+            HttpGraphQlTester targetTester = authenticatedTester(TARGET_USER_ID, TARGET_USERNAME);
+            provisionUser(targetTester);
+
+            HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID);
+            provisionUser(viewerTester);
+
+            viewerTester
+                    .document("""
+                            query {
+                              user(input: { username: "vis-target" }) {
+                                id
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("user.id")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USER_ID);
+        }
+
+        @Test
+        void privateUserNotVisibleToNonFollower() {
+            HttpGraphQlTester targetTester = authenticatedTester(TARGET_USER_ID, TARGET_USERNAME);
+            provisionUser(targetTester);
+            setTargetProfilePrivate(targetTester);
+
+            HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID);
+            provisionUser(viewerTester);
+
+            viewerTester.document("""
+                            query {
+                              user(input: { username: "vis-target" }) {
+                                id
+                              }
+                            }
+                            """).execute().path("user").valueIsNull();
+        }
+
+        @Test
+        void privateUserVisibleToFollower() {
+            HttpGraphQlTester targetTester = authenticatedTester(TARGET_USER_ID, TARGET_USERNAME);
+            provisionUser(targetTester);
+            setTargetProfilePrivate(targetTester);
+
+            HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID);
+            provisionUser(viewerTester);
+
+            // Viewer follows target
+            viewerTester
+                    .document("""
+                            mutation {
+                              followUser(input: { userId: "%s" }) {
+                                ... on FollowUserResponse {
+                                  user { id }
+                                }
+                              }
+                            }
+                            """.formatted(TARGET_USER_ID))
+                    .execute()
+                    .path("followUser.user.id")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USER_ID);
+
+            viewerTester
+                    .document("""
+                            query {
+                              user(input: { username: "vis-target" }) {
+                                id
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("user.id")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USER_ID);
+        }
+
+        @Test
+        void privateUserVisibleToSelf() {
+            HttpGraphQlTester targetTester = authenticatedTester(TARGET_USER_ID, TARGET_USERNAME);
+            provisionUser(targetTester);
+            setTargetProfilePrivate(targetTester);
+
+            targetTester
+                    .document("""
+                            query {
+                              user(input: { id: "%s" }) {
+                                id
+                              }
+                            }
+                            """.formatted(TARGET_USER_ID))
+                    .execute()
+                    .path("user.id")
+                    .entity(String.class)
+                    .isEqualTo(TARGET_USER_ID);
+        }
+    }
+
+    @Nested
     class UpdateUserPreferences {
 
         private static final String USER_ID = "user-prefs-update";

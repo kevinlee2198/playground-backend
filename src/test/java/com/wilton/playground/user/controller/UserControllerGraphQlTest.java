@@ -8,7 +8,11 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.domain.ProfileVisibility;
+import com.wilton.playground.user.domain.UserPreferences;
+import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -29,6 +33,18 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    private UserPreferencesService userPreferencesService;
+
+    @MockitoBean
+    private FollowRepository followRepository;
+
+    private void stubPublicVisibility(String userId) {
+        UserPreferences prefs = new UserPreferences();
+        prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
+        when(userPreferencesService.getByUserId(userId)).thenReturn(prefs);
+    }
 
     // =========================================================================
     // Query: user (by ID)
@@ -52,6 +68,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(playgroundUserService.getUserStrict(eq("uid1"), any())).thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
+        stubPublicVisibility("uid1");
         stubNoBlockedUsers("viewer-1");
 
         graphQlTester
@@ -103,6 +120,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         when(playgroundUserService.getUserByUsernameStrict(eq("janedoe"), any()))
                 .thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
+        stubPublicVisibility("uid2");
         stubNoBlockedUsers("viewer-2");
 
         graphQlTester

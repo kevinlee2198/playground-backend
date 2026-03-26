@@ -99,7 +99,6 @@ package com.wilton.playground.user.domain;
 
 public enum ProfileVisibility {
     PUBLIC,
-    FRIENDS_ONLY,
     PRIVATE
 }
 ```
@@ -739,7 +738,6 @@ enum EmailDigestFrequency {
 
 enum ProfileVisibility {
     PUBLIC
-    FRIENDS_ONLY
     PRIVATE
 }
 
@@ -1557,8 +1555,7 @@ git commit -m "test(user-preferences): add integration tests for preferences lif
 
 This task adds top-level profile visibility enforcement in the `user` query resolver. When a viewer queries another user's profile, the resolver checks the target user's `profileVisibility` setting:
 - `PUBLIC` → return the user normally
-- `FRIENDS_ONLY` → return the user only if the viewer follows them
-- `PRIVATE` → return the user only if the viewer is the user themselves
+- `PRIVATE` → return the user only if the viewer is a follower (like Instagram private accounts). Anonymous users and non-followers get null.
 
 - [ ] **Step 1: Write failing integration test for profile visibility**
 
@@ -1648,9 +1645,6 @@ In `src/main/java/com/wilton/playground/user/controller/UserController.java`:
     if (principal == null || !principal.id().equals(user.getId())) {
         UserPreferences prefs = userPreferencesService.getByUserId(user.getId());
         if (prefs.getProfileVisibility() == ProfileVisibility.PRIVATE) {
-            return null;
-        }
-        if (prefs.getProfileVisibility() == ProfileVisibility.FRIENDS_ONLY) {
             if (principal == null || !followRepository.existsByFollowerIdAndFollowingId(principal.id(), user.getId())) {
                 return null;
             }

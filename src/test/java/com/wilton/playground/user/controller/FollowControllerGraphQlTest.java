@@ -13,9 +13,13 @@ import com.wilton.playground.user.controller.dto.FollowGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.domain.ProfileVisibility;
+import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
+import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import java.time.Instant;
 import java.util.List;
@@ -48,6 +52,12 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private PlayerService playerService;
+
+    @MockitoBean
+    private UserPreferencesService userPreferencesService;
+
+    @MockitoBean
+    private FollowRepository followRepository;
 
     // =========================================================================
     // Helpers
@@ -88,6 +98,12 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setFollowingId(followingId);
         dto.setCreatedDate(Instant.parse("2026-01-01T00:00:00Z"));
         return dto;
+    }
+
+    private void stubPublicVisibility(String userId) {
+        UserPreferences prefs = new UserPreferences();
+        prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
+        when(userPreferencesService.getByUserId(userId)).thenReturn(prefs);
     }
 
     // =========================================================================
@@ -720,6 +736,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq("user-2"), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
+            stubPublicVisibility("user-2");
             when(followService.filterFollowing(eq("viewer-1"), any())).thenReturn(Set.of("user-2"));
             when(followService.filterFollowers(eq("viewer-1"), any())).thenReturn(Set.of());
             when(followService.batchCountFollowers(any())).thenReturn(Map.of("user-2", 1L));
@@ -762,6 +779,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq("user-2"), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
+            stubPublicVisibility("user-2");
             when(followService.filterFollowing(eq("viewer-1"), any())).thenReturn(Set.of());
             when(followService.filterFollowers(eq("viewer-1"), any())).thenReturn(Set.of("user-2"));
             when(followService.batchCountFollowers(any())).thenReturn(Map.of("user-2", 5L));
@@ -804,6 +822,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq("user-2"), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
+            stubPublicVisibility("user-2");
             when(followService.filterFollowing(eq("viewer-1"), any())).thenReturn(Set.of());
             when(followService.filterFollowers(eq("viewer-1"), any())).thenReturn(Set.of());
             when(followService.batchCountFollowers(any())).thenReturn(Map.of("user-2", 42L));
@@ -846,6 +865,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq("user-2"), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
+            stubPublicVisibility("user-2");
             when(followService.filterFollowing(eq("viewer-1"), any())).thenReturn(Set.of());
             when(followService.filterFollowers(eq("viewer-1"), any())).thenReturn(Set.of());
             when(followService.batchCountFollowers(any())).thenReturn(Map.of("user-2", 0L));

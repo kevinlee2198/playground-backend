@@ -18,7 +18,7 @@ One-to-one relationship with `PlaygroundUser`. Row created eagerly on user regis
 |------|--------|
 | `MeasurementUnit` | `METRIC`, `IMPERIAL` |
 | `EmailDigestFrequency` | `DAILY`, `WEEKLY`, `NEVER` |
-| `ProfileVisibility` | `PUBLIC`, `FRIENDS_ONLY`, `PRIVATE` |
+| `ProfileVisibility` | `PUBLIC`, `PRIVATE` |
 
 ### Database Table: `user_preferences`
 
@@ -89,7 +89,7 @@ Added to the V1 Flyway migration (nothing consumes this DB yet).
 ```graphql
 enum MeasurementUnit { METRIC, IMPERIAL }
 enum EmailDigestFrequency { DAILY, WEEKLY, NEVER }
-enum ProfileVisibility { PUBLIC, FRIENDS_ONLY, PRIVATE }
+enum ProfileVisibility { PUBLIC, PRIVATE }
 ```
 
 ### New Type
@@ -207,8 +207,7 @@ Simple self-owned resource policy: only the authenticated user can read or updat
 
 When resolving a public `User` type for a viewer, the resolver loads the target user's `UserPreferences` via `UserPreferencesRepository.findByUserId(targetUserId)`:
 - `PUBLIC` → return all fields
-- `FRIENDS_ONLY` → check if viewer follows the target user (via existing `FollowRepository`); if not, restrict fields
-- `PRIVATE` → restrict fields for non-self viewers
+- `PRIVATE` → only visible to the user themselves and their followers (like Instagram private accounts). Anonymous users and non-followers get null.
 
 **Affected resolvers:** The `@SchemaMapping` methods in the existing user controller that resolve `User` fields for non-self viewers. Specifically, any field resolver on the `User` type that returns profile data (display name, biography, player stats) will check visibility before returning data. The `UserPreferences` for the target user is fetched once and passed through the resolver chain via method parameters (not `@RequestScope`).
 

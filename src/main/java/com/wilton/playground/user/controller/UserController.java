@@ -14,8 +14,12 @@ import com.wilton.playground.user.controller.dto.UpdateUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserSearchInputGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.domain.ProfileVisibility;
+import com.wilton.playground.user.domain.UserPreferences;
+import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,15 +50,21 @@ public class UserController {
     private final PlaygroundUserService playgroundUserService;
     private final PlayerService playerService;
     private final ConversionService conversionService;
+    private final UserPreferencesService userPreferencesService;
+    private final FollowRepository followRepository;
 
     @Autowired
     public UserController(
             PlaygroundUserService playgroundUserService,
             PlayerService playerService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            UserPreferencesService userPreferencesService,
+            FollowRepository followRepository) {
         this.playgroundUserService = playgroundUserService;
         this.playerService = playerService;
         this.conversionService = conversionService;
+        this.userPreferencesService = userPreferencesService;
+        this.followRepository = followRepository;
     }
 
     @QueryMapping
@@ -67,6 +77,14 @@ public class UserController {
                 : playgroundUserService.getUserByUsernameStrict(input.username(), principal);
         if (blockedUserContext != null && blockedUserContext.isBlocked(user.getId())) {
             return null;
+        }
+        if (principal == null || !principal.id().equals(user.getId())) {
+            UserPreferences prefs = userPreferencesService.getByUserId(user.getId());
+            if (prefs.getProfileVisibility() == ProfileVisibility.PRIVATE
+                    && (principal == null
+                            || !followRepository.existsByFollowerIdAndFollowingId(principal.id(), user.getId()))) {
+                return null;
+            }
         }
         return conversionService.convert(user, UserGraphQLDto.class);
     }

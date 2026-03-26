@@ -13,6 +13,7 @@ import com.wilton.playground.user.domain.MeasurementUnit;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
+import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
@@ -37,6 +38,9 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    private FollowRepository followRepository;
 
     // =========================================================================
     // SchemaMapping: CurrentUser.preferences
@@ -140,7 +144,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             updatedPrefs.setMeasurementUnit(MeasurementUnit.IMPERIAL);
             updatedPrefs.setNotificationsEnabled(false);
             updatedPrefs.setEmailDigestFrequency(EmailDigestFrequency.DAILY);
-            updatedPrefs.setProfileVisibility(ProfileVisibility.FRIENDS_ONLY);
+            updatedPrefs.setProfileVisibility(ProfileVisibility.PRIVATE);
             updatedPrefs.setShowOnlineStatus(false);
             updatedPrefs.setShowGameHistory(false);
             updatedPrefs.setShowStatistics(false);
@@ -150,7 +154,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             updatedDto.setMeasurementUnit(MeasurementUnit.IMPERIAL);
             updatedDto.setNotificationsEnabled(false);
             updatedDto.setEmailDigestFrequency(EmailDigestFrequency.DAILY);
-            updatedDto.setProfileVisibility(ProfileVisibility.FRIENDS_ONLY);
+            updatedDto.setProfileVisibility(ProfileVisibility.PRIVATE);
             updatedDto.setShowOnlineStatus(false);
             updatedDto.setShowGameHistory(false);
             updatedDto.setShowStatistics(false);
@@ -169,7 +173,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
                                 measurementUnit: IMPERIAL
                                 notificationsEnabled: false
                                 emailDigestFrequency: DAILY
-                                profileVisibility: FRIENDS_ONLY
+                                profileVisibility: PRIVATE
                                 showOnlineStatus: false
                                 showGameHistory: false
                                 showStatistics: false
@@ -200,7 +204,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("DAILY")
                     .path("updateUserPreferences.preferences.profileVisibility")
                     .entity(String.class)
-                    .isEqualTo("FRIENDS_ONLY");
+                    .isEqualTo("PRIVATE");
         }
 
         @Test
