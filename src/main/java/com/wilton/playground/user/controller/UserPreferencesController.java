@@ -4,13 +4,22 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserPreferencesInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserPreferencesResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserPreferencesGraphQLDto;
+import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
+import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,12 +30,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserPreferencesController {
 
     private final UserPreferencesService userPreferencesService;
+    private final UserPreferencesRepository userPreferencesRepository;
     private final ConversionService conversionService;
 
     @Autowired
     public UserPreferencesController(
-            UserPreferencesService userPreferencesService, ConversionService conversionService) {
+            UserPreferencesService userPreferencesService,
+            UserPreferencesRepository userPreferencesRepository,
+            ConversionService conversionService) {
         this.userPreferencesService = userPreferencesService;
+        this.userPreferencesRepository = userPreferencesRepository;
         this.conversionService = conversionService;
     }
 
@@ -47,5 +60,20 @@ public class UserPreferencesController {
         UserPreferences updated = userPreferencesService.updatePreferences(principal.id(), request);
         UserPreferencesGraphQLDto dto = conversionService.convert(updated, UserPreferencesGraphQLDto.class);
         return new UpdateUserPreferencesResponseGraphQLDto(dto);
+    }
+
+    @BatchMapping(typeName = "User", field = "profileVisibility")
+    public Map<UserGraphQLDto, ProfileVisibility> profileVisibility(List<UserGraphQLDto> users) {
+        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        List<UserPreferences> allPrefs = userPreferencesRepository.findByPlaygroundUserIdIn(userIds);
+        Map<String, ProfileVisibility> byUserId = new HashMap<>();
+        for (UserPreferences prefs : allPrefs) {
+            byUserId.put(prefs.getPlaygroundUser().getId(), prefs.getProfileVisibility());
+        }
+        Map<UserGraphQLDto, ProfileVisibility> result = new HashMap<>();
+        for (UserGraphQLDto user : users) {
+            result.put(user, byUserId.getOrDefault(user.getId(), ProfileVisibility.PUBLIC));
+        }
+        return result;
     }
 }

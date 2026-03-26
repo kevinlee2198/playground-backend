@@ -343,7 +343,7 @@ For a PRIVATE profile, the viewer's access is determined as follows:
 2. If the viewer is a follower of the target → full profile
 3. Otherwise (anonymous or authenticated non-follower) → partial User with restricted fields set to `null`
 
-Restricted fields that are nulled for non-followers: `username`, `email`, `profilePicture`, `player`, and any other identifying fields. The `id` and `profileVisibility` fields are always visible (so the frontend can render a "private profile" state).
+Restricted fields that are nulled for non-followers: `firstName`, `lastName`, `biography`. Fields that remain visible: `id`, `username`, `displayName`, `profileVisibility`, `profilePicture`, `player`, `followerCount`, `followingCount`, `viewerFollowsUser`.
 
 **Interaction with blocking:** The blocked-user check runs before the visibility check. If user A has blocked user B, `user(input)` returns `null` for B regardless of visibility settings.
 
@@ -381,7 +381,7 @@ Profile visibility does **not** filter game or statistics data. Games and box sc
 Note: `showGameHistory` and `showStatistics` exist in `UserPreferences` but are **not currently enforced** by the backend. They are reserved for a future enhancement.
 
 **Frontend guidance:**
-- When `user(input)` returns a partial User (with `username: null`), the profile is private — show a "private profile" state
+- When `user(input)` returns a partial User (check `profileVisibility: PRIVATE`), the profile is private — show a "private profile" state
 - When `user(input)` returns `null`, the user is blocked — show a generic "profile unavailable" message (do not distinguish between blocked and private)
 - The `me { preferences { profileVisibility } }` query tells the current user their own visibility setting for the settings UI
 

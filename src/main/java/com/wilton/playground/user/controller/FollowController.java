@@ -25,9 +25,7 @@ import com.wilton.playground.user.controller.dto.UnfollowUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
-import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -70,7 +68,6 @@ public class FollowController {
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
-    private final UserPreferencesRepository userPreferencesRepository;
     private final UserPreferencesService userPreferencesService;
 
     @Autowired
@@ -79,13 +76,11 @@ public class FollowController {
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService,
             ChatRoomMemberRepository chatRoomMemberRepository,
-            UserPreferencesRepository userPreferencesRepository,
             UserPreferencesService userPreferencesService) {
         this.followService = followService;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
-        this.userPreferencesRepository = userPreferencesRepository;
         this.userPreferencesService = userPreferencesService;
     }
 
@@ -330,29 +325,7 @@ public class FollowController {
             }
         } while (hasNext);
 
-        // Apply partial-user masking for PRIVATE profiles
-        List<String> resolvedUserIds = response.values().stream()
-                .filter(Objects::nonNull)
-                .map(UserGraphQLDto::getId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .collect(Collectors.toList());
-
-        if (!resolvedUserIds.isEmpty()) {
-            Map<String, UserPreferences> prefsById = new HashMap<>();
-            for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUserIdIn(resolvedUserIds)) {
-                prefsById.put(prefs.getPlaygroundUser().getId(), prefs);
-            }
-            for (UserGraphQLDto dto : response.values()) {
-                if (dto == null) {
-                    continue;
-                }
-                UserPreferences prefs = prefsById.get(dto.getId());
-                if (prefs != null && !userPreferencesService.isProfileVisibleTo(prefs, principal, dto.getId())) {
-                    UserPreferencesService.applyPartialUserMasking(dto);
-                }
-            }
-        }
+        userPreferencesService.applyBatchMasking(response.values(), principal);
 
         return response;
     }
