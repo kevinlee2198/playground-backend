@@ -10,14 +10,18 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.user.controller.dto.FollowGraphQLDto;
+import com.wilton.playground.user.controller.dto.FollowRequestGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Follow;
+import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.UserPreferencesRepository;
+import com.wilton.playground.user.service.FollowRequestService;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -37,7 +41,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({FollowController.class, UserController.class})
+@GraphQlTest({FollowController.class, FollowRequestController.class, UserController.class})
 class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
@@ -63,6 +67,12 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private UserPreferencesRepository userPreferencesRepository;
+
+    @MockitoBean
+    private FollowRequestService followRequestService;
+
+    @MockitoBean
+    private FollowRequestRepository followRequestRepository;
 
     // =========================================================================
     // Helpers
@@ -241,6 +251,85 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("followUser.__typename")
                     .entity(String.class)
                     .isEqualTo("UserBlockedError");
+        }
+
+        @Test
+        void privateTarget_returnsFollowRequestSentResponse() {
+            var principal = createPrincipal("user-1");
+            setAuthentication(principal);
+            stubNoBlockedUsers(principal.id());
+
+            PlaygroundUser requester = buildUser("user-1", "viewer");
+            PlaygroundUser target = buildUser("user-2", "targetuser");
+            FollowRequest followRequest = new FollowRequest();
+            followRequest.setId(1L);
+            followRequest.setRequester(requester);
+            followRequest.setTarget(target);
+            FollowRequestGraphQLDto requestDto = new FollowRequestGraphQLDto();
+            requestDto.setId(1L);
+            requestDto.setRequesterId("user-1");
+            requestDto.setTargetId("user-2");
+
+            when(followService.followUser(eq("user-2"), eq(principal)))
+                    .thenReturn(new FollowUserResult.RequestSent(followRequest));
+            when(conversionService.convert(followRequest, FollowRequestGraphQLDto.class))
+                    .thenReturn(requestDto);
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              followUser(input: { userId: "user-2" }) {
+                                __typename
+                                ... on FollowRequestSentResponse {
+                                  followRequest {
+                                    id
+                                  }
+                                }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("followUser.__typename")
+                    .entity(String.class)
+                    .isEqualTo("FollowRequestSentResponse")
+                    .path("followUser.followRequest.id")
+                    .entity(String.class)
+                    .isEqualTo("1");
+        }
+
+        @Test
+        void alreadyRequested_returnsFollowRequestAlreadyExistsError() {
+            var principal = createPrincipal("user-1");
+            setAuthentication(principal);
+            stubNoBlockedUsers(principal.id());
+
+            FollowRequest existingRequest = new FollowRequest();
+            existingRequest.setId(5L);
+            existingRequest.setRequester(buildUser("user-1", "viewer"));
+            existingRequest.setTarget(buildUser("user-2", "target"));
+
+            when(followService.followUser(eq("user-2"), eq(principal)))
+                    .thenReturn(new FollowUserResult.RequestAlreadyExists(existingRequest));
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              followUser(input: { userId: "user-2" }) {
+                                __typename
+                                ... on FollowRequestAlreadyExistsError {
+                                  message
+                                  requestId
+                                }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("followUser.__typename")
+                    .entity(String.class)
+                    .isEqualTo("FollowRequestAlreadyExistsError")
+                    .path("followUser.requestId")
+                    .entity(String.class)
+                    .isEqualTo("5");
         }
     }
 
