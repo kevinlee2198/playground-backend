@@ -14,9 +14,8 @@ import com.wilton.playground.user.controller.dto.UpdateUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserSearchInputGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
-import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
@@ -51,7 +50,7 @@ public class UserController {
     private final PlayerService playerService;
     private final ConversionService conversionService;
     private final UserPreferencesService userPreferencesService;
-    private final FollowRepository followRepository;
+    private final UserPreferencesRepository userPreferencesRepository;
 
     @Autowired
     public UserController(
@@ -59,12 +58,12 @@ public class UserController {
             PlayerService playerService,
             ConversionService conversionService,
             UserPreferencesService userPreferencesService,
-            FollowRepository followRepository) {
+            UserPreferencesRepository userPreferencesRepository) {
         this.playgroundUserService = playgroundUserService;
         this.playerService = playerService;
         this.conversionService = conversionService;
         this.userPreferencesService = userPreferencesService;
-        this.followRepository = followRepository;
+        this.userPreferencesRepository = userPreferencesRepository;
     }
 
     @QueryMapping
@@ -78,15 +77,12 @@ public class UserController {
         if (blockedUserContext != null && blockedUserContext.isBlocked(user.getId())) {
             return null;
         }
-        if (principal == null || !principal.id().equals(user.getId())) {
-            UserPreferences prefs = userPreferencesService.getByUserId(user.getId());
-            if (prefs.getProfileVisibility() == ProfileVisibility.PRIVATE
-                    && (principal == null
-                            || !followRepository.existsByFollowerIdAndFollowingId(principal.id(), user.getId()))) {
-                return null;
-            }
+        UserGraphQLDto dto = conversionService.convert(user, UserGraphQLDto.class);
+        UserPreferences prefs = userPreferencesService.getByUserId(user.getId());
+        if (!userPreferencesService.isProfileVisibleTo(prefs, principal, user.getId())) {
+            UserPreferencesService.applyPartialUserMasking(dto);
         }
-        return conversionService.convert(user, UserGraphQLDto.class);
+        return dto;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -127,9 +123,29 @@ public class UserController {
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id");
 
-        return playgroundUserService
+        Window<UserGraphQLDto> results = playgroundUserService
                 .searchUsers(input.query(), new Scrollable(position, limit, sort), principal, blockedUserContext)
                 .map(user -> conversionService.convert(user, UserGraphQLDto.class));
+
+        List<String> userIds = results.stream()
+                .map(UserGraphQLDto::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+
+        if (!userIds.isEmpty()) {
+            Map<String, UserPreferences> prefsById = new HashMap<>();
+            for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUserIdIn(userIds)) {
+                prefsById.put(prefs.getPlaygroundUser().getId(), prefs);
+            }
+            for (UserGraphQLDto dto : results) {
+                UserPreferences prefs = prefsById.get(dto.getId());
+                if (prefs != null && !userPreferencesService.isProfileVisibleTo(prefs, principal, dto.getId())) {
+                    UserPreferencesService.applyPartialUserMasking(dto);
+                }
+            }
+        }
+
+        return results;
     }
 
     @BatchMapping(typeName = "HasUser", field = "user")
@@ -165,6 +181,30 @@ public class UserController {
                 scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
+
+        // Apply partial-user masking for PRIVATE profiles
+        List<String> resolvedUserIds = response.values().stream()
+                .filter(Objects::nonNull)
+                .map(UserGraphQLDto::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+
+        if (!resolvedUserIds.isEmpty()) {
+            Map<String, UserPreferences> prefsById = new HashMap<>();
+            for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUserIdIn(resolvedUserIds)) {
+                prefsById.put(prefs.getPlaygroundUser().getId(), prefs);
+            }
+            for (UserGraphQLDto dto : response.values()) {
+                if (dto == null) {
+                    continue;
+                }
+                UserPreferences prefs = prefsById.get(dto.getId());
+                if (prefs != null && !userPreferencesService.isProfileVisibleTo(prefs, principal, dto.getId())) {
+                    UserPreferencesService.applyPartialUserMasking(dto);
+                }
+            }
+        }
 
         return response;
     }
@@ -214,6 +254,30 @@ public class UserController {
                 scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
+
+        // Apply partial-user masking for PRIVATE profiles (blocked users remain null)
+        List<String> resolvedUserIds = response.values().stream()
+                .filter(Objects::nonNull)
+                .map(UserGraphQLDto::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+
+        if (!resolvedUserIds.isEmpty()) {
+            Map<String, UserPreferences> prefsById = new HashMap<>();
+            for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUserIdIn(resolvedUserIds)) {
+                prefsById.put(prefs.getPlaygroundUser().getId(), prefs);
+            }
+            for (UserGraphQLDto dto : response.values()) {
+                if (dto == null) {
+                    continue;
+                }
+                UserPreferences prefs = prefsById.get(dto.getId());
+                if (prefs != null && !userPreferencesService.isProfileVisibleTo(prefs, principal, dto.getId())) {
+                    UserPreferencesService.applyPartialUserMasking(dto);
+                }
+            }
+        }
 
         return response;
     }
