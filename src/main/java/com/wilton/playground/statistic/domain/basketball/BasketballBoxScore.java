@@ -193,28 +193,30 @@ public class BasketballBoxScore extends AbstractStatistic {
     }
 
     public void calculatePoints() {
-        if (freeThrows.getMade() == null && twoPointers.getMade() == null && threePointers.getMade() == null) {
+        if (getFreeThrows().getMade() == null
+                && getTwoPointers().getMade() == null
+                && getThreePointers().getMade() == null) {
             return;
         }
 
-        int freeThrowsValue = Objects.requireNonNullElse(freeThrows.getMade(), 0);
-        int twoPointerValue = Objects.requireNonNullElse(twoPointers.getMade(), 0) * 2;
-        int threePointerValue = Objects.requireNonNullElse(threePointers.getMade(), 0) * 3;
+        int freeThrowsValue = Objects.requireNonNullElse(getFreeThrows().getMade(), 0);
+        int twoPointerValue = Objects.requireNonNullElse(getTwoPointers().getMade(), 0) * 2;
+        int threePointerValue = Objects.requireNonNullElse(getThreePointers().getMade(), 0) * 3;
         this.points = freeThrowsValue + twoPointerValue + threePointerValue;
     }
 
     public void calculateFieldGoals() {
-        if (twoPointers.getMade() == null
-                && threePointers.getMade() == null
-                && twoPointers.getAttempted() == null
-                && threePointers.getAttempted() == null) {
+        if (getTwoPointers().getMade() == null
+                && getThreePointers().getMade() == null
+                && getTwoPointers().getAttempted() == null
+                && getThreePointers().getAttempted() == null) {
             return;
         }
 
-        int fieldGoalsMade = Objects.requireNonNullElse(twoPointers.getMade(), 0)
-                + Objects.requireNonNullElse(threePointers.getMade(), 0);
-        int fieldGoalsAttempted = Objects.requireNonNullElse(twoPointers.getAttempted(), 0)
-                + Objects.requireNonNullElse(threePointers.getAttempted(), 0);
+        int fieldGoalsMade = Objects.requireNonNullElse(getTwoPointers().getMade(), 0)
+                + Objects.requireNonNullElse(getThreePointers().getMade(), 0);
+        int fieldGoalsAttempted = Objects.requireNonNullElse(getTwoPointers().getAttempted(), 0)
+                + Objects.requireNonNullElse(getThreePointers().getAttempted(), 0);
 
         this.fieldGoals = new GenericShotGroup(fieldGoalsMade, fieldGoalsAttempted);
     }

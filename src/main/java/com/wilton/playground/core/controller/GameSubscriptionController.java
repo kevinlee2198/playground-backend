@@ -1,6 +1,7 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.core.ParticipationType;
+import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
@@ -10,6 +11,7 @@ import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEvent
 import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -46,6 +48,7 @@ public class GameSubscriptionController {
     private final GameParticipantService gameParticipantService;
     private final BasketballBoxScoreService basketballBoxScoreService;
     private final ConversionService conversionService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
     public GameSubscriptionController(
@@ -53,12 +56,14 @@ public class GameSubscriptionController {
             GameService gameService,
             GameParticipantService gameParticipantService,
             BasketballBoxScoreService basketballBoxScoreService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameEventPublisher = gameEventPublisher;
         this.gameService = gameService;
         this.gameParticipantService = gameParticipantService;
         this.basketballBoxScoreService = basketballBoxScoreService;
         this.conversionService = conversionService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -86,11 +91,9 @@ public class GameSubscriptionController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, GameGraphQLDto> gameCache = gameService
+        Map<Long, GameGraphQLDto> gameCache = gameGraphQLDtoFactory.createMap(gameService
                 .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal, blockedUserContext)
-                .getContent()
-                .stream()
-                .collect(Collectors.toMap(Game::getId, game -> conversionService.convert(game, GameGraphQLDto.class)));
+                .getContent());
 
         // Use HashMap — Collectors.toMap throws NPE on null values
         Map<GameSubscriptionEventGraphQLDto, GameGraphQLDto> result = new HashMap<>();
@@ -103,20 +106,22 @@ public class GameSubscriptionController {
     @SchemaMapping(typeName = "GameScoreUpdatedEvent", field = "participant")
     public Object scoreUpdatedParticipant(
             GameScoreUpdatedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
-        return resolveParticipant(event.participantId(), event.participationType(), principal);
+        return resolveParticipant(event.participantId(), event.participationType(), event.gameId(), principal);
     }
 
     @SchemaMapping(typeName = "GameParticipantAddedEvent", field = "participant")
     public Object participantAddedParticipant(
             GameParticipantAddedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
-        return resolveParticipant(event.participantId(), event.participationType(), principal);
+        return resolveParticipant(event.participantId(), event.participationType(), event.gameId(), principal);
     }
 
     @SchemaMapping(typeName = "TeamRosterUpdatedEvent", field = "teamInstance")
     public TeamInstanceGraphQLDto teamInstance(
             TeamRosterUpdatedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
         TeamInstance teamInstance = gameParticipantService.getTeamInstanceStrict(event.teamInstanceId(), principal);
-        return conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+        dto.setSportType(getSportType(event.gameId(), principal));
+        return dto;
     }
 
     @SchemaMapping(typeName = "BoxScoreSavedEvent", field = "basketballBoxScores")
@@ -134,14 +139,25 @@ public class GameSubscriptionController {
                 .toList();
     }
 
-    private Object resolveParticipant(Long participantId, ParticipationType type, PlaygroundPrincipal principal) {
+    private Object resolveParticipant(
+            Long participantId, ParticipationType type, Long gameId, PlaygroundPrincipal principal) {
+        SportType sportType = getSportType(gameId, principal);
         if (type == ParticipationType.TEAM) {
             TeamInstance teamInstance = gameParticipantService.getTeamInstanceStrict(participantId, principal);
-            return conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(sportType);
+            return dto;
         } else {
             IndividualParticipant participant =
                     gameParticipantService.getIndividualParticipantStrict(participantId, principal);
-            return conversionService.convert(participant, IndividualParticipantGraphQLDto.class);
+            IndividualParticipantGraphQLDto dto =
+                    conversionService.convert(participant, IndividualParticipantGraphQLDto.class);
+            dto.setSportType(sportType);
+            return dto;
         }
+    }
+
+    private SportType getSportType(Long gameId, PlaygroundPrincipal principal) {
+        return gameService.getGame(gameId, principal).map(Game::getSportType).orElse(null);
     }
 }

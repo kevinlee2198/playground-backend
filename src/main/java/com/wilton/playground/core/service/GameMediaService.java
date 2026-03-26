@@ -14,7 +14,7 @@ public interface GameMediaService {
 
     UrlResolutionResult resolveUrl(String rawUrl, Long gameId, PlaygroundPrincipal principal);
 
-    GameMedia addGameMediaLink(String url, Long gameId, PlaygroundPrincipal principal);
+    GameMedia addGameMediaLink(UrlResolutionResult resolution, Long gameId, PlaygroundPrincipal principal);
 
     GameMedia createGameMediaForUpload(ResourceMetadata resource, Long gameId, PlaygroundPrincipal principal);
 

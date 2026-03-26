@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -41,6 +42,9 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Test
     void gameEvents_streamsEvents() {

@@ -25,6 +25,8 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Chat Room Management](#chat-room-management)
   - [Chat Messages](#chat-messages)
   - [Direct Messages vs Group Chats](#direct-messages-vs-group-chats)
+- [User Preferences](#user-preferences)
+  - [Profile Visibility](#profile-visibility)
 - [Follows](#follows)
 - [Blocking](#blocking)
   - [What Happens When You Block](#what-happens-when-you-block)
@@ -312,6 +314,79 @@ When results are finalized (`resultsFinalized == true`):
 
 ---
 
+## User Preferences
+
+User preferences are **auto-created** when a user is first provisioned — there is no `createUserPreferences` mutation. Every user always has exactly one preferences record.
+
+| Operation | Who Can Do It | GraphQL |
+|---|---|---|
+| Read (own) | Any authenticated user | `me { preferences { ... } }` |
+| Update (own) | Any authenticated user | `updateUserPreferences` |
+
+Preferences are strictly self-owned — a user can only read and update their own preferences. There is no way to query another user's preferences. Authorization is enforced via `@PreAuthorize("isAuthenticated()")` and `principal.id()` scoping in the controller.
+
+`updateUserPreferences` uses partial update semantics — only fields included in the input are changed. Omitted fields retain their current values. Sending `null` for any field is rejected (`IllegalArgumentException`).
+
+### Profile Visibility
+
+The `profileVisibility` preference controls who can see a user's profile when queried by other users.
+
+| Value | Behavior |
+|---|---|
+| `PUBLIC` (default) | Anyone can see the profile, including anonymous users |
+| `PRIVATE` | Only the user themselves and their followers can see a full profile; everyone else receives a partial User with restricted fields nulled |
+
+#### Masking Logic
+
+For a PRIVATE profile, the viewer's access is determined as follows:
+1. If the viewer is the target user → full profile
+2. If the viewer is a follower of the target → full profile
+3. Otherwise (anonymous or authenticated non-follower) → partial User with restricted fields set to `null`
+
+Restricted fields that are nulled for non-followers: `firstName`, `lastName`, `biography`. Fields that remain visible: `id`, `username`, `displayName`, `profileVisibility`, `profilePicture`, `player`, `followerCount`, `followingCount`, `viewerFollowsUser`.
+
+**Interaction with blocking:** The blocked-user check runs before the visibility check. If user A has blocked user B, `user(input)` returns `null` for B regardless of visibility settings.
+
+#### Masking Paths (where enforcement is applied)
+
+Profile visibility masking is applied in all of the following paths:
+
+| Path | Description |
+|---|---|
+| `user(input)` query | Direct profile lookup — returns partial User for PRIVATE non-followers |
+| `searchUsers` | Search results — PRIVATE profiles appear but with restricted fields nulled |
+| `HasUser` batch mapping | `GameMember.user`, `ChatRoomMember.user`, `UserChatMessage.user` — partial User for PRIVATE profiles |
+| `Player.user` batch mapping | Players in game rosters — partial User for PRIVATE profiles |
+| `Follow.follower` / `Follow.following` batch mappings | Users in follower/following lists — partial User for PRIVATE profiles |
+
+#### Consent-Based Paths (intentionally unmasked)
+
+These paths expose User fields regardless of `profileVisibility` because the target user took an action implying consent:
+
+| Path | Reason |
+|---|---|
+| `NewFollowerNotification.follower` | They chose to follow you |
+| `GameInvitation.inviter` / `GameInvitation.invitee` | Mutual game invitation action |
+| `GameInvitationReceivedNotification.inviter` | They invited you to a game |
+| `MemberJoinedChatMessage.member` / `MemberLeftChatMessage.member` | Voluntary group chat action |
+| `mutualFollows` | Your own social graph data |
+| `blockedUsers` | You blocked them — you already know who they are |
+| `FollowUserResponse.user` / `UnfollowUserResponse.user` | Mutation response on your own action |
+| `ImageMedia.addedBy` / `VideoMedia.addedBy` / `LivestreamMedia.addedBy` / `LinkMedia.addedBy` | They chose to upload media publicly |
+
+#### Games and Statistics
+
+Profile visibility does **not** filter game or statistics data. Games and box scores are always returned regardless of participant visibility settings. The frontend controls profile-page UX (e.g., showing a "private profile" overlay) using the `profileVisibility` field on the User.
+
+Note: `showGameHistory` and `showStatistics` exist in `UserPreferences` but are **not currently enforced** by the backend. They are reserved for a future enhancement.
+
+**Frontend guidance:**
+- When `user(input)` returns a partial User (check `profileVisibility: PRIVATE`), the profile is private — show a "private profile" state
+- When `user(input)` returns `null`, the user is blocked — show a generic "profile unavailable" message (do not distinguish between blocked and private)
+- The `me { preferences { profileVisibility } }` query tells the current user their own visibility setting for the settings UI
+
+---
+
 ## Follows
 
 The follow model is unidirectional and instant — no approval required. Following someone is a one-way action. When two users each follow the other, they are considered **mutual follows** (implicit, not a separate relationship state).
@@ -373,10 +448,11 @@ This section documents the **exact behavior** for every query and nested field w
 - **Behavior:** Returns **`null`** — the user profile is completely hidden
 - This is a social content query (direct profile lookup), so the blocked user is invisible
 - Anonymous (unauthenticated) users see the full user — blocking only applies to authenticated viewers
+- **Note:** Profile visibility (`PRIVATE`) is also checked after the blocking check. For non-blocked PRIVATE profiles, returns a partial User (not `null`) — see [Profile Visibility](#profile-visibility)
 
 **`searchUsers(query)`** — User search
-- **Behavior:** **Blocked users are completely excluded** from search results (database-level filter).
-- Neither the blocker nor the blocked user will see the other in search results.
+- **Behavior:** **Blocked users are completely excluded** from search results (database-level filter). Neither the blocker nor the blocked user will see the other in search results.
+- **Note:** PRIVATE profiles of non-blocked users do appear in search results but with restricted fields nulled — see [Profile Visibility](#profile-visibility)
 
 #### Game Queries
 
@@ -514,8 +590,8 @@ The `id` is always preserved so the frontend can still reference the player stru
 |---|---|
 | `player(id)` | **Hidden** — returns `null` for blocked players |
 | `me { player }` | **Unaffected** — always returns your own full player |
-| `user(id)` / `user(username)` | **Hidden** — returns `null` for blocked users |
-| `searchUsers` | **Hidden** — blocked users excluded from results |
+| `user(id)` / `user(username)` | **Hidden** — returns `null` for blocked users. **Partial** — returns partial User with restricted fields nulled for PRIVATE profiles when viewer is not a follower (see [Profile Visibility](#profile-visibility)) |
+| `searchUsers` | **Hidden** — blocked users excluded from results. **Partial** — PRIVATE profile users appear with restricted fields nulled (see [Profile Visibility](#profile-visibility)) |
 | `game(id)` | **Unaffected** — always returns the game |
 | `games(...)` | **Unaffected** — all matching games returned |
 | `followingActivityFeed` | **Unaffected** — games with blocked participants still appear |

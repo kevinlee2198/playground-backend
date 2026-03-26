@@ -14,8 +14,10 @@ import com.wilton.playground.user.controller.dto.UpdateUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserSearchInputGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,15 +48,18 @@ public class UserController {
     private final PlaygroundUserService playgroundUserService;
     private final PlayerService playerService;
     private final ConversionService conversionService;
+    private final UserPreferencesService userPreferencesService;
 
     @Autowired
     public UserController(
             PlaygroundUserService playgroundUserService,
             PlayerService playerService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            UserPreferencesService userPreferencesService) {
         this.playgroundUserService = playgroundUserService;
         this.playerService = playerService;
         this.conversionService = conversionService;
+        this.userPreferencesService = userPreferencesService;
     }
 
     @QueryMapping
@@ -68,7 +73,12 @@ public class UserController {
         if (blockedUserContext != null && blockedUserContext.isBlocked(user.getId())) {
             return null;
         }
-        return conversionService.convert(user, UserGraphQLDto.class);
+        UserGraphQLDto dto = conversionService.convert(user, UserGraphQLDto.class);
+        UserPreferences prefs = userPreferencesService.getByUserId(user.getId());
+        if (!userPreferencesService.isProfileVisibleTo(prefs, principal, user.getId())) {
+            UserPreferencesService.applyPartialUserMasking(dto);
+        }
+        return dto;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -109,9 +119,13 @@ public class UserController {
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id");
 
-        return playgroundUserService
+        Window<UserGraphQLDto> results = playgroundUserService
                 .searchUsers(input.query(), new Scrollable(position, limit, sort), principal, blockedUserContext)
                 .map(user -> conversionService.convert(user, UserGraphQLDto.class));
+
+        userPreferencesService.applyBatchMasking(results.getContent(), principal);
+
+        return results;
     }
 
     @BatchMapping(typeName = "HasUser", field = "user")
@@ -147,6 +161,8 @@ public class UserController {
                 scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
+
+        userPreferencesService.applyBatchMasking(response.values(), principal);
 
         return response;
     }
@@ -196,6 +212,8 @@ public class UserController {
                 scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
+
+        userPreferencesService.applyBatchMasking(response.values(), principal);
 
         return response;
     }

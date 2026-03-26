@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
-import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreGraphQLDto;
@@ -34,7 +34,7 @@ class BasketballBoxScoreControllerGraphQlTest extends AbstractGraphQlTest {
     private GameService gameService;
 
     @MockitoBean
-    private GameMetadataService gameMetadataService;
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
     private ConversionService conversionService;

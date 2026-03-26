@@ -5,8 +5,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameInvitationService;
-import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
@@ -35,7 +35,7 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
     private GameService gameService;
 
     @MockitoBean
-    private GameMetadataService gameMetadataService;
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
     private GameInvitationService gameInvitationService;

@@ -6,7 +6,6 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.MediaSource;
 import com.wilton.playground.common.core.MediaType;
-import com.wilton.playground.common.core.UrlResolutionErrorCode;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.file.domain.ResourceMetadata;
@@ -34,13 +33,10 @@ import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
-import com.wilton.playground.core.service.exception.UrlResolutionException;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import dev.cerbos.sdk.PlanResourcesResult;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -104,7 +100,6 @@ public class GameMediaServiceImpl implements GameMediaService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public UrlResolutionResult resolveUrl(String rawUrl, Long gameId, PlaygroundPrincipal principal) {
         Game game = findGameOrThrow(gameId);
         validateGameStatusForMedia(game);
@@ -120,40 +115,31 @@ public class GameMediaServiceImpl implements GameMediaService {
 
     @Override
     @Transactional
-    public GameMedia addGameMediaLink(String url, Long gameId, PlaygroundPrincipal principal) {
+    public GameMedia addGameMediaLink(UrlResolutionResult resolution, Long gameId, PlaygroundPrincipal principal) {
         Game game = findGameOrThrow(gameId);
         validateGameStatusForMedia(game);
         authorizeCreateAction(game, principal);
         linkSubmissionRateLimiter.checkRateLimit(principal.id(), gameId);
 
-        // Lightweight SSRF re-validation: a malicious client could skip resolveUrl and call
-        // this mutation directly with a private IP URL. Verify scheme and hostname before
-        // proceeding. The full redirect-following and oEmbed fetch are NOT repeated here.
-        urlResolutionService.validateUrl(url);
-
-        checkForDuplicateUrl(url, gameId);
-
-        URI uri;
-        try {
-            uri = new URI(url);
-        } catch (URISyntaxException e) {
-            throw new UrlResolutionException("Invalid URL format", UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
-        }
-
-        MediaSource source = urlResolutionService.detectProvider(uri.getHost());
-        MediaType type = source == MediaSource.CUSTOM_URL ? MediaType.LINK : MediaType.VIDEO;
+        checkForDuplicateUrl(resolution.resolvedUrl(), gameId);
 
         GameMedia gameMedia = new GameMedia();
         gameMedia.setGame(game);
         gameMedia.setAddedBy(playgroundUserRepository.getReferenceById(principal.id()));
-        gameMedia.setType(type);
-        gameMedia.setSource(source);
-        gameMedia.setUrl(url);
+        gameMedia.setType(resolution.type());
+        gameMedia.setSource(resolution.source());
+        gameMedia.setUrl(resolution.resolvedUrl());
+        gameMedia.setTitle(resolution.title());
+        gameMedia.setDescription(resolution.description());
+        gameMedia.setThumbnailUrl(resolution.thumbnailUrl());
+        gameMedia.setEmbedUrl(resolution.embedUrl());
+        gameMedia.setEmbedWidth(resolution.embedWidth());
+        gameMedia.setEmbedHeight(resolution.embedHeight());
 
         try {
             return gameMediaRepository.save(gameMedia);
         } catch (DataIntegrityViolationException e) {
-            Optional<GameMedia> existing = gameMediaRepository.findByUrlAndGame_Id(url, gameId);
+            Optional<GameMedia> existing = gameMediaRepository.findByUrlAndGame_Id(resolution.resolvedUrl(), gameId);
             Long existingId = existing.map(GameMedia::getId).orElse(null);
             throw new DuplicateMediaException("This URL has already been added to this game", existingId);
         }
@@ -184,7 +170,7 @@ public class GameMediaServiceImpl implements GameMediaService {
         authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.DELETE);
 
         Optional<Long> resourceId = gameMedia.getSource() == MediaSource.UPLOAD
-                ? gameMedia.getResource().map(resource -> resource.getId())
+                ? gameMedia.getResource().map(ResourceMetadata::getId)
                 : Optional.empty();
 
         gameMediaRepository.delete(gameMedia);

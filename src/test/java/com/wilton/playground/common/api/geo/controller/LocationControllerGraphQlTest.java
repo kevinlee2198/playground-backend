@@ -17,9 +17,8 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.core.controller.GameController;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.sport.BasketballFormat;
-import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -51,6 +50,9 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameMetadataService gameMetadataService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
@@ -107,10 +109,7 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
         Window<Location> locationWindow = Window.from(List.of(location), ScrollPosition::offset, false);
 
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
-        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
-        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
-        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(locationService.getLocations(eq(Set.of(10L)), any(Scrollable.class)))
                 .thenReturn(locationWindow);
         when(conversionService.convert(location, LocationGraphQLDto.class)).thenReturn(locationDto);
@@ -197,10 +196,7 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
         Window<Location> locationWindow = Window.from(List.of(location), ScrollPosition::offset, false);
 
         when(gameService.getGameStrict(eq(2L), eq(principal))).thenReturn(game);
-        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        BasketballGameMetadata mockMetadata = new BasketballGameMetadata();
-        mockMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
-        when(gameMetadataService.getGameMetadata(game)).thenReturn(mockMetadata);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(locationService.getLocations(eq(Set.of(20L)), any(Scrollable.class)))
                 .thenReturn(locationWindow);
         when(conversionService.convert(location, LocationGraphQLDto.class)).thenReturn(locationDto);

@@ -11,7 +11,8 @@ type Player implements Node {
     height: Float
     """Null when the viewer has a blocking relationship with this player's user."""
     weight: Float
-    user: User!
+    """Null when the viewer has a blocking relationship with this player's user."""
+    user: User
 }
 
 """

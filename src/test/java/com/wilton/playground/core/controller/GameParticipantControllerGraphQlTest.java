@@ -16,13 +16,10 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.domain.sport.BasketballFormat;
-import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
-import com.wilton.playground.core.domain.sport.TennisFormat;
-import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -58,6 +55,9 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameMetadataService gameMetadataService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
@@ -99,9 +99,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
         gameDto.setParticipationType(ParticipationType.TEAM);
 
-        BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
-        basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
-
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setId(10L);
         teamInstance.setName("Team A");
@@ -114,8 +111,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         Window<TeamInstance> teamInstanceWindow = Window.from(List.of(teamInstance), ScrollPosition::offset, false);
 
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
-        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameParticipantService.getTeamInstancesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
                 .thenReturn(teamInstanceWindow);
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
@@ -175,9 +171,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
         gameDto.setParticipationType(ParticipationType.INDIVIDUAL);
 
-        TennisGameMetadata tennisMetadata = new TennisGameMetadata();
-        tennisMetadata.setFormat(TennisFormat.SINGLES);
-
         IndividualParticipant individual = new IndividualParticipant();
         individual.setId(20L);
 
@@ -190,8 +183,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 Window.from(List.of(individual), ScrollPosition::offset, false);
 
         when(gameService.getGameStrict(eq(2L), eq(principal))).thenReturn(game);
-        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
-        when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameParticipantService.getIndividualParticipantsByGameId(eq(2L), any(Scrollable.class), eq(principal)))
                 .thenReturn(individualWindow);
         when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))

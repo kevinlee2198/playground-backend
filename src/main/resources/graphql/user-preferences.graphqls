@@ -1,0 +1,53 @@
+enum MeasurementUnit {
+    METRIC
+    IMPERIAL
+}
+
+enum EmailDigestFrequency {
+    DAILY
+    WEEKLY
+    NEVER
+}
+
+enum ProfileVisibility {
+    PUBLIC
+    PRIVATE
+}
+
+type UserPreferences implements Node {
+    id: ID!
+    measurementUnit: MeasurementUnit!
+    notificationsEnabled: Boolean!
+    emailDigestFrequency: EmailDigestFrequency!
+    profileVisibility: ProfileVisibility!
+    showOnlineStatus: Boolean!
+    showGameHistory: Boolean!
+    showStatistics: Boolean!
+    preferredSports: [SportType!]!
+}
+
+input UpdateUserPreferencesInput {
+    measurementUnit: MeasurementUnit
+    notificationsEnabled: Boolean
+    emailDigestFrequency: EmailDigestFrequency
+    profileVisibility: ProfileVisibility
+    showOnlineStatus: Boolean
+    showGameHistory: Boolean
+    showStatistics: Boolean
+    preferredSports: [SportType!]
+}
+
+type UpdateUserPreferencesResponse {
+    preferences: UserPreferences!
+}
+
+union UpdateUserPreferencesResult = UpdateUserPreferencesResponse
+
+extend type CurrentUser {
+    preferences: UserPreferences!
+}
+
+extend type Mutation {
+    """Update the current user's account preferences. Only provided fields are changed."""
+    updateUserPreferences(input: UpdateUserPreferencesInput!): UpdateUserPreferencesResult!
+}

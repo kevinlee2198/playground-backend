@@ -12,6 +12,7 @@ import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.file.service.dto.PresignedUrlResponse;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.core.controller.GameController;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMediaService;
@@ -39,6 +40,9 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameMetadataService gameMetadataService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
