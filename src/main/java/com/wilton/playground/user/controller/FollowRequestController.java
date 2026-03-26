@@ -2,7 +2,6 @@ package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.FollowRequestNotFoundError;
-import com.wilton.playground.common.controller.dto.error.NotFollowRequestTargetError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.user.PlaygroundPrincipal;
@@ -22,12 +21,13 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.service.FollowRequestService;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import com.wilton.playground.user.service.UserPreferencesService;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,20 +57,17 @@ public class FollowRequestController {
     private final FollowRequestRepository followRequestRepository;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
-    private final UserPreferencesService userPreferencesService;
 
     @Autowired
     public FollowRequestController(
             FollowRequestService followRequestService,
             FollowRequestRepository followRequestRepository,
             PlaygroundUserService playgroundUserService,
-            ConversionService conversionService,
-            UserPreferencesService userPreferencesService) {
+            ConversionService conversionService) {
         this.followRequestService = followRequestService;
         this.followRequestRepository = followRequestRepository;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
-        this.userPreferencesService = userPreferencesService;
     }
 
     // =========================================================================
@@ -115,7 +112,8 @@ public class FollowRequestController {
         } catch (ResourceNotFoundException e) {
             return new FollowRequestNotFoundError(e.getMessage(), input.requestId());
         } catch (AccessDeniedException e) {
-            return new NotFollowRequestTargetError(e.getMessage(), input.requestId());
+            // TOCTOU block detected after request was already deleted — "not found" is accurate
+            return new FollowRequestNotFoundError(e.getMessage(), input.requestId());
         }
     }
 
@@ -191,51 +189,46 @@ public class FollowRequestController {
     @BatchMapping(typeName = "User", field = "viewerSentFollowRequest")
     public Map<UserGraphQLDto, FollowRequestGraphQLDto> viewerSentFollowRequest(
             List<UserGraphQLDto> users, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        if (principal == null) {
-            Map<UserGraphQLDto, FollowRequestGraphQLDto> result = new HashMap<>();
-            users.forEach(u -> result.put(u, null));
-            return result;
-        }
-
-        Set<String> targetIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-        List<FollowRequest> requests =
-                followRequestRepository.findByRequesterIdAndTargetIdIn(principal.id(), targetIds);
-
-        Map<String, FollowRequestGraphQLDto> requestByTargetId = new HashMap<>();
-        for (FollowRequest req : requests) {
-            requestByTargetId.put(
-                    req.getTarget().getId(), conversionService.convert(req, FollowRequestGraphQLDto.class));
-        }
-
-        Map<UserGraphQLDto, FollowRequestGraphQLDto> result = new HashMap<>();
-        for (UserGraphQLDto user : users) {
-            result.put(user, requestByTargetId.get(user.getId()));
-        }
-        return result;
+        return resolveFollowRequests(
+                users,
+                principal,
+                followRequestRepository::findByRequesterIdAndTargetIdIn,
+                req -> req.getTarget().getId());
     }
 
     @BatchMapping(typeName = "User", field = "viewerReceivedFollowRequest")
     public Map<UserGraphQLDto, FollowRequestGraphQLDto> viewerReceivedFollowRequest(
             List<UserGraphQLDto> users, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveFollowRequests(
+                users,
+                principal,
+                followRequestRepository::findByTargetIdAndRequesterIdIn,
+                req -> req.getRequester().getId());
+    }
+
+    private Map<UserGraphQLDto, FollowRequestGraphQLDto> resolveFollowRequests(
+            List<UserGraphQLDto> users,
+            PlaygroundPrincipal principal,
+            BiFunction<String, Collection<String>, List<FollowRequest>> queryFn,
+            Function<FollowRequest, String> counterpartIdExtractor) {
         if (principal == null) {
             Map<UserGraphQLDto, FollowRequestGraphQLDto> result = new HashMap<>();
             users.forEach(u -> result.put(u, null));
             return result;
         }
 
-        Set<String> requesterIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-        List<FollowRequest> requests =
-                followRequestRepository.findByTargetIdAndRequesterIdIn(principal.id(), requesterIds);
+        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        List<FollowRequest> requests = queryFn.apply(principal.id(), userIds);
 
-        Map<String, FollowRequestGraphQLDto> requestByRequesterId = new HashMap<>();
+        Map<String, FollowRequestGraphQLDto> requestByCounterpartId = new HashMap<>();
         for (FollowRequest req : requests) {
-            requestByRequesterId.put(
-                    req.getRequester().getId(), conversionService.convert(req, FollowRequestGraphQLDto.class));
+            requestByCounterpartId.put(
+                    counterpartIdExtractor.apply(req), conversionService.convert(req, FollowRequestGraphQLDto.class));
         }
 
         Map<UserGraphQLDto, FollowRequestGraphQLDto> result = new HashMap<>();
         for (UserGraphQLDto user : users) {
-            result.put(user, requestByRequesterId.get(user.getId()));
+            result.put(user, requestByCounterpartId.get(user.getId()));
         }
         return result;
     }

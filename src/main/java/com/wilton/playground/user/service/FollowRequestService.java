@@ -103,11 +103,14 @@ public class FollowRequestService {
         if (!request.getTarget().getId().equals(principal.id())) {
             throw new ResourceNotFoundException("FollowRequest", "id", requestId);
         }
-        followRequestRepository.delete(request);
+        // Insert follow before deleting request — if concurrent bulk-approve already inserted
+        // the follow, the unique index prevents duplicates and this whole transaction rolls back
+        // cleanly rather than losing the request without creating the follow.
         Follow follow = new Follow();
         follow.setFollower(request.getRequester());
         follow.setFollowing(request.getTarget());
         Follow saved = followRepository.save(follow);
+        followRequestRepository.delete(request);
         // TOCTOU block re-check
         boolean blocked = userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
                 request.getRequester().getId(),
