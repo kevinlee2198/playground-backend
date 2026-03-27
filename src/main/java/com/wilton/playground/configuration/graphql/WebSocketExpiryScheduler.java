@@ -9,12 +9,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
-import org.springframework.web.socket.CloseStatus;
 
 @Component
 public class WebSocketExpiryScheduler {
     private static final Logger log = LoggerFactory.getLogger(WebSocketExpiryScheduler.class);
-    private static final CloseStatus FORBIDDEN = new CloseStatus(4403, "Forbidden");
 
     private final TaskScheduler taskScheduler;
     private final WebSocketSessionRegistry registry;
@@ -32,7 +30,7 @@ public class WebSocketExpiryScheduler {
                 () -> {
                     futures.remove(sessionId);
                     log.info("JWT expired for WebSocket session {}, closing with 4403", sessionId);
-                    registry.closeSession(sessionId, FORBIDDEN);
+                    registry.closeSession(sessionId, WebSocketSessionRegistry.CLOSE_STATUS_FORBIDDEN);
                 },
                 expiry);
 

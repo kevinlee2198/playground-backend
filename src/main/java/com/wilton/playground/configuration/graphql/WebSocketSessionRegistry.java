@@ -14,6 +14,8 @@ import org.springframework.web.socket.WebSocketSession;
 public class WebSocketSessionRegistry {
     private static final Logger log = LoggerFactory.getLogger(WebSocketSessionRegistry.class);
 
+    public static final CloseStatus CLOSE_STATUS_FORBIDDEN = new CloseStatus(4403, "Forbidden");
+
     private final ConcurrentHashMap<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Set<String>> userSessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> sessionToUser = new ConcurrentHashMap<>();
@@ -63,7 +65,7 @@ public class WebSocketSessionRegistry {
             }
         }
         if (!sessionIds.isEmpty()) {
-            log.info("Closed {} of {} sessions for user {}", closed, sessionIds.size(), userId);
+            log.warn("Closed {} of {} sessions for user {}", closed, sessionIds.size(), userId);
         }
         return closed;
     }

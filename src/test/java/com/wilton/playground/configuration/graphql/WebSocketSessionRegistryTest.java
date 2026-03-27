@@ -18,7 +18,7 @@ import org.springframework.web.socket.WebSocketSession;
 
 class WebSocketSessionRegistryTest {
 
-    private static final CloseStatus FORBIDDEN = new CloseStatus(4403, "Forbidden");
+    private static final CloseStatus FORBIDDEN = WebSocketSessionRegistry.CLOSE_STATUS_FORBIDDEN;
 
     private WebSocketSessionRegistry registry;
 

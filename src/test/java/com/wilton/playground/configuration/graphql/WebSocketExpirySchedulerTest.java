@@ -22,7 +22,7 @@ import org.springframework.web.socket.CloseStatus;
 
 class WebSocketExpirySchedulerTest {
 
-    private static final CloseStatus FORBIDDEN = new CloseStatus(4403, "Forbidden");
+    private static final CloseStatus FORBIDDEN = WebSocketSessionRegistry.CLOSE_STATUS_FORBIDDEN;
 
     @Mock
     private TaskScheduler taskScheduler;
