@@ -9,6 +9,7 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -45,4 +46,17 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
 
     // Batch check: do these users follow the viewer?
     List<Follow> findByFollowingIdAndFollowerIdIn(String followingId, Set<String> followerIds);
+
+    /**
+     * Insert a follow row, ignoring duplicates. Used by bulk-approve for concurrent-approve safety.
+     * Returns 1 if inserted, 0 if the (follower_id, following_id) pair already exists.
+     * Derived queries cannot express ON CONFLICT, justifying the native @Query.
+     */
+    @Modifying
+    @Query(
+            value = "INSERT INTO follow (id, follower_id, following_id, created_date, last_modified_date) "
+                    + "VALUES (nextval('follow_seq'), :followerId, :followingId, now(), now()) "
+                    + "ON CONFLICT (follower_id, following_id) DO NOTHING",
+            nativeQuery = true)
+    int insertIgnoreDuplicate(@Param("followerId") String followerId, @Param("followingId") String followingId);
 }

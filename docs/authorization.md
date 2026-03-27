@@ -28,6 +28,7 @@ This document describes every authorization rule enforced by the backend. Use it
 - [User Preferences](#user-preferences)
   - [Profile Visibility](#profile-visibility)
 - [Follows](#follows)
+  - [Follow Requests (Private Profiles)](#follow-requests-private-profiles)
 - [Blocking](#blocking)
   - [What Happens When You Block](#what-happens-when-you-block)
   - [Blocking Behavior by Query](#blocking-behavior-by-query)
@@ -389,11 +390,13 @@ Note: `showGameHistory` and `showStatistics` exist in `UserPreferences` but are 
 
 ## Follows
 
-The follow model is unidirectional and instant — no approval required. Following someone is a one-way action. When two users each follow the other, they are considered **mutual follows** (implicit, not a separate relationship state).
+The follow model is unidirectional. Following someone is a one-way action. When two users each follow the other, they are considered **mutual follows** (implicit, not a separate relationship state).
+
+For **PUBLIC** profiles, follows are instant. For **PRIVATE** profiles, `followUser` creates a pending follow request that the target must approve or decline.
 
 | Operation | Who Can Do It | GraphQL |
 |---|---|---|
-| Follow a user | Any authenticated user (instant, no approval) | `followUser` |
+| Follow a user | Any authenticated user | `followUser` → `FollowUserResponse` (PUBLIC) or `FollowRequestSentResponse` (PRIVATE) |
 | Unfollow a user | The follower | `unfollowUser` |
 | Remove a follower | The followed user | `removeFollower` |
 | Query followers | Any authenticated user | `followers(userId, ...)` |
@@ -403,11 +406,42 @@ The follow model is unidirectional and instant — no approval required. Followi
 
 ### Follow Rules
 
-- Follows are binary: either a follow relationship exists or it does not. There is no "pending" state.
+- `followUser` routes based on target's `profileVisibility`: PUBLIC → instant follow, PRIVATE → pending request.
 - `followUser` is rejected if either user has blocked the other — returns `UserBlockedError`.
 - `unfollowUser` returns `UnfollowUserResponse` with a `wasMutualFollow` flag indicating whether the relationship was mutual before unfollowing.
 - `mutualFollows` is used for the DM recipient selector (creating a DM requires mutual follow).
 - Blocked users are automatically excluded from `followers`, `following`, and `mutualFollows` results.
+
+### Follow Requests (Private Profiles)
+
+When the target has `profileVisibility = PRIVATE`, `followUser` creates a `FollowRequest` instead of an instant follow. The target must approve or decline.
+
+| Operation | Who Can Do It | GraphQL |
+|---|---|---|
+| Approve a request | The target (recipient) | `approveFollowRequest` |
+| Decline a request | The target (recipient) | `declineFollowRequest` |
+| Cancel a request | The requester (sender) | `cancelFollowRequest` |
+| Query incoming requests | The target | `followRequests(direction: INCOMING)` |
+| Query outgoing requests | The requester | `followRequests(direction: OUTGOING)` |
+
+**Authorization rules:**
+- `approveFollowRequest` and `declineFollowRequest` are restricted to the **target** of the request.
+- `cancelFollowRequest` is restricted to the **requester** of the request.
+- **Oracle prevention:** All three mutations return `FollowRequestNotFoundError` for both "request doesn't exist" and "request exists but you're not authorized." The caller cannot distinguish these cases.
+
+**Lifecycle:**
+- Approve: deletes the request, creates a follow, sends `FollowRequestApprovedNotification` to requester and `NewFollowerNotification` to target.
+- Decline: silently deletes the request (no notification).
+- Cancel: deletes the request and removes unread `FollowRequestReceivedNotification` for this pair (spam prevention).
+- Block: `blockUser` deletes any pending requests in both directions.
+- PRIVATE → PUBLIC: `updateUserPreferences` auto-approves all pending requests for the user.
+
+**Consent-based masking:** `FollowRequest.requester` and `FollowRequest.target` resolve full `User` objects without partial masking. The requester consented by sending the request, and the target is viewing their own inbox. Same applies to `FollowRequestReceivedNotification.requester` and `FollowRequestApprovedNotification.approver`.
+
+**TOCTOU protections:**
+- `FollowRequestService.create()` re-reads `profileVisibility` inside the transaction. If the target switched to PUBLIC between the check and create, an instant follow is created instead.
+- `FollowRequestService.approve()` re-checks for blocks after inserting the follow. If a concurrent block was created, the follow is deleted and an error is thrown.
+- `bulkApprove` uses `INSERT ... ON CONFLICT DO NOTHING` to safely handle concurrent single-approve + bulk-approve races.
 
 ---
 
@@ -423,10 +457,11 @@ Any authenticated user can block any other user regardless of current relationsh
 ### What Happens When You Block
 
 1. **Existing follow relationships** in both directions are deleted (A stops following B and B stops following A)
-2. **DM creation** with the blocked user is **rejected** (bidirectional — neither party can create a DM)
-3. **Follow attempts** between blocked users are rejected — returns `UserBlockedError`
-4. **Game invitations** to/from blocked users are rejected (bidirectional — returns `UserBlockedError`)
-5. **Content visibility** changes immediately (see below)
+2. **Pending follow requests** in both directions are deleted
+3. **DM creation** with the blocked user is **rejected** (bidirectional — neither party can create a DM)
+4. **Follow attempts** between blocked users are rejected — returns `UserBlockedError`
+5. **Game invitations** to/from blocked users are rejected (bidirectional — returns `UserBlockedError`)
+6. **Content visibility** changes immediately (see below)
 
 ### Blocking Behavior by Query
 

@@ -2,6 +2,7 @@ package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.BlockNotFoundError;
+import com.wilton.playground.common.controller.dto.error.FollowRequestAlreadyExistsError;
 import com.wilton.playground.common.controller.dto.error.SelfActionError;
 import com.wilton.playground.common.controller.dto.error.UserBlockedError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
@@ -14,6 +15,8 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.BlockUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.BlockUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowGraphQLDto;
+import com.wilton.playground.user.controller.dto.FollowRequestGraphQLDto;
+import com.wilton.playground.user.controller.dto.FollowRequestSentResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.RemoveFollowerInputGraphQLDto;
@@ -24,10 +27,12 @@ import com.wilton.playground.user.controller.dto.UnfollowUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfollowUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Follow;
+import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
@@ -147,9 +152,19 @@ public class FollowController {
     public Object followUser(
             @Argument FollowUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            Follow follow = followService.followUser(input.userId(), principal);
-            UserGraphQLDto userDto = conversionService.convert(follow.getFollowing(), UserGraphQLDto.class);
-            return new FollowUserResponseGraphQLDto(userDto);
+            FollowUserResult result = followService.followUser(input.userId(), principal);
+            return switch (result) {
+                case FollowUserResult.InstantFollow(Follow follow) -> {
+                    UserGraphQLDto userDto = conversionService.convert(follow.getFollowing(), UserGraphQLDto.class);
+                    yield new FollowUserResponseGraphQLDto(userDto);
+                }
+                case FollowUserResult.RequestSent(FollowRequest request) -> {
+                    FollowRequestGraphQLDto dto = conversionService.convert(request, FollowRequestGraphQLDto.class);
+                    yield new FollowRequestSentResponseGraphQLDto(dto);
+                }
+                case FollowUserResult.RequestAlreadyExists(FollowRequest request) ->
+                    new FollowRequestAlreadyExistsError("Follow request already pending", request.getId());
+            };
         } catch (SelfActionException e) {
             return new SelfActionError(e.getMessage());
         } catch (ResourceNotFoundException e) {

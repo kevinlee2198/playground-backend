@@ -79,6 +79,7 @@ import com.wilton.playground.statistic.controller.converter.SaveVolleyballStatis
 import com.wilton.playground.statistic.controller.converter.SaveVolleyballStatisticsInputGraphQLDtoToVolleyballStatisticsSaveRequest;
 import com.wilton.playground.statistic.controller.converter.TennisStatisticsToTennisStatisticsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.VolleyballStatisticsToVolleyballStatisticsGraphQLDto;
+import com.wilton.playground.user.controller.converter.FollowRequestToFollowRequestGraphQLDto;
 import com.wilton.playground.user.controller.converter.FollowToFollowGraphQLDto;
 import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
 import com.wilton.playground.user.controller.converter.UpdateUserInputGraphQLDtoToUpdateUserRequest;
@@ -134,6 +135,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new FootballOffensiveStatsToFootballOffensiveStatsGraphQLDto());
         registry.addConverter(new FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDto());
         registry.addConverter(new FootballTeamMetadataToFootballParticipantMetadataGraphQLDto());
+        registry.addConverter(new FollowRequestToFollowRequestGraphQLDto());
         registry.addConverter(new FollowToFollowGraphQLDto());
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
         registry.addConverter(new GameInvitationToGameInvitationGraphQLDto());

@@ -24,6 +24,16 @@ type User implements Node {
     """
     userFollowsViewer: Boolean
     """
+    The viewer's outgoing follow request to this user, if any.
+    Null when no outgoing request exists or the viewer is unauthenticated.
+    """
+    viewerSentFollowRequest: FollowRequest
+    """
+    This user's incoming follow request to the viewer, if any.
+    Null when no incoming request exists or the viewer is unauthenticated.
+    """
+    viewerReceivedFollowRequest: FollowRequest
+    """
     Number of users who follow this user.
     """
     followerCount: Int!
@@ -175,6 +185,24 @@ type GameInvitationReceivedNotification implements Notification & Node {
     invitation: GameInvitation
 }
 
+type FollowRequestReceivedNotification implements Notification & Node {
+    id: ID!
+    isRead: Boolean!
+    createdDate: DateTime!
+    """The user who sent you a follow request."""
+    requester: User!
+    """The follow request. Null if the request was already approved, declined, or cancelled."""
+    followRequest: FollowRequest
+}
+
+type FollowRequestApprovedNotification implements Notification & Node {
+    id: ID!
+    isRead: Boolean!
+    createdDate: DateTime!
+    """The user who approved your follow request."""
+    approver: User!
+}
+
 type NotificationEdge implements Edge {
     cursor: String!
     node: Notification!
@@ -231,7 +259,7 @@ union UpdateUserResult = UpdateUserResponse
 # Follow Result Unions
 # ============================================================================
 
-union FollowUserResult = FollowUserResponse | UserNotFoundError | SelfActionError | UserBlockedError
+union FollowUserResult = FollowUserResponse | FollowRequestSentResponse | FollowRequestAlreadyExistsError | UserNotFoundError | SelfActionError | UserBlockedError
 union UnfollowUserResult = UnfollowUserResponse | SelfActionError | UserNotFoundError
 union RemoveFollowerResult = RemoveFollowerResponse | SelfActionError
 union BlockUserResult = BlockUserResponse | SelfActionError | UserNotFoundError

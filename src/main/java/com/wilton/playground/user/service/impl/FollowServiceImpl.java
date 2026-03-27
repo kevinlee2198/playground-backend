@@ -7,14 +7,21 @@ import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Follow;
+import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserBlock;
+import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
+import com.wilton.playground.user.service.FollowRequestService;
+import com.wilton.playground.user.service.FollowRequestService.CreateFollowRequestResult;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -39,25 +46,34 @@ public class FollowServiceImpl implements FollowService {
     private static final Logger log = LoggerFactory.getLogger(FollowServiceImpl.class);
 
     private final FollowRepository followRepository;
+    private final FollowRequestRepository followRequestRepository;
     private final UserBlockRepository userBlockRepository;
     private final PlaygroundUserService playgroundUserService;
     private final NotificationPublisher notificationPublisher;
+    private final UserPreferencesService userPreferencesService;
+    private final FollowRequestService followRequestService;
 
     @Autowired
     public FollowServiceImpl(
             FollowRepository followRepository,
+            FollowRequestRepository followRequestRepository,
             UserBlockRepository userBlockRepository,
             PlaygroundUserService playgroundUserService,
-            NotificationPublisher notificationPublisher) {
+            NotificationPublisher notificationPublisher,
+            UserPreferencesService userPreferencesService,
+            FollowRequestService followRequestService) {
         this.followRepository = followRepository;
+        this.followRequestRepository = followRequestRepository;
         this.userBlockRepository = userBlockRepository;
         this.playgroundUserService = playgroundUserService;
         this.notificationPublisher = notificationPublisher;
+        this.userPreferencesService = userPreferencesService;
+        this.followRequestService = followRequestService;
     }
 
     @Override
     @Transactional
-    public Follow followUser(String targetUserId, PlaygroundPrincipal principal) {
+    public FollowUserResult followUser(String targetUserId, PlaygroundPrincipal principal) {
         if (principal.id().equals(targetUserId)) {
             throw new SelfActionException("Cannot follow yourself");
         }
@@ -73,15 +89,33 @@ public class FollowServiceImpl implements FollowService {
 
         Optional<Follow> existing = followRepository.findByFollowerIdAndFollowingId(principal.id(), targetUserId);
         if (existing.isPresent()) {
-            return existing.get();
+            return new FollowUserResult.InstantFollow(existing.get());
         }
 
+        // Check if target is PRIVATE — route to follow request
+        UserPreferences targetPrefs = userPreferencesService.getByUserId(targetUserId);
+        if (targetPrefs.getProfileVisibility() == ProfileVisibility.PRIVATE) {
+            Optional<FollowRequest> existingRequest =
+                    followRequestRepository.findByRequesterIdAndTargetId(principal.id(), targetUserId);
+            if (existingRequest.isPresent()) {
+                return new FollowUserResult.RequestAlreadyExists(existingRequest.get());
+            }
+
+            CreateFollowRequestResult createResult = followRequestService.create(principalUser, targetUser);
+            return switch (createResult) {
+                case CreateFollowRequestResult.RequestCreated(var request) -> new FollowUserResult.RequestSent(request);
+                case CreateFollowRequestResult.InstantFollowCreated(var follow) ->
+                    new FollowUserResult.InstantFollow(follow);
+            };
+        }
+
+        // PUBLIC target — instant follow
         Follow follow = new Follow();
         follow.setFollower(principalUser);
         follow.setFollowing(targetUser);
         Follow saved = followRepository.save(follow);
 
-        // TOCTOU re-check: a concurrent blockUser may have run between the first check and save
+        // TOCTOU re-check
         boolean blockedAfterSave = userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
                 principal.id(), targetUserId, targetUserId, principal.id());
         if (blockedAfterSave) {
@@ -96,7 +130,7 @@ public class FollowServiceImpl implements FollowService {
                 .build());
 
         log.debug("User {} followed user {}", principal.id(), targetUserId);
-        return saved;
+        return new FollowUserResult.InstantFollow(saved);
     }
 
     @Override
@@ -267,6 +301,9 @@ public class FollowServiceImpl implements FollowService {
         PlaygroundUser targetUser = playgroundUserService.getUserStrict(targetUserId, principal);
 
         followRepository.deleteByFollowerIdAndFollowingIdOrFollowerIdAndFollowingId(
+                principal.id(), targetUserId, targetUserId, principal.id());
+
+        followRequestRepository.deleteByRequesterIdAndTargetIdOrRequesterIdAndTargetId(
                 principal.id(), targetUserId, targetUserId, principal.id());
 
         Optional<UserBlock> existing = userBlockRepository.findByBlockerIdAndBlockedId(principal.id(), targetUserId);

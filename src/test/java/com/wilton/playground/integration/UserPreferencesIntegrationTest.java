@@ -152,12 +152,11 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
         void privateUserVisibleToFollower() {
             HttpGraphQlTester targetTester = authenticatedTester(TARGET_USER_ID, TARGET_USERNAME);
             provisionUser(targetTester);
-            setTargetProfilePrivate(targetTester);
 
             HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID);
             provisionUser(viewerTester);
 
-            // Viewer follows target
+            // Viewer follows target while still PUBLIC (instant follow)
             viewerTester
                     .document("""
                             mutation {
@@ -172,6 +171,9 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .path("followUser.user.id")
                     .entity(String.class)
                     .isEqualTo(TARGET_USER_ID);
+
+            // Target sets profile PRIVATE after viewer already follows
+            setTargetProfilePrivate(targetTester);
 
             viewerTester
                     .document("""
@@ -212,12 +214,11 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester targetTester =
                     authenticatedTester(TARGET_USER_ID + "-follower", TARGET_USERNAME + "-follower");
             provisionUser(targetTester);
-            setTargetProfilePrivate(targetTester);
 
             HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID + "-follower");
             provisionUser(viewerTester);
 
-            // Viewer follows target
+            // Viewer follows target while still PUBLIC (instant follow)
             viewerTester
                     .document("""
                             mutation {
@@ -232,6 +233,9 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .path("followUser.user.id")
                     .entity(String.class)
                     .isEqualTo(TARGET_USER_ID + "-follower");
+
+            // Target sets profile PRIVATE after viewer already follows
+            setTargetProfilePrivate(targetTester);
 
             // Full profile is visible to follower
             viewerTester
@@ -370,7 +374,6 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
         void followFollowerFollowing_privateProfile_returnsPartialUser() {
             HttpGraphQlTester userATester = authenticatedTester(TARGET_USER_ID + "-fol", TARGET_USERNAME + "-fol");
             provisionUser(userATester);
-            setTargetProfilePrivate(userATester);
 
             HttpGraphQlTester userBTester = authenticatedTester(VIEWER_USER_ID + "-fol");
             provisionUser(userBTester);
@@ -378,7 +381,7 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester userCTester = authenticatedTester("vis-third-fol");
             provisionUser(userCTester);
 
-            // User B follows user A
+            // User B follows user A while still PUBLIC (instant follow)
             userBTester
                     .document("""
                             mutation {
@@ -393,6 +396,9 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .path("followUser.user.id")
                     .entity(String.class)
                     .isEqualTo(TARGET_USER_ID + "-fol");
+
+            // User A sets profile PRIVATE after user B is already a follower
+            setTargetProfilePrivate(userATester);
 
             // User C queries followers of user A — user B should appear (as full user),
             // and the following entry's "following" (user A) should appear as partial user

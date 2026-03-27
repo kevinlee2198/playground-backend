@@ -15,14 +15,21 @@ import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Follow;
+import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserBlock;
+import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
+import com.wilton.playground.user.service.FollowRequestService;
 import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import java.util.List;
 import java.util.Locale;
@@ -48,6 +55,9 @@ class FollowServiceImplTest {
     private FollowRepository followRepository;
 
     @Mock
+    private FollowRequestRepository followRequestRepository;
+
+    @Mock
     private UserBlockRepository userBlockRepository;
 
     @Mock
@@ -57,13 +67,25 @@ class FollowServiceImplTest {
     private NotificationPublisher notificationPublisher;
 
     @Mock
+    private UserPreferencesService userPreferencesService;
+
+    @Mock
+    private FollowRequestService followRequestService;
+
+    @Mock
     private BlockedUserContext blockedUserContext;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         followService = new FollowServiceImpl(
-                followRepository, userBlockRepository, playgroundUserService, notificationPublisher);
+                followRepository,
+                followRequestRepository,
+                userBlockRepository,
+                playgroundUserService,
+                notificationPublisher,
+                userPreferencesService,
+                followRequestService);
     }
 
     // -------------------------------------------------------------------------
@@ -138,9 +160,10 @@ class FollowServiceImplTest {
             when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
                     .thenReturn(Optional.of(existingFollow));
 
-            Follow result = followService.followUser("user-b", principal);
+            FollowUserResult result = followService.followUser("user-b", principal);
 
-            assertThat(result).isSameAs(existingFollow);
+            assertThat(result).isInstanceOf(FollowUserResult.InstantFollow.class);
+            assertThat(((FollowUserResult.InstantFollow) result).follow()).isSameAs(existingFollow);
             verify(followRepository, never()).save(any(Follow.class));
             verify(notificationPublisher, never()).publish(any(CreateNotificationRequest.class));
         }
@@ -161,11 +184,13 @@ class FollowServiceImplTest {
                     .thenReturn(false);
             when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
                     .thenReturn(Optional.empty());
+            when(userPreferencesService.getByUserId("user-b")).thenReturn(createPublicPrefs());
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
 
-            Follow result = followService.followUser("user-b", principal);
+            FollowUserResult result = followService.followUser("user-b", principal);
 
-            assertThat(result).isSameAs(savedFollow);
+            assertThat(result).isInstanceOf(FollowUserResult.InstantFollow.class);
+            assertThat(((FollowUserResult.InstantFollow) result).follow()).isSameAs(savedFollow);
             verify(followRepository).save(any(Follow.class));
 
             ArgumentCaptor<CreateNotificationRequest> captor = ArgumentCaptor.forClass(CreateNotificationRequest.class);
@@ -189,6 +214,7 @@ class FollowServiceImplTest {
                     .thenReturn(followerUser);
             when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
                     .thenReturn(Optional.empty());
+            when(userPreferencesService.getByUserId("user-b")).thenReturn(createPublicPrefs());
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
 
             // First check (pre-save) returns false, second check (post-save) returns true
@@ -203,6 +229,57 @@ class FollowServiceImplTest {
 
             verify(followRepository).delete(savedFollow);
             verify(notificationPublisher, never()).publish(any(CreateNotificationRequest.class));
+        }
+
+        @Test
+        void privateTarget_createsFollowRequest() {
+            PlaygroundPrincipal principal = createPrincipal("user-a");
+            PlaygroundUser principalUser = createUser("user-a");
+            PlaygroundUser targetUser = createUser("user-b");
+            FollowRequest savedRequest = createFollowRequest(1L, principalUser, targetUser);
+
+            when(playgroundUserService.getUserStrict(eq("user-a"), any())).thenReturn(principalUser);
+            when(playgroundUserService.getUserStrict(eq("user-b"), any())).thenReturn(targetUser);
+            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
+                            "user-a", "user-b", "user-b", "user-a"))
+                    .thenReturn(false);
+            when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
+                    .thenReturn(Optional.empty());
+            when(userPreferencesService.getByUserId("user-b")).thenReturn(createPrivatePrefs());
+            when(followRequestRepository.findByRequesterIdAndTargetId("user-a", "user-b"))
+                    .thenReturn(Optional.empty());
+            when(followRequestService.create(principalUser, targetUser))
+                    .thenReturn(new FollowRequestService.CreateFollowRequestResult.RequestCreated(savedRequest));
+
+            FollowUserResult result = followService.followUser("user-b", principal);
+
+            assertThat(result).isInstanceOf(FollowUserResult.RequestSent.class);
+            assertThat(((FollowUserResult.RequestSent) result).followRequest()).isSameAs(savedRequest);
+        }
+
+        @Test
+        void privateTarget_alreadyRequested_returnsAlreadyExists() {
+            PlaygroundPrincipal principal = createPrincipal("user-a");
+            PlaygroundUser principalUser = createUser("user-a");
+            PlaygroundUser targetUser = createUser("user-b");
+            FollowRequest existingRequest = createFollowRequest(1L, principalUser, targetUser);
+
+            when(playgroundUserService.getUserStrict(eq("user-a"), any())).thenReturn(principalUser);
+            when(playgroundUserService.getUserStrict(eq("user-b"), any())).thenReturn(targetUser);
+            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
+                            "user-a", "user-b", "user-b", "user-a"))
+                    .thenReturn(false);
+            when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
+                    .thenReturn(Optional.empty());
+            when(userPreferencesService.getByUserId("user-b")).thenReturn(createPrivatePrefs());
+            when(followRequestRepository.findByRequesterIdAndTargetId("user-a", "user-b"))
+                    .thenReturn(Optional.of(existingRequest));
+
+            FollowUserResult result = followService.followUser("user-b", principal);
+
+            assertThat(result).isInstanceOf(FollowUserResult.RequestAlreadyExists.class);
+            assertThat(((FollowUserResult.RequestAlreadyExists) result).followRequest())
+                    .isSameAs(existingRequest);
         }
     }
 
@@ -416,6 +493,25 @@ class FollowServiceImplTest {
             assertThat(result).isSameAs(savedBlock);
             verify(userBlockRepository).save(any(UserBlock.class));
         }
+
+        @Test
+        void blockUser_deletesPendingRequests() {
+            PlaygroundPrincipal principal = createPrincipal("user-a");
+            PlaygroundUser targetUser = createUser("user-b");
+            PlaygroundUser principalUser = createUser("user-a");
+            UserBlock savedBlock = createUserBlock("user-a", "user-b");
+
+            when(playgroundUserService.getUserStrict(eq("user-b"), any())).thenReturn(targetUser);
+            when(playgroundUserService.getUserStrict(eq("user-a"), any())).thenReturn(principalUser);
+            when(userBlockRepository.findByBlockerIdAndBlockedId("user-a", "user-b"))
+                    .thenReturn(Optional.empty());
+            when(userBlockRepository.save(any(UserBlock.class))).thenReturn(savedBlock);
+
+            followService.blockUser("user-b", principal);
+
+            verify(followRequestRepository)
+                    .deleteByRequesterIdAndTargetIdOrRequesterIdAndTargetId("user-a", "user-b", "user-b", "user-a");
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -597,5 +693,25 @@ class FollowServiceImplTest {
         userBlock.setBlocker(blocker);
         userBlock.setBlocked(blocked);
         return userBlock;
+    }
+
+    private UserPreferences createPublicPrefs() {
+        UserPreferences prefs = new UserPreferences();
+        prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
+        return prefs;
+    }
+
+    private UserPreferences createPrivatePrefs() {
+        UserPreferences prefs = new UserPreferences();
+        prefs.setProfileVisibility(ProfileVisibility.PRIVATE);
+        return prefs;
+    }
+
+    private FollowRequest createFollowRequest(Long id, PlaygroundUser requester, PlaygroundUser target) {
+        FollowRequest request = new FollowRequest();
+        request.setId(id);
+        request.setRequester(requester);
+        request.setTarget(target);
+        return request;
     }
 }

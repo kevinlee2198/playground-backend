@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,12 +26,16 @@ public class UserPreferencesService {
 
     private final UserPreferencesRepository userPreferencesRepository;
     private final FollowRepository followRepository;
+    private final FollowRequestService followRequestService;
 
     @Autowired
     public UserPreferencesService(
-            UserPreferencesRepository userPreferencesRepository, FollowRepository followRepository) {
+            UserPreferencesRepository userPreferencesRepository,
+            FollowRepository followRepository,
+            @Lazy FollowRequestService followRequestService) {
         this.userPreferencesRepository = userPreferencesRepository;
         this.followRepository = followRepository;
+        this.followRequestService = followRequestService;
     }
 
     @Transactional(readOnly = true)
@@ -51,8 +56,16 @@ public class UserPreferencesService {
                 request.getNotificationsEnabled(), preferences::setNotificationsEnabled, "notificationsEnabled");
         callIfNotOmittedRejectNull(
                 request.getEmailDigestFrequency(), preferences::setEmailDigestFrequency, "emailDigestFrequency");
+        // Detect PRIVATE → PUBLIC transition before applying the update
+        ProfileVisibility oldVisibility = preferences.getProfileVisibility();
         callIfNotOmittedRejectNull(
                 request.getProfileVisibility(), preferences::setProfileVisibility, "profileVisibility");
+        ProfileVisibility newVisibility = preferences.getProfileVisibility();
+
+        if (oldVisibility == ProfileVisibility.PRIVATE && newVisibility == ProfileVisibility.PUBLIC) {
+            followRequestService.bulkApprove(userId);
+        }
+
         callIfNotOmittedRejectNull(request.getShowOnlineStatus(), preferences::setShowOnlineStatus, "showOnlineStatus");
         callIfNotOmittedRejectNull(request.getShowGameHistory(), preferences::setShowGameHistory, "showGameHistory");
         callIfNotOmittedRejectNull(request.getShowStatistics(), preferences::setShowStatistics, "showStatistics");

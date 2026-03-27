@@ -3,6 +3,7 @@ package com.wilton.playground.user.service;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Follow;
+import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.service.dto.UnfollowResult;
@@ -13,8 +14,17 @@ import org.springframework.data.domain.Window;
 
 public interface FollowService {
 
-    /** Follow a user. Idempotent -- returns existing follow if already following. */
-    Follow followUser(String targetUserId, PlaygroundPrincipal principal);
+    /** Result of followUser — either an instant follow or a pending request. */
+    sealed interface FollowUserResult {
+        record InstantFollow(Follow follow) implements FollowUserResult {}
+
+        record RequestSent(FollowRequest followRequest) implements FollowUserResult {}
+
+        record RequestAlreadyExists(FollowRequest followRequest) implements FollowUserResult {}
+    }
+
+    /** Follow a user. Routes to instant follow (PUBLIC) or request (PRIVATE). */
+    FollowUserResult followUser(String targetUserId, PlaygroundPrincipal principal);
 
     /**
      * Unfollow a user. Returns an UnfollowResult containing the deleted follow
