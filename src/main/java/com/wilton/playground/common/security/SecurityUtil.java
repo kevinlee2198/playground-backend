@@ -62,7 +62,7 @@ public final class SecurityUtil {
         return Optional.empty();
     }
 
-    public static Optional<PlaygroundPrincipal> extractPrincipalFromToken(
+    public static Optional<AuthenticationResult> extractAuthenticationResult(
             String token, JwtDecoder jwtDecoder, PlaygroundPrincipalJwtAuthenticationConverter converter) {
         if (!StringUtils.hasText(token)) {
             return Optional.empty();
@@ -74,13 +74,18 @@ public final class SecurityUtil {
             Jwt jwt = jwtDecoder.decode(rawToken);
             Authentication authentication = converter.convert(jwt);
             if (authentication != null && authentication.getPrincipal() instanceof PlaygroundPrincipal principal) {
-                return Optional.of(principal);
+                return Optional.of(new AuthenticationResult(principal, jwt.getExpiresAt()));
             }
         } catch (JwtException e) {
-            log.warn("Failed to decode JWT from WebSocket connection_init: {}", e.getMessage());
+            log.warn("Failed to decode JWT token: {}", e.getMessage());
         }
 
         return Optional.empty();
+    }
+
+    public static Optional<PlaygroundPrincipal> extractPrincipalFromToken(
+            String token, JwtDecoder jwtDecoder, PlaygroundPrincipalJwtAuthenticationConverter converter) {
+        return extractAuthenticationResult(token, jwtDecoder, converter).map(AuthenticationResult::principal);
     }
 
     public static Optional<String> getPrincipalSubject() {
