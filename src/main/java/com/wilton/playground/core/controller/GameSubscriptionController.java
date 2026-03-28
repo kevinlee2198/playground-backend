@@ -3,6 +3,7 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
@@ -36,7 +37,6 @@ import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
@@ -66,13 +66,14 @@ public class GameSubscriptionController {
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
-    @PreAuthorize("isAuthenticated()")
     @SubscriptionMapping
     public Flux<GameSubscriptionEventGraphQLDto> gameEvents(
             @Argument Long gameId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        principal = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
         // getGame() performs the full Cerbos READ check including visibility-based
         // conditions. For PRIVATE games, this rejects subscriptions from users who
-        // are not a manager, participant, or invitee.
+        // are not a manager, participant, or invitee. Anonymous users can only
+        // subscribe to PUBLIC and PROTECTED games.
         gameService
                 .getGame(gameId, principal)
                 .orElseThrow(() -> new AccessDeniedException("Game not found or not accessible"));

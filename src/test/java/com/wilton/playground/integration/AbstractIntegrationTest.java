@@ -4,9 +4,11 @@ import static org.mockito.Mockito.when;
 
 import dev.cerbos.sdk.CerbosContainer;
 import jakarta.persistence.EntityManagerFactory;
+import java.net.URI;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.awaitility.Awaitility;
@@ -16,16 +18,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.tester.AutoConfigureHttpGraphQlTester;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.graphql.client.WebSocketGraphQlClientInterceptor;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.reactive.socket.client.ReactorNettyWebSocketClient;
 import org.testcontainers.containers.BindMode;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import reactor.core.publisher.Mono;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
@@ -86,8 +93,21 @@ public abstract class AbstractIntegrationTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @LocalServerPort
+    private int port;
+
+    private final List<WebSocketGraphQlTester> activeWsTesters = new ArrayList<>();
+
     @AfterEach
-    void truncateAllTables() {
+    void cleanup() {
+        for (WebSocketGraphQlTester tester : activeWsTesters) {
+            try {
+                tester.stop().block(Duration.ofSeconds(5));
+            } catch (Exception ignored) {
+                // Session may already be closed (e.g., server sent 4403 on JWT expiry)
+            }
+        }
+        activeWsTesters.clear();
         entityManagerFactory.unwrap(SessionFactory.class).getSchemaManager().truncateMappedObjects();
     }
 
@@ -143,37 +163,30 @@ public abstract class AbstractIntegrationTest {
     }
 
     /**
+     * Follows the target user and asserts the mutation succeeds.
+     */
+    protected void followUser(HttpGraphQlTester tester, String targetUserId) {
+        tester.document("""
+                        mutation {
+                          followUser(input: { userId: "%s" }) {
+                            ... on FollowUserResponse {
+                              user { id }
+                            }
+                          }
+                        }
+                        """.formatted(targetUserId))
+                .execute()
+                .path("followUser.user.id")
+                .entity(String.class)
+                .isEqualTo(targetUserId);
+    }
+
+    /**
      * Establishes a mutual follow between two users — each follows the other.
-     * Both users call followUser on each other to establish mutual follow.
      */
     protected void makeMutualFollows(HttpGraphQlTester user1, String user1Id, HttpGraphQlTester user2, String user2Id) {
-        user1.document("""
-                        mutation {
-                          followUser(input: { userId: "%s" }) {
-                            ... on FollowUserResponse {
-                              user { id }
-                            }
-                          }
-                        }
-                        """.formatted(user2Id))
-                .execute()
-                .path("followUser.user.id")
-                .entity(String.class)
-                .isEqualTo(user2Id);
-
-        user2.document("""
-                        mutation {
-                          followUser(input: { userId: "%s" }) {
-                            ... on FollowUserResponse {
-                              user { id }
-                            }
-                          }
-                        }
-                        """.formatted(user1Id))
-                .execute()
-                .path("followUser.user.id")
-                .entity(String.class)
-                .isEqualTo(user1Id);
+        followUser(user1, user2Id);
+        followUser(user2, user1Id);
     }
 
     /**
@@ -209,7 +222,89 @@ public abstract class AbstractIntegrationTest {
                         .hasSize(expectedCount));
     }
 
+    /**
+     * Returns a {@link WebSocketGraphQlTester} that authenticates via {@code connection_init}
+     * payload with a Bearer token for the given user ID. Uses the user ID as both the
+     * subject and preferred_username claims.
+     *
+     * <p>The connection is tracked and automatically closed in {@code @AfterEach}.
+     */
+    protected WebSocketGraphQlTester authenticatedWsTester(String userId) {
+        return authenticatedWsTester(userId, userId);
+    }
+
+    /**
+     * Returns a {@link WebSocketGraphQlTester} that authenticates via {@code connection_init}
+     * payload with a Bearer token for the given user ID and username.
+     *
+     * <p>Stubs the mocked {@link JwtDecoder} identically to {@link #authenticatedTester} —
+     * the JWT flows through the real {@code AuthenticationGraphQlInterceptor.handleConnectionInitialization()}
+     * and produces a real {@code PlaygroundPrincipal}.
+     *
+     * <p>The connection is tracked and automatically closed in {@code @AfterEach}.
+     */
+    protected WebSocketGraphQlTester authenticatedWsTester(String userId, String username) {
+        String token = TOKEN_PREFIX + userId;
+        when(jwtDecoder.decode(token)).thenReturn(buildTestJwt(userId, username));
+        return buildAndStartWsTester(token);
+    }
+
+    /**
+     * Returns a {@link WebSocketGraphQlTester} with a short-lived JWT for testing
+     * token expiry enforcement. The {@code WebSocketExpiryScheduler} will close the
+     * connection when the token expires.
+     *
+     * <p><strong>Stub ordering constraint:</strong> This method overwrites the
+     * {@code jwtDecoder.decode()} stub for the given {@code userId}. Call
+     * {@link #authenticatedTester} and complete all HTTP setup (user provisioning,
+     * game creation, etc.) <em>before</em> calling this method.
+     *
+     * <p>The connection is tracked and automatically closed in {@code @AfterEach}.
+     */
+    protected WebSocketGraphQlTester shortLivedWsTester(String userId, Duration tokenValidity) {
+        String token = TOKEN_PREFIX + userId;
+        when(jwtDecoder.decode(token)).thenReturn(buildTestJwt(userId, userId, tokenValidity));
+        return buildAndStartWsTester(token);
+    }
+
+    /**
+     * Returns a {@link WebSocketGraphQlTester} with no authentication — the {@code connection_init}
+     * payload contains no token. Use this to test that auth-protected subscriptions are rejected.
+     *
+     * <p>The connection is tracked and automatically closed in {@code @AfterEach}.
+     */
+    protected WebSocketGraphQlTester unauthenticatedWsTester() {
+        return buildAndStartWsTester(null);
+    }
+
+    /**
+     * Creates a {@link WebSocketGraphQlTester}, optionally adding a Bearer token interceptor
+     * when {@code token} is non-null. Starts the connection and tracks it for cleanup.
+     */
+    private WebSocketGraphQlTester buildAndStartWsTester(String token) {
+        WebSocketGraphQlTester.Builder<?> builder = WebSocketGraphQlTester.builder(
+                URI.create("ws://localhost:" + port + "/graphql"), new ReactorNettyWebSocketClient());
+
+        if (token != null) {
+            builder.interceptor(new WebSocketGraphQlClientInterceptor() {
+                @Override
+                public Mono<Object> connectionInitPayload() {
+                    return Mono.just(Map.of("Authorization", "Bearer " + token));
+                }
+            });
+        }
+
+        WebSocketGraphQlTester tester = builder.build();
+        tester.start().block(Duration.ofSeconds(10));
+        activeWsTesters.add(tester);
+        return tester;
+    }
+
     private static Jwt buildTestJwt(String userId, String username) {
+        return buildTestJwt(userId, username, Duration.ofSeconds(3600));
+    }
+
+    private static Jwt buildTestJwt(String userId, String username, Duration validity) {
         Instant now = Instant.now();
         return Jwt.withTokenValue(TOKEN_PREFIX + userId)
                 .header("alg", "none")
@@ -220,7 +315,7 @@ public abstract class AbstractIntegrationTest {
                 .claim("family_name", "User")
                 .claim("resource_access", Map.of("playground", Map.of("roles", List.of("user"))))
                 .issuedAt(now)
-                .expiresAt(now.plusSeconds(3600))
+                .expiresAt(now.plus(validity))
                 .build();
     }
 }
