@@ -20,6 +20,8 @@ spring:
   graphql:
     websocket:
       path: '/graphql'
+      keep-alive: 30s
+      connection-init-timeout: 60s
 
   quartz:
     job-store-type: jdbc

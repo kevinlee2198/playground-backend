@@ -28,31 +28,33 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
     private final JwtDecoder jwtDecoder;
     private final PlaygroundPrincipalJwtAuthenticationConverter converter;
     private final UserBlockRepository userBlockRepository;
+    private final WebSocketSessionRegistry registry;
+    private final WebSocketExpiryScheduler expiryScheduler;
 
     @Autowired
     public AuthenticationGraphQlInterceptor(
             JwtDecoder jwtDecoder,
             PlaygroundPrincipalJwtAuthenticationConverter converter,
-            UserBlockRepository userBlockRepository) {
+            UserBlockRepository userBlockRepository,
+            WebSocketSessionRegistry registry,
+            WebSocketExpiryScheduler expiryScheduler) {
         this.jwtDecoder = jwtDecoder;
         this.converter = converter;
         this.userBlockRepository = userBlockRepository;
+        this.registry = registry;
+        this.expiryScheduler = expiryScheduler;
     }
 
     @Override
     public Mono<WebGraphQlResponse> intercept(WebGraphQlRequest request, Chain chain) {
-        // WebSocket requests — propagate session principal into SecurityContext + GraphQL context
         if (request instanceof WebSocketGraphQlRequest wsRequest) {
             Object principal = wsRequest.getSessionInfo().getAttributes().get(PRINCIPAL_KEY);
             if (principal instanceof PlaygroundPrincipal pp) {
-                // Set SecurityContext so @PreAuthorize works
                 var auth = new PreAuthenticatedAuthenticationToken(pp, null, pp.authorities());
                 SecurityContextHolder.getContext().setAuthentication(auth);
-                // Set GraphQL context so @AuthenticationPrincipal + @ContextValue work
                 putPrincipalInContext(request, pp);
             }
         } else {
-            // HTTP requests — extract principal from SecurityContext
             SecurityUtil.getPrincipal().ifPresent(principal -> putPrincipalInContext(request, principal));
         }
 
@@ -72,9 +74,22 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
             WebSocketSessionInfo sessionInfo, Map<String, Object> connectionInitPayload) {
         Object token = connectionInitPayload.get(AUTHORIZATION_KEY);
         if (token instanceof String tokenString) {
-            SecurityUtil.extractPrincipalFromToken(tokenString, jwtDecoder, converter)
-                    .ifPresent(principal -> sessionInfo.getAttributes().put(PRINCIPAL_KEY, principal));
+            SecurityUtil.extractAuthenticationResult(tokenString, jwtDecoder, converter)
+                    .ifPresent(result -> {
+                        sessionInfo.getAttributes().put(PRINCIPAL_KEY, result.principal());
+                        registry.associateUser(
+                                sessionInfo.getId(), result.principal().id());
+                        if (result.tokenExpiry() != null) {
+                            expiryScheduler.scheduleExpiry(sessionInfo.getId(), result.tokenExpiry());
+                        }
+                    });
         }
         return Mono.just(connectionInitPayload);
+    }
+
+    @Override
+    public void handleConnectionClosed(
+            WebSocketSessionInfo sessionInfo, int statusCode, Map<String, Object> connectionInitPayload) {
+        expiryScheduler.cancelExpiry(sessionInfo.getId());
     }
 }
