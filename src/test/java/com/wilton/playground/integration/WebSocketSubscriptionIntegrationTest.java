@@ -41,22 +41,6 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                 .hasValue();
     }
 
-    private void followUser(HttpGraphQlTester tester, String targetUserId) {
-        tester.document("""
-                        mutation {
-                          followUser(input: { userId: "%s" }) {
-                            ... on FollowUserResponse {
-                              user { id }
-                            }
-                          }
-                        }
-                        """.formatted(targetUserId))
-                .execute()
-                .path("followUser.user.id")
-                .entity(String.class)
-                .isEqualTo(targetUserId);
-    }
-
     @Nested
     class GameEvents {
 

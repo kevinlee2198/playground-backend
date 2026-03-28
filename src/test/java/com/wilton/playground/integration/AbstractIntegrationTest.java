@@ -163,37 +163,30 @@ public abstract class AbstractIntegrationTest {
     }
 
     /**
+     * Follows the target user and asserts the mutation succeeds.
+     */
+    protected void followUser(HttpGraphQlTester tester, String targetUserId) {
+        tester.document("""
+                        mutation {
+                          followUser(input: { userId: "%s" }) {
+                            ... on FollowUserResponse {
+                              user { id }
+                            }
+                          }
+                        }
+                        """.formatted(targetUserId))
+                .execute()
+                .path("followUser.user.id")
+                .entity(String.class)
+                .isEqualTo(targetUserId);
+    }
+
+    /**
      * Establishes a mutual follow between two users — each follows the other.
-     * Both users call followUser on each other to establish mutual follow.
      */
     protected void makeMutualFollows(HttpGraphQlTester user1, String user1Id, HttpGraphQlTester user2, String user2Id) {
-        user1.document("""
-                        mutation {
-                          followUser(input: { userId: "%s" }) {
-                            ... on FollowUserResponse {
-                              user { id }
-                            }
-                          }
-                        }
-                        """.formatted(user2Id))
-                .execute()
-                .path("followUser.user.id")
-                .entity(String.class)
-                .isEqualTo(user2Id);
-
-        user2.document("""
-                        mutation {
-                          followUser(input: { userId: "%s" }) {
-                            ... on FollowUserResponse {
-                              user { id }
-                            }
-                          }
-                        }
-                        """.formatted(user1Id))
-                .execute()
-                .path("followUser.user.id")
-                .entity(String.class)
-                .isEqualTo(user1Id);
+        followUser(user1, user2Id);
+        followUser(user2, user1Id);
     }
 
     /**

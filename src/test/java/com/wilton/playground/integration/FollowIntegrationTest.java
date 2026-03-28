@@ -6,22 +6,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class FollowIntegrationTest extends AbstractIntegrationTest {
 
-    private void followUser(HttpGraphQlTester tester, String targetUserId) {
-        tester.document("""
-                        mutation {
-                          followUser(input: { userId: "%s" }) {
-                            ... on FollowUserResponse {
-                              user { id }
-                            }
-                          }
-                        }
-                        """.formatted(targetUserId))
-                .execute()
-                .path("followUser.user.id")
-                .entity(String.class)
-                .isEqualTo(targetUserId);
-    }
-
     private void unfollowUser(HttpGraphQlTester tester, String targetUserId) {
         tester.document("""
                         mutation {
