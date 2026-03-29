@@ -189,8 +189,15 @@ games(filter: { organizedByMe: true }) { ... }
 | Field | Type | Description |
 |---|---|---|
 | `visibility` | `PUBLIC` / `PROTECTED` / `PRIVATE` | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only managers or invited users can join. `PRIVATE`: only managers, participants, and invitees can view or join. Defaults to `PUBLIC`. |
-| `resultsFinalized` | `Boolean` | When `true`, only the game owner or editor can modify scores/stats. Defaults to `false`. |
-| `statEntryMode` | `OPEN` / `SELF_REPORT` | Controls who can enter statistics. Defaults to `OPEN`. |
+| `resultsFinalized` | `Boolean` | When `true`, the game record is frozen — scores, statistics, rosters, and participants cannot be modified by anyone except managers (owner/editor). Managers can unfinalize to make corrections. Defaults to `false`. |
+| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY` | Controls who can enter scores and statistics while the game is not finalized. Defaults to `OPEN`. |
+
+**Stat entry modes:**
+- **`OPEN`**: Any game participant can enter or edit scores and statistics for anyone. Suitable for casual, trust-based games.
+- **`SELF_REPORT`**: Participants can only enter their own statistics. For team sports, team members can update their own team's score. Suitable for individual sports or accountability-focused games.
+- **`MANAGER_ONLY`**: Only the game owner and editors can enter scores and statistics. Suitable for organized games with a dedicated scorekeeper.
+
+The `visibility` and `statEntryMode` properties are orthogonal — visibility controls who can be in the game, while `statEntryMode` controls what participants can do once they're in.
 
 The game owner is the user whose `GameMember` record has role `OWNER`. Ownership can be transferred via `transferGameOwnership` — the previous owner becomes an EDITOR and the target user becomes the new OWNER. Game management roles (`OWNER`, `EDITOR`) are independent from game participation: a user can be an editor without being a player in the game, and vice versa.
 
@@ -240,14 +247,20 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 
 ### Scores (Participant Metadata)
 
-Scores are updated via `updateGameParticipant` / `updateGameParticipants` using the `metadata` field. The same authorization rules as the participant update apply, but score-specific behavior is additionally governed by `resultsFinalized` and `statEntryMode`:
+Scores are updated via `updateGameParticipant` / `updateGameParticipants` using the `metadata` field. Score updates are governed by `resultsFinalized` and `statEntryMode`:
 
 | Who | When | Can Update Scores? |
 |---|---|---|
-| Game owner or editor | Always | Yes |
+| Game owner or editor | Always (even when finalized) | Yes |
 | Any game participant | `resultsFinalized == false` AND `statEntryMode == OPEN` | Yes |
 | Game participant (own scores) | `resultsFinalized == false` AND `statEntryMode == SELF_REPORT` | Yes (own only) |
+| Team member (team scores) | `resultsFinalized == false` AND `statEntryMode == SELF_REPORT` | Yes (own team only) |
+| Any game participant | `statEntryMode == MANAGER_ONLY` | No |
 | Any game participant | `resultsFinalized == true` | No |
+
+**`SELF_REPORT` and team scores:** For team sports, `SELF_REPORT` restricts team score updates to members of that team — any member can update their own team's score, but not the opposing team's.
+
+> **Implementation note:** Participant score enforcement via Cerbos (`statEntryMode` + `resultsFinalized` conditions on `team-instance` and `individual-participant` policies) is not yet implemented. Currently, participant updates follow the base Cerbos rules (owner/editor always, individual participant self-update always) without checking these conditions. See the [Sport-Specific Statistics](#sport-specific-statistics) section for the policies where this is already enforced.
 
 ### Sport-Specific Statistics
 
@@ -256,10 +269,14 @@ Every sport type has its own statistics queries and save mutations. **All sport-
 | Operation | Who Can Do It | Condition |
 |---|---|---|
 | Read | Any user or anonymous | |
-| Create / Update | Game owner or editor | Always |
+| Create / Update | Game owner or editor | Always (even when finalized) |
 | Create / Update | Game participant | `resultsFinalized == false` AND `statEntryMode == OPEN` |
 | Create / Update (own stats) | Game participant | `resultsFinalized == false` AND `statEntryMode == SELF_REPORT` AND `targetPlayer == self` |
+| Create / Update | Game participant | `statEntryMode == MANAGER_ONLY` — **No** |
+| Create / Update | Game participant | `resultsFinalized == true` — **No** |
 | Delete | Game owner only | Always (not yet exposed in GraphQL) |
+
+> **Implementation note:** `MANAGER_ONLY` is not yet implemented. Current Cerbos policies only check `OPEN` and `SELF_REPORT`. Adding `MANAGER_ONLY` requires updating all statistic Cerbos policies and the `StatEntryMode` enum.
 
 #### Statistics by Sport
 
@@ -286,10 +303,14 @@ All statistics queries support filtering by `gameIds` and/or `playerIds`, with c
 | Finalize results | Game owner or editor | `finalizeGameResults` |
 | Unfinalize results | Game owner or editor | `unfinalizeGameResults` |
 
-When results are finalized (`resultsFinalized == true`):
-- Only the game owner or editor can modify scores and statistics
-- Participants can still read all data
-- The game owner or editor can reverse this at any time with `unfinalizeGameResults`
+When results are finalized (`resultsFinalized == true`), the game record is frozen:
+- **Scores and statistics**: Only the game owner or editor can modify
+- **Rosters**: No adding or removing players from teams
+- **Participants**: No adding or removing teams/individuals
+- **Reads**: Participants and viewers can still read all data
+- **Reversible**: The game owner or editor can unfinalize at any time with `unfinalizeGameResults` to make corrections
+
+> **Implementation note:** Currently only sport-specific statistics enforce `resultsFinalized` via Cerbos. Roster and participant lockdown on finalization is not yet implemented.
 
 ---
 
@@ -918,12 +939,14 @@ Common error scenarios:
 | End livestream | | | Yes | Yes | | Yes |
 | Livestream heartbeat | | | | | | Yes |
 
-### Statistics Operations (All Sports)
+### Statistics and Scores Operations (All Sports)
 
-| Action | Owner or Editor | Participant (OPEN, not finalized) | Participant (SELF_REPORT, not finalized) | Participant (finalized) |
-|---|---|---|---|---|
-| Update scores | Yes | Yes | Own only | No |
-| Save statistics | Yes | Yes | Own only | No |
+| Action | Owner or Editor | Participant (OPEN) | Participant (SELF_REPORT) | Participant (MANAGER_ONLY) | Participant (finalized) |
+|---|---|---|---|---|---|
+| Update scores | Yes | Yes | Own only | No | No |
+| Save statistics | Yes | Yes | Own only | No | No |
+| Modify rosters | Yes | — | — | — | No |
+| Add/remove participants | Yes | — | — | — | No |
 
 ### Chat Operations
 
