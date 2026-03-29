@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -55,6 +56,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -128,7 +130,7 @@ class BasketballBoxScoreServiceImplTest {
                     100L, createGame(1L, "organizer1", StatEntryMode.OPEN, false), createPlayer(10L, "player-user-1"));
             Window<BasketballBoxScore> expectedWindow =
                     Window.from(List.of(boxScore), i -> ScrollPosition.offset(), false);
-            when(basketballBoxScoreRepository.findAllByGame_IdIn(any(), any(), any(), any()))
+            when(basketballBoxScoreRepository.findBy(any(Specification.class), any()))
                     .thenReturn(expectedWindow);
 
             Scrollable scrollable =
@@ -187,6 +189,32 @@ class BasketballBoxScoreServiceImplTest {
 
             assertTrue(result.getContent().isEmpty());
             verify(permissionService, never()).planResources(any(), any(), any());
+        }
+
+        @Test
+        void statAllowed_gameDenied_returnsEmptyWindow() {
+            PlanResourcesResult statPlan = mock(PlanResourcesResult.class);
+            when(statPlan.isAlwaysAllowed()).thenReturn(true);
+
+            PlanResourcesResult gamePlan = mock(PlanResourcesResult.class);
+            when(gamePlan.isAlwaysAllowed()).thenReturn(false);
+            when(gamePlan.isAlwaysDenied()).thenReturn(true);
+
+            when(permissionService.planResources(
+                            any(PermissionPrincipal.class), eq("basketball-box-score"), eq("read")))
+                    .thenReturn(statPlan);
+            when(permissionService.planResources(any(PermissionPrincipal.class), eq("game"), eq("read")))
+                    .thenReturn(gamePlan);
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
+
+            Scrollable scrollable =
+                    new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
+
+            Window<BasketballBoxScore> result = service.getBoxScores(
+                    Set.of(1L), Set.of(), scrollable, createPrincipal("user1"), blockedUserContext);
+
+            assertTrue(result.getContent().isEmpty());
+            verify(basketballBoxScoreRepository, never()).findBy(any(Specification.class), any());
         }
     }
 
@@ -354,10 +382,8 @@ class BasketballBoxScoreServiceImplTest {
             Window<BasketballBoxScore> firstWindow =
                     Window.from(List.of(boxScore), i -> ScrollPosition.offset(), false);
             Window<BasketballBoxScore> emptyWindow = Window.from(List.of(), i -> ScrollPosition.offset(), false);
-            // Both gameIds and playerIds non-empty → findAllByGame_IdInAndPlayer_IdIn is used.
             // Return boxScore on first call, then empty so the delete loop terminates.
-            when(basketballBoxScoreRepository.findAllByGame_IdInAndPlayer_IdIn(
-                            eq(Set.of(1L)), eq(Set.of(10L)), any(), any(), any()))
+            when(basketballBoxScoreRepository.findBy(any(Specification.class), any()))
                     .thenReturn(firstWindow, emptyWindow);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("player-user-1"));
             when(gameOwnershipResolver.resolve(1L))
@@ -378,9 +404,7 @@ class BasketballBoxScoreServiceImplTest {
             BasketballBoxScore boxScore = createBoxScore(100L, game, player);
             Window<BasketballBoxScore> firstWindow =
                     Window.from(List.of(boxScore), i -> ScrollPosition.offset(), false);
-            // Both gameIds and playerIds non-empty → findAllByGame_IdInAndPlayer_IdIn is used
-            when(basketballBoxScoreRepository.findAllByGame_IdInAndPlayer_IdIn(
-                            eq(Set.of(1L)), eq(Set.of(10L)), any(), any(), any()))
+            when(basketballBoxScoreRepository.findBy(any(Specification.class), any()))
                     .thenReturn(firstWindow);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("player-user-1"));
             when(gameOwnershipResolver.resolve(1L))
@@ -400,7 +424,7 @@ class BasketballBoxScoreServiceImplTest {
                     service.deleteBoxScores(Set.of(), Set.of(), createPrincipal("organizer1"));
 
             org.junit.jupiter.api.Assertions.assertTrue(result.isEmpty());
-            verify(basketballBoxScoreRepository, never()).findAllByGame_IdIn(any(), any(), any(), any());
+            verify(basketballBoxScoreRepository, never()).findBy(any(Specification.class), any());
         }
     }
 

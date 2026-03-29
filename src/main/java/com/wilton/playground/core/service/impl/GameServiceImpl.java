@@ -4,7 +4,6 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
-import com.wilton.playground.common.core.GameInvitationStatus;
 import com.wilton.playground.common.core.GameRole;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -27,13 +26,10 @@ import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameMember;
-import com.wilton.playground.core.domain.IndividualParticipant;
-import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -48,9 +44,6 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.JoinType;
-import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
@@ -70,106 +63,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GameServiceImpl implements GameService {
-    public static final String GAME_RESOURCE_NAME = "game";
+    public static final String GAME_RESOURCE_NAME = GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
-    /**
-     * Maps Cerbos resource attribute references to JPA predicates for translating
-     * planResources CONDITIONAL results into JPA Specifications.
-     *
-     * <ul>
-     *   <li>{@code game_visibility} - maps to the {@code visibility} column on the game table.</li>
-     *   <li>{@code game_owner_id} - subquery join to {@code game_member} where role = OWNER.</li>
-     *   <li>{@code game_editor_ids} - subquery join to {@code game_member} where role = EDITOR.</li>
-     *   <li>{@code game_participant_ids} - subquery checking both team_player (via team_instance)
-     *       and individual_participant paths.</li>
-     *   <li>{@code game_pending_invitee_ids} - subquery checking game_invitation with PENDING status.</li>
-     *   <li>{@code game_accepted_invitee_ids} - subquery checking game_invitation with ACCEPTED status.</li>
-     * </ul>
-     */
-    private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP = buildGameAttrMap();
-
-    private static Map<String, AttributeMapping<Game>> buildGameAttrMap() {
-        Map<String, AttributeMapping<Game>> map = new HashMap<>();
-
-        map.put(
-                "request.resource.attr.game_visibility",
-                new AttributeMapping.PathMapping<>(root -> root.get("visibility")));
-
-        map.put("request.resource.attr.game_owner_id", new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
-            Subquery<Long> sq = cb.createQuery().subquery(Long.class);
-            var member = sq.from(GameMember.class);
-            sq.select(cb.literal(1L));
-            sq.where(
-                    cb.equal(member.get("game").get("id"), root.get("id")),
-                    cb.equal(member.get("role"), GameRole.OWNER),
-                    cb.equal(member.get("user").get("id"), val));
-            return cb.exists(sq);
-        }));
-
-        map.put(
-                "request.resource.attr.game_editor_ids",
-                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
-                    Subquery<Long> sq = cb.createQuery().subquery(Long.class);
-                    var member = sq.from(GameMember.class);
-                    sq.select(cb.literal(1L));
-                    sq.where(
-                            cb.equal(member.get("game").get("id"), root.get("id")),
-                            cb.equal(member.get("role"), GameRole.EDITOR),
-                            cb.equal(member.get("user").get("id"), val));
-                    return cb.exists(sq);
-                }));
-
-        map.put(
-                "request.resource.attr.game_participant_ids",
-                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
-                    // Path 1: team participant via team_instance -> team_player -> player -> user
-                    Subquery<Long> teamSq = cb.createQuery().subquery(Long.class);
-                    var ti = teamSq.from(TeamInstance.class);
-                    Join<TeamInstance, Player> tp = ti.join("players", JoinType.INNER);
-                    teamSq.select(cb.literal(1L));
-                    teamSq.where(
-                            cb.equal(ti.get("game").get("id"), root.get("id")),
-                            cb.equal(tp.get("playgroundUser").get("id"), val));
-
-                    // Path 2: individual participant -> player -> user
-                    Subquery<Long> ipSq = cb.createQuery().subquery(Long.class);
-                    var ip = ipSq.from(IndividualParticipant.class);
-                    ipSq.select(cb.literal(1L));
-                    ipSq.where(
-                            cb.equal(ip.get("game").get("id"), root.get("id")),
-                            cb.equal(ip.get("player").get("playgroundUser").get("id"), val));
-
-                    return cb.or(cb.exists(teamSq), cb.exists(ipSq));
-                }));
-
-        map.put(
-                "request.resource.attr.game_pending_invitee_ids",
-                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
-                    Subquery<Long> sq = cb.createQuery().subquery(Long.class);
-                    var gi = sq.from(GameInvitation.class);
-                    sq.select(cb.literal(1L));
-                    sq.where(
-                            cb.equal(gi.get("game").get("id"), root.get("id")),
-                            cb.equal(gi.get("status"), GameInvitationStatus.PENDING),
-                            cb.equal(gi.get("invitee").get("id"), val));
-                    return cb.exists(sq);
-                }));
-
-        map.put(
-                "request.resource.attr.game_accepted_invitee_ids",
-                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
-                    Subquery<Long> sq = cb.createQuery().subquery(Long.class);
-                    var gi = sq.from(GameInvitation.class);
-                    sq.select(cb.literal(1L));
-                    sq.where(
-                            cb.equal(gi.get("game").get("id"), root.get("id")),
-                            cb.equal(gi.get("status"), GameInvitationStatus.ACCEPTED),
-                            cb.equal(gi.get("invitee").get("id"), val));
-                    return cb.exists(sq);
-                }));
-
-        return Map.copyOf(map);
-    }
+    private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP =
+            GameVisibilityAttributeMaps.forJpa(root -> root);
 
     /**
      * Maps Cerbos resource attribute references to SQL fragments for translating
