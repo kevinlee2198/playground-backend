@@ -54,6 +54,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -129,7 +130,7 @@ class FootballOffensiveStatsServiceImplTest {
                     100L, createGame(1L, "organizer1", StatEntryMode.OPEN, false), createPlayer(10L, "player-user-1"));
             Window<FootballOffensiveStats> expectedWindow =
                     Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
-            when(repository.findAllByGame_IdIn(any(), any(), any(), any())).thenReturn(expectedWindow);
+            when(repository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
 
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
