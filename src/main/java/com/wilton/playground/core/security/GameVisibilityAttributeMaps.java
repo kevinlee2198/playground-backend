@@ -1,0 +1,120 @@
+package com.wilton.playground.core.security;
+
+import com.wilton.playground.common.core.GameInvitationStatus;
+import com.wilton.playground.common.core.GameRole;
+import com.wilton.playground.common.security.queryplan.AttributeMapping;
+import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
+import com.wilton.playground.core.domain.GameInvitation;
+import com.wilton.playground.core.domain.GameMember;
+import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.core.domain.TeamInstance;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Function;
+
+public final class GameVisibilityAttributeMaps {
+
+    public static final String GAME_RESOURCE_NAME = "game";
+
+    private GameVisibilityAttributeMaps() {}
+
+    /**
+     * Build a JPA attribute map for Cerbos game-visibility plan filtering.
+     *
+     * <p>Maps the following Cerbos resource attributes to JPA predicates:
+     * <ul>
+     *   <li>{@code game_visibility} — path to the {@code visibility} column on the game.</li>
+     *   <li>{@code game_owner_id} — subquery on {@code game_member} where role = OWNER.</li>
+     *   <li>{@code game_editor_ids} — subquery on {@code game_member} where role = EDITOR.</li>
+     *   <li>{@code game_participant_ids} — subqueries checking both team_player (via team_instance)
+     *       and individual_participant paths.</li>
+     *   <li>{@code game_pending_invitee_ids} — subquery on {@code game_invitation} with PENDING status.</li>
+     *   <li>{@code game_accepted_invitee_ids} — subquery on {@code game_invitation} with ACCEPTED status.</li>
+     * </ul>
+     *
+     * @param gamePathFromRoot function that, given the entity root, returns the JPA path
+     *                         to the game entity (e.g., {@code root -> root} for Game queries,
+     *                         {@code root -> root.get("game")} for statistic queries)
+     * @param <T> the root entity type
+     * @return immutable attribute map suitable for {@link JpaQueryPlanAdapter#toSpecification}
+     */
+    public static <T> Map<String, AttributeMapping<T>> forJpa(Function<Root<T>, Path<?>> gamePathFromRoot) {
+        Map<String, AttributeMapping<T>> map = new HashMap<>();
+
+        map.put(
+                "request.resource.attr.game_visibility",
+                new AttributeMapping.PathMapping<>(
+                        root -> gamePathFromRoot.apply(root).get("visibility")));
+
+        map.put("request.resource.attr.game_owner_id", gameMemberByRole(gamePathFromRoot, GameRole.OWNER));
+        map.put("request.resource.attr.game_editor_ids", gameMemberByRole(gamePathFromRoot, GameRole.EDITOR));
+
+        map.put(
+                "request.resource.attr.game_participant_ids",
+                new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+                    Path<?> gamePath = gamePathFromRoot.apply(root);
+
+                    Subquery<Long> teamSq = cb.createQuery().subquery(Long.class);
+                    var ti = teamSq.from(TeamInstance.class);
+                    Join<TeamInstance, Player> tp = ti.join("players", JoinType.INNER);
+                    teamSq.select(cb.literal(1L));
+                    teamSq.where(
+                            cb.equal(ti.get("game").get("id"), gamePath.get("id")),
+                            cb.equal(tp.get("playgroundUser").get("id"), val));
+
+                    Subquery<Long> ipSq = cb.createQuery().subquery(Long.class);
+                    var ip = ipSq.from(IndividualParticipant.class);
+                    ipSq.select(cb.literal(1L));
+                    ipSq.where(
+                            cb.equal(ip.get("game").get("id"), gamePath.get("id")),
+                            cb.equal(ip.get("player").get("playgroundUser").get("id"), val));
+
+                    return cb.or(cb.exists(teamSq), cb.exists(ipSq));
+                }));
+
+        map.put(
+                "request.resource.attr.game_pending_invitee_ids",
+                gameInvitationByStatus(gamePathFromRoot, GameInvitationStatus.PENDING));
+        map.put(
+                "request.resource.attr.game_accepted_invitee_ids",
+                gameInvitationByStatus(gamePathFromRoot, GameInvitationStatus.ACCEPTED));
+
+        return Map.copyOf(map);
+    }
+
+    private static <T> AttributeMapping.PredicateMapping<T> gameMemberByRole(
+            Function<Root<T>, Path<?>> gamePathFromRoot, GameRole role) {
+        return new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+            Path<?> gamePath = gamePathFromRoot.apply(root);
+            Subquery<Long> sq = cb.createQuery().subquery(Long.class);
+            var member = sq.from(GameMember.class);
+            sq.select(cb.literal(1L));
+            sq.where(
+                    cb.equal(member.get("game").get("id"), gamePath.get("id")),
+                    cb.equal(member.get("role"), role),
+                    cb.equal(member.get("user").get("id"), val));
+            return cb.exists(sq);
+        });
+    }
+
+    private static <T> AttributeMapping.PredicateMapping<T> gameInvitationByStatus(
+            Function<Root<T>, Path<?>> gamePathFromRoot, GameInvitationStatus status) {
+        return new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+            Path<?> gamePath = gamePathFromRoot.apply(root);
+            Subquery<Long> sq = cb.createQuery().subquery(Long.class);
+            var gi = sq.from(GameInvitation.class);
+            sq.select(cb.literal(1L));
+            sq.where(
+                    cb.equal(gi.get("game").get("id"), gamePath.get("id")),
+                    cb.equal(gi.get("status"), status),
+                    cb.equal(gi.get("invitee").get("id"), val));
+            return cb.exists(sq);
+        });
+    }
+}
