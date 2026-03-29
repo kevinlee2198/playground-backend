@@ -26,10 +26,23 @@ public enum GameStatus {
     COMPLETE {
         @Override
         public GameStatus next(GameLifecycleEvent event) {
-            throw new InvalidGameStatusTransitionException(this);
+            if (GameLifecycleEvent.FINALIZE == event) {
+                return FINALIZED;
+            } else {
+                throw new InvalidGameStatusTransitionException(this);
+            }
+        }
+    },
+    FINALIZED {
+        @Override
+        public GameStatus next(GameLifecycleEvent event) {
+            if (GameLifecycleEvent.UNFINALIZE == event) {
+                return COMPLETE;
+            } else {
+                throw new InvalidGameStatusTransitionException(this);
+            }
         }
     };
 
-    // Abstract method forces every state to define its transitions
     public abstract GameStatus next(GameLifecycleEvent event);
 }

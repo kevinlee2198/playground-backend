@@ -69,10 +69,6 @@ public class Game extends AbstractAuditingEntity<Long> {
     private GameVisibility visibility = GameVisibility.PUBLIC;
 
     @NotNull
-    @Column(name = "results_finalized")
-    private boolean resultsFinalized = false;
-
-    @NotNull
     @Column(name = "stat_entry_mode")
     @Enumerated(value = EnumType.STRING)
     private StatEntryMode statEntryMode = StatEntryMode.OPEN;
@@ -203,12 +199,8 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.visibility = visibility;
     }
 
-    public boolean isResultsFinalized() {
-        return resultsFinalized;
-    }
-
-    public void setResultsFinalized(boolean resultsFinalized) {
-        this.resultsFinalized = resultsFinalized;
+    public boolean isFinalized() {
+        return gameStatus == GameStatus.FINALIZED;
     }
 
     public StatEntryMode getStatEntryMode() {

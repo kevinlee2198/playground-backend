@@ -80,7 +80,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
         game.setGameStatus(GameStatus.SCHEDULED);
         game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
         game.setVisibility(GameVisibility.PUBLIC);
-        game.setResultsFinalized(false);
         game.setStatEntryMode(StatEntryMode.OPEN);
         return game;
     }
@@ -110,7 +109,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setGameStatus(GameStatus.SCHEDULED);
         gameDto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
         gameDto.setVisibility(GameVisibility.PUBLIC);
-        gameDto.setResultsFinalized(false);
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
         return gameDto;
     }

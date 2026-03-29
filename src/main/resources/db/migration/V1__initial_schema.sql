@@ -104,7 +104,6 @@ CREATE TABLE game
     end_date           TIMESTAMPTZ,
     location_id        BIGINT,
     visibility         TEXT        NOT NULL DEFAULT 'PUBLIC',
-    results_finalized  BOOLEAN     NOT NULL DEFAULT FALSE,
     stat_entry_mode    TEXT        NOT NULL DEFAULT 'OPEN',
     created_by         TEXT,
     last_modified_by   TEXT,

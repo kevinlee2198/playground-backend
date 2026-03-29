@@ -116,7 +116,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 game,
                 PlaygroundResourceAction.UPDATE,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
-        game.setResultsFinalized(true);
+        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.FINALIZE));
         Game saved = gameRepository.save(game);
         gameEventPublisher.publishAfterCommit(new GameResultsFinalizedEvent(gameId, Instant.now()));
         return saved;
@@ -136,7 +136,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 game,
                 PlaygroundResourceAction.UPDATE,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
-        game.setResultsFinalized(false);
+        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.UNFINALIZE));
         Game saved = gameRepository.save(game);
         gameEventPublisher.publishAfterCommit(new GameResultsUnfinalizedEvent(gameId, Instant.now()));
         return saved;

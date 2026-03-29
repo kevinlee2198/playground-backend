@@ -416,11 +416,14 @@ type Mutation {
   """
   endGame(input: EndGameInput!): EndGameResult!
   """
-  Finalize game results. After finalization, only the organizer can modify scores and statistics.
+  Finalize the game. Transitions status from COMPLETE to FINALIZED.
+  When finalized, all scores, statistics, rosters, and participants are locked.
+  Only the organizer (owner/editor) can modify data while finalized.
   """
   finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResult!
   """
-  Reverse finalization, allowing participants to edit scores and statistics again.
+  Reverse finalization. Transitions status from FINALIZED back to COMPLETE,
+  allowing participants to edit scores and statistics again.
   """
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
   """

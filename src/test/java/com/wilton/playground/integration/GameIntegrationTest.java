@@ -446,7 +446,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 ... on FinalizeGameResultsResponse {
                                   game {
                                     id
-                                    resultsFinalized
+                                    gameStatus
                                   }
                                 }
                               }
@@ -456,9 +456,9 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("finalizeGameResults.game.id")
                     .entity(String.class)
                     .isEqualTo(gameId)
-                    .path("finalizeGameResults.game.resultsFinalized")
-                    .entity(Boolean.class)
-                    .isEqualTo(true);
+                    .path("finalizeGameResults.game.gameStatus")
+                    .entity(String.class)
+                    .isEqualTo("FINALIZED");
         }
 
         @Test
@@ -503,7 +503,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 ... on UnfinalizeGameResultsResponse {
                                   game {
                                     id
-                                    resultsFinalized
+                                    gameStatus
                                   }
                                 }
                               }
@@ -513,9 +513,9 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("unfinalizeGameResults.game.id")
                     .entity(String.class)
                     .isEqualTo(gameId)
-                    .path("unfinalizeGameResults.game.resultsFinalized")
-                    .entity(Boolean.class)
-                    .isEqualTo(false);
+                    .path("unfinalizeGameResults.game.gameStatus")
+                    .entity(String.class)
+                    .isEqualTo("COMPLETE");
         }
     }
 }

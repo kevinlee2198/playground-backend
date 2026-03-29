@@ -1,10 +1,8 @@
 package com.wilton.playground.core.controller.converter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.core.GameVisibility;
@@ -32,14 +30,14 @@ class GameToGameGraphQLDtoTest {
     }
 
     @Test
-    void convert_mapsResultsFinalized() {
+    void convert_mapsGameStatusFinalized() {
         Game game = createGame();
-        game.setResultsFinalized(true);
+        game.setGameStatus(GameStatus.FINALIZED);
 
         GameGraphQLDto result = converter.convert(game);
 
         assertNotNull(result);
-        assertTrue(result.isResultsFinalized());
+        assertEquals(GameStatus.FINALIZED, result.getGameStatus());
     }
 
     @Test
@@ -69,7 +67,6 @@ class GameToGameGraphQLDtoTest {
         assertEquals(Instant.parse("2025-06-01T12:00:00Z"), result.getStartDate());
         assertNull(result.getEndDate());
         assertEquals(GameVisibility.PUBLIC, result.getVisibility());
-        assertFalse(result.isResultsFinalized());
         assertEquals(StatEntryMode.OPEN, result.getStatEntryMode());
         assertEquals(42L, result.getLocationId());
     }
