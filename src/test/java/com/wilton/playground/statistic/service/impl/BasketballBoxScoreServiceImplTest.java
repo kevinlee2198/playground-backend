@@ -366,7 +366,7 @@ class BasketballBoxScoreServiceImplTest {
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_owner_id"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_editor_ids"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_participant_ids"));
-            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("results_finalized"));
+            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_status"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("stat_entry_mode"));
         }
     }

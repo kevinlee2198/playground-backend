@@ -794,7 +794,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 game.getVisibility(),
                 memberUserIds,
                 invitees.pendingInviteeIds(),
-                invitees.acceptedInviteeIds());
+                invitees.acceptedInviteeIds(),
+                game.getGameStatus().name());
     }
 
     private ResourceAttributeEnricher individualParticipantEnricher(
@@ -812,6 +813,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 game.getVisibility(),
                 participantUserId,
                 invitees.pendingInviteeIds(),
-                invitees.acceptedInviteeIds());
+                invitees.acceptedInviteeIds(),
+                game.getGameStatus().name());
     }
 }

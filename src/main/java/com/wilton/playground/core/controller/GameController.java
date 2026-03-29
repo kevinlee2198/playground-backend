@@ -316,6 +316,8 @@ public class GameController {
             return new FinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (InvalidGameStatusTransitionException e) {
+            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
         }
     }
 
@@ -329,6 +331,8 @@ public class GameController {
             return new UnfinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (InvalidGameStatusTransitionException e) {
+            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
         }
     }
 }
