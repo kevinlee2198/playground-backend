@@ -20,6 +20,7 @@ resourcePolicy:
         - game_owner
         - game_editor
 
+    # Any user can self-join PUBLIC games when not finalized
     - actions:
         - create
       effect: EFFECT_ALLOW
@@ -27,9 +28,12 @@ resourcePolicy:
         - user
       condition:
         match:
-          expr: request.resource.attr.game_visibility == "PUBLIC"
+          all:
+            of:
+              - expr: request.resource.attr.game_status != "FINALIZED"
+              - expr: request.resource.attr.game_visibility == "PUBLIC"
 
-    # Accepted invitees can self-join PROTECTED and PRIVATE games
+    # Accepted invitees can self-join PROTECTED and PRIVATE games when not finalized
     - actions:
         - create
       effect: EFFECT_ALLOW
@@ -37,7 +41,10 @@ resourcePolicy:
         - game_accepted_invitee
       condition:
         match:
-          expr: request.resource.attr.game_visibility in ["PROTECTED", "PRIVATE"]
+          all:
+            of:
+              - expr: request.resource.attr.game_status != "FINALIZED"
+              - expr: request.resource.attr.game_visibility in ["PROTECTED", "PRIVATE"]
 
     - actions:
         - update
@@ -46,6 +53,7 @@ resourcePolicy:
         - game_owner
         - game_editor
 
+    # Participants can self-update when not finalized
     - actions:
         - update
       effect: EFFECT_ALLOW
@@ -53,7 +61,10 @@ resourcePolicy:
         - user
       condition:
         match:
-          expr: request.resource.attr.participant_user_id == request.principal.id
+          all:
+            of:
+              - expr: request.resource.attr.game_status != "FINALIZED"
+              - expr: request.resource.attr.participant_user_id == request.principal.id
 
     - actions:
         - delete
@@ -62,6 +73,7 @@ resourcePolicy:
         - game_owner
         - game_editor
 
+    # Participants can self-remove when not finalized
     - actions:
         - delete
       effect: EFFECT_ALLOW
@@ -69,7 +81,10 @@ resourcePolicy:
         - user
       condition:
         match:
-          expr: request.resource.attr.participant_user_id == request.principal.id
+          all:
+            of:
+              - expr: request.resource.attr.game_status != "FINALIZED"
+              - expr: request.resource.attr.participant_user_id == request.principal.id
 
     - actions:
         - "*"
