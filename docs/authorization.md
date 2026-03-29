@@ -10,6 +10,7 @@ This document describes every authorization rule enforced by the backend. Use it
 ## Table of Contents
 
 - [Roles and Identity](#roles-and-identity)
+- [User Profile](#user-profile)
 - [Player Profile](#player-profile)
 - [Game](#game)
 - [Game Participants](#game-participants)
@@ -18,9 +19,11 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Players on a Team](#players-on-a-team)
 - [Game Results and Statistics](#game-results-and-statistics)
   - [Scores (Participant Metadata)](#scores-participant-metadata)
-  - [Box Scores (Basketball)](#box-scores-basketball)
+  - [Sport-Specific Statistics](#sport-specific-statistics)
   - [Results Finalization](#results-finalization)
-- [Livestreams](#livestreams)
+- [Game Media](#game-media)
+  - [Media Operations](#media-operations)
+  - [Livestream Operations](#livestream-operations)
 - [Chat](#chat)
   - [Chat Room Management](#chat-room-management)
   - [Chat Messages](#chat-messages)
@@ -37,6 +40,9 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Blocking Summary Table](#blocking-summary-table)
 - [Resources (File Uploads)](#resources-file-uploads)
 - [Game Invitations](#game-invitations)
+- [Subscriptions](#subscriptions)
+  - [Game Events](#game-events)
+  - [Chat Events](#chat-events)
 - [Notifications](#notifications)
 - [Error Behavior](#error-behavior)
 - [Quick Reference Matrix](#quick-reference-matrix)
@@ -64,15 +70,33 @@ Derived roles are computed per-request based on the relationship between the aut
 | `game_participant` | The user's player is on any team/individual slot in the game |
 | `game_pending_invitee` | The user has a PENDING invitation to the game (`principal.id in game_pending_invitee_ids`) |
 | `game_accepted_invitee` | The user has an ACCEPTED invitation to the game (`principal.id in game_accepted_invitee_ids`) |
-| `invitation_invitee` | The user is the invitee on a specific game invitation (`principal.id == invitee_id`) |
+| `invitation_invitee`* | The user is the invitee on a specific game invitation (`principal.id == invitee_id`) |
 | `team_member` | The user's player is on the specific team instance |
 | `chat_room_owner` | The user has the OWNER role in the chat room |
 | `chat_room_admin` | The user has the ADMIN role in the chat room |
 | `chat_room_member` | The user has any role (OWNER, ADMIN, or MEMBER) in the chat room |
 | `message_author` | The user sent the specific chat message |
-| `livestream_creator` | The user started the specific livestream |
+| `game_media_creator` | The user created the specific game media item (`game_media_creator_id == principal.id`) |
 | `self` | The resource's `subject_user_id` matches the principal (used for player profile ownership) |
-| `owner` | The resource's `owner` field matches the principal (used for file/resource ownership) |
+| `resource_owner`* | The resource's `owner` field matches the principal (used for file/resource ownership) |
+
+\* Not a Cerbos derived role — enforced as an inline condition in the relevant policy.
+
+---
+
+## User Profile
+
+Any authenticated user can update their own profile fields. There is no way to update another user's profile.
+
+| Operation | Who Can Do It | GraphQL |
+|---|---|---|
+| Read (direct query) | Any user or anonymous | `user(input)` |
+| Read (own) | Any authenticated user | `me { ... }` |
+| Update (own) | Any authenticated user | `updateUser` |
+
+`updateUser` uses partial update semantics — only fields included in the input are changed. Currently supports `biography` (nullable) and `displayName` (non-nullable). Authorization is enforced via `@PreAuthorize("isAuthenticated()")` and `principal.id()` scoping.
+
+For profile visibility behavior, see [Profile Visibility](#profile-visibility). For blocking behavior on user reads, see [Blocking Behavior by Query](#blocking-behavior-by-query).
 
 ---
 
@@ -225,15 +249,35 @@ Scores are updated via `updateGameParticipant` / `updateGameParticipants` using 
 | Game participant (own scores) | `resultsFinalized == false` AND `statEntryMode == SELF_REPORT` | Yes (own only) |
 | Any game participant | `resultsFinalized == true` | No |
 
-### Box Scores (Basketball)
+### Sport-Specific Statistics
 
-| Operation | Who Can Do It | Condition | GraphQL |
-|---|---|---|---|
-| Read | Any user or anonymous | | `basketballBoxScores(...)` |
-| Create / Update | Game owner or editor | Always | `saveBasketballBoxScore`, `saveBasketballBoxScores` |
-| Create / Update | Game participant | `resultsFinalized == false` AND `statEntryMode == OPEN` | `saveBasketballBoxScore` |
-| Create / Update | Game participant (own stats) | `resultsFinalized == false` AND `statEntryMode == SELF_REPORT` AND `targetPlayer == self` | `saveBasketballBoxScore` |
-| Delete | Game owner only | Always | (not yet exposed in GraphQL) |
+Every sport type has its own statistics queries and save mutations. **All sport-specific statistics follow the identical authorization pattern**, governed by the same Cerbos conditions (`resultsFinalized`, `statEntryMode`, role checks).
+
+| Operation | Who Can Do It | Condition |
+|---|---|---|
+| Read | Any user or anonymous | |
+| Create / Update | Game owner or editor | Always |
+| Create / Update | Game participant | `resultsFinalized == false` AND `statEntryMode == OPEN` |
+| Create / Update (own stats) | Game participant | `resultsFinalized == false` AND `statEntryMode == SELF_REPORT` AND `targetPlayer == self` |
+| Delete | Game owner only | Always (not yet exposed in GraphQL) |
+
+#### Statistics by Sport
+
+| Sport | Query | Save (single) | Save (bulk) | Cerbos Resource |
+|---|---|---|---|---|
+| Basketball | `basketballBoxScores(...)` | `saveBasketballBoxScore` | `saveBasketballBoxScores` | `basketball-box-score` |
+| Football (Offense) | `footballOffensiveStats(...)` | `saveFootballOffensiveStats` | `saveFootballOffensiveStatsBulk` | `football-offensive-stats` |
+| Football (Defense) | `footballDefensiveStats(...)` | `saveFootballDefensiveStats` | `saveFootballDefensiveStatsBulk` | `football-defensive-stats` |
+| Football (Special Teams) | `footballSpecialTeamsStats(...)` | `saveFootballSpecialTeamsStats` | `saveFootballSpecialTeamsStatsBulk` | `football-special-teams-stats` |
+| Baseball (Batting) | `baseballBattingStats(...)` | `saveBaseballBattingStats` | `saveBaseballBattingStatsBulk` | `baseball-batting-stats` |
+| Baseball (Pitching) | `baseballPitchingStats(...)` | `saveBaseballPitchingStats` | `saveBaseballPitchingStatsBulk` | `baseball-pitching-stats` |
+| Baseball (Fielding) | `baseballFieldingStats(...)` | `saveBaseballFieldingStats` | `saveBaseballFieldingStatsBulk` | `baseball-fielding-stats` |
+| Baseball (Game Metadata) | via `Game.metadata` | via `createGame` / `updateGame` | — | `baseball-game-metadata` |
+| Pickleball | `pickleballStatistics(...)` | `savePickleballStatistics` | `savePickleballStatisticsBulk` | `pickleball-statistics` |
+| Tennis | `tennisStatistics(...)` | `saveTennisStatistics` | `saveTennisStatisticsBulk` | `tennis-statistics` |
+| Volleyball | `volleyballStatistics(...)` | `saveVolleyballStatistics` | `saveVolleyballStatisticsBulk` | `volleyball-statistics` |
+
+All statistics queries support filtering by `gameIds` and/or `playerIds`, with cursor-based pagination. Statistics queries also enforce **game visibility** — statistics for PRIVATE games are excluded for uninvolved viewers, using the same Cerbos-based filtering as game queries.
 
 ### Results Finalization
 
@@ -249,14 +293,35 @@ When results are finalized (`resultsFinalized == true`):
 
 ---
 
-## Livestreams
+## Game Media
+
+Game media items (images, videos, livestreams, link previews) are attached to games. The `Game.media` connection returns all media for a game. Each concrete type (`ImageMedia`, `VideoMedia`, `LivestreamMedia`, `LinkMedia`) implements the `GameMedia` interface.
+
+### Media Operations
 
 | Operation | Who Can Do It | GraphQL |
 |---|---|---|
-| Read | Any user or anonymous | via `game.livestreams` |
-| Start | Game owner, editor, OR game participant | `startLivestream` |
-| Update (title, description) | Livestream creator only | `updateLivestream` |
-| End | Livestream creator OR game owner OR game editor | `endLivestream` |
+| Read | Any user or anonymous (blocked users' media excluded) | via `game.media` |
+| Resolve URL (preview) | Game owner, editor, or participant | `resolveUrl` |
+| Add link | Game owner, editor, or participant | `addGameMediaLink` |
+| Delete | Media creator, game owner, or game editor | `deleteGameMedia` |
+
+For image/video **uploads**, the two-phase upload flow in [Resources](#resources-file-uploads) applies. The `gameMedia` upload context restricts `requestUpload` to game owners, editors, and participants. When `confirmUpload` is called for a `gameMedia` context, a `GameMedia` record is created.
+
+**Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out media uploaded by blocked users. Anonymous users see all media.
+
+### Livestream Operations
+
+Livestreams are a special type of game media (`LivestreamMedia`). When a livestream ends, the backend transitions it to a `VideoMedia`.
+
+| Operation | Who Can Do It | GraphQL |
+|---|---|---|
+| Start | Game owner or game participant | `startLivestream` |
+| Update (title, description) | Media creator only | `updateLivestream` |
+| End | Media creator, game owner, or game editor | `endLivestream` |
+| Heartbeat (keep alive) | Media creator only | `livestreamHeartbeat` |
+
+**Note:** Game editors **cannot** start livestreams (only owners and participants), but **can** end them. The `livestreamHeartbeat` mutation keeps the stream alive; missed heartbeats trigger auto-transition to `VideoMedia`.
 
 ---
 
@@ -373,7 +438,7 @@ These paths expose User fields regardless of `profileVisibility` because the tar
 | `mutualFollows` | Your own social graph data |
 | `blockedUsers` | You blocked them — you already know who they are |
 | `FollowUserResponse.user` / `UnfollowUserResponse.user` | Mutation response on your own action |
-| `ImageMedia.addedBy` / `VideoMedia.addedBy` / `LivestreamMedia.addedBy` / `LinkMedia.addedBy` | They chose to upload media publicly |
+| `GameMedia.addedBy` (all concrete types: `ImageMedia`, `VideoMedia`, `LivestreamMedia`, `LinkMedia`) | They chose to add media publicly |
 
 #### Games and Statistics
 
@@ -396,7 +461,7 @@ For **PUBLIC** profiles, follows are instant. For **PRIVATE** profiles, `followU
 
 | Operation | Who Can Do It | GraphQL |
 |---|---|---|
-| Follow a user | Any authenticated user | `followUser` → `FollowUserResponse` (PUBLIC) or `FollowRequestSentResponse` (PRIVATE) |
+| Follow a user | Any authenticated user | `followUser` → `FollowUserResponse` (PUBLIC), `FollowRequestSentResponse` (PRIVATE), or `FollowRequestAlreadyExistsError` |
 | Unfollow a user | The follower | `unfollowUser` |
 | Remove a follower | The followed user | `removeFollower` |
 | Query followers | Any authenticated user | `followers(userId, ...)` |
@@ -508,20 +573,15 @@ This section documents the **exact behavior** for every query and nested field w
 - This is the key difference from a direct `player(id)` query — the behavior is the same (anonymization), but the player is never removed from the list. The team roster stays structurally intact.
 - See [Field-Level Anonymization](#field-level-anonymization) for the exact field list.
 
-**`Game.livestreams`** — Livestreams on a game
-- **Behavior:** **Hidden** — livestreams created by blocked users are excluded from results
-- Uses Cerbos PlanResources to filter at the query level
-- Anonymous users see all livestreams (no blocking context)
-
-**`Game.media`** — Media/files attached to a game
-- **Behavior:** **Hidden** — media uploaded by blocked users is excluded from results
+**`Game.media`** — All game media (images, videos, livestreams, links)
+- **Behavior:** **Hidden** — media created by blocked users is excluded from results
 - Uses Cerbos PlanResources to filter at the query level
 - Anonymous users see all media (no blocking context)
 
 #### Statistics Queries
 
-**`basketballBoxScores(input)`** — Box score queries
-- **Behavior:** All matching box scores are returned. The nested `Player` on each box score is **anonymized** — blocked players' identifying fields are nulled (same pattern as game participants). Stat data remains fully visible.
+**All statistics queries** (`basketballBoxScores`, `footballOffensiveStats`, `footballDefensiveStats`, `footballSpecialTeamsStats`, `baseballBattingStats`, `baseballPitchingStats`, `baseballFieldingStats`, `pickleballStatistics`, `tennisStatistics`, `volleyballStatistics`)
+- **Behavior:** All matching statistics are returned. The nested `Player` on each stat record is **anonymized** — blocked players' identifying fields are nulled (same pattern as game participants). Stat data remains fully visible.
 
 #### Chat Queries
 
@@ -573,10 +633,10 @@ This section documents the **exact behavior** for every query and nested field w
 - **Behavior:** Removes the follow relationship where the specified user follows you.
 
 **`blockUser(userId)`** — Block a user
-- **Behavior:** Succeeds unless the target has already blocked the viewer first, in which case returns `UserBlockedYouError` via result union. Returns `SelfActionError` if you try to block yourself. On success, returns `BlockUserResponse` with `userId`. Existing follow relationships in both directions are removed.
+- **Behavior:** Returns `SelfActionError` if you try to block yourself. Returns `UserNotFoundError` if the target does not exist. On success, returns `BlockUserResponse` with `userId`. Existing follow relationships in both directions are removed.
 
 **`unblockUser(userId)`** — Unblock a user
-- **Behavior:** Only the person who initiated the block can unblock. Returns `BlockNotFoundError` if no block exists. Returns `UserBlockedYouError` if the other user blocked you (you can only unblock blocks you initiated). On success, returns `UnblockUserResponse`.
+- **Behavior:** Only the person who initiated the block can unblock. Returns `BlockNotFoundError` if no block exists or if the other user blocked you (you can only unblock blocks you initiated). On success, returns `UnblockUserResponse`.
 
 #### Notification & Subscription Queries
 
@@ -593,7 +653,7 @@ Blocking distinguishes between two layers of content:
 | Layer | Examples | Blocking Behavior |
 |---|---|---|
 | **Structural** | Players in game rosters, teams, scores, box scores | **Anonymized** — present but identifying fields nulled |
-| **Social** | Player profiles, user profiles, livestreams, game media, search results | **Hidden** — filtered from results entirely |
+| **Social** | Player profiles, user profiles, game media (including livestreams), search results | **Hidden** — filtered from results entirely |
 
 Structural data preserves game integrity — a team roster stays intact even if members have blocked each other. Social data is personal content that blocked users should not see at all.
 
@@ -632,9 +692,8 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `followingActivityFeed` | **Unaffected** — games with blocked participants still appear |
 | `TeamInstance.players` | **Anonymized** — blocked players in list with null identifying fields |
 | `IndividualParticipant.player` | **Anonymized** — blocked player with null identifying fields |
-| `Game.livestreams` | **Hidden** — blocked users' livestreams excluded |
-| `Game.media` | **Hidden** — blocked users' media excluded |
-| `basketballBoxScores` | **Anonymized** — blocked players with null identifying fields; stat data visible |
+| `Game.media` | **Hidden** — blocked users' media (including livestreams) excluded |
+| Statistics queries (all sports) | **Anonymized** — blocked players with null identifying fields; stat data visible |
 | `chatRoom(id)` | **Unaffected** — returned if viewer is a member |
 | `chatRooms` | **Unaffected** — all member rooms returned |
 | `directMessageChatRoom(userId)` | **Unaffected** — returns existing DM if it exists |
@@ -647,8 +706,8 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `sendGameInvitation` | **Blocked** — returns `UserBlockedError` via result union (bidirectional) |
 | `notifications` | **Unaffected** — blocking enforced at creation time (mutations reject blocked users) |
 | `followUser` | **Blocked** — returns `UserBlockedError` via result union |
-| `blockUser` | **Blocked** — returns `UserBlockedYouError` if target already blocked you, `SelfActionError` if self |
-| `unblockUser` | **Restricted** — `BlockNotFoundError` if no block exists, `UserBlockedYouError` if they blocked you |
+| `blockUser` | **Restricted** — returns `SelfActionError` if self, `UserNotFoundError` if target doesn't exist |
+| `unblockUser` | **Restricted** — `BlockNotFoundError` if no block exists or if they blocked you |
 
 ---
 
@@ -666,7 +725,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | Context | Description | Who Can Upload |
 |---|---|---|
 | `userProfilePicture` | Profile picture for the current user | The user themselves |
-| `gameMedia` | Photos/videos attached to a game | Any authenticated user |
+| `gameMedia` | Photos/videos attached to a game | Game owner, editor, or participant |
 | `chatMedia` | File/image sent in a chat message | Any room member |
 
 ### Resource Authorization
@@ -745,6 +804,30 @@ A user can be re-invited after:
 
 ---
 
+## Subscriptions
+
+### Game Events
+
+| Operation | Who Can Do It | GraphQL |
+|---|---|---|
+| Subscribe | Anyone who can **read** the game | `gameEvents(gameId)` |
+
+The `gameEvents` subscription performs a Cerbos READ check on the game at subscription time. This means:
+- **PUBLIC/PROTECTED games:** Any user (including anonymous) can subscribe
+- **PRIVATE games:** Only managers, participants, and invitees can subscribe — uninvolved users receive `AccessDeniedException`
+
+Events include: `GameStartedEvent`, `GameEndedEvent`, `GameResultsFinalizedEvent`, `GameResultsUnfinalizedEvent`, `GameScoreUpdatedEvent`, `GameParticipantAddedEvent`, `GameParticipantRemovedEvent`, `TeamRosterUpdatedEvent`, `BoxScoreSavedEvent`.
+
+### Chat Events
+
+| Operation | Who Can Do It | GraphQL |
+|---|---|---|
+| Subscribe | Any authenticated user | `chatEvents` |
+
+The `chatEvents` subscription delivers events for all chat rooms the user is a member of. Events from blocked users in shared chat rooms are still delivered (no blocking filter on the subscription).
+
+---
+
 ## Notifications
 
 | Operation | Who Can Do It | GraphQL |
@@ -760,6 +843,8 @@ A user can be re-invited after:
 | `NewFollowerNotification` | Someone started following you |
 | `GameStartedNotification` | A game you're participating in starts |
 | `GameInvitationReceivedNotification` | Someone invites you to a game |
+| `FollowRequestReceivedNotification` | Someone sends you a follow request (private profile) |
+| `FollowRequestApprovedNotification` | Someone approves your follow request |
 
 ---
 
@@ -790,7 +875,7 @@ Common error scenarios:
 - Attempting to follow a blocked user -> `UserBlockedError` via result union
 - Attempting to remove an admin as another admin -> `InsufficientRoleError` via result union
 - Owner attempting to leave without transferring ownership -> `OwnerCannotLeaveError` via result union
-- Attempting to block someone who already blocked you -> `UserBlockedYouError` via result union
+- Attempting to block yourself -> `SelfActionError` via result union
 
 ---
 
@@ -819,12 +904,26 @@ Common error scenarios:
 | Decline invitation | | | | | | | Yes (self only) |
 | View game invitations | | | Yes | Yes | | | |
 
-### Statistics Operations
+### Game Media Operations
+
+| Action | Anonymous | Authenticated | Owner | Editor | Participant | Media Creator |
+|---|---|---|---|---|---|---|
+| View media | Yes | Yes | Yes | Yes | Yes | Yes |
+| Resolve URL | | | Yes | Yes | Yes | |
+| Add link | | | Yes | Yes | Yes | |
+| Upload media | | | Yes | Yes | Yes | |
+| Delete media | | | Yes | Yes | | Yes (own) |
+| Start livestream | | | Yes | | Yes | |
+| Update livestream | | | | | | Yes |
+| End livestream | | | Yes | Yes | | Yes |
+| Livestream heartbeat | | | | | | Yes |
+
+### Statistics Operations (All Sports)
 
 | Action | Owner or Editor | Participant (OPEN, not finalized) | Participant (SELF_REPORT, not finalized) | Participant (finalized) |
 |---|---|---|---|---|
 | Update scores | Yes | Yes | Own only | No |
-| Save box scores | Yes | Yes | Own only | No |
+| Save statistics | Yes | Yes | Own only | No |
 
 ### Chat Operations
 

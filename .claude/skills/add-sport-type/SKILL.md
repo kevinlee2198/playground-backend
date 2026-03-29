@@ -45,9 +45,9 @@ Steps 1-6 are foundational. Steps 7-8 can be done in parallel. Steps 9-10 depend
 
 ## Key Architectural Patterns
 
-**Sport-specific format enums**: Each sport that has format variants defines its own format enum (e.g., `BasketballFormat`, `TennisFormat`) in `core/domain/`. The format enum carries `ParticipationType` and nullable `Integer maxTeamSize`, exposed via `getParticipationType()` and `getMaxTeamSize()` (returning `Optional<Integer>`). Sports without format variants (like Baseball) have no format enum — they return constants directly from the entity/request.
+**Sport-specific format enums**: Each sport that has format variants defines its own format enum (e.g., `BasketballFormat`, `TennisFormat`) in `core/domain/sport/`. The format enum carries `ParticipationType` and nullable `Integer maxTeamSize`, exposed via `getParticipationType()` and `getMaxTeamSize()` (returning `Optional<Integer>`). Sports without format variants (like Baseball) have no format enum — they return constants directly from the entity/request.
 
-**Sealed interfaces**: The codebase uses Java sealed interfaces (`GameMetadataEntity`, `TeamParticipantMetadataEntity`, `IndividualParticipantMetadataEntity`, `GameMetadataRequest`) with `permits` clauses. The `GameMetadataEntity` and `GameMetadataRequest` interfaces expose `getParticipationType()` and `getMaxTeamSize()` -- not a format or subtype. Adding a new type to the `permits` list forces the compiler to flag all incomplete switch expressions.
+**Sealed interfaces**: The codebase uses Java sealed interfaces (`GameMetadataEntity`, `TeamParticipantMetadataEntity`, `IndividualParticipantMetadataEntity` in `core/domain/sport/`, and `GameMetadataRequest` in `core/service/dto/`) with `permits` clauses. The `GameMetadataEntity` and `GameMetadataRequest` interfaces expose `getParticipationType()` and `getMaxTeamSize()` -- not a format or subtype. Adding a new type to the `permits` list forces the compiler to flag all incomplete switch expressions.
 
 **Individual metadata is conditional**: Only create `{Sport}IndividualMetadata` (entity, repo, converter, DB table, sealed permits, service/controller switch cases) if the sport has at least one format with `ParticipationType.INDIVIDUAL`. Team-only sports (baseball, football) do NOT need individual metadata -- it would be dead code. Currently basketball, tennis, and pball have individual metadata because they have SINGLES or similar individual formats.
 
@@ -60,3 +60,7 @@ Steps 1-6 are foundational. Steps 7-8 can be done in parallel. Steps 9-10 depend
 **`GameGraphQLDto` carrier field**: The `participationType` field on `GameGraphQLDto` is an internal carrier (not in the GraphQL schema) set by controllers so downstream `@SchemaMapping` resolvers can determine team vs individual routing without re-querying metadata. When populating this, use `gameMetadataService.getGameMetadata(game).getParticipationType()`.
 
 **Optional team size enforcement**: When `getMaxTeamSize()` returns `Optional.empty()`, the uncapped repository methods (`addPlayerToTeamInstanceUncapped`, `addPlayersToTeamInstanceUncapped`) are used — no `COUNT(*)` check. When present, the capped methods enforce the limit.
+
+**Statistics naming convention**: Basketball uses legacy "BoxScore" naming. All other sports use "Statistics" (e.g., `VolleyballStatistics`, `TennisStatistics`). New sports must use "Statistics" terminology. Use the Volleyball implementation as the primary reference — it reflects the latest architecture including `JpaSpecificationExecutor` and game visibility filtering.
+
+**Game visibility filtering**: Statistic read queries enforce game visibility via `GameVisibilityAttributeMaps`, which maps Cerbos resource attributes to JPA predicates. This is handled by `AbstractStatisticService.getStatistics()` automatically — the statistic repository just needs to extend `JpaSpecificationExecutor`.
