@@ -27,6 +27,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -157,6 +158,11 @@ public class BaseballBattingStatsServiceImpl
         repository.deleteAllByIdInBatch(ids);
         repository.flush();
         entityManager.clear();
+    }
+
+    @Override
+    protected JpaSpecificationExecutor<BaseballBattingStats> getSpecificationExecutor() {
+        return repository;
     }
 
     @Override

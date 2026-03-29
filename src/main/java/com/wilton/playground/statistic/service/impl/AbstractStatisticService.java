@@ -9,6 +9,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -17,6 +18,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;
+import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -35,6 +37,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -44,6 +47,7 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 public abstract class AbstractStatisticService<T extends AbstractStatistic, S extends AbstractStatisticSaveRequest> {
     protected final String resourceName;
@@ -84,18 +88,60 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             return Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset());
         }
 
-        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
-        PlanResourcesResult plan = permissionService.planResources(permPrincipal, resourceName, "read");
-        QueryPlanResult<T> result = JpaQueryPlanAdapter.toSpecification(plan, Map.of());
+        principal = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
 
-        return switch (result) {
+        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+        PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, resourceName, "read");
+        QueryPlanResult<T> statResult = JpaQueryPlanAdapter.toSpecification(statPlan, Map.of());
+
+        return switch (statResult) {
             case QueryPlanResult.AlwaysDenied<?> _ ->
-                Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
-            case QueryPlanResult.AlwaysAllowed<?> _ -> fetchFromDb(gameIds, playerIds, scrollable);
+                Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset(), false);
+            case QueryPlanResult.AlwaysAllowed<?> _ ->
+                executeWithGameVisibility(gameIds, playerIds, scrollable, permPrincipal);
             case QueryPlanResult.Conditional<?> _ ->
                 throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + resourceName + " READ. "
                         + "Statistic policies should produce ALWAYS_ALLOWED for read.");
         };
+    }
+
+    private Window<T> executeWithGameVisibility(
+            Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PermissionPrincipal permPrincipal) {
+        PlanResourcesResult gamePlan =
+                permissionService.planResources(permPrincipal, GameVisibilityAttributeMaps.GAME_RESOURCE_NAME, "read");
+        Map<String, AttributeMapping<T>> gameAttrMap = GameVisibilityAttributeMaps.forJpa(root -> root.get("game"));
+        QueryPlanResult<T> gameResult = JpaQueryPlanAdapter.toSpecification(gamePlan, gameAttrMap);
+
+        if (gameResult instanceof QueryPlanResult.AlwaysDenied<?>) {
+            return Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset(), false);
+        }
+
+        Specification<T> spec = buildBaseSpec(gameIds, playerIds);
+        if (gameResult instanceof QueryPlanResult.Conditional<T> c) {
+            spec = spec.and(c.specification());
+        }
+
+        return getSpecificationExecutor()
+                .findBy(
+                        spec,
+                        query -> query.sortBy(scrollable.sort())
+                                .limit(scrollable.limit().max())
+                                .scroll(scrollable.position()));
+    }
+
+    private Specification<T> buildBaseSpec(Set<Long> gameIds, Set<Long> playerIds) {
+        boolean hasGameIds = !CollectionUtils.isEmpty(gameIds);
+        boolean hasPlayerIds = !CollectionUtils.isEmpty(playerIds);
+
+        if (hasGameIds && hasPlayerIds) {
+            return (root, _, cb) -> cb.and(
+                    root.get("game").get("id").in(gameIds),
+                    root.get("player").get("id").in(playerIds));
+        } else if (hasPlayerIds) {
+            return (root, _, _) -> root.get("player").get("id").in(playerIds);
+        } else {
+            return (root, _, _) -> root.get("game").get("id").in(gameIds);
+        }
     }
 
     protected List<T> convertSaveRequestsToEntities(
@@ -310,4 +356,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected abstract void deleteEntities(List<Long> ids);
 
     protected abstract Window<T> fetchFromDb(Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable);
+
+    protected abstract JpaSpecificationExecutor<T> getSpecificationExecutor();
 }
