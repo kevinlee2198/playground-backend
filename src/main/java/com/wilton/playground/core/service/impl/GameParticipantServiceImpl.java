@@ -6,6 +6,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.core.ParticipationType;
+import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
@@ -52,6 +53,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -269,6 +271,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 teamInstanceEnricher(game, ownership, null, invitees));
 
         updateTeamInstanceFields(request, teamInstance);
+        if (!request.getMetadata().isOmitted()) {
+            validateStatEntryModeForScoreUpdate(game, ownership, principal);
+        }
         callIfNotOmitted(request.getMetadata(), metadataInput -> {
             participantMetadataService.updateTeamMetadata(
                     teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
@@ -319,6 +324,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
             if (teamInstance != null) {
                 updateTeamInstanceFields(request, teamInstance);
+                if (!request.getMetadata().isOmitted()) {
+                    var ownership = authCtx.ownershipByGameId()
+                            .get(teamInstance.getGame().getId());
+                    validateStatEntryModeForScoreUpdate(teamInstance.getGame(), ownership, principal);
+                }
                 callIfNotOmitted(request.getMetadata(), metadataInput -> {
                     participantMetadataService.updateTeamMetadata(
                             teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
@@ -385,6 +395,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 PlaygroundResourceAction.UPDATE,
                 individualParticipantEnricher(
                         individualParticipant.getGame(), ownership, individualParticipant.getPlayer(), invitees));
+        if (!request.getMetadata().isOmitted()) {
+            validateStatEntryModeForScoreUpdate(individualParticipant.getGame(), ownership, principal);
+        }
         callIfNotOmitted(request.getMetadata(), metadataInput -> {
             participantMetadataService.updateIndividualMetadata(
                     individualParticipant.getId(),
@@ -434,6 +447,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         for (UpdateIndividualParticipantRequest request : requests) {
             IndividualParticipant participant = participantMap.get(request.getId());
             if (participant != null) {
+                if (!request.getMetadata().isOmitted()) {
+                    var ownership = authCtx.ownershipByGameId()
+                            .get(participant.getGame().getId());
+                    validateStatEntryModeForScoreUpdate(participant.getGame(), ownership, principal);
+                }
                 callIfNotOmitted(request.getMetadata(), metadataInput -> {
                     participantMetadataService.updateIndividualMetadata(
                             participant.getId(), participant.getGame().getSportType(), metadataInput);
@@ -796,6 +814,18 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 invitees.pendingInviteeIds(),
                 invitees.acceptedInviteeIds(),
                 game.getGameStatus().name());
+    }
+
+    private void validateStatEntryModeForScoreUpdate(
+            Game game, GameOwnershipResolver.GameOwnership ownership, PlaygroundPrincipal principal) {
+        if (game.getStatEntryMode() != StatEntryMode.MANAGER_ONLY) {
+            return;
+        }
+        boolean isManager = principal.id().equals(ownership.ownerId())
+                || ownership.editorIds().contains(principal.id());
+        if (!isManager) {
+            throw new AccessDeniedException("Stat entry mode is MANAGER_ONLY - only game managers can update scores");
+        }
     }
 
     private ResourceAttributeEnricher individualParticipantEnricher(
