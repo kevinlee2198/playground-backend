@@ -27,7 +27,6 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
-import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
@@ -201,19 +200,5 @@ public class BasketballBoxScoreServiceImpl
     @Override
     protected JpaSpecificationExecutor<BasketballBoxScore> getSpecificationExecutor() {
         return basketballBoxScoreRepository;
-    }
-
-    @Override
-    protected Window<BasketballBoxScore> fetchFromDb(Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable) {
-        if (!CollectionUtils.isEmpty(gameIds) && !CollectionUtils.isEmpty(playerIds)) {
-            return basketballBoxScoreRepository.findAllByGame_IdInAndPlayer_IdIn(
-                    gameIds, playerIds, scrollable.position(), scrollable.limit(), scrollable.sort());
-        } else if (CollectionUtils.isEmpty(gameIds)) {
-            return basketballBoxScoreRepository.findAllByPlayer_IdIn(
-                    playerIds, scrollable.position(), scrollable.limit(), scrollable.sort());
-        } else {
-            return basketballBoxScoreRepository.findAllByGame_IdIn(
-                    gameIds, scrollable.position(), scrollable.limit(), scrollable.sort());
-        }
     }
 }

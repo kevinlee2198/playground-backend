@@ -242,9 +242,16 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
         List<T> deletedEntities = new ArrayList<>();
 
+        Specification<T> baseSpec = buildBaseSpec(gameIds, playerIds);
+
         while (true) {
             // We use .keyset() (start) repeatedly because we are deleting the items we just found.
-            Window<T> window = fetchFromDb(gameIds, playerIds, scrollable);
+            Window<T> window = getSpecificationExecutor()
+                    .findBy(
+                            baseSpec,
+                            query -> query.sortBy(scrollable.sort())
+                                    .limit(scrollable.limit().max())
+                                    .scroll(scrollable.position()));
 
             if (window.isEmpty()) {
                 break;
@@ -354,8 +361,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected abstract List<T> findAllByGameAndPlayerIdPairs(Set<StatisticEntityId> idsToFind);
 
     protected abstract void deleteEntities(List<Long> ids);
-
-    protected abstract Window<T> fetchFromDb(Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable);
 
     protected abstract JpaSpecificationExecutor<T> getSpecificationExecutor();
 }

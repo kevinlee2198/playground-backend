@@ -23,7 +23,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.List;
 import java.util.Set;
-import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
@@ -160,19 +159,5 @@ public class PickleballStatisticsServiceImpl
     @Override
     protected JpaSpecificationExecutor<PickleballStatistics> getSpecificationExecutor() {
         return pickleballStatisticsRepository;
-    }
-
-    @Override
-    protected Window<PickleballStatistics> fetchFromDb(Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable) {
-        if (!CollectionUtils.isEmpty(gameIds) && !CollectionUtils.isEmpty(playerIds)) {
-            return pickleballStatisticsRepository.findAllByGame_IdInAndPlayer_IdIn(
-                    gameIds, playerIds, scrollable.position(), scrollable.limit(), scrollable.sort());
-        } else if (CollectionUtils.isEmpty(gameIds)) {
-            return pickleballStatisticsRepository.findAllByPlayer_IdIn(
-                    playerIds, scrollable.position(), scrollable.limit(), scrollable.sort());
-        } else {
-            return pickleballStatisticsRepository.findAllByGame_IdIn(
-                    gameIds, scrollable.position(), scrollable.limit(), scrollable.sort());
-        }
     }
 }

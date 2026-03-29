@@ -282,8 +282,7 @@ class BaseballBattingStatsServiceImplTest {
             BaseballBattingStats stats = createStats(100L, game, player);
             Window<BaseballBattingStats> firstWindow = Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
             Window<BaseballBattingStats> emptyWindow = Window.from(List.of(), i -> ScrollPosition.offset(), false);
-            when(repository.findAllByGame_IdInAndPlayer_IdIn(eq(Set.of(1L)), eq(Set.of(10L)), any(), any(), any()))
-                    .thenReturn(firstWindow, emptyWindow);
+            when(repository.findBy(any(Specification.class), any())).thenReturn(firstWindow, emptyWindow);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("player-user-1"));
             when(gameOwnershipResolver.resolve(1L))
                     .thenReturn(new GameOwnershipResolver.GameOwnership("organizer1", List.of()));
@@ -302,8 +301,7 @@ class BaseballBattingStatsServiceImplTest {
             Player player = createPlayer(10L, "player-user-1");
             BaseballBattingStats stats = createStats(100L, game, player);
             Window<BaseballBattingStats> firstWindow = Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
-            when(repository.findAllByGame_IdInAndPlayer_IdIn(eq(Set.of(1L)), eq(Set.of(10L)), any(), any(), any()))
-                    .thenReturn(firstWindow);
+            when(repository.findBy(any(Specification.class), any())).thenReturn(firstWindow);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("player-user-1"));
             when(gameOwnershipResolver.resolve(1L))
                     .thenReturn(new GameOwnershipResolver.GameOwnership("organizer1", List.of()));
@@ -321,7 +319,7 @@ class BaseballBattingStatsServiceImplTest {
             List<BaseballBattingStats> result = service.deleteStats(Set.of(), Set.of(), createPrincipal("organizer1"));
 
             assertTrue(result.isEmpty());
-            verify(repository, never()).findAllByGame_IdIn(any(), any(), any(), any());
+            verify(repository, never()).findBy(any(Specification.class), any());
         }
     }
 

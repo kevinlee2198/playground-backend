@@ -352,8 +352,7 @@ class VolleyballStatisticsServiceImplTest {
             VolleyballStatistics stats = createStats(100L, game, player);
             Window<VolleyballStatistics> firstWindow = Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
             Window<VolleyballStatistics> emptyWindow = Window.from(List.of(), i -> ScrollPosition.offset(), false);
-            when(repository.findAllByGame_IdInAndPlayer_IdIn(eq(Set.of(1L)), eq(Set.of(10L)), any(), any(), any()))
-                    .thenReturn(firstWindow, emptyWindow);
+            when(repository.findBy(any(Specification.class), any())).thenReturn(firstWindow, emptyWindow);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("player-user-1"));
             when(gameOwnershipResolver.resolve(1L))
                     .thenReturn(new GameOwnershipResolver.GameOwnership("organizer1", List.of()));
@@ -372,8 +371,7 @@ class VolleyballStatisticsServiceImplTest {
             Player player = createPlayer(10L, "player-user-1");
             VolleyballStatistics stats = createStats(100L, game, player);
             Window<VolleyballStatistics> firstWindow = Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
-            when(repository.findAllByGame_IdInAndPlayer_IdIn(eq(Set.of(1L)), eq(Set.of(10L)), any(), any(), any()))
-                    .thenReturn(firstWindow);
+            when(repository.findBy(any(Specification.class), any())).thenReturn(firstWindow);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of("player-user-1"));
             when(gameOwnershipResolver.resolve(1L))
                     .thenReturn(new GameOwnershipResolver.GameOwnership("organizer1", List.of()));
@@ -392,7 +390,7 @@ class VolleyballStatisticsServiceImplTest {
                     service.deleteStatistics(Set.of(), Set.of(), createPrincipal("organizer1"));
 
             assertTrue(result.isEmpty());
-            verify(repository, never()).findAllByGame_IdIn(any(), any(), any(), any());
+            verify(repository, never()).findBy(any(Specification.class), any());
         }
     }
 
