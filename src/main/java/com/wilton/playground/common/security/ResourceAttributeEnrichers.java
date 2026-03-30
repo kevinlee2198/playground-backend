@@ -42,6 +42,9 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_ACCEPTED_INVITEE_IDS = "game_accepted_invitee_ids";
     static final String PARTICIPANT_USER_ID = "participant_user_id";
     static final String TEAM_MEMBER_IDS = "team_member_ids";
+    static final String GAME_STATUS = "game_status";
+    static final String STAT_ENTRY_MODE = "stat_entry_mode";
+    static final String TARGET_PLAYER_USER_ID = "target_player_user_id";
 
     /**
      * Enricher that sets the player_user_id attribute.
@@ -136,7 +139,7 @@ public final class ResourceAttributeEnrichers {
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, participant_user_id,
-     * game_pending_invitee_ids, and game_accepted_invitee_ids attributes.
+     * game_pending_invitee_ids, game_accepted_invitee_ids, and game_status attributes.
      * Used for individual participant resources where authorization may depend on whether
      * the acting user is the participant themselves or an invitee.
      *
@@ -146,6 +149,7 @@ public final class ResourceAttributeEnrichers {
      * @param participantUserId      the Keycloak subject ID of the participant's user, or null
      * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
+     * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
      */
     public static ResourceAttributeEnricher individualParticipantContext(
             String ownerUserId,
@@ -153,7 +157,8 @@ public final class ResourceAttributeEnrichers {
             GameVisibility visibility,
             String participantUserId,
             List<String> pendingInviteeUserIds,
-            List<String> acceptedInviteeUserIds) {
+            List<String> acceptedInviteeUserIds,
+            String gameStatus) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
@@ -167,13 +172,14 @@ public final class ResourceAttributeEnrichers {
             }
             attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
             attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
+            attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
             return attrs;
         };
     }
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, team_member_ids,
-     * game_pending_invitee_ids, and game_accepted_invitee_ids attributes.
+     * game_pending_invitee_ids, game_accepted_invitee_ids, and game_status attributes.
      * Used for team instance resources where authorization may depend on whether
      * the acting user is a member of the team or an invitee.
      *
@@ -183,6 +189,7 @@ public final class ResourceAttributeEnrichers {
      * @param memberUserIds          Keycloak subject IDs of all players on the team, or null
      * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
+     * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
      */
     public static ResourceAttributeEnricher teamInstanceContext(
             String ownerUserId,
@@ -190,7 +197,8 @@ public final class ResourceAttributeEnrichers {
             GameVisibility visibility,
             List<String> memberUserIds,
             List<String> pendingInviteeUserIds,
-            List<String> acceptedInviteeUserIds) {
+            List<String> acceptedInviteeUserIds,
+            String gameStatus) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
@@ -204,6 +212,7 @@ public final class ResourceAttributeEnrichers {
             }
             attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
             attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
+            attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
             return attrs;
         };
     }
@@ -375,13 +384,13 @@ public final class ResourceAttributeEnrichers {
     /**
      * Enricher for statistic resources (box scores, etc.) that sets all attributes needed
      * by Cerbos to evaluate create/update/delete policies: game ownership, participant list,
-     * results-finalized flag, stat-entry-mode, and target player identity.
+     * game status, stat-entry-mode, and target player identity.
      *
      * @param ownerUserId        user ID of the game owner
      * @param editorUserIds      user IDs of game editors
      * @param participantUserIds user IDs of all participants in the game
-     * @param resultsFinalized   whether the game's results are finalized
-     * @param statEntryMode      the game's stat entry mode name (e.g. "OPEN", "SELF_REPORT")
+     * @param gameStatus         the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
+     * @param statEntryMode      the game's stat entry mode name (e.g. "OPEN", "SELF_REPORT", "MANAGER_ONLY")
      * @param targetPlayerUserId the Keycloak subject ID of the player whose stats are being
      *                           acted on, or null if unknown
      */
@@ -389,7 +398,7 @@ public final class ResourceAttributeEnrichers {
             String ownerUserId,
             List<String> editorUserIds,
             List<String> participantUserIds,
-            boolean resultsFinalized,
+            String gameStatus,
             String statEntryMode,
             String targetPlayerUserId) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
@@ -399,10 +408,10 @@ public final class ResourceAttributeEnrichers {
             attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
             attrs.put(GAME_EDITOR_IDS, editors);
             attrs.put(GAME_PARTICIPANT_IDS, participants);
-            attrs.put("results_finalized", PermissionAttribute.boolValue(resultsFinalized));
-            attrs.put("stat_entry_mode", PermissionAttribute.stringValue(statEntryMode));
+            attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
+            attrs.put(STAT_ENTRY_MODE, PermissionAttribute.stringValue(statEntryMode));
             if (targetPlayerUserId != null) {
-                attrs.put("target_player_user_id", PermissionAttribute.stringValue(targetPlayerUserId));
+                attrs.put(TARGET_PLAYER_USER_ID, PermissionAttribute.stringValue(targetPlayerUserId));
             }
             return attrs;
         };

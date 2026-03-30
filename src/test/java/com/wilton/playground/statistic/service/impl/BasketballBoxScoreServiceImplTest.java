@@ -366,7 +366,7 @@ class BasketballBoxScoreServiceImplTest {
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_owner_id"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_editor_ids"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_participant_ids"));
-            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("results_finalized"));
+            org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_status"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("stat_entry_mode"));
         }
     }
@@ -515,10 +515,9 @@ class BasketballBoxScoreServiceImplTest {
         Game game = new Game();
         game.setId(id);
         game.setSportType(SportType.BASKETBALL);
-        game.setGameStatus(GameStatus.IN_PROGRESS);
+        game.setGameStatus(resultsFinalized ? GameStatus.FINALIZED : GameStatus.IN_PROGRESS);
         game.setVisibility(GameVisibility.PUBLIC);
         game.setStatEntryMode(statEntryMode);
-        game.setResultsFinalized(resultsFinalized);
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
         game.setCreatedBy(createdBy);
         return game;

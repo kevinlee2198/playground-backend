@@ -65,6 +65,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -280,30 +281,22 @@ public class GameController {
     @MutationMapping
     public Object startGame(
             @Argument StartGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
+        Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
+        return handleLifecycleTransition(() -> {
             Game game = gameLifecycleService.startGame(input.id(), startDate, principal);
             return new StartGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        } catch (InvalidGameStatusTransitionException e) {
-            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
-        }
+        });
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object endGame(
             @Argument EndGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
+        Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
+        return handleLifecycleTransition(() -> {
             Game game = gameLifecycleService.endGame(input.id(), endDate, principal);
             return new EndGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        } catch (InvalidGameStatusTransitionException e) {
-            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
-        }
+        });
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -311,12 +304,10 @@ public class GameController {
     public Object finalizeGameResults(
             @Argument FinalizeGameResultsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        try {
+        return handleLifecycleTransition(() -> {
             Game game = gameLifecycleService.finalizeGameResults(input.id(), playgroundPrincipal);
             return new FinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        }
+        });
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -324,11 +315,19 @@ public class GameController {
     public Object unfinalizeGameResults(
             @Argument UnfinalizeGameResultsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        try {
+        return handleLifecycleTransition(() -> {
             Game game = gameLifecycleService.unfinalizeGameResults(input.id(), playgroundPrincipal);
             return new UnfinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
+        });
+    }
+
+    private Object handleLifecycleTransition(Supplier<Object> action) {
+        try {
+            return action.get();
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (InvalidGameStatusTransitionException e) {
+            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
         }
     }
 }

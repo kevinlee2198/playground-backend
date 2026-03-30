@@ -389,6 +389,12 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    private void expectForbidden(HttpGraphQlTester.Response response) {
+        response.errors()
+                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                .verify();
+    }
+
     @Nested
     class Lifecycle {
 
@@ -446,7 +452,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 ... on FinalizeGameResultsResponse {
                                   game {
                                     id
-                                    resultsFinalized
+                                    gameStatus
                                   }
                                 }
                               }
@@ -456,9 +462,9 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("finalizeGameResults.game.id")
                     .entity(String.class)
                     .isEqualTo(gameId)
-                    .path("finalizeGameResults.game.resultsFinalized")
-                    .entity(Boolean.class)
-                    .isEqualTo(true);
+                    .path("finalizeGameResults.game.gameStatus")
+                    .entity(String.class)
+                    .isEqualTo("FINALIZED");
         }
 
         @Test
@@ -489,6 +495,46 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void finalizeFromScheduled_returnsInvalidStatusTransitionError() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-finalize-from-scheduled");
+
+            String gameId = createBasketballGameAndGetId(tester);
+
+            expectFinalizeRejectedWithStatus(tester, gameId, "SCHEDULED");
+        }
+
+        @Test
+        void finalizeFromInProgress_returnsInvalidStatusTransitionError() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-finalize-from-inprogress");
+
+            String gameId = createBasketballGameAndGetId(tester);
+            startGame(tester, gameId);
+
+            expectFinalizeRejectedWithStatus(tester, gameId, "IN_PROGRESS");
+        }
+
+        private void expectFinalizeRejectedWithStatus(HttpGraphQlTester tester, String gameId, String expectedStatus) {
+            tester.document("""
+                            mutation {
+                              finalizeGameResults(input: { id: %s }) {
+                                __typename
+                                ... on InvalidGameStatusTransitionError {
+                                  message
+                                  currentStatus
+                                }
+                              }
+                            }
+                            """.formatted(gameId))
+                    .execute()
+                    .path("finalizeGameResults.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidGameStatusTransitionError")
+                    .path("finalizeGameResults.currentStatus")
+                    .entity(String.class)
+                    .isEqualTo(expectedStatus);
+        }
+
+        @Test
         void unfinalizeGameResults_afterFinalize_allowsReFinalization() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-unfinalize");
 
@@ -503,7 +549,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 ... on UnfinalizeGameResultsResponse {
                                   game {
                                     id
-                                    resultsFinalized
+                                    gameStatus
                                   }
                                 }
                               }
@@ -513,9 +559,239 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("unfinalizeGameResults.game.id")
                     .entity(String.class)
                     .isEqualTo(gameId)
-                    .path("unfinalizeGameResults.game.resultsFinalized")
-                    .entity(Boolean.class)
-                    .isEqualTo(false);
+                    .path("unfinalizeGameResults.game.gameStatus")
+                    .entity(String.class)
+                    .isEqualTo("COMPLETE");
+        }
+    }
+
+    @Nested
+    class FinalizationLockdown {
+
+        private static final String OWNER_ID = "integ-game-lockdown-owner";
+        private static final String PARTICIPANT_ID = "integ-game-lockdown-participant";
+
+        @Test
+        void selfJoin_blockedWhenFinalized() {
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-join");
+            HttpGraphQlTester participantTester = authenticatedTester(PARTICIPANT_ID + "-join");
+
+            provisionUser(participantTester);
+            String participantPlayerId = getPlayerIdForUser(participantTester);
+
+            // 1. Owner creates a PUBLIC tennis singles game (supports individual participants)
+            String gameId = createTennisSinglesGameAndGetId(ownerTester);
+
+            // 2. Start + end + finalize
+            startGame(ownerTester, gameId);
+            endGame(ownerTester, gameId);
+            finalizeGameResults(ownerTester, gameId);
+
+            // 3. Participant tries to self-join a FINALIZED game — Cerbos denies
+            expectForbidden(participantTester
+                    .document("""
+                            mutation {
+                              addGameParticipant(input: { individual: {
+                                gameId: %s,
+                                playerId: %s
+                              }}) {
+                                ... on AddGameParticipantResponse {
+                                  participant { id }
+                                }
+                              }
+                            }
+                            """.formatted(gameId, participantPlayerId))
+                    .execute());
+        }
+
+        @Test
+        void selfRemove_blockedWhenFinalized() {
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-remove");
+            HttpGraphQlTester participantTester = authenticatedTester(PARTICIPANT_ID + "-remove");
+
+            provisionUser(participantTester);
+            String participantPlayerId = getPlayerIdForUser(participantTester);
+
+            // 1. Owner creates a PUBLIC tennis singles game (supports individual participants)
+            String gameId = createTennisSinglesGameAndGetId(ownerTester);
+
+            // 2. Participant joins while SCHEDULED — this should succeed
+            String participantId = participantTester
+                    .document("""
+                            mutation {
+                              addGameParticipant(input: { individual: {
+                                gameId: %s,
+                                playerId: %s
+                              }}) {
+                                ... on AddGameParticipantResponse {
+                                  participant { id }
+                                }
+                              }
+                            }
+                            """.formatted(gameId, participantPlayerId))
+                    .execute()
+                    .path("addGameParticipant.participant.id")
+                    .entity(String.class)
+                    .get();
+
+            // 3. Start + end + finalize
+            startGame(ownerTester, gameId);
+            endGame(ownerTester, gameId);
+            finalizeGameResults(ownerTester, gameId);
+
+            // 4. Participant tries to self-remove from a FINALIZED game — Cerbos denies
+            expectForbidden(
+                    participantTester.document("""
+                            mutation {
+                              removeGameParticipant(input: { individual: { id: %s } }) {
+                                ... on RemoveGameParticipantResponse {
+                                  id
+                                }
+                              }
+                            }
+                            """.formatted(participantId)).execute());
+        }
+    }
+
+    @Nested
+    class ManagerOnlyStatEntry {
+
+        private static final String OWNER_ID = "integ-game-manageronly-owner";
+        private static final String PARTICIPANT_ID = "integ-game-manageronly-participant";
+
+        private record ManagerOnlyGameSetup(String gameId, String participantPlayerId) {}
+
+        private String createBasketballGameWithManagerOnlyStatEntry(HttpGraphQlTester tester) {
+            return tester.document("""
+                            mutation {
+                              createGame(input: { basketball: {
+                                startDate: "2026-04-01T18:00:00Z",
+                                metadata: { format: FIVE_ON_FIVE },
+                                statEntryMode: MANAGER_ONLY
+                              }}) {
+                                ... on CreateGameResponse {
+                                  game { id }
+                                }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("createGame.game.id")
+                    .entity(String.class)
+                    .get();
+        }
+
+        /**
+         * Creates a MANAGER_ONLY basketball game, adds a team with the participant on it,
+         * and starts the game. Returns the game ID and participant's player ID.
+         */
+        private ManagerOnlyGameSetup setupManagerOnlyGameWithParticipant(String testSuffix) {
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-" + testSuffix);
+            HttpGraphQlTester participantTester = authenticatedTester(PARTICIPANT_ID + "-" + testSuffix);
+
+            provisionUser(participantTester);
+            String participantPlayerId = getPlayerIdForUser(participantTester);
+
+            String gameId = createBasketballGameWithManagerOnlyStatEntry(ownerTester);
+
+            String teamId = ownerTester
+                    .document("""
+                            mutation {
+                              addGameParticipant(input: { teamInstance: {
+                                gameId: %s,
+                                name: "Team A"
+                              }}) {
+                                ... on AddGameParticipantResponse {
+                                  participant {
+                                    ... on TeamInstance { id }
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(gameId))
+                    .execute()
+                    .path("addGameParticipant.participant.id")
+                    .entity(String.class)
+                    .get();
+
+            ownerTester
+                    .document("""
+                            mutation {
+                              addPlayerToTeamInstance(input: {
+                                teamInstanceId: %s,
+                                playerId: %s
+                              }) {
+                                ... on AddPlayerToTeamInstanceResponse {
+                                  teamInstance { id }
+                                }
+                              }
+                            }
+                            """.formatted(teamId, participantPlayerId))
+                    .execute()
+                    .path("addPlayerToTeamInstance.teamInstance.id")
+                    .hasValue();
+
+            startGame(ownerTester, gameId);
+
+            return new ManagerOnlyGameSetup(gameId, participantPlayerId);
+        }
+
+        @Test
+        void managerOnly_blocksParticipantStatEntry() {
+            ManagerOnlyGameSetup setup = setupManagerOnlyGameWithParticipant("blocks");
+            HttpGraphQlTester participantTester = authenticatedTester(PARTICIPANT_ID + "-blocks");
+
+            expectForbidden(participantTester
+                    .document("""
+                            mutation {
+                              saveBasketballBoxScore(input: {
+                                playerId: %s,
+                                gameId: %s,
+                                assists: 5,
+                                twoPointersMade: 3,
+                                twoPointersAttempted: 6
+                              }) {
+                                ... on SaveBasketballBoxScoreResponse {
+                                  basketballBoxScore { id }
+                                }
+                              }
+                            }
+                            """.formatted(setup.participantPlayerId(), setup.gameId()))
+                    .execute());
+        }
+
+        @Test
+        void managerOnly_allowsManagerStatEntry() {
+            ManagerOnlyGameSetup setup = setupManagerOnlyGameWithParticipant("allows");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-allows");
+
+            ownerTester
+                    .document("""
+                            mutation {
+                              saveBasketballBoxScore(input: {
+                                playerId: %s,
+                                gameId: %s,
+                                assists: 7,
+                                twoPointersMade: 4,
+                                twoPointersAttempted: 8
+                              }) {
+                                __typename
+                                ... on SaveBasketballBoxScoreResponse {
+                                  basketballBoxScore {
+                                    id
+                                    assists
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(setup.participantPlayerId(), setup.gameId()))
+                    .execute()
+                    .path("saveBasketballBoxScore.__typename")
+                    .entity(String.class)
+                    .isEqualTo("SaveBasketballBoxScoreResponse")
+                    .path("saveBasketballBoxScore.basketballBoxScore.assists")
+                    .entity(Integer.class)
+                    .isEqualTo(7);
         }
     }
 }

@@ -301,7 +301,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                 ownership.ownerId(),
                 ownership.editorIds(),
                 List.copyOf(participantUserIds),
-                game.isResultsFinalized(),
+                game.getGameStatus().name(),
                 game.getStatEntryMode().name(),
                 targetPlayerUserId);
     }

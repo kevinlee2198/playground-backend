@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -229,7 +230,7 @@ class GameLifecycleServiceImplTest {
 
             Game result = lifecycleService.finalizeGameResults(1L, createPrincipal("organizer1"));
 
-            assertTrue(result.isResultsFinalized());
+            assertTrue(result.isFinalized());
         }
 
         @Test
@@ -259,8 +260,7 @@ class GameLifecycleServiceImplTest {
 
         @Test
         void organizer_canUnfinalizeResults() {
-            Game game = createGame(1L, "organizer1", GameStatus.COMPLETE);
-            game.setResultsFinalized(true);
+            Game game = createGame(1L, "organizer1", GameStatus.FINALIZED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
@@ -268,13 +268,12 @@ class GameLifecycleServiceImplTest {
 
             Game result = lifecycleService.unfinalizeGameResults(1L, createPrincipal("organizer1"));
 
-            org.junit.jupiter.api.Assertions.assertFalse(result.isResultsFinalized());
+            assertFalse(result.isFinalized());
         }
 
         @Test
         void nonOrganizer_cannotUnfinalizeResults() {
-            Game game = createGame(1L, "organizer1", GameStatus.COMPLETE);
-            game.setResultsFinalized(true);
+            Game game = createGame(1L, "organizer1", GameStatus.FINALIZED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, "organizer1");
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);

@@ -86,7 +86,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         game.setGameStatus(GameStatus.SCHEDULED);
         game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
         game.setVisibility(GameVisibility.PUBLIC);
-        game.setResultsFinalized(false);
         game.setStatEntryMode(StatEntryMode.OPEN);
 
         GameGraphQLDto gameDto = new GameGraphQLDto();
@@ -95,7 +94,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setGameStatus(GameStatus.SCHEDULED);
         gameDto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
         gameDto.setVisibility(GameVisibility.PUBLIC);
-        gameDto.setResultsFinalized(false);
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
         gameDto.setParticipationType(ParticipationType.TEAM);
 
@@ -158,7 +156,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         game.setGameStatus(GameStatus.SCHEDULED);
         game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
         game.setVisibility(GameVisibility.PUBLIC);
-        game.setResultsFinalized(false);
         game.setStatEntryMode(StatEntryMode.OPEN);
 
         GameGraphQLDto gameDto = new GameGraphQLDto();
@@ -167,7 +164,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setGameStatus(GameStatus.SCHEDULED);
         gameDto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
         gameDto.setVisibility(GameVisibility.PUBLIC);
-        gameDto.setResultsFinalized(false);
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
         gameDto.setParticipationType(ParticipationType.INDIVIDUAL);
 

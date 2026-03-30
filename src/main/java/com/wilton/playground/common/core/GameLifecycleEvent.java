@@ -2,5 +2,7 @@ package com.wilton.playground.common.core;
 
 public enum GameLifecycleEvent {
     START,
-    FINISH
+    FINISH,
+    FINALIZE,
+    UNFINALIZE
 }

@@ -32,6 +32,7 @@ enum GameStatus {
   SCHEDULED
   IN_PROGRESS
   COMPLETE
+  FINALIZED
 }
 
 """Controls who can discover, view, and join a game."""
@@ -47,6 +48,7 @@ Who can enter statistics for a game.
 enum StatEntryMode {
   OPEN
   SELF_REPORT
+  MANAGER_ONLY
 }
 
 """
@@ -265,10 +267,6 @@ type Game implements Node & HasLocation {
   Whether this game is open for anyone with a player profile to join, or invite-only.
   """
   visibility: GameVisibility!
-  """
-  Whether the game organizer has locked scores and statistics from further edits by participants.
-  """
-  resultsFinalized: Boolean!
   """
   Who can enter statistics for this game.
   """
@@ -1080,8 +1078,8 @@ union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportCo
 union DeleteGameResult = DeleteGameResponse | GameNotFoundError
 union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatusTransitionError
 union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTransitionError
-union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError
-union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError
+union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError
+union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError
 union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | PlayerNotFoundError | InvalidParticipantTypeError
 union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | PlayerNotFoundError | InvalidParticipantTypeError
 union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError

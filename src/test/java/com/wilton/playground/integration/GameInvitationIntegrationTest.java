@@ -94,6 +94,19 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("CANCELLED");
     }
 
+    private void finalizeGame(HttpGraphQlTester tester, String gameId) {
+        tester.document("""
+                        mutation {
+                          finalizeGameResults(input: { id: %s }) {
+                            ... on FinalizeGameResultsResponse { game { id } }
+                          }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("finalizeGameResults.game.id")
+                .hasValue();
+    }
+
     private void completeGame(HttpGraphQlTester tester, String gameId) {
         tester.document("""
                         mutation {
@@ -203,6 +216,33 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                               }
                             }
                             """.formatted(gameId, INVITEE_ID + "-cmp"))
+                    .execute()
+                    .path("sendGameInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GameCompleteError");
+        }
+
+        @Test
+        void sendInvitationToFinalizedGame_returnsGameCompleteError() {
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-fin");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-fin");
+            provisionUser(inviteeTester);
+
+            String gameId = createTennisSinglesGameAndGetId(ownerTester);
+            completeGame(ownerTester, gameId);
+            finalizeGame(ownerTester, gameId);
+
+            ownerTester
+                    .document("""
+                            mutation {
+                              sendGameInvitation(input: { gameId: %s, userId: "%s" }) {
+                                __typename
+                                ... on GameCompleteError {
+                                  message
+                                }
+                              }
+                            }
+                            """.formatted(gameId, INVITEE_ID + "-fin"))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)

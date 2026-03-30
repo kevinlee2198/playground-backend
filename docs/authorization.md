@@ -189,8 +189,15 @@ games(filter: { organizedByMe: true }) { ... }
 | Field | Type | Description |
 |---|---|---|
 | `visibility` | `PUBLIC` / `PROTECTED` / `PRIVATE` | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only managers or invited users can join. `PRIVATE`: only managers, participants, and invitees can view or join. Defaults to `PUBLIC`. |
-| `resultsFinalized` | `Boolean` | When `true`, only the game owner or editor can modify scores/stats. Defaults to `false`. |
-| `statEntryMode` | `OPEN` / `SELF_REPORT` | Controls who can enter statistics. Defaults to `OPEN`. |
+| `gameStatus` | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` | The game's lifecycle state. `FINALIZED` locks the entire game record — scores, statistics, rosters, and participants cannot be modified except by managers (owner/editors). Managers can unfinalize (`FINALIZED` → `COMPLETE`) to allow corrections. |
+| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY` | Controls who can enter scores and statistics while the game is not finalized. Defaults to `OPEN`. |
+
+**Stat entry modes:**
+- **`OPEN`**: Any game participant can enter or edit scores and statistics for anyone. Suitable for casual, trust-based games.
+- **`SELF_REPORT`**: Participants can only enter their own statistics. For team sports, team members can update their own team's score. Suitable for individual sports or accountability-focused games.
+- **`MANAGER_ONLY`**: Only the game owner and editors can enter scores and statistics. Regular participants cannot modify any scores or stats regardless of other conditions. Suitable for organized games with a dedicated scorekeeper.
+
+The `visibility` and `statEntryMode` properties are orthogonal — visibility controls who can be in the game, while `statEntryMode` controls what participants can do once they're in.
 
 The game owner is the user whose `GameMember` record has role `OWNER`. Ownership can be transferred via `transferGameOwnership` — the previous owner becomes an EDITOR and the target user becomes the new OWNER. Game management roles (`OWNER`, `EDITOR`) are independent from game participation: a user can be an editor without being a player in the game, and vice versa.
 
@@ -240,25 +247,31 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 
 ### Scores (Participant Metadata)
 
-Scores are updated via `updateGameParticipant` / `updateGameParticipants` using the `metadata` field. The same authorization rules as the participant update apply, but score-specific behavior is additionally governed by `resultsFinalized` and `statEntryMode`:
+Scores are updated via `updateGameParticipant` / `updateGameParticipants` using the `metadata` field. Score updates are governed by `gameStatus` and `statEntryMode`:
 
 | Who | When | Can Update Scores? |
 |---|---|---|
-| Game owner or editor | Always | Yes |
-| Any game participant | `resultsFinalized == false` AND `statEntryMode == OPEN` | Yes |
-| Game participant (own scores) | `resultsFinalized == false` AND `statEntryMode == SELF_REPORT` | Yes (own only) |
-| Any game participant | `resultsFinalized == true` | No |
+| Game owner or editor | Always (even when finalized) | Yes |
+| Any game participant | `gameStatus != FINALIZED` AND `statEntryMode == OPEN` | Yes |
+| Game participant (own scores) | `gameStatus != FINALIZED` AND `statEntryMode == SELF_REPORT` | Yes (own only) |
+| Team member (team scores) | `gameStatus != FINALIZED` AND `statEntryMode == SELF_REPORT` | Yes (own team only) |
+| Any game participant | `statEntryMode == MANAGER_ONLY` | No |
+| Any game participant | `gameStatus == FINALIZED` | No |
+
+**`SELF_REPORT` and team scores:** For team sports, `SELF_REPORT` restricts team score updates to members of that team — any member can update their own team's score, but not the opposing team's.
 
 ### Sport-Specific Statistics
 
-Every sport type has its own statistics queries and save mutations. **All sport-specific statistics follow the identical authorization pattern**, governed by the same Cerbos conditions (`resultsFinalized`, `statEntryMode`, role checks).
+Every sport type has its own statistics queries and save mutations. **All sport-specific statistics follow the identical authorization pattern**, governed by the same Cerbos conditions (`gameStatus`, `statEntryMode`, role checks).
 
 | Operation | Who Can Do It | Condition |
 |---|---|---|
 | Read | Any user or anonymous | |
-| Create / Update | Game owner or editor | Always |
-| Create / Update | Game participant | `resultsFinalized == false` AND `statEntryMode == OPEN` |
-| Create / Update (own stats) | Game participant | `resultsFinalized == false` AND `statEntryMode == SELF_REPORT` AND `targetPlayer == self` |
+| Create / Update | Game owner or editor | Always (even when finalized) |
+| Create / Update | Game participant | `gameStatus != FINALIZED` AND `statEntryMode == OPEN` |
+| Create / Update (own stats) | Game participant | `gameStatus != FINALIZED` AND `statEntryMode == SELF_REPORT` AND `targetPlayer == self` |
+| Create / Update | Game participant | `statEntryMode == MANAGER_ONLY` — **No** |
+| Create / Update | Game participant | `gameStatus == FINALIZED` — **No** |
 | Delete | Game owner only | Always (not yet exposed in GraphQL) |
 
 #### Statistics by Sport
@@ -281,15 +294,21 @@ All statistics queries support filtering by `gameIds` and/or `playerIds`, with c
 
 ### Results Finalization
 
-| Operation | Who Can Do It | GraphQL |
-|---|---|---|
-| Finalize results | Game owner or editor | `finalizeGameResults` |
-| Unfinalize results | Game owner or editor | `unfinalizeGameResults` |
+Finalization is a game status transition, not a boolean toggle. The game must be in the correct state before the transition is allowed.
 
-When results are finalized (`resultsFinalized == true`):
-- Only the game owner or editor can modify scores and statistics
-- Participants can still read all data
-- The game owner or editor can reverse this at any time with `unfinalizeGameResults`
+| Operation | Who Can Do It | Transition | GraphQL |
+|---|---|---|---|
+| Finalize | Game owner or editor | `COMPLETE` → `FINALIZED` | `finalizeGameResults` |
+| Unfinalize | Game owner or editor | `FINALIZED` → `COMPLETE` | `unfinalizeGameResults` |
+
+Attempting to finalize a game that is not `COMPLETE` (or unfinalize a game that is not `FINALIZED`) returns `InvalidGameStatusTransitionError`.
+
+When results are finalized (`gameStatus == FINALIZED`), the game record is frozen:
+- **Scores and statistics**: Only the game owner or editor can modify
+- **Rosters**: No adding or removing players from teams
+- **Participants**: No adding or removing teams/individuals
+- **Reads**: Participants and viewers can still read all data
+- **Reversible**: The game owner or editor can unfinalize at any time with `unfinalizeGameResults` to make corrections
 
 ---
 
@@ -866,6 +885,8 @@ Common error scenarios:
 - Attempting to modify a game you don't own or edit -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
 - Attempting to delete a game as an editor (not owner) -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
 - Attempting to modify finalized results as a participant -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
+- Attempting to finalize a game that is not `COMPLETE` -> `InvalidGameStatusTransitionError` via result union
+- Attempting to unfinalize a game that is not `FINALIZED` -> `InvalidGameStatusTransitionError` via result union
 - Attempting to invite a user to a completed game -> `GameCompleteError` via result union
 - Attempting to invite an already-invited user -> `AlreadyInvitedError` via result union
 - Attempting to invite an already-participating user -> `AlreadyParticipantError` via result union
@@ -887,6 +908,7 @@ Common error scenarios:
 |---|---|---|---|---|---|---|---|
 | View game (PUBLIC/PROTECTED) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | View game (PRIVATE) | | | Yes | Yes | Yes | Yes | Yes |
+| View game (FINALIZED) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Create game | | Yes | | | | | |
 | Update game | | | Yes | Yes | | | |
 | Start/End game | | | Yes | Yes | | | |
@@ -897,7 +919,8 @@ Common error scenarios:
 | Add participant (PUBLIC) | | Yes | Yes | Yes | | | |
 | Self-join (PROTECTED/PRIVATE) | | | Yes | Yes | | Yes | |
 | Self-remove from game | | | | | Yes | | |
-| Finalize/unfinalize results | | | Yes | Yes | | | |
+| Finalize results (requires COMPLETE) | | | Yes | Yes | | | |
+| Unfinalize results (requires FINALIZED) | | | Yes | Yes | | | |
 | Send invitation | | | Yes | Yes | | | |
 | Cancel invitation | | | Yes | Yes | | | |
 | Accept invitation | | | | | | | Yes (self only) |
@@ -918,12 +941,14 @@ Common error scenarios:
 | End livestream | | | Yes | Yes | | Yes |
 | Livestream heartbeat | | | | | | Yes |
 
-### Statistics Operations (All Sports)
+### Statistics and Scores Operations (All Sports)
 
-| Action | Owner or Editor | Participant (OPEN, not finalized) | Participant (SELF_REPORT, not finalized) | Participant (finalized) |
-|---|---|---|---|---|
-| Update scores | Yes | Yes | Own only | No |
-| Save statistics | Yes | Yes | Own only | No |
+| Action | Owner or Editor | Participant (OPEN) | Participant (SELF_REPORT) | Participant (MANAGER_ONLY) | Participant (finalized) |
+|---|---|---|---|---|---|
+| Update scores | Yes | Yes | Own only | No | No |
+| Save statistics | Yes | Yes | Own only | No | No |
+| Modify rosters | Yes | — | — | — | No |
+| Add/remove participants | Yes | — | — | — | No |
 
 ### Chat Operations
 
