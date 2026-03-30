@@ -84,7 +84,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void individualParticipantContext_omitsParticipantUserIdWhenNull() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.individualParticipantContext(
-                "owner-id", List.of(), GameVisibility.PUBLIC, null, List.of(), List.of(), "NOT_STARTED");
+                "owner-id", List.of(), GameVisibility.PUBLIC, null, List.of(), List.of(), "SCHEDULED");
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -106,7 +106,7 @@ class ResourceAttributeEnrichersTest {
                 List.of("user-a", "user-b"),
                 List.of(),
                 List.of(),
-                "FINISHED");
+                "COMPLETE");
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 

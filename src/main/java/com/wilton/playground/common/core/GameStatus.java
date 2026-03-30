@@ -6,41 +6,37 @@ public enum GameStatus {
     SCHEDULED {
         @Override
         public GameStatus next(GameLifecycleEvent event) {
-            if (GameLifecycleEvent.START == event) {
-                return IN_PROGRESS;
-            } else {
-                throw new InvalidGameStatusTransitionException(this);
-            }
+            return switch (event) {
+                case START -> IN_PROGRESS;
+                default -> throw new InvalidGameStatusTransitionException(this);
+            };
         }
     },
     IN_PROGRESS {
         @Override
         public GameStatus next(GameLifecycleEvent event) {
-            if (GameLifecycleEvent.FINISH == event) {
-                return COMPLETE;
-            } else {
-                throw new InvalidGameStatusTransitionException(this);
-            }
+            return switch (event) {
+                case FINISH -> COMPLETE;
+                default -> throw new InvalidGameStatusTransitionException(this);
+            };
         }
     },
     COMPLETE {
         @Override
         public GameStatus next(GameLifecycleEvent event) {
-            if (GameLifecycleEvent.FINALIZE == event) {
-                return FINALIZED;
-            } else {
-                throw new InvalidGameStatusTransitionException(this);
-            }
+            return switch (event) {
+                case FINALIZE -> FINALIZED;
+                default -> throw new InvalidGameStatusTransitionException(this);
+            };
         }
     },
     FINALIZED {
         @Override
         public GameStatus next(GameLifecycleEvent event) {
-            if (GameLifecycleEvent.UNFINALIZE == event) {
-                return COMPLETE;
-            } else {
-                throw new InvalidGameStatusTransitionException(this);
-            }
+            return switch (event) {
+                case UNFINALIZE -> COMPLETE;
+                default -> throw new InvalidGameStatusTransitionException(this);
+            };
         }
     };
 
