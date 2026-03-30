@@ -32,6 +32,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +45,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GameInvitationServiceImpl implements GameInvitationService {
+
+    private static final EnumSet<GameStatus> INVITATION_BLOCKED_STATUSES =
+            EnumSet.of(GameStatus.COMPLETE, GameStatus.FINALIZED);
 
     private final GameInvitationRepository gameInvitationRepository;
     private final GameRepository gameRepository;
@@ -90,7 +94,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
                 PlaygroundResourceAction.SEND_INVITATION,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
 
-        if (game.getGameStatus() == GameStatus.COMPLETE) {
+        if (INVITATION_BLOCKED_STATUSES.contains(game.getGameStatus())) {
             throw new GameCompleteException(gameId);
         }
 
@@ -115,7 +119,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
                 PlaygroundResourceAction.SEND_INVITATION,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
 
-        if (game.getGameStatus() == GameStatus.COMPLETE) {
+        if (INVITATION_BLOCKED_STATUSES.contains(game.getGameStatus())) {
             throw new GameCompleteException(gameId);
         }
 
