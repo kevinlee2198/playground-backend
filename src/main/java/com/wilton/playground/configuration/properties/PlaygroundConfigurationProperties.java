@@ -1,10 +1,9 @@
-package com.wilton.playground.configuration;
+package com.wilton.playground.configuration.properties;
 
+import com.wilton.playground.configuration.ResourceStorageProperties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 import org.springframework.web.cors.CorsConfiguration;
 
-@Component
 @ConfigurationProperties(prefix = "playground")
 public class PlaygroundConfigurationProperties {
     private final CorsConfiguration cors = new CorsConfiguration();
