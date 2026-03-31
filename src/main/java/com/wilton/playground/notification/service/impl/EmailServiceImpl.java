@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.service.impl;
 
-import com.wilton.playground.configuration.PlaygroundEmailProperties;
+import com.wilton.playground.configuration.properties.PlaygroundEmailProperties;
 import com.wilton.playground.notification.service.EmailService;
 import com.wilton.playground.notification.service.dto.SendEmailRequest;
 import jakarta.mail.MessagingException;

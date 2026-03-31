@@ -1,9 +1,7 @@
-package com.wilton.playground.configuration;
+package com.wilton.playground.configuration.properties;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
-@Component
 @ConfigurationProperties(prefix = "playground.email")
 public class PlaygroundEmailProperties {
     private String fromAddress;

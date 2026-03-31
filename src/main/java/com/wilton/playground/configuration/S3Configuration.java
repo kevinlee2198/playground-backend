@@ -1,5 +1,6 @@
 package com.wilton.playground.configuration;
 
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

@@ -1,8 +1,8 @@
 package com.wilton.playground.common.file.job;
 
 import com.wilton.playground.common.file.service.ResourceService;
-import com.wilton.playground.configuration.PlaygroundConfigurationProperties;
 import com.wilton.playground.configuration.ResourceStorageProperties;
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import java.time.Instant;
 import org.quartz.Job;
 import org.quartz.JobExecutionContext;

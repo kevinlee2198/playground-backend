@@ -1,7 +1,7 @@
 package com.wilton.playground.common.file.service;
 
-import com.wilton.playground.configuration.PlaygroundConfigurationProperties;
 import com.wilton.playground.configuration.ResourceStorageProperties;
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

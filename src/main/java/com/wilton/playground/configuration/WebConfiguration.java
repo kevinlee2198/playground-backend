@@ -3,6 +3,7 @@ package com.wilton.playground.configuration;
 import com.wilton.playground.common.api.geo.converter.LocationInputGraphQlDtoToLocation;
 import com.wilton.playground.common.api.geo.converter.LocationToLocationGraphQLDto;
 import com.wilton.playground.common.file.controller.converter.ResourceMetadataToResourceGraphQLDto;
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.core.controller.converter.AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest;
 import com.wilton.playground.core.controller.converter.AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest;
 import com.wilton.playground.core.controller.converter.AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest;
