@@ -23,6 +23,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.graphql.client.WebSocketGraphQlClientInterceptor;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -45,6 +46,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
  *   <li>Cerbos TestContainer with real policies mounted from {@code cerbos/policies}</li>
  *   <li>Mocked {@link JwtDecoder} — use {@link #authenticatedTester} to create authenticated requests</li>
  *   <li>Mocked AWS S3 beans</li>
+ *   <li>Mocked {@link JavaMailSender} — no SMTP server needed in tests</li>
  *   <li>{@link HttpGraphQlTester} for executing GraphQL operations over HTTP</li>
  * </ul>
  *
@@ -86,6 +88,10 @@ public abstract class AbstractIntegrationTest {
     @MockitoBean
     @SuppressWarnings("unused")
     private S3Presigner s3Presigner;
+
+    @MockitoBean
+    @SuppressWarnings("unused")
+    private JavaMailSender javaMailSender;
 
     @Autowired
     protected HttpGraphQlTester graphQlTester;

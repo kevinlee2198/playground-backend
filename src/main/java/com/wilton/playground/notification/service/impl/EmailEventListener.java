@@ -1,0 +1,36 @@
+package com.wilton.playground.notification.service.impl;
+
+import com.wilton.playground.notification.service.EmailService;
+import com.wilton.playground.notification.service.dto.SendEmailRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.stereotype.Component;
+
+@Component
+public class EmailEventListener {
+    private static final Logger log = LoggerFactory.getLogger(EmailEventListener.class);
+
+    private final EmailService emailService;
+
+    @Autowired
+    public EmailEventListener(EmailService emailService) {
+        this.emailService = emailService;
+    }
+
+    @ApplicationModuleListener
+    void onSendEmail(SendEmailApplicationEvent event) {
+        for (SendEmailRequest request : event.requests()) {
+            try {
+                emailService.send(request);
+            } catch (Exception e) {
+                log.error(
+                        "Failed to send email to {} with template {}",
+                        request.getRecipientEmail(),
+                        request.getTemplate(),
+                        e);
+            }
+        }
+    }
+}
