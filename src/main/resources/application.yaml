@@ -36,6 +36,10 @@ spring:
           scheduler:
             instanceId: AUTO
 
+logging:
+  pattern:
+    console: "%d{ISO8601} [%thread] %-5level [rid:%X{requestId}] [uid:%X{userId}] %logger{36} - %msg%n"
+
 playground:
   cerbos:
     server:

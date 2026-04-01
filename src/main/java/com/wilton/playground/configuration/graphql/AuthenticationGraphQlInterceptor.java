@@ -6,6 +6,8 @@ import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Map;
+import java.util.UUID;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.server.WebGraphQlInterceptor;
 import org.springframework.graphql.server.WebGraphQlRequest;
@@ -47,18 +49,29 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
 
     @Override
     public Mono<WebGraphQlResponse> intercept(WebGraphQlRequest request, Chain chain) {
+        MDC.put("requestId", UUID.randomUUID().toString());
+
         if (request instanceof WebSocketGraphQlRequest wsRequest) {
             Object principal = wsRequest.getSessionInfo().getAttributes().get(PRINCIPAL_KEY);
             if (principal instanceof PlaygroundPrincipal pp) {
+                MDC.put("userId", pp.id());
                 var auth = new PreAuthenticatedAuthenticationToken(pp, null, pp.authorities());
                 SecurityContextHolder.getContext().setAuthentication(auth);
                 putPrincipalInContext(request, pp);
             }
         } else {
-            SecurityUtil.getPrincipal().ifPresent(principal -> putPrincipalInContext(request, principal));
+            SecurityUtil.getPrincipal().ifPresent(principal -> {
+                MDC.put("userId", principal.id());
+                putPrincipalInContext(request, principal);
+            });
         }
 
-        return chain.next(request);
+        try {
+            return chain.next(request).doFinally(__ -> MDC.clear());
+        } catch (Exception e) {
+            MDC.clear();
+            throw e;
+        }
     }
 
     private void putPrincipalInContext(WebGraphQlRequest request, PlaygroundPrincipal principal) {
