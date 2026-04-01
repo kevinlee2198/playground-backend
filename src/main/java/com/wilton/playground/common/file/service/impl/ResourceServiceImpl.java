@@ -101,6 +101,7 @@ public class ResourceServiceImpl implements ResourceService {
             url = s3StorageClient.generatePresignedUploadUrl(key, request.mimeType());
         }
 
+        log.debug("Upload requested for resource {}", resourceMetadata.getId());
         return new PresignedUrlResponse(url, key, resourceMetadata.getId());
     }
 
@@ -129,7 +130,9 @@ public class ResourceServiceImpl implements ResourceService {
         }
 
         resourceMetadata.setResourceStatus(ResourceStatus.PERMANENT);
-        return resourceMetadataRepository.save(resourceMetadata);
+        ResourceMetadata saved = resourceMetadataRepository.save(resourceMetadata);
+        log.debug("Upload confirmed for resource {}", resourceId);
+        return saved;
     }
 
     @Override
@@ -167,6 +170,7 @@ public class ResourceServiceImpl implements ResourceService {
 
         deleteBackingFile(resourceMetadata);
         resourceMetadataRepository.delete(resourceMetadata);
+        log.debug("Resource {} deleted", resourceId);
     }
 
     @Override

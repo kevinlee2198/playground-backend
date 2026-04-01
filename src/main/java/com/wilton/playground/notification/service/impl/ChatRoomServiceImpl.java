@@ -50,6 +50,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
@@ -60,6 +62,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ChatRoomServiceImpl implements ChatRoomService {
+    private static final Logger log = LoggerFactory.getLogger(ChatRoomServiceImpl.class);
+
     private final ChatRoomRepository chatRoomRepository;
     private final DirectMessageChatRoomRepository directMessageChatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
@@ -197,6 +201,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
         createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
         createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, otherUserId);
+        log.debug("DM room created between users {} and {}", principal.id(), otherUserId);
         return savedChatRoom;
     }
 
@@ -217,6 +222,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
         createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
         usersToAdd.forEach(member -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, member));
+        log.debug("Group chat created by user {}", principal.id());
         return savedChatRoom;
     }
 
@@ -294,6 +300,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
         chatEventPublisher.publishAfterCommit(messageEvent);
 
+        log.debug("Member {} added to chat room {}", userId, chatRoomId);
         return chatRoomMember;
     }
 
@@ -350,6 +357,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
         chatEventPublisher.publishAfterCommit(messageEvent);
 
+        log.debug("Member {} removed from chat room {}", userId, chatRoomId);
         return Optional.of(targetMember);
     }
 

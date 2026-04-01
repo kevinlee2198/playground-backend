@@ -20,12 +20,16 @@ import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GameLifecycleServiceImpl implements GameLifecycleService {
+
+    private static final Logger log = LoggerFactory.getLogger(GameLifecycleServiceImpl.class);
 
     private final GameRepository gameRepository;
     private final PermissionService permissionService;
@@ -67,6 +71,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
 
         gameEventPublisher.publishAfterCommit(new GameStartedEvent(id, eventTime));
 
+        log.info("Game {} started", game.getId());
         return game;
     }
 
@@ -99,6 +104,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
 
         gameEventPublisher.publishAfterCommit(new GameEndedEvent(id, eventTime));
 
+        log.info("Game {} ended", game.getId());
         return game;
     }
 
@@ -119,6 +125,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.FINALIZE));
         Game saved = gameRepository.save(game);
         gameEventPublisher.publishAfterCommit(new GameResultsFinalizedEvent(gameId, Instant.now()));
+        log.info("Game {} results finalized", saved.getId());
         return saved;
     }
 
@@ -139,6 +146,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.UNFINALIZE));
         Game saved = gameRepository.save(game);
         gameEventPublisher.publishAfterCommit(new GameResultsUnfinalizedEvent(gameId, Instant.now()));
+        log.info("Game {} results unfinalized", saved.getId());
         return saved;
     }
 }

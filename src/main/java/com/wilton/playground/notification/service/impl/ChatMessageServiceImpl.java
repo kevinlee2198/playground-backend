@@ -50,6 +50,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
@@ -59,6 +61,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ChatMessageServiceImpl implements ChatMessageService {
+    private static final Logger log = LoggerFactory.getLogger(ChatMessageServiceImpl.class);
+
     private final ChatMessageRepository chatMessageRepository;
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
@@ -246,6 +250,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         event.setCreatedDate(savedMessage.getCreatedDate());
         chatEventPublisher.publishAfterCommit(event);
 
+        log.debug("Message sent in room {} by user {}", chatRoom.getId(), principal.id());
         return savedMessage;
     }
 

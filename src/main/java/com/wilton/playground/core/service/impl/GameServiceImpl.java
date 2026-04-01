@@ -51,6 +51,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
@@ -63,6 +65,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GameServiceImpl implements GameService {
+
+    private static final Logger log = LoggerFactory.getLogger(GameServiceImpl.class);
+
     public static final String GAME_RESOURCE_NAME = GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
     private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP =
@@ -342,6 +347,7 @@ public class GameServiceImpl implements GameService {
         // Create sport-specific metadata
         gameMetadataService.createGameMetadata(savedGame, request.getMetadata());
 
+        log.info("Game {} created by user {}", savedGame.getId(), principal.id());
         return savedGame;
     }
 
