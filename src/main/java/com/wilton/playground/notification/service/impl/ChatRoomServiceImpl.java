@@ -201,7 +201,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
         createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
         createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, otherUserId);
-        log.debug("DM room created between users {} and {}", principal.id(), otherUserId);
+        log.debug("DM room created with user {}", otherUserId);
         return savedChatRoom;
     }
 
@@ -222,7 +222,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
         createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
         usersToAdd.forEach(member -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, member));
-        log.debug("Group chat created by user {}", principal.id());
+        log.debug("Group chat room created");
         return savedChatRoom;
     }
 

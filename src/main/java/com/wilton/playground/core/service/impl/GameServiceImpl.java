@@ -347,7 +347,7 @@ public class GameServiceImpl implements GameService {
         // Create sport-specific metadata
         gameMetadataService.createGameMetadata(savedGame, request.getMetadata());
 
-        log.info("Game {} created by user {}", savedGame.getId(), principal.id());
+        log.info("Game {} created", savedGame.getId());
         return savedGame;
     }
 

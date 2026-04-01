@@ -33,8 +33,8 @@ public class WebSocketSessionRegistry {
     public void deregisterSession(String sessionId) {
         sessions.remove(sessionId);
         String userId = sessionToUser.remove(sessionId);
-        log.debug("Deregistered WebSocket session {}, user {}", sessionId, userId);
         if (userId != null) {
+            log.debug("Deregistered WebSocket session {} for user {}", sessionId, userId);
             userSessions.compute(userId, (_, sessionIds) -> {
                 if (sessionIds == null) {
                     return null;

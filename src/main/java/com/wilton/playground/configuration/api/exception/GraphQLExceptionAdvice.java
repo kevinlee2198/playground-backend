@@ -67,7 +67,7 @@ public class GraphQLExceptionAdvice {
         log.warn("Authentication failed: {}", ex.getMessage());
         return GraphQLError.newError()
                 .errorType(ErrorType.UNAUTHORIZED)
-                .message("Authentication failed: " + ex.getMessage())
+                .message("Authentication failed.")
                 .path(env.getExecutionStepInfo().getPath())
                 .location(env.getField().getSourceLocation())
                 .build();

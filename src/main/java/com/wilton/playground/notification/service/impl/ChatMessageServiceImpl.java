@@ -250,7 +250,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         event.setCreatedDate(savedMessage.getCreatedDate());
         chatEventPublisher.publishAfterCommit(event);
 
-        log.debug("Message sent in room {} by user {}", chatRoom.getId(), principal.id());
+        log.debug("Message sent in room {}", chatRoom.getId());
         return savedMessage;
     }
 

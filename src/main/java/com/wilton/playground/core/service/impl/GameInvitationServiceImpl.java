@@ -212,7 +212,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         invitation.setStatus(GameInvitationStatus.ACCEPTED);
         invitation.setAcceptedDate(Instant.now());
         GameInvitation saved = gameInvitationRepository.save(invitation);
-        log.debug("Game invitation {} accepted by user {}", invitationId, principal.id());
+        log.debug("Game invitation {} accepted", invitationId);
         return saved;
     }
 
@@ -221,7 +221,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     public void declineInvitation(Long invitationId, PlaygroundPrincipal principal) {
         GameInvitation invitation = findPendingInvitationForInvitee(invitationId, principal);
         gameInvitationRepository.delete(invitation);
-        log.debug("Game invitation {} declined by user {}", invitationId, principal.id());
+        log.debug("Game invitation {} declined", invitationId);
     }
 
     private GameInvitation findPendingInvitationForInvitee(Long invitationId, PlaygroundPrincipal principal) {
@@ -264,7 +264,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
 
         invitation.setStatus(GameInvitationStatus.CANCELLED);
         GameInvitation saved = gameInvitationRepository.save(invitation);
-        log.debug("Game invitation {} cancelled by user {}", invitationId, principal.id());
+        log.debug("Game invitation {} cancelled", invitationId);
         return saved;
     }
 

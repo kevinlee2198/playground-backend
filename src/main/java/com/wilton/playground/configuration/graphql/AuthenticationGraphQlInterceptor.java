@@ -64,19 +64,17 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
                 putPrincipalInContext(request, pp);
             }
         } else {
-            SecurityUtil.getPrincipal().ifPresent(principal -> {
-                MDC.put("userId", principal.id());
-                log.debug("HTTP GraphQL request authenticated for user {}", principal.id());
-                putPrincipalInContext(request, principal);
-            });
+            SecurityUtil.getPrincipal()
+                    .ifPresentOrElse(
+                            principal -> {
+                                MDC.put("userId", principal.id());
+                                log.debug("HTTP GraphQL request authenticated for user {}", principal.id());
+                                putPrincipalInContext(request, principal);
+                            },
+                            () -> log.debug("HTTP GraphQL request: anonymous"));
         }
 
-        try {
-            return chain.next(request).doFinally(__ -> MDC.clear());
-        } catch (Exception e) {
-            MDC.clear();
-            throw e;
-        }
+        return chain.next(request).doFinally(__ -> MDC.clear());
     }
 
     private void putPrincipalInContext(WebGraphQlRequest request, PlaygroundPrincipal principal) {
