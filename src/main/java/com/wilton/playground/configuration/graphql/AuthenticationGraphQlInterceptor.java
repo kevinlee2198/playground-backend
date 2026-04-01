@@ -7,6 +7,8 @@ import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.server.WebGraphQlInterceptor;
@@ -23,6 +25,7 @@ import reactor.core.publisher.Mono;
 
 @Component
 public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, WebSocketGraphQlInterceptor {
+    private static final Logger log = LoggerFactory.getLogger(AuthenticationGraphQlInterceptor.class);
     private static final String AUTHORIZATION_KEY = "Authorization";
     private static final String PRINCIPAL_KEY = "principal";
     private static final String BLOCKED_CONTEXT_KEY = "blockedUserContext";
@@ -55,6 +58,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
             Object principal = wsRequest.getSessionInfo().getAttributes().get(PRINCIPAL_KEY);
             if (principal instanceof PlaygroundPrincipal pp) {
                 MDC.put("userId", pp.id());
+                log.debug("WebSocket GraphQL request authenticated for user {}", pp.id());
                 var auth = new PreAuthenticatedAuthenticationToken(pp, null, pp.authorities());
                 SecurityContextHolder.getContext().setAuthentication(auth);
                 putPrincipalInContext(request, pp);
@@ -62,6 +66,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
         } else {
             SecurityUtil.getPrincipal().ifPresent(principal -> {
                 MDC.put("userId", principal.id());
+                log.debug("HTTP GraphQL request authenticated for user {}", principal.id());
                 putPrincipalInContext(request, principal);
             });
         }
@@ -87,15 +92,23 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
             WebSocketSessionInfo sessionInfo, Map<String, Object> connectionInitPayload) {
         Object token = connectionInitPayload.get(AUTHORIZATION_KEY);
         if (token instanceof String tokenString) {
-            SecurityUtil.extractAuthenticationResult(tokenString, jwtDecoder, converter)
-                    .ifPresent(result -> {
-                        sessionInfo.getAttributes().put(PRINCIPAL_KEY, result.principal());
-                        registry.associateUser(
-                                sessionInfo.getId(), result.principal().id());
-                        if (result.tokenExpiry() != null) {
-                            expiryScheduler.scheduleExpiry(sessionInfo.getId(), result.tokenExpiry());
-                        }
-                    });
+            var result = SecurityUtil.extractAuthenticationResult(tokenString, jwtDecoder, converter)
+                    .orElse(null);
+            if (result != null) {
+                sessionInfo.getAttributes().put(PRINCIPAL_KEY, result.principal());
+                registry.associateUser(sessionInfo.getId(), result.principal().id());
+                log.info(
+                        "WebSocket connection_init authenticated user {} on session {}",
+                        result.principal().id(),
+                        sessionInfo.getId());
+                if (result.tokenExpiry() != null) {
+                    expiryScheduler.scheduleExpiry(sessionInfo.getId(), result.tokenExpiry());
+                }
+            } else {
+                log.warn("WebSocket connection_init failed: invalid token on session {}", sessionInfo.getId());
+            }
+        } else {
+            log.warn("WebSocket connection_init: no Authorization token on session {}", sessionInfo.getId());
         }
         return Mono.just(connectionInitPayload);
     }
@@ -103,6 +116,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
     @Override
     public void handleConnectionClosed(
             WebSocketSessionInfo sessionInfo, int statusCode, Map<String, Object> connectionInitPayload) {
+        log.debug("WebSocket connection closed: session {}, status {}", sessionInfo.getId(), statusCode);
         expiryScheduler.cancelExpiry(sessionInfo.getId());
     }
 }

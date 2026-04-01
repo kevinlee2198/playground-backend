@@ -27,11 +27,13 @@ public class WebSocketSessionRegistry {
     public void associateUser(String sessionId, String userId) {
         sessionToUser.put(sessionId, userId);
         userSessions.computeIfAbsent(userId, _ -> ConcurrentHashMap.newKeySet()).add(sessionId);
+        log.debug("Associated WebSocket session {} with user {}", sessionId, userId);
     }
 
     public void deregisterSession(String sessionId) {
         sessions.remove(sessionId);
         String userId = sessionToUser.remove(sessionId);
+        log.debug("Deregistered WebSocket session {}, user {}", sessionId, userId);
         if (userId != null) {
             userSessions.compute(userId, (_, sessionIds) -> {
                 if (sessionIds == null) {
