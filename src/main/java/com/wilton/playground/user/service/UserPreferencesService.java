@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,16 +24,16 @@ public class UserPreferencesService {
 
     private final UserPreferencesRepository userPreferencesRepository;
     private final FollowRepository followRepository;
-    private final FollowRequestService followRequestService;
+    private final BulkFollowPublisher bulkFollowPublisher;
 
     @Autowired
     public UserPreferencesService(
             UserPreferencesRepository userPreferencesRepository,
             FollowRepository followRepository,
-            @Lazy FollowRequestService followRequestService) {
+            BulkFollowPublisher bulkFollowPublisher) {
         this.userPreferencesRepository = userPreferencesRepository;
         this.followRepository = followRepository;
-        this.followRequestService = followRequestService;
+        this.bulkFollowPublisher = bulkFollowPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -62,7 +61,7 @@ public class UserPreferencesService {
         ProfileVisibility newVisibility = preferences.getProfileVisibility();
 
         if (oldVisibility == ProfileVisibility.PRIVATE && newVisibility == ProfileVisibility.PUBLIC) {
-            followRequestService.bulkApprove(userId);
+            bulkFollowPublisher.acceptAllFollowRequests(userId);
         }
 
         callIfNotOmittedRejectNull(request.getShowOnlineStatus(), preferences::setShowOnlineStatus, "showOnlineStatus");

@@ -40,13 +40,13 @@ class UserPreferencesServiceTest {
     private FollowRepository followRepository;
 
     @Mock
-    private FollowRequestService followRequestService;
+    private BulkFollowPublisher bulkFollowPublisher;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         userPreferencesService =
-                new UserPreferencesService(userPreferencesRepository, followRepository, followRequestService);
+                new UserPreferencesService(userPreferencesRepository, followRepository, bulkFollowPublisher);
     }
 
     private PlaygroundPrincipal principal(String id) {
@@ -146,7 +146,7 @@ class UserPreferencesServiceTest {
 
             userPreferencesService.updatePreferences(USER_ID, request);
 
-            verify(followRequestService).bulkApprove(USER_ID);
+            verify(bulkFollowPublisher).acceptAllFollowRequests(USER_ID);
         }
 
         @Test
@@ -161,7 +161,7 @@ class UserPreferencesServiceTest {
 
             userPreferencesService.updatePreferences(USER_ID, request);
 
-            verify(followRequestService, never()).bulkApprove(any());
+            verify(bulkFollowPublisher, never()).acceptAllFollowRequests(any());
         }
     }
 

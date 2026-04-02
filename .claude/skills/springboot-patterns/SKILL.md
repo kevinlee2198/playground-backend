@@ -130,18 +130,49 @@ public class GameService {
 }
 ```
 
-## Spring Events (Modulith)
+## Spring Events
 
-Use `ApplicationEventPublisher` for cross-module communication:
+Use `ApplicationEventPublisher` to decouple communication — both across modules and within the same module to break circular dependencies. **Never use `@Lazy` to work around circular dependencies**; it is a code smell that masks the real problem. Instead, introduce a publisher interface + event listener to invert the dependency.
 
 ```java
-// Publishing module
-applicationEventPublisher.publishEvent(new GameCreatedEvent(game.getId()));
+// Publisher interface (same or different module)
+public interface BulkFollowPublisher {
+    void acceptAllFollowRequests(String userId);
+}
 
-// Consuming module
-@ApplicationModuleListener
-public void onGameCreated(GameCreatedEvent event) {
-    // Handle in notification module
+// Publisher implementation
+@Service
+public class BulkFollowPublisherImpl implements BulkFollowPublisher {
+    private final ApplicationEventPublisher applicationEventPublisher;
+
+    @Autowired
+    public BulkFollowPublisherImpl(ApplicationEventPublisher applicationEventPublisher) {
+        this.applicationEventPublisher = applicationEventPublisher;
+    }
+
+    @Override
+    public void acceptAllFollowRequests(String userId) {
+        applicationEventPublisher.publishEvent(new AcceptAllFollowRequestsEvent(userId));
+    }
+}
+
+// Event record — minimal payload, only what the listener needs
+public record AcceptAllFollowRequestsEvent(String userId) {}
+
+// Event listener
+@Component
+public class BulkFollowEventListener {
+    private final FollowRequestService followRequestService;
+
+    @Autowired
+    public BulkFollowEventListener(FollowRequestService followRequestService) {
+        this.followRequestService = followRequestService;
+    }
+
+    @ApplicationModuleListener
+    public void onAcceptAllFollowRequests(AcceptAllFollowRequestsEvent event) {
+        followRequestService.bulkApprove(event.userId());
+    }
 }
 ```
 
@@ -154,7 +185,7 @@ log.info("create_game userId={}", principal.getId());
 
 ## Production Defaults
 
-- `@Autowired` constructor injection (never field injection)
+- `@Autowired` constructor injection (never field injection, never `@Lazy`)
 - `@Transactional(readOnly = true)` for read operations
 - GraphQL schemas in `src/main/resources/graphql/*.graphqls`
 - Custom scalars: `DateTime`, `JSON`, `Long`
