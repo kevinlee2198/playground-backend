@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.apache.commons.collections4.CollectionUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,8 @@ import org.springframework.util.StringUtils;
 
 @Service
 public class PermissionServiceImpl implements PermissionService {
+    private static final Logger log = LoggerFactory.getLogger(PermissionServiceImpl.class);
+
     private final CerbosBlockingClient cerbosBlockingClient;
 
     @Autowired
@@ -52,6 +56,16 @@ public class PermissionServiceImpl implements PermissionService {
         Map<String, Boolean> resultMap = cerbosBlockingClient
                 .check(principal, resource, actionsOnResource.getResourceActionsAsStrings())
                 .getAll();
+        resultMap.forEach((action, allowed) -> {
+            if (!allowed) {
+                log.debug(
+                        "Cerbos denied: user {}, resource {}{}, action {}",
+                        permissionPrincipal.getId(),
+                        actionsOnResource.getResource().getKind(),
+                        formatResourceId(actionsOnResource.getResource().getId()),
+                        action);
+            }
+        });
         return convertResultMap(resultMap);
     }
 
@@ -72,9 +86,22 @@ public class PermissionServiceImpl implements PermissionService {
 
         return StreamUtil.zip(
                         actionsOnResources.stream(), requestBuilder.check().results())
-                .map(pair -> Pair.of(
-                        pair.getFirst().getResource(),
-                        convertResultMap(pair.getSecond().getAll())))
+                .map(pair -> {
+                    Map<PlaygroundResourceAction, Boolean> resultMap =
+                            convertResultMap(pair.getSecond().getAll());
+                    resultMap.forEach((action, allowed) -> {
+                        if (!allowed) {
+                            log.debug(
+                                    "Cerbos denied (batch): user {}, resource {}{}, action {}",
+                                    permissionPrincipal.getId(),
+                                    pair.getFirst().getResource().getKind(),
+                                    formatResourceId(
+                                            pair.getFirst().getResource().getId()),
+                                    action);
+                        }
+                    });
+                    return Pair.of(pair.getFirst().getResource(), resultMap);
+                })
                 .collect(Collectors.toMap(Pair::getFirst, Pair::getSecond));
     }
 
@@ -86,7 +113,14 @@ public class PermissionServiceImpl implements PermissionService {
                 .getAttributes()
                 .forEach((key, value) -> principal.withAttribute(key, value.getAttributeValue()));
         Resource resource = Resource.newInstance(resourceKind);
-        return cerbosBlockingClient.plan(principal, resource, action);
+        PlanResourcesResult result = cerbosBlockingClient.plan(principal, resource, action);
+        log.debug(
+                "Cerbos planResources: user {}, resource {}, action {}, filter {}",
+                permissionPrincipal.getId(),
+                resourceKind,
+                action,
+                planFilterLabel(result));
+        return result;
     }
 
     private Principal initPrincipal(PermissionPrincipal permissionPrincipal) {
@@ -124,5 +158,19 @@ public class PermissionServiceImpl implements PermissionService {
         return resultMap.entrySet().stream()
                 .collect(Collectors.toMap(
                         entry -> PlaygroundResourceAction.fromStringIgnoreCase(entry.getKey()), Map.Entry::getValue));
+    }
+
+    private static String formatResourceId(String id) {
+        return id != null ? "/" + id : "";
+    }
+
+    private static String planFilterLabel(PlanResourcesResult result) {
+        if (result.isAlwaysAllowed()) {
+            return "ALWAYS_ALLOWED";
+        }
+        if (result.isAlwaysDenied()) {
+            return "ALWAYS_DENIED";
+        }
+        return "CONDITIONAL";
     }
 }

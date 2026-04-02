@@ -6,6 +6,8 @@ import graphql.schema.DataFetchingEnvironment;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.data.method.annotation.GraphQlExceptionHandler;
@@ -18,9 +20,12 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 @ControllerAdvice
 @Order(1)
 public class GraphQLExceptionAdvice {
+    private static final Logger log = LoggerFactory.getLogger(GraphQLExceptionAdvice.class);
+
     // 1. Domain Logic Exceptions (e.g. ID not found)
     @GraphQlExceptionHandler
     public GraphQLError handleResourceNotFoundException(ResourceNotFoundException ex, DataFetchingEnvironment env) {
+        log.debug("Resource not found: {}", ex.getMessage());
         return GraphQLError.newError()
                 .errorType(ErrorType.NOT_FOUND)
                 .message(ex.getMessage())
@@ -33,6 +38,7 @@ public class GraphQLExceptionAdvice {
     // Maps to "FORBIDDEN"
     @GraphQlExceptionHandler
     public GraphQLError handleAccessDeniedException(AccessDeniedException ex, DataFetchingEnvironment env) {
+        log.warn("Access denied at path {}: {}", env.getExecutionStepInfo().getPath(), ex.getMessage());
         return GraphQLError.newError()
                 .errorType(ErrorType.FORBIDDEN)
                 .message("You do not have permission to access this resource.")
@@ -46,6 +52,7 @@ public class GraphQLExceptionAdvice {
     @GraphQlExceptionHandler
     public GraphQLError handleInsufficientAuthenticationException(
             InsufficientAuthenticationException ex, DataFetchingEnvironment env) {
+        log.warn("Unauthenticated access at path {}", env.getExecutionStepInfo().getPath());
         return GraphQLError.newError()
                 .errorType(ErrorType.UNAUTHORIZED)
                 .message("Full authentication is required to access this resource.")
@@ -57,9 +64,10 @@ public class GraphQLExceptionAdvice {
     // 4. Catch-all for other Auth failures inside the resolver
     @GraphQlExceptionHandler
     public GraphQLError handleAuthenticationException(AuthenticationException ex, DataFetchingEnvironment env) {
+        log.warn("Authentication failed: {}", ex.getMessage());
         return GraphQLError.newError()
                 .errorType(ErrorType.UNAUTHORIZED)
-                .message("Authentication failed: " + ex.getMessage())
+                .message("Authentication failed.")
                 .path(env.getExecutionStepInfo().getPath())
                 .location(env.getField().getSourceLocation())
                 .build();
@@ -68,6 +76,10 @@ public class GraphQLExceptionAdvice {
     @GraphQlExceptionHandler
     public GraphQLError handleDataIntegrityViolationException(
             DataIntegrityViolationException ex, DataFetchingEnvironment env) {
+        log.error(
+                "Data integrity violation at path {}",
+                env.getExecutionStepInfo().getPath(),
+                ex);
         return GraphQLError.newError()
                 .errorType(ErrorType.BAD_REQUEST)
                 .message("Bad request")
@@ -78,6 +90,7 @@ public class GraphQLExceptionAdvice {
 
     @GraphQlExceptionHandler
     public GraphQLError handleIllegalArgumentException(IllegalArgumentException ex, DataFetchingEnvironment env) {
+        log.debug("Invalid argument at path {}: {}", env.getExecutionStepInfo().getPath(), ex.getMessage());
         return GraphQLError.newError()
                 .errorType(ErrorType.BAD_REQUEST)
                 .message(ex.getMessage())
@@ -92,6 +105,10 @@ public class GraphQLExceptionAdvice {
         String message = ex.getConstraintViolations().stream()
                 .map(ConstraintViolation::getMessage)
                 .collect(Collectors.joining("; "));
+        log.debug(
+                "Constraint violation at path {}: {}",
+                env.getExecutionStepInfo().getPath(),
+                message);
         return GraphQLError.newError()
                 .errorType(ErrorType.BAD_REQUEST)
                 .message(message)

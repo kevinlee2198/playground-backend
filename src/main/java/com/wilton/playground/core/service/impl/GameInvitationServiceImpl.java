@@ -38,6 +38,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
@@ -45,6 +47,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GameInvitationServiceImpl implements GameInvitationService {
+
+    private static final Logger log = LoggerFactory.getLogger(GameInvitationServiceImpl.class);
 
     private static final EnumSet<GameStatus> INVITATION_BLOCKED_STATUSES =
             EnumSet.of(GameStatus.COMPLETE, GameStatus.FINALIZED);
@@ -175,6 +179,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             existing.setAcceptedDate(null);
             GameInvitation saved = gameInvitationRepository.save(existing);
             sendInvitationNotification(saved, principal);
+            log.debug("Game invitation sent: game {}, invitee {}", gameId, inviteeUserId);
             return saved;
         }
 
@@ -185,6 +190,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         invitation.setStatus(GameInvitationStatus.PENDING);
         GameInvitation saved = gameInvitationRepository.save(invitation);
         sendInvitationNotification(saved, principal);
+        log.debug("Game invitation sent: game {}, invitee {}", gameId, inviteeUserId);
         return saved;
     }
 
@@ -205,7 +211,9 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         GameInvitation invitation = findPendingInvitationForInvitee(invitationId, principal);
         invitation.setStatus(GameInvitationStatus.ACCEPTED);
         invitation.setAcceptedDate(Instant.now());
-        return gameInvitationRepository.save(invitation);
+        GameInvitation saved = gameInvitationRepository.save(invitation);
+        log.debug("Game invitation {} accepted", invitationId);
+        return saved;
     }
 
     @Override
@@ -213,6 +221,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     public void declineInvitation(Long invitationId, PlaygroundPrincipal principal) {
         GameInvitation invitation = findPendingInvitationForInvitee(invitationId, principal);
         gameInvitationRepository.delete(invitation);
+        log.debug("Game invitation {} declined", invitationId);
     }
 
     private GameInvitation findPendingInvitationForInvitee(Long invitationId, PlaygroundPrincipal principal) {
@@ -254,7 +263,9 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         }
 
         invitation.setStatus(GameInvitationStatus.CANCELLED);
-        return gameInvitationRepository.save(invitation);
+        GameInvitation saved = gameInvitationRepository.save(invitation);
+        log.debug("Game invitation {} cancelled", invitationId);
+        return saved;
     }
 
     @Override

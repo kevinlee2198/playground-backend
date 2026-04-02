@@ -1,3 +1,8 @@
+logging:
+  level:
+    root: INFO
+    com.wilton.playground: DEBUG
+
 spring:
   security:
     oauth2:

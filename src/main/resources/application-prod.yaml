@@ -8,6 +8,9 @@ spring:
 logging:
   level:
     root: INFO
+    com.wilton.playground: INFO
+    com.wilton.playground.configuration.api.exception: WARN
+    com.wilton.playground.configuration.graphql: INFO
 
 playground:
   # CORS should only be enabled by default with the "dev" profile

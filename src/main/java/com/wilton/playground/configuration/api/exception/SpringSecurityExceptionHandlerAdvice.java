@@ -1,6 +1,8 @@
 package com.wilton.playground.configuration.api.exception;
 
 import java.net.URI;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -23,13 +25,17 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 @Order(2) // See https://stackoverflow.com/questions/19498378/setting-precedence-of-multiple-controlleradvice-exceptio
 public class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(SpringSecurityExceptionHandlerAdvice.class);
+
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthenticationException(AuthenticationException e) {
+        log.warn("REST authentication failure: {}", e.getMessage());
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
     }
 
     @ExceptionHandler(InvalidBearerTokenException.class)
     public ProblemDetail handleInvalidBearerTokenException(InvalidBearerTokenException e) {
+        log.warn("Invalid bearer token: {}", e.getMessage());
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
         problemDetail.setType(URI.create(BearerTokenErrorCodes.INVALID_TOKEN));
         return problemDetail;
@@ -37,6 +43,7 @@ public class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptio
 
     @ExceptionHandler(OAuth2AuthenticationException.class)
     public ProblemDetail handleOAuth2AuthenticationException(OAuth2AuthenticationException e) {
+        log.warn("OAuth2 authentication failure: {}", e.getMessage());
         OAuth2Error error = e.getError();
         ProblemDetail problemDetail;
         if (error instanceof BearerTokenError bearerTokenError) {
@@ -50,6 +57,7 @@ public class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptio
 
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDeniedException(AccessDeniedException e) {
+        log.warn("REST access denied: {}", e.getMessage());
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
         problemDetail.setType(URI.create("access_denied"));
         return problemDetail;
@@ -57,6 +65,7 @@ public class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptio
 
     @ExceptionHandler(InsufficientAuthenticationException.class)
     public ProblemDetail handleInsufficientAuthenticationException(InsufficientAuthenticationException e) {
+        log.warn("REST insufficient authentication: {}", e.getMessage());
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
         problemDetail.setType(URI.create("access_denied"));
         return problemDetail;
