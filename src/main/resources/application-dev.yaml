@@ -8,7 +8,7 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: https://auth.sports-playground.fyi/realms/playground-dev
+          issuer-uri: https://auth.dev.sports-playground.fyi/realms/playground-dev
   graphql:
     graphiql:
       enabled: true
@@ -20,3 +20,16 @@ spring:
     url: jdbc:postgresql://localhost:5432/playground
     username: myuser
     password: secret
+
+playground:
+  email:
+    from-address: "noreply@dev.sports-playground.fyi"
+  cors:
+    allowed-origins: 'https://dev.sports-playground.fyi'
+    allowed-methods: '*'
+    allowed-headers: '*'
+    allow-credentials: true
+    max-age: 1800
+  storage:
+    s3:
+      region: us-west-1
