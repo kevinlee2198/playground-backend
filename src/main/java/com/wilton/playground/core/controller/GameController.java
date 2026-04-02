@@ -148,9 +148,7 @@ public class GameController {
                 .stream()
                 .collect(Collectors.toMap(Game::getId, Function.identity()));
 
-        // 4. Map back preserving cursor order — filter out games not found
-        List<Game> loadedGames = gameById.values().stream().toList();
-        Map<Long, GameGraphQLDto> dtoById = gameGraphQLDtoFactory.createMap(loadedGames);
+        Map<Long, GameGraphQLDto> dtoById = gameGraphQLDtoFactory.createMap(gameById.values());
 
         List<GameSearchResult> searchContent = searchWindow.getContent();
         List<GameGraphQLDto> orderedDtos = new ArrayList<>();
@@ -245,7 +243,7 @@ public class GameController {
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         if (principal == null) {
             ViewerFollowingPlayersGraphQLDto empty = new ViewerFollowingPlayersGraphQLDto(List.of(), 0);
-            return games.stream().collect(Collectors.toMap(Function.identity(), g -> empty));
+            return games.stream().collect(Collectors.toMap(Function.identity(), _ -> empty));
         }
 
         List<Long> gameIds = games.stream().map(GameGraphQLDto::getId).toList();

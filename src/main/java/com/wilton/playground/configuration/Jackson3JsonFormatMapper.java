@@ -24,10 +24,9 @@ public class Jackson3JsonFormatMapper extends AbstractJsonFormatMapper {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     protected <T> T fromString(CharSequence charSequence, Type type) {
         try {
-            return (T) objectMapper.readValue(charSequence.toString(), objectMapper.constructType(type));
+            return objectMapper.readValue(charSequence.toString(), objectMapper.constructType(type));
         } catch (JacksonException e) {
             throw new IllegalArgumentException("Could not deserialize JSON: " + e.getMessage(), e);
         }

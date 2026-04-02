@@ -112,13 +112,14 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         Map<String, AttributeMapping<T>> gameAttrMap = GameVisibilityAttributeMaps.forJpa(root -> root.get("game"));
         QueryPlanResult<T> gameResult = JpaQueryPlanAdapter.toSpecification(gamePlan, gameAttrMap);
 
-        if (gameResult instanceof QueryPlanResult.AlwaysDenied<?>) {
-            return Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset(), false);
-        }
-
         Specification<T> spec = buildBaseSpec(gameIds, playerIds);
-        if (gameResult instanceof QueryPlanResult.Conditional<T> c) {
-            spec = spec.and(c.specification());
+
+        switch (gameResult) {
+            case QueryPlanResult.AlwaysDenied<?> _ -> {
+                return Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset(), false);
+            }
+            case QueryPlanResult.Conditional<T> c -> spec = spec.and(c.specification());
+            case QueryPlanResult.AlwaysAllowed<?> _ -> {}
         }
 
         return getSpecificationExecutor()
@@ -146,7 +147,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
     protected List<T> convertSaveRequestsToEntities(
             Set<S> saveRequests, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        // 1. Pre-fetch Data
         Set<Long> gameIds = new HashSet<>();
         Map<Long, Player> playerProxyMap = new HashMap<>();
         Set<StatisticEntityId> idsToFind = new HashSet<>();
@@ -168,19 +168,16 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                                 entity.getPlayer().getId(), entity.getGame().getId()),
                         Function.identity()));
 
-        // Resolve participant user IDs per game (one query per unique game, cached in map)
         Map<Long, Set<String>> gameIdToParticipantUserIds = new HashMap<>();
         for (Long gameId : gameIds) {
             gameIdToParticipantUserIds.put(gameId, gameParticipantUserIdResolver.resolveParticipantUserIds(gameId));
         }
 
-        // Pre-resolve game ownership per unique game (avoids N+1 in per-row enricher)
         Map<Long, GameOwnershipResolver.GameOwnership> gameIdToOwnership = new HashMap<>();
         for (Long gameId : gameIds) {
             gameIdToOwnership.put(gameId, gameOwnershipResolver.resolve(gameId));
         }
 
-        // Resolve player -> user ID mapping for target_player_user_id
         Set<Long> allPlayerIds = saveRequests.stream().map(S::getPlayerId).collect(Collectors.toSet());
         var s = Scrollable.ofSize(allPlayerIds.size());
         Map<Long, String> playerIdToUserId =
@@ -189,7 +186,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                         .collect(Collectors.toMap(
                                 Player::getId, p -> p.getPlaygroundUser().getId()));
 
-        // 2. Validate that all players are actually in the games
         for (Map.Entry<Long, Set<Long>> entry : gameIdToPlayerIds.entrySet()) {
             Map<Long, Boolean> arePlayersInGame =
                     gameParticipantService.arePlayersInGame(entry.getValue(), entry.getKey(), principal);
@@ -201,7 +197,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             }
         }
 
-        // 3. Validate & Prepare Saves — perform individual Cerbos checks with full enricher
         List<T> toSave = new ArrayList<>();
 
         for (S req : saveRequests) {
@@ -245,7 +240,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         Specification<T> baseSpec = buildBaseSpec(gameIds, playerIds);
 
         while (true) {
-            // We use .keyset() (start) repeatedly because we are deleting the items we just found.
             Window<T> window = getSpecificationExecutor()
                     .findBy(
                             baseSpec,
@@ -257,7 +251,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                 break;
             }
 
-            // Pre-resolve per unique game in this page
             Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
             Map<Long, Set<String>> participantMap = new HashMap<>();
             for (T entity : window.getContent()) {
@@ -322,10 +315,9 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             if (hasNext) {
                 scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
-            window.stream().forEach(game -> gameMap.put(game.getId(), game));
+            window.forEach(game -> gameMap.put(game.getId(), game));
         } while (hasNext);
 
-        // Validate all requested IDs exist and are valid types
         for (Long id : gameIds) {
             Game game = gameMap.get(id);
             if (game == null) {

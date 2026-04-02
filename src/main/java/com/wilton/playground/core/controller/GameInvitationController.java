@@ -295,25 +295,19 @@ public class GameInvitationController {
     }
 
     private Object mapItemError(Exception error) {
-        if (error == null) {
-            return null;
-        }
-        if (error instanceof ResourceNotFoundException e) {
-            if ("user".equals(e.getResourceName())) {
-                return new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+        return switch (error) {
+            case null -> null;
+            case ResourceNotFoundException e ->
+                "user".equals(e.getResourceName())
+                        ? new UserNotFoundError(e.getMessage(), (String) e.getFieldValue())
+                        : new GameNotFoundError(e.getMessage(), null);
+            case AlreadyInvitedException e -> new AlreadyInvitedError(e.getMessage());
+            case AlreadyParticipantException e -> new AlreadyParticipantError(e.getMessage());
+            case UserBlockedException e -> new UserBlockedError(e.getMessage());
+            default -> {
+                log.error("Unexpected error sending invitation", error);
+                throw new RuntimeException("Unexpected error during invitation", error);
             }
-            return new GameNotFoundError(e.getMessage(), null);
-        }
-        if (error instanceof AlreadyInvitedException) {
-            return new AlreadyInvitedError(error.getMessage());
-        }
-        if (error instanceof AlreadyParticipantException) {
-            return new AlreadyParticipantError(error.getMessage());
-        }
-        if (error instanceof UserBlockedException) {
-            return new UserBlockedError(error.getMessage());
-        }
-        log.error("Unexpected error sending invitation", error);
-        throw new RuntimeException("Unexpected error during invitation", error);
+        };
     }
 }

@@ -314,9 +314,7 @@ public class FollowController {
         for (FollowGraphQLDto follow : follows) {
             String userId = idExtractor.apply(follow);
             if (userId != null) {
-                followsByUserId
-                        .computeIfAbsent(userId, unused -> new ArrayList<>())
-                        .add(follow);
+                followsByUserId.computeIfAbsent(userId, _ -> new ArrayList<>()).add(follow);
             } else {
                 response.put(follow, null);
             }

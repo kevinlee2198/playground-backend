@@ -31,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -134,30 +135,24 @@ public class ResourceController {
 
     @BatchMapping(typeName = "User", field = "profilePicture")
     public Map<UserGraphQLDto, ResourceGraphQLDto> userProfilePicture(List<UserGraphQLDto> users) {
-        Set<String> ownerIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-
-        Map<String, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
-        fetchResourcesByOwners(ResourceOwnerType.USER, ownerIds, resourcesByOwner);
-
-        Map<UserGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
-        for (UserGraphQLDto user : users) {
-            List<ResourceGraphQLDto> resources = resourcesByOwner.get(user.getId());
-            result.put(user, resources != null && !resources.isEmpty() ? resources.getFirst() : null);
-        }
-        return result;
+        return resolveProfilePictures(users, UserGraphQLDto::getId);
     }
 
     @BatchMapping(typeName = "CurrentUser", field = "profilePicture")
     public Map<CurrentUserGraphQLDto, ResourceGraphQLDto> currentUserProfilePicture(List<CurrentUserGraphQLDto> users) {
-        Set<String> ownerIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        return resolveProfilePictures(users, UserGraphQLDto::getId);
+    }
+
+    private <T> Map<T, ResourceGraphQLDto> resolveProfilePictures(List<T> dtos, Function<T, String> idExtractor) {
+        Set<String> ownerIds = dtos.stream().map(idExtractor).collect(Collectors.toSet());
 
         Map<String, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
         fetchResourcesByOwners(ResourceOwnerType.USER, ownerIds, resourcesByOwner);
 
-        Map<CurrentUserGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
-        for (CurrentUserGraphQLDto user : users) {
-            List<ResourceGraphQLDto> resources = resourcesByOwner.get(user.getId());
-            result.put(user, resources != null && !resources.isEmpty() ? resources.getFirst() : null);
+        Map<T, ResourceGraphQLDto> result = new HashMap<>();
+        for (T dto : dtos) {
+            List<ResourceGraphQLDto> resources = resourcesByOwner.get(idExtractor.apply(dto));
+            result.put(dto, resources != null && !resources.isEmpty() ? resources.getFirst() : null);
         }
         return result;
     }
@@ -212,7 +207,7 @@ public class ResourceController {
             for (ResourceMetadata resource : window) {
                 ResourceGraphQLDto dto = conversionService.convert(resource, ResourceGraphQLDto.class);
                 resourcesByOwner
-                        .computeIfAbsent(resource.getOwnerEntityId(), unused -> new ArrayList<>())
+                        .computeIfAbsent(resource.getOwnerEntityId(), _ -> new ArrayList<>())
                         .add(dto);
             }
 

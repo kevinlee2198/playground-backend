@@ -80,16 +80,13 @@ public final class ResourceAttributeEnrichers {
         PermissionAttribute participants = toUserIdList(participantUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
-            attrs.put(GAME_EDITOR_IDS, editors);
-            attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
-            attrs.put(GAME_PARTICIPANT_IDS, participants);
-            attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
-            attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
-            return attrs;
-        };
+        return () -> Map.of(
+                GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId),
+                GAME_EDITOR_IDS, editors,
+                GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()),
+                GAME_PARTICIPANT_IDS, participants,
+                GAME_PENDING_INVITEE_IDS, pendingInvitees,
+                GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
     }
 
     /**
@@ -126,15 +123,12 @@ public final class ResourceAttributeEnrichers {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
-            attrs.put(GAME_EDITOR_IDS, editors);
-            attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
-            attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
-            attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
-            return attrs;
-        };
+        return () -> Map.of(
+                GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId),
+                GAME_EDITOR_IDS, editors,
+                GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()),
+                GAME_PENDING_INVITEE_IDS, pendingInvitees,
+                GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
     }
 
     /**
@@ -239,13 +233,10 @@ public final class ResourceAttributeEnrichers {
             String ownerUserId, List<String> editorUserIds, List<String> participantUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute participantList = toUserIdList(participantUserIds);
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
-            attrs.put(GAME_EDITOR_IDS, editors);
-            attrs.put(GAME_PARTICIPANT_IDS, participantList);
-            return attrs;
-        };
+        return () -> Map.of(
+                GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId),
+                GAME_EDITOR_IDS, editors,
+                GAME_PARTICIPANT_IDS, participantList);
     }
 
     /**
@@ -270,13 +261,10 @@ public final class ResourceAttributeEnrichers {
         PermissionAttribute owners = toUserIdList(ownerUserIds);
         PermissionAttribute admins = toUserIdList(adminUserIds);
         PermissionAttribute members = toUserIdList(memberUserIds);
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put("chat_room_owner_ids", owners);
-            attrs.put("chat_room_admin_ids", admins);
-            attrs.put("chat_room_member_ids", members);
-            return attrs;
-        };
+        return () -> Map.of(
+                "chat_room_owner_ids", owners,
+                "chat_room_admin_ids", admins,
+                "chat_room_member_ids", members);
     }
 
     /**
@@ -371,14 +359,15 @@ public final class ResourceAttributeEnrichers {
             String creatorUserId, String ownerUserId, List<String> editorUserIds, List<String> participantUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute participants = toUserIdList(participantUserIds);
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put("game_media_creator_id", PermissionAttribute.stringValue(creatorUserId));
-            attrs.put(GAME_OWNER_ID, PermissionAttribute.stringValue(ownerUserId));
-            attrs.put(GAME_EDITOR_IDS, editors);
-            attrs.put(GAME_PARTICIPANT_IDS, participants);
-            return attrs;
-        };
+        return () -> Map.of(
+                "game_media_creator_id",
+                PermissionAttribute.stringValue(creatorUserId),
+                GAME_OWNER_ID,
+                PermissionAttribute.stringValue(ownerUserId),
+                GAME_EDITOR_IDS,
+                editors,
+                GAME_PARTICIPANT_IDS,
+                participants);
     }
 
     /**

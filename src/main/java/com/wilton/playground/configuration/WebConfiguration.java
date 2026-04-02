@@ -106,12 +106,7 @@ public class WebConfiguration implements WebMvcConfigurer {
     }
 
     @Override
-    // see https://docs.spring.io/spring-framework/docs/current/reference/html/web.html#mvc-config-conversion
     public void addFormatters(FormatterRegistry registry) {
-        WebMvcConfigurer.super.addFormatters(registry);
-
-        // converters are used to convert between contract obj/dtos of different modules
-        // alphabetical order
         registry.addConverter(new AbstractChatEventToChatEventGraphQLDto());
         registry.addConverter(new AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest());
         registry.addConverter(new AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest());

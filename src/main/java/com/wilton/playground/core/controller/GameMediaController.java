@@ -315,11 +315,10 @@ public class GameMediaController {
     }
 
     private String resolveThumbnailUrl(GameMediaGraphQLDto gameMedia) {
-        if (MediaSource.UPLOAD == gameMedia.getSource() && gameMedia.getThumbnailUrl() != null) {
-            if (gameMedia.getResourceId() != null) {
-                return resourceService.generateDownloadUrl(gameMedia.getResourceId());
-            }
-            return gameMedia.getThumbnailUrl();
+        if (MediaSource.UPLOAD == gameMedia.getSource()
+                && gameMedia.getThumbnailUrl() != null
+                && gameMedia.getResourceId() != null) {
+            return resourceService.generateDownloadUrl(gameMedia.getResourceId());
         }
         return gameMedia.getThumbnailUrl();
     }

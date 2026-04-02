@@ -87,9 +87,7 @@ public class GameMemberController {
             GameMember member = gameMemberService.addEditor(input.gameId(), input.userId(), principal);
             return new AddGameEditorResponseGraphQLDto(toDto(member));
         } catch (ResourceNotFoundException e) {
-            return e.getResourceName().equals(GAME_RESOURCE_NAME)
-                    ? new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue())
-                    : new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+            return mapGameOrUserNotFound(e);
         }
     }
 
@@ -101,9 +99,7 @@ public class GameMemberController {
             GameMember member = gameMemberService.removeEditor(input.gameId(), input.userId(), principal);
             return new RemoveGameEditorResponseGraphQLDto(member.getId());
         } catch (ResourceNotFoundException e) {
-            return e.getResourceName().equals(GAME_RESOURCE_NAME)
-                    ? new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue())
-                    : new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+            return mapGameOrUserNotFound(e);
         }
     }
 
@@ -116,10 +112,15 @@ public class GameMemberController {
             GameMember member = gameMemberService.transferOwnership(input.gameId(), input.userId(), principal);
             return new TransferGameOwnershipResponseGraphQLDto(toDto(member));
         } catch (ResourceNotFoundException e) {
-            return e.getResourceName().equals(GAME_RESOURCE_NAME)
-                    ? new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue())
-                    : new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+            return mapGameOrUserNotFound(e);
         }
+    }
+
+    private Object mapGameOrUserNotFound(ResourceNotFoundException e) {
+        if (GAME_RESOURCE_NAME.equals(e.getResourceName())) {
+            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        }
+        return new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
     }
 
     private GameMemberGraphQLDto toDto(GameMember member) {

@@ -70,10 +70,7 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
             throw new IllegalArgumentException("At least one of gameIds or playerIds must be provided");
         }
 
-        // 1. Build the Sort Object
         Sort sortObj = buildSort(sort);
-
-        // 2. Handle Pagination (first/after)
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 

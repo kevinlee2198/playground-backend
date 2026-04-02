@@ -104,8 +104,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<PlaygroundUser> getUserByUsername(String username, PlaygroundPrincipal principal)
-            throws ResourceNotFoundException {
+    public Optional<PlaygroundUser> getUserByUsername(String username, PlaygroundPrincipal principal) {
         return playgroundUserRepository.findByUsername(username);
     }
 

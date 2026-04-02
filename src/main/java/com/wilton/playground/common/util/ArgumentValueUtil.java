@@ -5,6 +5,8 @@ import org.springframework.graphql.data.ArgumentValue;
 
 public final class ArgumentValueUtil {
 
+    private ArgumentValueUtil() {}
+
     public static <T> void callIfNotOmittedRejectNull(
             ArgumentValue<T> argumentValue, Consumer<T> consumer, String fieldName) {
         if (argumentValue == null) {

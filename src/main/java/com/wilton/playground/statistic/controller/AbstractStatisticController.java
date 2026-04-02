@@ -72,7 +72,7 @@ public abstract class AbstractStatisticController {
         } while (hasNext);
 
         if (blockedUserContext != null) {
-            response.replaceAll((key, player) -> {
+            response.replaceAll((_, player) -> {
                 if (player != null && player.userId() != null && blockedUserContext.isBlocked(player.userId())) {
                     return player.withFieldsRedacted();
                 }
@@ -116,14 +116,8 @@ public abstract class AbstractStatisticController {
         return response;
     }
 
-    /**
-     * Helper to convert GraphQL input to Spring Data Sort
-     */
     protected <T extends SortInputGraphQLDto> Sort buildSort(List<T> sortInputs) {
         Sort primarySort = GraphQLScrollUtil.buildSort(sortInputs);
-
-        // ALWAYS add a tie-breaker (Player ID + Game ID)
-        // If you don't do this, pagination will skip rows if multiple players have the same points.
         return primarySort.and(Sort.by("game.id", "player.id"));
     }
 }

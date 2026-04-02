@@ -33,37 +33,34 @@ public class SecurityConfiguration {
         this.playgroundPrincipalJwtAuthenticationConverter = playgroundPrincipalJwtAuthenticationConverter;
     }
 
-    // https://spring.io/blog/2022/02/21/spring-security-without-the-websecurityconfigureradapter
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http) {
         http.csrf(AbstractHttpConfigurer::disable)
                 .addFilterBefore(corsFilter, CsrfFilter.class)
-                .sessionManagement(
-                        sessionManagement -> sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .oauth2ResourceServer(oAuth2ResourceServerConfigurer -> oAuth2ResourceServerConfigurer
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(playgroundPrincipalJwtAuthenticationConverter))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(
+                                jwt -> jwt.jwtAuthenticationConverter(playgroundPrincipalJwtAuthenticationConverter))
                         .authenticationEntryPoint(playgroundDelegatingHandlerExceptionResolver)
                         .accessDeniedHandler(playgroundDelegatingHandlerExceptionResolver))
-                .authorizeHttpRequests(
-                        authorizationManagerRequestMatcherRegistry -> authorizationManagerRequestMatcherRegistry
-                                .requestMatchers(HttpMethod.OPTIONS, "/**")
-                                .permitAll()
-                                .requestMatchers("/i18n/**")
-                                .permitAll()
-                                .requestMatchers(HttpMethod.GET, "/favicon.ico")
-                                .permitAll()
-                                .requestMatchers(HttpMethod.GET, "/graphql") // WebSocket handshake
-                                .permitAll()
-                                .requestMatchers(HttpMethod.POST, "/graphql")
-                                .permitAll()
-                                .requestMatchers("/graphiql")
-                                .permitAll()
-                                // actuator
-                                .requestMatchers(HttpMethod.GET, "/actuator/**")
-                                .permitAll()
-                                .anyRequest()
-                                .authenticated())
-                .exceptionHandling(httpSecurityExceptionHandlingConfigurer -> httpSecurityExceptionHandlingConfigurer
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(HttpMethod.OPTIONS, "/**")
+                        .permitAll()
+                        .requestMatchers("/i18n/**")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/favicon.ico")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/graphql") // WebSocket handshake
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/graphql")
+                        .permitAll()
+                        .requestMatchers("/graphiql")
+                        .permitAll()
+                        // actuator
+                        .requestMatchers(HttpMethod.GET, "/actuator/**")
+                        .permitAll()
+                        .anyRequest()
+                        .authenticated())
+                .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(playgroundDelegatingHandlerExceptionResolver)
                         .accessDeniedHandler(playgroundDelegatingHandlerExceptionResolver));
         return http.build();

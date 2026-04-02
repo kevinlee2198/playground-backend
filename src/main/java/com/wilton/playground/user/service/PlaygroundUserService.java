@@ -11,16 +11,9 @@ import org.springframework.data.domain.Window;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 public interface PlaygroundUserService {
-    /**
-     *
-     * @param id id of the user
-     * @param principal the user making the request
-     * @return the user if present
-     */
-    Optional<PlaygroundUser> getUser(String id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
+    Optional<PlaygroundUser> getUser(String id, PlaygroundPrincipal principal);
 
-    Optional<PlaygroundUser> getUserByUsername(String username, PlaygroundPrincipal principal)
-            throws ResourceNotFoundException;
+    Optional<PlaygroundUser> getUserByUsername(String username, PlaygroundPrincipal principal);
 
     /**
      *

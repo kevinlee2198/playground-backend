@@ -140,7 +140,7 @@ public class UserController {
         Map<String, List<HasUserGraphQLDto>> hasUserByUserId = new HashMap<>();
         for (HasUserGraphQLDto hasUserGraphQLDto : hasUserSources) {
             hasUserByUserId
-                    .computeIfAbsent(hasUserGraphQLDto.getUserId(), unused -> new ArrayList<>())
+                    .computeIfAbsent(hasUserGraphQLDto.getUserId(), _ -> new ArrayList<>())
                     .add(hasUserGraphQLDto);
         }
 
@@ -188,7 +188,7 @@ public class UserController {
         for (PlayerGraphQLDto player : players) {
             if (player.userId() != null) {
                 playersByUserId
-                        .computeIfAbsent(player.userId(), unused -> new ArrayList<>())
+                        .computeIfAbsent(player.userId(), _ -> new ArrayList<>())
                         .add(player);
             } else {
                 response.put(player, null);
