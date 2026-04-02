@@ -5,6 +5,7 @@ import com.wilton.playground.notification.repository.NotificationRepository;
 import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
+import com.wilton.playground.notification.service.impl.dto.CreateNotificationApplicationEvent;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;

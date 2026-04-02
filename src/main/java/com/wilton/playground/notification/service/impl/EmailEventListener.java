@@ -2,6 +2,7 @@ package com.wilton.playground.notification.service.impl;
 
 import com.wilton.playground.notification.service.EmailService;
 import com.wilton.playground.notification.service.dto.SendEmailRequest;
+import com.wilton.playground.notification.service.impl.dto.SendEmailApplicationEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
