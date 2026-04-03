@@ -47,6 +47,11 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Sync Cerbos policies to S3
+        env:
+          CERBOS_BUCKET: ${{ secrets.CERBOS_POLICY_BUCKET }}
+        run: aws s3 sync cerbos/policies/ "s3://${CERBOS_BUCKET}/policies/" --delete
+
       - name: Deploy via SSM
         env:
           IMAGE_SHA: ${{ steps.tag.outputs.sha }}
