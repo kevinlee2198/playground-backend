@@ -2,7 +2,7 @@
 # Stage 1: Builder
 # Build the application using Eclipse Temurin JDK 25
 # ==============================================================================
-FROM eclipse-temurin:25-jdk-alpine AS builder
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine AS builder
 
 # Set the working directory inside the builder container
 WORKDIR /app
