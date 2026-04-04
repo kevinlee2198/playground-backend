@@ -5,8 +5,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.AlreadyInvitedException;
-import com.wilton.playground.common.exception.InvalidInvitationStatusException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -21,6 +19,8 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.exception.AlreadyInvitedException;
+import com.wilton.playground.core.exception.InvalidInvitationStatusException;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameLifecycleService;

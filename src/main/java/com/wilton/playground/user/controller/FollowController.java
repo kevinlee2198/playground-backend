@@ -1,9 +1,6 @@
 package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.BlockNotFoundError;
-import com.wilton.playground.common.controller.dto.error.FollowRequestAlreadyExistsError;
-import com.wilton.playground.common.controller.dto.error.SelfActionError;
 import com.wilton.playground.common.controller.dto.error.UserBlockedError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
@@ -27,6 +24,9 @@ import com.wilton.playground.user.controller.dto.UnblockUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfollowUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfollowUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.controller.dto.error.BlockNotFoundError;
+import com.wilton.playground.user.controller.dto.error.FollowRequestAlreadyExistsError;
+import com.wilton.playground.user.controller.dto.error.SelfActionError;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;

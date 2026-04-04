@@ -2,10 +2,6 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
-import com.wilton.playground.common.controller.dto.error.InvalidParticipantTypeError;
-import com.wilton.playground.common.controller.dto.error.ParticipantNotFoundError;
-import com.wilton.playground.common.controller.dto.error.PlayerNotFoundError;
-import com.wilton.playground.common.controller.dto.error.TeamInstanceNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
@@ -36,6 +32,10 @@ import com.wilton.playground.core.controller.dto.UpdateGameParticipantInputGraph
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.error.InvalidParticipantTypeError;
+import com.wilton.playground.core.controller.dto.error.ParticipantNotFoundError;
+import com.wilton.playground.core.controller.dto.error.PlayerNotFoundError;
+import com.wilton.playground.core.controller.dto.error.TeamInstanceNotFoundError;
 import com.wilton.playground.core.controller.dto.sport.baseball.BaseballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.football.FootballParticipantMetadataGraphQLDto;

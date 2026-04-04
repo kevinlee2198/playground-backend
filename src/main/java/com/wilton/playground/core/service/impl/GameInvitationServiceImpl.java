@@ -4,12 +4,7 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.AlreadyInvitedException;
-import com.wilton.playground.common.exception.AlreadyParticipantException;
-import com.wilton.playground.common.exception.GameCompleteException;
-import com.wilton.playground.common.exception.InvalidInvitationStatusException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.UserBlockedException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -18,6 +13,10 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
+import com.wilton.playground.core.exception.AlreadyInvitedException;
+import com.wilton.playground.core.exception.AlreadyParticipantException;
+import com.wilton.playground.core.exception.GameCompleteException;
+import com.wilton.playground.core.exception.InvalidInvitationStatusException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameInvitationService;
@@ -28,6 +27,7 @@ import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult.S
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import com.wilton.playground.user.exception.UserBlockedException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
