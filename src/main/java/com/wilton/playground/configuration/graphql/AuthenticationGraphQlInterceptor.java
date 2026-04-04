@@ -62,6 +62,9 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
                 var auth = new PreAuthenticatedAuthenticationToken(pp, null, pp.authorities());
                 SecurityContextHolder.getContext().setAuthentication(auth);
                 putPrincipalInContext(request, pp);
+            } else {
+                log.debug("WebSocket GraphQL request: anonymous");
+                putPrincipalInContext(request, SecurityUtil.getAnonymousUser());
             }
         } else {
             SecurityUtil.getPrincipal()
