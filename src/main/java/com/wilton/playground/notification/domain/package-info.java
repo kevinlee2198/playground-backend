@@ -1,4 +1,4 @@
 @NamedInterface
-package com.wilton.playground.common.notification;
+package com.wilton.playground.notification.domain;
 
 import org.springframework.modulith.NamedInterface;

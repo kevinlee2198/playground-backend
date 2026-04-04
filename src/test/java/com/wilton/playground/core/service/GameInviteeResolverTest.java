@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.core.GameInvitationStatus;
+import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;

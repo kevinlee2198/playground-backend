@@ -4,7 +4,6 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
-import com.wilton.playground.common.core.GameRole;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
@@ -25,6 +24,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
+import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;

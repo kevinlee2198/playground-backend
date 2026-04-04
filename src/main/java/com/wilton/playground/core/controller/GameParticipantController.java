@@ -6,12 +6,11 @@ import com.wilton.playground.common.controller.dto.error.InvalidParticipantTypeE
 import com.wilton.playground.common.controller.dto.error.ParticipantNotFoundError;
 import com.wilton.playground.common.controller.dto.error.PlayerNotFoundError;
 import com.wilton.playground.common.controller.dto.error.TeamInstanceNotFoundError;
-import com.wilton.playground.common.core.ParticipationType;
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.AddGameParticipantInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantsInputGraphQLDto;
@@ -45,6 +44,7 @@ import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantM
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.BaseballTeamMetadata;

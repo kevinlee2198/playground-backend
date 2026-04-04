@@ -10,9 +10,9 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.domain.Follow;

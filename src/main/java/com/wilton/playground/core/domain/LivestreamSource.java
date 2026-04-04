@@ -1,4 +1,4 @@
-package com.wilton.playground.common.core;
+package com.wilton.playground.core.domain;
 
 public enum LivestreamSource {
     YOUTUBE,

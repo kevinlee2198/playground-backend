@@ -3,7 +3,6 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.assertBatchPermitted;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
@@ -17,6 +16,7 @@ import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.repository.PlayerRepository;

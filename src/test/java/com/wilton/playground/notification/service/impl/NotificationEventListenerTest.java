@@ -5,8 +5,8 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.notification.domain.Notification;
+import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.repository.NotificationRepository;
 import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;

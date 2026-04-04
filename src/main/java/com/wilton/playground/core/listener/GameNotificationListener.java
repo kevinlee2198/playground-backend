@@ -1,11 +1,10 @@
 package com.wilton.playground.core.listener;
 
-import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameMediaService;
@@ -14,6 +13,7 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;

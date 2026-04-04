@@ -2,7 +2,6 @@ package com.wilton.playground.core.controller.converter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.core.controller.dto.event.BoxScoreSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
@@ -12,6 +11,7 @@ import com.wilton.playground.core.controller.dto.event.GameResultsUnfinalizedEve
 import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.dto.event.BoxScoreSavedEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;

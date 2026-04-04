@@ -1,7 +1,7 @@
 package com.wilton.playground.core.service;
 
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;

@@ -1,7 +1,7 @@
 package com.wilton.playground.core.controller.dto;
 
-import com.wilton.playground.common.core.MediaSource;
-import com.wilton.playground.common.core.MediaType;
+import com.wilton.playground.core.domain.MediaSource;
+import com.wilton.playground.core.domain.MediaType;
 import java.time.Instant;
 
 public class GameMediaGraphQLDto {

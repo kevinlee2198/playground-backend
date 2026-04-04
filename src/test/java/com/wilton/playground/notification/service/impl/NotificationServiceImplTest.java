@@ -5,9 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.domain.Notification;
+import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.repository.NotificationRepository;
 import java.util.List;
 import java.util.Locale;

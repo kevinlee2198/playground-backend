@@ -2,9 +2,9 @@ package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.core.GameStatus;
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest.NearLocation;
 import java.time.Instant;

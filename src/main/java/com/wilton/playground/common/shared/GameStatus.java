@@ -1,4 +1,4 @@
-package com.wilton.playground.common.core;
+package com.wilton.playground.common.shared;
 
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 

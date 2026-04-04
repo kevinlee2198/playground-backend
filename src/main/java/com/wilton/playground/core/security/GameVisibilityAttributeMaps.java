@@ -1,10 +1,10 @@
 package com.wilton.playground.core.security;
 
-import com.wilton.playground.common.core.GameInvitationStatus;
-import com.wilton.playground.common.core.GameRole;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
+import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.domain.GameInvitation;
+import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.Player;

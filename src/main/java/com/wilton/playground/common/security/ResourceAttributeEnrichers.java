@@ -1,9 +1,9 @@
 package com.wilton.playground.common.security;
 
-import com.wilton.playground.common.core.GameRole;
-import com.wilton.playground.common.core.GameVisibility;
-import com.wilton.playground.common.notification.ChatRoomRole;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.shared.ChatRoomRole;
+import com.wilton.playground.common.shared.GameRole;
+import com.wilton.playground.common.shared.GameVisibility;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -272,7 +272,7 @@ public final class ResourceAttributeEnrichers {
      * {@link #chatRoomMembership(List, List, List)}. Use this overload when you have already
      * fetched the member list from the repository, to avoid duplicating the classification logic.
      *
-     * @param members the full list of {@link com.wilton.playground.common.notification.ChatRoomRole}-bearing
+     * @param members the full list of {@link com.wilton.playground.common.shared.ChatRoomRole}-bearing
      *                members, each exposing a user ID string and a role
      * @param userIdExtractor   function that returns the user ID string from a member
      * @param roleExtractor     function that returns the {@link ChatRoomRole} from a member

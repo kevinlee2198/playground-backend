@@ -1,4 +1,4 @@
-package com.wilton.playground.common.notification;
+package com.wilton.playground.common.shared;
 
 public enum ChatRoomRole {
     OWNER,

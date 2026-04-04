@@ -4,13 +4,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.core.GameStatus;
-import com.wilton.playground.common.core.ParticipationType;
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import java.time.Instant;
 import java.util.List;

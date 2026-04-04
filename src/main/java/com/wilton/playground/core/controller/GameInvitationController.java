@@ -9,7 +9,6 @@ import com.wilton.playground.common.controller.dto.error.InvalidInvitationStatus
 import com.wilton.playground.common.controller.dto.error.InvitationNotFoundError;
 import com.wilton.playground.common.controller.dto.error.UserBlockedError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
-import com.wilton.playground.common.core.GameInvitationStatus;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.AlreadyInvitedException;
 import com.wilton.playground.common.exception.AlreadyParticipantException;
@@ -34,6 +33,7 @@ import com.wilton.playground.core.controller.dto.SendGameInvitationsInputGraphQL
 import com.wilton.playground.core.controller.dto.SendGameInvitationsResponseGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.GameInvitation;
+import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameMemberService;
 import com.wilton.playground.core.service.GameService;

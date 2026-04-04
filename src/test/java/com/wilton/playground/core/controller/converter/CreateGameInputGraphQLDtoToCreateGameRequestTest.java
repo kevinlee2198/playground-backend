@@ -3,9 +3,8 @@ package com.wilton.playground.core.controller.converter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.wilton.playground.common.core.GameVisibility;
-import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.StatEntryMode;
+import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.baseball.CreateBaseballGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.baseball.CreateBaseballGameMetadataInputGraphQLDto;
@@ -19,6 +18,7 @@ import com.wilton.playground.core.controller.dto.sport.tennis.CreateTennisGameIn
 import com.wilton.playground.core.controller.dto.sport.tennis.CreateTennisGameMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.volleyball.CreateVolleyballGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.volleyball.CreateVolleyballGameMetadataInputGraphQLDto;
+import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.FootballFormat;
 import com.wilton.playground.core.domain.sport.PickleballFormat;

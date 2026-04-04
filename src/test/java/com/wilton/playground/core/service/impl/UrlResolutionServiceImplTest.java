@@ -3,8 +3,8 @@ package com.wilton.playground.core.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.common.core.MediaSource;
-import com.wilton.playground.common.core.UrlResolutionErrorCode;
+import com.wilton.playground.core.domain.MediaSource;
+import com.wilton.playground.core.domain.UrlResolutionErrorCode;
 import com.wilton.playground.core.service.exception.UrlResolutionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;

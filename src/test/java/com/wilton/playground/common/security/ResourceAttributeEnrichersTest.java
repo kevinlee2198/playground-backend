@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.wilton.playground.common.core.GameRole;
-import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.shared.GameRole;
+import com.wilton.playground.common.shared.GameVisibility;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;

@@ -1,4 +1,4 @@
-package com.wilton.playground.common.core;
+package com.wilton.playground.common.shared;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

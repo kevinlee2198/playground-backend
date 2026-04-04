@@ -1,9 +1,9 @@
 package com.wilton.playground.notification.service;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.notification.ChatRoomRole;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;

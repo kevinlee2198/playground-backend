@@ -1,6 +1,6 @@
 package com.wilton.playground.common.exception;
 
-import com.wilton.playground.common.core.GameStatus;
+import com.wilton.playground.common.shared.GameStatus;
 
 public class InvalidGameStatusTransitionException extends RuntimeException {
     private final GameStatus currentStatus;

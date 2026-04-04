@@ -1,7 +1,7 @@
 package com.wilton.playground.core.controller.dto;
 
-import com.wilton.playground.common.core.GameStatus;
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.SportType;
 import jakarta.validation.Valid;
 import java.time.Instant;
 

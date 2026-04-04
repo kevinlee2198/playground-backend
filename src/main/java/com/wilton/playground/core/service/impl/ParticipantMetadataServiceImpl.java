@@ -1,8 +1,8 @@
 package com.wilton.playground.core.service.impl;
 
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballGameScoreInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisSetScoreInputGraphQLDto;

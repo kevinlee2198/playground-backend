@@ -1,8 +1,8 @@
 package com.wilton.playground.core.service;
 
-import com.wilton.playground.common.core.GameRole;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.domain.GameMember;
 import java.util.Map;
 import java.util.Set;

@@ -3,7 +3,7 @@ package com.wilton.playground.notification.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 
-import com.wilton.playground.common.notification.NotificationTemplate;
+import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.notification.service.impl.dto.CreateNotificationApplicationEvent;
 import java.util.List;

@@ -10,11 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.core.GameRole;
-import com.wilton.playground.common.core.GameStatus;
-import com.wilton.playground.common.core.GameVisibility;
-import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
@@ -24,8 +19,13 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
+import com.wilton.playground.common.shared.GameRole;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
+import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;

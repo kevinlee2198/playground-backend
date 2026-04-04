@@ -1,4 +1,4 @@
-package com.wilton.playground.common.notification;
+package com.wilton.playground.notification.domain;
 
 public enum NotificationTemplate {
     GAME_STARTED,

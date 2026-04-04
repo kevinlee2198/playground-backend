@@ -1,8 +1,8 @@
 package com.wilton.playground.core.domain.sport;
 
-import com.wilton.playground.common.core.ParticipationType;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.ParticipationType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;

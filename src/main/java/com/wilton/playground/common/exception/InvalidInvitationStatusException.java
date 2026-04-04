@@ -1,6 +1,6 @@
 package com.wilton.playground.common.exception;
 
-import com.wilton.playground.common.core.GameInvitationStatus;
+import com.wilton.playground.core.domain.GameInvitationStatus;
 
 public class InvalidInvitationStatusException extends RuntimeException {
     private final GameInvitationStatus currentStatus;

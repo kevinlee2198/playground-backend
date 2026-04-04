@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller.dto;
 
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.shared.SportType;
 
 public class TeamInstanceGraphQLDto implements GameParticipantGraphQLDto {
     private Long id;

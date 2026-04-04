@@ -1,7 +1,7 @@
 package com.wilton.playground.core.repository;
 
-import com.wilton.playground.common.core.GameInvitationStatus;
 import com.wilton.playground.core.domain.GameInvitation;
+import com.wilton.playground.core.domain.GameInvitationStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;

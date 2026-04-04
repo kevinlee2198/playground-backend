@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
@@ -444,8 +445,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
         UpdateChatRoomMemberRoleResult result = new UpdateChatRoomMemberRoleResult(member, null);
 
-        when(chatRoomService.updateChatRoomMemberRole(
-                        eq(1L), eq("user-2"), eq(com.wilton.playground.common.notification.ChatRoomRole.ADMIN), any()))
+        when(chatRoomService.updateChatRoomMemberRole(eq(1L), eq("user-2"), eq(ChatRoomRole.ADMIN), any()))
                 .thenReturn(result);
         when(conversionService.convert(eq(member), eq(ChatRoomMemberGraphQLDto.class)))
                 .thenReturn(memberDto);
