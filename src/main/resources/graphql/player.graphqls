@@ -28,3 +28,5 @@ input UpdatePlayerInput {
 type UpdatePlayerResponse {
     player: Player!
 }
+
+union UpdatePlayerResult = UpdatePlayerResponse

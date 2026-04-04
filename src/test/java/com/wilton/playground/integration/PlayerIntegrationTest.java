@@ -51,10 +51,12 @@ class PlayerIntegrationTest extends AbstractIntegrationTest {
             tester.document("""
                             mutation {
                               updatePlayer(input: { age: 26, height: 180.5, weight: 80.0 }) {
-                                player {
-                                  age
-                                  height
-                                  weight
+                                ... on UpdatePlayerResponse {
+                                  player {
+                                    age
+                                    height
+                                    weight
+                                  }
                                 }
                               }
                             }

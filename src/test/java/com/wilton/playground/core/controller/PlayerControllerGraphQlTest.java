@@ -104,9 +104,11 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .document("""
                         mutation {
                           updatePlayer(input: { age: 28 }) {
-                            player {
-                              id
-                              age
+                            ... on UpdatePlayerResponse {
+                              player {
+                                id
+                                age
+                              }
                             }
                           }
                         }
