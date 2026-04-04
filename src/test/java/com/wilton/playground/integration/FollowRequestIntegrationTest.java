@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import java.time.Duration;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -347,52 +349,56 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .entityList(Object.class)
                     .hasSize(2);
 
-            // user-b switches to PUBLIC → should bulk-approve all pending requests
+            // user-b switches to PUBLIC → should bulk-approve all pending requests (async)
             setProfilePublic(userB);
 
-            // Both user-a and user-c should now follow user-b
-            userA.document("""
-                            query {
-                              user(input: { id: "%s" }) {
-                                viewerFollowsUser
-                                viewerSentFollowRequest { id }
-                              }
-                            }
-                            """.formatted(USER_B_ID))
-                    .execute()
-                    .path("user.viewerFollowsUser")
-                    .entity(Boolean.class)
-                    .isEqualTo(true)
-                    .path("user.viewerSentFollowRequest")
-                    .valueIsNull();
+            // Bulk approve runs via @ApplicationModuleListener (async) — poll until complete
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(5))
+                    .pollInterval(Duration.ofMillis(200))
+                    .untilAsserted(() -> {
+                        userA.document("""
+                                        query {
+                                          user(input: { id: "%s" }) {
+                                            viewerFollowsUser
+                                            viewerSentFollowRequest { id }
+                                          }
+                                        }
+                                        """.formatted(USER_B_ID))
+                                .execute()
+                                .path("user.viewerFollowsUser")
+                                .entity(Boolean.class)
+                                .isEqualTo(true)
+                                .path("user.viewerSentFollowRequest")
+                                .valueIsNull();
 
-            userC.document("""
-                            query {
-                              user(input: { id: "%s" }) {
-                                viewerFollowsUser
-                                viewerSentFollowRequest { id }
-                              }
-                            }
-                            """.formatted(USER_B_ID))
-                    .execute()
-                    .path("user.viewerFollowsUser")
-                    .entity(Boolean.class)
-                    .isEqualTo(true)
-                    .path("user.viewerSentFollowRequest")
-                    .valueIsNull();
+                        userC.document("""
+                                        query {
+                                          user(input: { id: "%s" }) {
+                                            viewerFollowsUser
+                                            viewerSentFollowRequest { id }
+                                          }
+                                        }
+                                        """.formatted(USER_B_ID))
+                                .execute()
+                                .path("user.viewerFollowsUser")
+                                .entity(Boolean.class)
+                                .isEqualTo(true)
+                                .path("user.viewerSentFollowRequest")
+                                .valueIsNull();
 
-            // No more pending incoming requests for user-b
-            userB.document("""
-                            query {
-                              followRequests(direction: INCOMING, first: 10) {
-                                edges { node { id } }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("followRequests.edges")
-                    .entityList(Object.class)
-                    .hasSize(0);
+                        userB.document("""
+                                        query {
+                                          followRequests(direction: INCOMING, first: 10) {
+                                            edges { node { id } }
+                                          }
+                                        }
+                                        """)
+                                .execute()
+                                .path("followRequests.edges")
+                                .entityList(Object.class)
+                                .hasSize(0);
+                    });
         }
     }
 
