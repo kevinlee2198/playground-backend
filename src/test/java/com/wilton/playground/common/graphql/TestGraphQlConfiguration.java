@@ -1,8 +1,8 @@
 package com.wilton.playground.common.graphql;
 
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.UserBlockRepository;
-import com.wilton.playground.user.service.BlockedUserContext;
+import com.wilton.playground.user.service.BlockedUserContextImpl;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.graphql.ExecutionGraphQlService;
@@ -24,7 +24,7 @@ public class TestGraphQlConfiguration {
                                     ctx.put("principal", principal);
                                     ctx.put(
                                             "blockedUserContext",
-                                            new BlockedUserContext(principal.id(), userBlockRepository));
+                                            new BlockedUserContextImpl(principal.id(), userBlockRepository));
                                 })
                                 .build());
                     }

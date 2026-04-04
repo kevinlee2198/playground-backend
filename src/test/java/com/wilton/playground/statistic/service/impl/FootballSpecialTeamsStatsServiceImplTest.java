@@ -16,6 +16,8 @@ import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -32,9 +34,7 @@ import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats
 import com.wilton.playground.statistic.repository.FootballSpecialTeamsStatsRepository;
 import com.wilton.playground.statistic.service.FootballSpecialTeamsStatsService;
 import com.wilton.playground.statistic.service.dto.FootballSpecialTeamsStatsSaveRequest;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.service.BlockedUserContext;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Field;

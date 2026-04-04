@@ -1,6 +1,8 @@
-package com.wilton.playground.common.security;
+package com.wilton.playground.configuration.security;
 
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Set;
@@ -18,7 +20,6 @@ import org.springframework.stereotype.Component;
 public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
     private final PlaygroundUserService playgroundUserService;
 
-    public static final String ROLE_PREFIX = "ROLE-";
     public static final String USER_AUTHORITY = "USER";
 
     @Autowired
@@ -35,10 +36,10 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
                         playgroundUserService.createUser(source));
 
         Set<GrantedAuthority> authorities = SecurityUtil.getPrincipalRoles(source).stream()
-                .map(role -> new SimpleGrantedAuthority(ROLE_PREFIX + role.toUpperCase()))
+                .map(role -> new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + role.toUpperCase()))
                 .collect(Collectors.toSet());
 
-        authorities.add(new SimpleGrantedAuthority(ROLE_PREFIX + USER_AUTHORITY));
+        authorities.add(new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + USER_AUTHORITY));
 
         PlaygroundPrincipal principal = new PlaygroundPrincipal(
                 source.getSubject(), // ID is just the sub!

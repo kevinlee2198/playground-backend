@@ -2,7 +2,8 @@ package com.wilton.playground.user.service;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import java.util.Collection;

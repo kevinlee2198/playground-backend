@@ -8,6 +8,7 @@ import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.core.GameRole;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.AddGameEditorInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameEditorResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -18,7 +19,6 @@ import com.wilton.playground.core.controller.dto.TransferGameOwnershipInputGraph
 import com.wilton.playground.core.controller.dto.TransferGameOwnershipResponseGraphQLDto;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.service.GameMemberService;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

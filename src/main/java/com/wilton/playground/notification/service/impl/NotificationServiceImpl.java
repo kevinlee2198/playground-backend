@@ -1,10 +1,10 @@
 package com.wilton.playground.notification.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.repository.NotificationRepository;
 import com.wilton.playground.notification.service.NotificationService;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;

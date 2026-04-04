@@ -1,5 +1,6 @@
 package com.wilton.playground.user.service;
 
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import java.util.Collections;
@@ -10,40 +11,19 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 
-public class BlockedUserContext {
+public class BlockedUserContextImpl implements BlockedUserContext {
     private static final int PAGE_SIZE = 100;
-    private static final BlockedUserContext EMPTY = new BlockedUserContext();
 
     private final String principalId;
     private final UserBlockRepository userBlockRepository;
     private volatile Set<String> blockedUserIds;
 
-    public BlockedUserContext(String principalId, UserBlockRepository userBlockRepository) {
+    public BlockedUserContextImpl(String principalId, UserBlockRepository userBlockRepository) {
         this.principalId = principalId;
         this.userBlockRepository = userBlockRepository;
     }
 
-    private BlockedUserContext() {
-        this.principalId = null;
-        this.userBlockRepository = null;
-        this.blockedUserIds = Set.of();
-    }
-
-    /**
-     * Returns an empty context that reports no blocked users. Used for anonymous requests
-     * where no principal is available.
-     */
-    public static BlockedUserContext empty() {
-        return EMPTY;
-    }
-
-    /**
-     * Returns the given context if non-null, otherwise returns {@link #empty()}.
-     */
-    public static BlockedUserContext orEmpty(BlockedUserContext blockedUserContext) {
-        return blockedUserContext != null ? blockedUserContext : EMPTY;
-    }
-
+    @Override
     public Set<String> getBlockedUserIds() {
         Set<String> ids = blockedUserIds;
         if (ids != null) {
@@ -57,6 +37,7 @@ public class BlockedUserContext {
         }
     }
 
+    @Override
     public boolean isBlocked(String userId) {
         return getBlockedUserIds().contains(userId);
     }

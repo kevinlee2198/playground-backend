@@ -1,7 +1,7 @@
 package com.wilton.playground.configuration;
 
-import com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import com.wilton.playground.configuration.api.exception.PlaygroundDelegatingHandlerExceptionResolver;
+import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

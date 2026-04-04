@@ -1,10 +1,10 @@
 package com.wilton.playground.notification.service.impl;
 
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;

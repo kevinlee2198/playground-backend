@@ -1,13 +1,13 @@
 package com.wilton.playground.core.controller;
 
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdatePlayerInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdatePlayerResponseGraphQLDto;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;

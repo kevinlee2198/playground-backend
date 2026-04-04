@@ -17,6 +17,7 @@ import com.wilton.playground.common.core.GameVisibility;
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -45,7 +46,6 @@ import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Instant;
 import java.util.HashMap;

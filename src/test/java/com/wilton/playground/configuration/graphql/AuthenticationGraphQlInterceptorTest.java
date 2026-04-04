@@ -8,8 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter;
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import java.time.Instant;
 import java.util.HashMap;

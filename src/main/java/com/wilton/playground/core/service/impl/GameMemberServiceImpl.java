@@ -6,6 +6,7 @@ import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOU
 import com.wilton.playground.common.core.GameRole;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -15,7 +16,6 @@ import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameMemberService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.Map;
 import java.util.Set;

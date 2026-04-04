@@ -7,6 +7,8 @@ import com.wilton.playground.common.controller.dto.error.InvalidSportConfigError
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.CreateGameResponseGraphQLDto;
@@ -52,8 +54,6 @@ import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.ViewerFollowingPlayersResult;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import graphql.relay.Edge;
 import graphql.schema.DataFetchingEnvironment;
 import jakarta.validation.Valid;

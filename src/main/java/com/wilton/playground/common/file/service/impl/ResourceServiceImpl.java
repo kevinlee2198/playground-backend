@@ -12,6 +12,8 @@ import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.file.service.S3StorageClient;
 import com.wilton.playground.common.file.service.dto.PresignedUrlResponse;
 import com.wilton.playground.common.file.service.dto.RequestUploadRequest;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
@@ -24,9 +26,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.configuration.ResourceStorageProperties;
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.core.repository.GameMediaRepository;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import com.wilton.playground.user.service.BlockedUserContext;
 import dev.cerbos.sdk.PlanResourcesResult;
 import java.io.IOException;
 import java.nio.file.Files;

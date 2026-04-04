@@ -1,4 +1,4 @@
-package com.wilton.playground.user;
+package com.wilton.playground.common.security;
 
 import java.util.Locale;
 import java.util.Set;

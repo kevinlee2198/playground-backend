@@ -4,6 +4,8 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.Player;
@@ -20,8 +22,6 @@ import com.wilton.playground.statistic.repository.BasketballBoxScoreRepository;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
 import com.wilton.playground.statistic.service.dto.BasketballBoxScoreSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;

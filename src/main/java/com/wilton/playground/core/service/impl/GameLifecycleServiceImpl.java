@@ -6,6 +6,7 @@ import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOU
 import com.wilton.playground.common.core.GameLifecycleEvent;
 import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -18,7 +19,6 @@ import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

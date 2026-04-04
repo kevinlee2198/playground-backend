@@ -1,6 +1,6 @@
 package com.wilton.playground.common.security;
 
-import static com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter.ROLE_PREFIX;
+import static com.wilton.playground.common.security.SecurityConstants.ROLE_PREFIX;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -9,8 +9,6 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -22,7 +20,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -45,8 +45,8 @@ public final class SecurityUtil {
     private static final String LAST_NAME_CLAIM = "family_name";
     private static final String RESOURCE_ACCESS_CLAIM = "resource_access";
 
-    private static final String ROLE_ANONYMOUS = "ROLE-ANONYMOUS";
-    private static final String ROLE_SYSTEM = "ROLE-SYSTEM";
+    private static final String ROLE_ANONYMOUS = ROLE_PREFIX + "ANONYMOUS";
+    private static final String ROLE_SYSTEM = ROLE_PREFIX + "SYSTEM";
 
     private SecurityUtil() {}
 
@@ -63,7 +63,7 @@ public final class SecurityUtil {
     }
 
     public static Optional<AuthenticationResult> extractAuthenticationResult(
-            String token, JwtDecoder jwtDecoder, PlaygroundPrincipalJwtAuthenticationConverter converter) {
+            String token, JwtDecoder jwtDecoder, Converter<Jwt, AbstractAuthenticationToken> converter) {
         if (!StringUtils.hasText(token)) {
             return Optional.empty();
         }
@@ -84,7 +84,7 @@ public final class SecurityUtil {
     }
 
     public static Optional<PlaygroundPrincipal> extractPrincipalFromToken(
-            String token, JwtDecoder jwtDecoder, PlaygroundPrincipalJwtAuthenticationConverter converter) {
+            String token, JwtDecoder jwtDecoder, Converter<Jwt, AbstractAuthenticationToken> converter) {
         return extractAuthenticationResult(token, jwtDecoder, converter).map(AuthenticationResult::principal);
     }
 

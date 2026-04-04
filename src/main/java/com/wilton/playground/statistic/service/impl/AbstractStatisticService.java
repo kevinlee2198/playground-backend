@@ -6,6 +6,8 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.SecurityUtil;
@@ -27,8 +29,6 @@ import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.exception.InvalidSportTypeException;
 import com.wilton.playground.statistic.service.dto.AbstractStatisticSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;

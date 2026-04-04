@@ -4,7 +4,7 @@ import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.FollowRequestNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.ApproveFollowRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.ApproveFollowRequestResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.CancelFollowRequestInputGraphQLDto;

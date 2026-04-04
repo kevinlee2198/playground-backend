@@ -1,13 +1,13 @@
 package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.NotificationEventGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

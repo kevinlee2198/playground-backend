@@ -2,9 +2,9 @@ package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.core.GameInvitationStatus;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
