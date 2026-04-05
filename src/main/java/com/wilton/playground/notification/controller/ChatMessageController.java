@@ -24,6 +24,10 @@ import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
+import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
+import com.wilton.playground.resource.domain.ResourceMetadata;
+import com.wilton.playground.resource.domain.ResourceOwnerType;
+import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import java.util.ArrayList;
@@ -33,6 +37,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -51,13 +57,20 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class ChatMessageController {
+    private static final Logger log = LoggerFactory.getLogger(ChatMessageController.class);
+
     private final ChatMessageService chatMessageService;
     private final ConversionService conversionService;
+    private final ResourceService resourceService;
 
     @Autowired
-    public ChatMessageController(ChatMessageService chatMessageService, ConversionService conversionService) {
+    public ChatMessageController(
+            ChatMessageService chatMessageService,
+            ConversionService conversionService,
+            ResourceService resourceService) {
         this.chatMessageService = chatMessageService;
         this.conversionService = conversionService;
+        this.resourceService = resourceService;
     }
 
     @SchemaMapping(typeName = "ChatRoom", field = "chatMessages")
@@ -183,5 +196,56 @@ public class ChatMessageController {
         } catch (ResourceNotFoundException e) {
             return new ChatMessageNotFoundError(e.getMessage());
         }
+    }
+
+    @BatchMapping(typeName = "MediaChatMessage", field = "resource")
+    public Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> mediaChatMessageResource(
+            List<MediaChatMessageGraphQLDto> messages) {
+        Set<String> ownerIds = messages.stream().map(m -> m.getId().toString()).collect(Collectors.toSet());
+
+        Map<String, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
+        try {
+            fetchResourcesByOwners(ResourceOwnerType.CHAT_MESSAGE, ownerIds, resourcesByOwner);
+        } catch (Exception e) {
+            log.warn("Failed to fetch resources for MediaChatMessage batch, returning nulls", e);
+            Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
+            messages.forEach(m -> result.put(m, null));
+            return result;
+        }
+
+        Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
+        for (MediaChatMessageGraphQLDto message : messages) {
+            List<ResourceGraphQLDto> resources =
+                    resourcesByOwner.get(message.getId().toString());
+            if (resources == null || resources.isEmpty()) {
+                log.warn("Missing resource for MediaChatMessage id={}", message.getId());
+                result.put(message, null);
+            } else {
+                result.put(message, resources.getFirst());
+            }
+        }
+        return result;
+    }
+
+    private void fetchResourcesByOwners(
+            ResourceOwnerType ownerType, Set<String> ownerIds, Map<String, List<ResourceGraphQLDto>> resourcesByOwner) {
+        Scrollable scrollable = Scrollable.unbounded();
+
+        boolean hasNext;
+        do {
+            Window<ResourceMetadata> window = resourceService.getResourcesByOwners(ownerType, ownerIds, scrollable);
+
+            for (ResourceMetadata resource : window) {
+                ResourceGraphQLDto dto = conversionService.convert(resource, ResourceGraphQLDto.class);
+                resourcesByOwner
+                        .computeIfAbsent(resource.getOwnerEntityId(), _ -> new ArrayList<>())
+                        .add(dto);
+            }
+
+            hasNext = window.hasNext();
+            if (hasNext) {
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
+            }
+        } while (hasNext);
     }
 }

@@ -11,8 +11,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.file.domain.ResourceMetadata;
-import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -41,6 +39,8 @@ import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
+import com.wilton.playground.resource.domain.ResourceMetadata;
+import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;

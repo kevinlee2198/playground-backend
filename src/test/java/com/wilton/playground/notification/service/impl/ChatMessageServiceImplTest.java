@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -31,6 +30,7 @@ import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
+import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;

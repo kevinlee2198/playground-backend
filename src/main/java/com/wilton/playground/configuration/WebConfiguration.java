@@ -2,7 +2,6 @@ package com.wilton.playground.configuration;
 
 import com.wilton.playground.common.api.geo.converter.LocationInputGraphQlDtoToLocation;
 import com.wilton.playground.common.api.geo.converter.LocationToLocationGraphQLDto;
-import com.wilton.playground.common.file.controller.converter.ResourceMetadataToResourceGraphQLDto;
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.core.controller.converter.AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest;
 import com.wilton.playground.core.controller.converter.AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest;
@@ -50,6 +49,7 @@ import com.wilton.playground.notification.controller.converter.NotificationEvent
 import com.wilton.playground.notification.controller.converter.NotificationToNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.converter.SendChatMessageInputGraphQLDtoToSendChatMessageRequest;
 import com.wilton.playground.notification.controller.converter.UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest;
+import com.wilton.playground.resource.controller.converter.ResourceMetadataToResourceGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.BaseballBattingStatsToBaseballBattingStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.BaseballFieldingStatsToBaseballFieldingStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.BaseballPitchingStatsToBaseballPitchingStatsGraphQLDto;

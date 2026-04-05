@@ -712,8 +712,14 @@ type Mutation {
   Confirm that an upload is complete. Phase 2 of the upload flow.
   Transitions resource status from REQUESTED to PERMANENT.
   Not needed for chat media — sendChatMessage confirms chat resources automatically.
+  Not needed for game media — use confirmGameMediaUpload instead.
   """
   confirmUpload(input: ConfirmUploadInput!): ConfirmUploadResult!
+  """
+  Confirm a game media upload. Creates the GameMedia record.
+  Phase 2 of the upload flow for game media specifically.
+  """
+  confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """
   Delete a resource and its backing file.
   """

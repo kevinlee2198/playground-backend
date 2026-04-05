@@ -4,7 +4,6 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.file.service.ResourceService;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
@@ -38,6 +37,7 @@ import com.wilton.playground.notification.service.dto.UpdateTextChatMessageReque
 import com.wilton.playground.notification.service.dto.event.ChatMessageDeletedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
+import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;

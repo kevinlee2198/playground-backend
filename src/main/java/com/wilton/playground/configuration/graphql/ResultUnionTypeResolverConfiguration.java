@@ -48,6 +48,7 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("EndLivestreamResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UpdateLivestreamResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("LivestreamHeartbeatResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("ConfirmGameMediaUploadResult", b -> b.typeResolver(resolver));
             // User unions
             wiringBuilder.type("UpdateUserResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UpdateUserPreferencesResult", b -> b.typeResolver(resolver));

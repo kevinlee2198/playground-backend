@@ -19,6 +19,7 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
+import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.service.FollowService;
 import java.util.List;
 import java.util.Optional;
@@ -46,6 +47,9 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ChatRoomMemberRepository chatRoomMemberRepository;
+
+    @MockitoBean
+    private ResourceService resourceService;
 
     // =========================================================================
     // SchemaMapping: chatRoom { chatMessages }

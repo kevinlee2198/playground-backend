@@ -1,7 +1,7 @@
 package com.wilton.playground.configuration;
 
-import com.wilton.playground.common.file.job.StaleResourceCleanupJob;
 import com.wilton.playground.core.job.OrphanLivestreamCleanupJob;
+import com.wilton.playground.resource.job.StaleResourceCleanupJob;
 import org.quartz.CronScheduleBuilder;
 import org.quartz.JobBuilder;
 import org.quartz.JobDetail;
