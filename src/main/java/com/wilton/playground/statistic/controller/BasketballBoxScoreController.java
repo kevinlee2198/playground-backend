@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.BoxScoreSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
@@ -38,6 +39,7 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -97,6 +99,21 @@ public class BasketballBoxScoreController extends AbstractStatisticController {
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         return super.batchMapGame(scoreDtos, principal, blockedUserContext);
+    }
+
+    @SchemaMapping(typeName = "BoxScoreSavedEvent", field = "basketballBoxScores")
+    public List<BasketballBoxScoreGraphQLDto> basketballBoxScores(
+            BoxScoreSavedEventGraphQLDto event,
+            @ContextValue PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        var scrollable = Scrollable.ofSize(event.boxScoreIds().size());
+        return basketballBoxScoreService
+                .getBoxScores(Set.of(event.gameId()), Set.of(), scrollable, principal, blockedUserContext)
+                .getContent()
+                .stream()
+                .filter(bs -> event.boxScoreIds().contains(bs.getId()))
+                .map(bs -> conversionService.convert(bs, BasketballBoxScoreGraphQLDto.class))
+                .toList();
     }
 
     @PreAuthorize("isAuthenticated()")

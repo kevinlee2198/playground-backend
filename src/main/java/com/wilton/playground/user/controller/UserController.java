@@ -5,7 +5,6 @@ import com.wilton.playground.common.api.HasUserGraphQLDto;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.QueryUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserInputGraphQLDto;
@@ -21,7 +20,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -147,58 +145,6 @@ public class UserController {
                 List<HasUserGraphQLDto> sources = hasUserByUserId.get(user.getId());
                 if (sources != null) {
                     sources.forEach(hasUser -> response.put(hasUser, userGraphQLDto));
-                }
-            }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
-
-        userPreferencesService.applyBatchMasking(response.values(), principal);
-
-        return response;
-    }
-
-    @BatchMapping(typeName = "Player", field = "user")
-    public Map<PlayerGraphQLDto, UserGraphQLDto> playerUser(
-            List<PlayerGraphQLDto> players, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<String> userIds = players.stream()
-                .map(PlayerGraphQLDto::userId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Map<PlayerGraphQLDto, UserGraphQLDto> response = new HashMap<>();
-
-        if (userIds.isEmpty()) {
-            players.forEach(p -> response.put(p, null));
-            return response;
-        }
-
-        Scrollable scrollable = Scrollable.unbounded();
-
-        Map<String, List<PlayerGraphQLDto>> playersByUserId = new HashMap<>();
-        for (PlayerGraphQLDto player : players) {
-            if (player.userId() != null) {
-                playersByUserId
-                        .computeIfAbsent(player.userId(), _ -> new ArrayList<>())
-                        .add(player);
-                response.put(player, null);
-            } else {
-                response.put(player, null);
-            }
-        }
-
-        boolean hasNext;
-        do {
-            Window<PlaygroundUser> window = playgroundUserService.getUsers(userIds, scrollable, principal);
-
-            for (PlaygroundUser user : window) {
-                UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
-                List<PlayerGraphQLDto> sources = playersByUserId.get(user.getId());
-                if (sources != null) {
-                    sources.forEach(p -> response.put(p, userGraphQLDto));
                 }
             }
 
