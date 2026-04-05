@@ -120,6 +120,9 @@ public class GameNotificationListener {
                         .build())
                 .toList();
 
+        if (requests.isEmpty()) {
+            return;
+        }
         notificationPublisher.publish(requests);
     }
 
