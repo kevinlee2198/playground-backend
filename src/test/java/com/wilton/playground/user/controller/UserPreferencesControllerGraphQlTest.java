@@ -19,6 +19,7 @@ import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -45,6 +46,20 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private FollowRepository followRepository;
+
+    // =========================================================================
+    // Helpers
+    // =========================================================================
+
+    private PlaygroundUser buildUser(String id, String username) {
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(id);
+        user.setUsername(username);
+        user.setFirstName("Test");
+        user.setLastName("User");
+        user.setDisplayName("Test User");
+        return user;
+    }
 
     // =========================================================================
     // SchemaMapping: CurrentUser.preferences
@@ -228,6 +243,73 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
                             """).execute().errors().satisfy(errors -> {
                 assertThat(errors).isNotEmpty();
             });
+        }
+    }
+
+    // =========================================================================
+    // BatchMapping: CurrentUser.profileVisibility
+    // =========================================================================
+
+    @Nested
+    class CurrentUserProfileVisibility {
+
+        @Test
+        void profileVisibility_returnsVisibilityForCurrentUser() {
+            var principal = createPrincipal("user-1");
+            setAuthentication(principal);
+
+            PlaygroundUser user = buildUser("user-1", "testuser");
+            when(playgroundUserService.getUserStrict(eq("user-1"), eq(principal)))
+                    .thenReturn(user);
+
+            UserPreferences prefs = new UserPreferences();
+            prefs.setProfileVisibility(ProfileVisibility.PRIVATE);
+            prefs.setPlaygroundUser(user);
+            when(userPreferencesRepository.findByPlaygroundUserIdIn(Set.of("user-1")))
+                    .thenReturn(List.of(prefs));
+
+            graphQlTester
+                    .document("""
+                            query {
+                              me {
+                                id
+                                profileVisibility
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("me.id")
+                    .entity(String.class)
+                    .isEqualTo("user-1")
+                    .path("me.profileVisibility")
+                    .entity(String.class)
+                    .isEqualTo("PRIVATE");
+        }
+
+        @Test
+        void profileVisibility_defaultsToPublicWhenNoPreferences() {
+            var principal = createPrincipal("user-1");
+            setAuthentication(principal);
+
+            PlaygroundUser user = buildUser("user-1", "testuser");
+            when(playgroundUserService.getUserStrict(eq("user-1"), eq(principal)))
+                    .thenReturn(user);
+            when(userPreferencesRepository.findByPlaygroundUserIdIn(Set.of("user-1")))
+                    .thenReturn(List.of());
+
+            graphQlTester
+                    .document("""
+                            query {
+                              me {
+                                id
+                                profileVisibility
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("me.profileVisibility")
+                    .entity(String.class)
+                    .isEqualTo("PUBLIC");
         }
     }
 }

@@ -405,18 +405,20 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
             userCTester
                     .document("""
                             query {
-                              followers(userId: "%s", first: 10) {
-                                edges {
-                                  node {
-                                    follower {
-                                      id
-                                      displayName
-                                      firstName
-                                    }
-                                    following {
-                                      id
-                                      displayName
-                                      firstName
+                              user(input: { id: "%s" }) {
+                                followers(first: 10) {
+                                  edges {
+                                    node {
+                                      follower {
+                                        id
+                                        displayName
+                                        firstName
+                                      }
+                                      following {
+                                        id
+                                        displayName
+                                        firstName
+                                      }
                                     }
                                   }
                                 }
@@ -424,19 +426,19 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(TARGET_USER_ID + "-fol"))
                     .execute()
-                    .path("followers.edges")
+                    .path("user.followers.edges")
                     .entityList(Object.class)
                     .hasSize(1)
-                    .path("followers.edges[0].node.follower.id")
+                    .path("user.followers.edges[0].node.follower.id")
                     .entity(String.class)
                     .isEqualTo(VIEWER_USER_ID + "-fol")
-                    .path("followers.edges[0].node.following.id")
+                    .path("user.followers.edges[0].node.following.id")
                     .entity(String.class)
                     .isEqualTo(TARGET_USER_ID + "-fol")
-                    .path("followers.edges[0].node.following.displayName")
+                    .path("user.followers.edges[0].node.following.displayName")
                     .entity(String.class)
                     .isEqualTo(TARGET_USERNAME + "-fol")
-                    .path("followers.edges[0].node.following.firstName")
+                    .path("user.followers.edges[0].node.following.firstName")
                     .valueIsNull();
         }
     }

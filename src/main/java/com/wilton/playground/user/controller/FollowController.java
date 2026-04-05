@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.BlockUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.BlockUserResponseGraphQLDto;
+import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowRequestGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowRequestSentResponseGraphQLDto;
@@ -54,6 +55,7 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -82,9 +84,9 @@ public class FollowController {
         this.userPreferencesService = userPreferencesService;
     }
 
-    @QueryMapping
+    @SchemaMapping(typeName = "User", field = "followers")
     public Window<FollowGraphQLDto> followers(
-            @Argument String userId,
+            UserGraphQLDto source,
             ScrollSubrange subrange,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
@@ -92,15 +94,15 @@ public class FollowController {
 
         return followService
                 .getFollowers(
-                        userId,
+                        source.getId(),
                         new Scrollable(position, limit, FOLLOW_DEFAULT_SORT),
                         BlockedUserContext.orEmpty(blockedUserContext))
                 .map(follow -> conversionService.convert(follow, FollowGraphQLDto.class));
     }
 
-    @QueryMapping
+    @SchemaMapping(typeName = "User", field = "following")
     public Window<FollowGraphQLDto> following(
-            @Argument String userId,
+            UserGraphQLDto source,
             ScrollSubrange subrange,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
@@ -108,7 +110,7 @@ public class FollowController {
 
         return followService
                 .getFollowing(
-                        userId,
+                        source.getId(),
                         new Scrollable(position, limit, FOLLOW_DEFAULT_SORT),
                         BlockedUserContext.orEmpty(blockedUserContext))
                 .map(follow -> conversionService.convert(follow, FollowGraphQLDto.class));
@@ -266,11 +268,21 @@ public class FollowController {
         return resolveCount(users, followService::batchCountFollowing);
     }
 
-    private Map<UserGraphQLDto, Integer> resolveCount(
-            List<UserGraphQLDto> users, Function<Set<String>, Map<String, Long>> countFn) {
+    @BatchMapping(typeName = "CurrentUser", field = "followerCount")
+    public Map<CurrentUserGraphQLDto, Integer> currentUserFollowerCount(List<CurrentUserGraphQLDto> users) {
+        return resolveCount(users, followService::batchCountFollowers);
+    }
+
+    @BatchMapping(typeName = "CurrentUser", field = "followingCount")
+    public Map<CurrentUserGraphQLDto, Integer> currentUserFollowingCount(List<CurrentUserGraphQLDto> users) {
+        return resolveCount(users, followService::batchCountFollowing);
+    }
+
+    private <T extends UserGraphQLDto> Map<T, Integer> resolveCount(
+            List<T> users, Function<Set<String>, Map<String, Long>> countFn) {
         Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
         Map<String, Long> counts = countFn.apply(userIds);
-        Map<UserGraphQLDto, Integer> result = new HashMap<>();
+        Map<T, Integer> result = new HashMap<>();
         users.forEach(u -> result.put(u, counts.getOrDefault(u.getId(), 0L).intValue()));
         return result;
     }

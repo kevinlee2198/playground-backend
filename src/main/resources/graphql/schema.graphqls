@@ -106,28 +106,6 @@ type Query {
     before: String
   ): UserConnection!
   """
-  Get followers of a user (paginated).
-  Ordered by follow date DESC (most recent followers first).
-  """
-  followers(
-    userId: ID!
-    first: Int
-    after: String
-    last: Int
-    before: String
-  ): FollowConnection!
-  """
-  Get users that a user follows (paginated).
-  Ordered by follow date DESC (most recently followed first).
-  """
-  following(
-    userId: ID!
-    first: Int
-    after: String
-    last: Int
-    before: String
-  ): FollowConnection!
-  """
   Get mutual follows for the current user (paginated).
   Users where both parties follow each other.
   For the chat "new conversation" selector.

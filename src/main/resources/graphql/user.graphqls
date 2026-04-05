@@ -45,6 +45,16 @@ type User implements Node {
     The user's profile picture. Null if no profile picture has been set.
     """
     profilePicture: Resource
+    """
+    Users who follow this user (paginated).
+    Ordered by follow date DESC (most recent followers first).
+    """
+    followers(first: Int, after: String, last: Int, before: String): FollowConnection!
+    """
+    Users this user follows (paginated).
+    Ordered by follow date DESC (most recently followed first).
+    """
+    following(first: Int, after: String, last: Int, before: String): FollowConnection!
 }
 
 """
@@ -63,6 +73,18 @@ type CurrentUser implements Node {
     The user's profile picture. Null if no profile picture has been set.
     """
     profilePicture: Resource
+    """
+    Number of users who follow the current user.
+    """
+    followerCount: Int!
+    """
+    Number of users the current user follows.
+    """
+    followingCount: Int!
+    """
+    The current user's profile visibility setting.
+    """
+    profileVisibility: ProfileVisibility!
 }
 
 """

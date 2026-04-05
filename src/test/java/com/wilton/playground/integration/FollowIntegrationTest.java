@@ -79,41 +79,45 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // user2 should appear in user1's following list
             user1.document("""
                             query {
-                              following(userId: "%s", first: 10) {
-                                edges {
-                                  node {
-                                    follower { id }
-                                    following { id }
+                              user(input: { id: "%s" }) {
+                                following(first: 10) {
+                                  edges {
+                                    node {
+                                      follower { id }
+                                      following { id }
+                                    }
                                   }
                                 }
                               }
                             }
                             """.formatted(USER1_ID))
                     .execute()
-                    .path("following.edges")
+                    .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(1)
-                    .path("following.edges[0].node.following.id")
+                    .path("user.following.edges[0].node.following.id")
                     .entity(String.class)
                     .isEqualTo(USER2_ID);
 
             // user1 should appear in user2's followers list
             user2.document("""
                             query {
-                              followers(userId: "%s", first: 10) {
-                                edges {
-                                  node {
-                                    follower { id }
+                              user(input: { id: "%s" }) {
+                                followers(first: 10) {
+                                  edges {
+                                    node {
+                                      follower { id }
+                                    }
                                   }
                                 }
                               }
                             }
                             """.formatted(USER2_ID))
                     .execute()
-                    .path("followers.edges")
+                    .path("user.followers.edges")
                     .entityList(Object.class)
                     .hasSize(1)
-                    .path("followers.edges[0].node.follower.id")
+                    .path("user.followers.edges[0].node.follower.id")
                     .entity(String.class)
                     .isEqualTo(USER1_ID);
 
@@ -140,13 +144,15 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // following list should now be empty
             user1.document("""
                             query {
-                              following(userId: "%s", first: 10) {
-                                edges { node { id } }
+                              user(input: { id: "%s" }) {
+                                following(first: 10) {
+                                  edges { node { id } }
+                                }
                               }
                             }
                             """.formatted(USER1_ID))
                     .execute()
-                    .path("following.edges")
+                    .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(0);
 
@@ -282,13 +288,15 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // user2's followers list should now be empty
             user2.document("""
                             query {
-                              followers(userId: "%s", first: 10) {
-                                edges { node { id } }
+                              user(input: { id: "%s" }) {
+                                followers(first: 10) {
+                                  edges { node { id } }
+                                }
                               }
                             }
                             """.formatted(USER2_ID))
                     .execute()
-                    .path("followers.edges")
+                    .path("user.followers.edges")
                     .entityList(Object.class)
                     .hasSize(0);
         }
@@ -354,26 +362,30 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // user1's following list should be empty
             user1.document("""
                             query {
-                              following(userId: "%s", first: 10) {
-                                edges { node { id } }
+                              user(input: { id: "%s" }) {
+                                following(first: 10) {
+                                  edges { node { id } }
+                                }
                               }
                             }
                             """.formatted(USER1_ID))
                     .execute()
-                    .path("following.edges")
+                    .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(0);
 
             // user2's following list should be empty
             user2.document("""
                             query {
-                              following(userId: "%s", first: 10) {
-                                edges { node { id } }
+                              user(input: { id: "%s" }) {
+                                following(first: 10) {
+                                  edges { node { id } }
+                                }
                               }
                             }
                             """.formatted(USER2_ID))
                     .execute()
-                    .path("following.edges")
+                    .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(0);
         }
@@ -440,20 +452,22 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // user1's following list should only contain user3, not user2
             user1.document("""
                             query {
-                              following(userId: "%s", first: 10) {
-                                edges {
-                                  node {
-                                    following { id }
+                              user(input: { id: "%s" }) {
+                                following(first: 10) {
+                                  edges {
+                                    node {
+                                      following { id }
+                                    }
                                   }
                                 }
                               }
                             }
                             """.formatted(USER1_ID + "-abs"))
                     .execute()
-                    .path("following.edges")
+                    .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(1)
-                    .path("following.edges[0].node.following.id")
+                    .path("user.following.edges[0].node.following.id")
                     .entity(String.class)
                     .isEqualTo("follow-blk-user3-abs");
         }
@@ -495,13 +509,15 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // Follows should NOT be restored after unblock
             user1.document("""
                             query {
-                              following(userId: "%s", first: 10) {
-                                edges { node { id } }
+                              user(input: { id: "%s" }) {
+                                following(first: 10) {
+                                  edges { node { id } }
+                                }
                               }
                             }
                             """.formatted(USER1_ID + "-ub"))
                     .execute()
-                    .path("following.edges")
+                    .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(0);
         }

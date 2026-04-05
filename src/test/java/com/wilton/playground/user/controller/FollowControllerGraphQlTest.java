@@ -115,6 +115,8 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         UserPreferences prefs = new UserPreferences();
         prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
         when(userPreferencesService.getByUserId(userId)).thenReturn(prefs);
+        when(userPreferencesService.isProfileVisibleTo(eq(prefs), any(), eq(userId)))
+                .thenReturn(true);
     }
 
     // =========================================================================
@@ -704,7 +706,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     // =========================================================================
-    // Query: followers
+    // SchemaMapping: User.followers
     // =========================================================================
 
     @Nested
@@ -716,9 +718,15 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
+            PlaygroundUser targetUser = buildUser("user-2", "targetuser");
+            UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
+
+            when(playgroundUserService.getUserStrict(eq("user-2"), any())).thenReturn(targetUser);
+            when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
+            stubPublicVisibility("user-2");
+
             PlaygroundUser followerUser = buildUser("user-follower", "follower");
-            PlaygroundUser followingUser = buildUser("user-2", "targetuser");
-            Follow follow = buildFollow(1L, followerUser, followingUser);
+            Follow follow = buildFollow(1L, followerUser, targetUser);
             FollowGraphQLDto followDto = buildFollowDto(1L, "user-follower", "user-2");
 
             Window<Follow> window = Window.from(List.of(follow), ScrollPosition::offset, false);
@@ -728,36 +736,38 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
             graphQlTester
                     .document("""
                             query {
-                              followers(userId: "user-2", first: 10) {
-                                edges {
-                                  cursor
-                                  node {
-                                    id
-                                    createdDate
+                              user(input: { id: "user-2" }) {
+                                followers(first: 10) {
+                                  edges {
+                                    cursor
+                                    node {
+                                      id
+                                      createdDate
+                                    }
                                   }
-                                }
-                                pageInfo {
-                                  hasNextPage
-                                  hasPreviousPage
+                                  pageInfo {
+                                    hasNextPage
+                                    hasPreviousPage
+                                  }
                                 }
                               }
                             }
                             """)
                     .execute()
-                    .path("followers.edges[0].node.id")
+                    .path("user.followers.edges[0].node.id")
                     .entity(String.class)
                     .isEqualTo("1")
-                    .path("followers.pageInfo.hasNextPage")
+                    .path("user.followers.pageInfo.hasNextPage")
                     .entity(Boolean.class)
                     .isEqualTo(false)
-                    .path("followers.pageInfo.hasPreviousPage")
+                    .path("user.followers.pageInfo.hasPreviousPage")
                     .entity(Boolean.class)
                     .isEqualTo(false);
         }
     }
 
     // =========================================================================
-    // Query: following
+    // SchemaMapping: User.following
     // =========================================================================
 
     @Nested
@@ -769,9 +779,15 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser followerUser = buildUser("user-1", "viewer");
+            PlaygroundUser sourceUser = buildUser("user-1", "viewer");
+            UserGraphQLDto sourceUserDto = buildUserDto("user-1", "viewer");
+
+            when(playgroundUserService.getUserStrict(eq("user-1"), any())).thenReturn(sourceUser);
+            when(conversionService.convert(sourceUser, UserGraphQLDto.class)).thenReturn(sourceUserDto);
+            stubPublicVisibility("user-1");
+
             PlaygroundUser followingUser = buildUser("user-2", "targetuser");
-            Follow follow = buildFollow(2L, followerUser, followingUser);
+            Follow follow = buildFollow(2L, sourceUser, followingUser);
             FollowGraphQLDto followDto = buildFollowDto(2L, "user-1", "user-2");
 
             Window<Follow> window = Window.from(List.of(follow), ScrollPosition::offset, false);
@@ -781,29 +797,31 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
             graphQlTester
                     .document("""
                             query {
-                              following(userId: "user-1", first: 10) {
-                                edges {
-                                  cursor
-                                  node {
-                                    id
-                                    createdDate
+                              user(input: { id: "user-1" }) {
+                                following(first: 10) {
+                                  edges {
+                                    cursor
+                                    node {
+                                      id
+                                      createdDate
+                                    }
                                   }
-                                }
-                                pageInfo {
-                                  hasNextPage
-                                  hasPreviousPage
+                                  pageInfo {
+                                    hasNextPage
+                                    hasPreviousPage
+                                  }
                                 }
                               }
                             }
                             """)
                     .execute()
-                    .path("following.edges[0].node.id")
+                    .path("user.following.edges[0].node.id")
                     .entity(String.class)
                     .isEqualTo("2")
-                    .path("following.pageInfo.hasNextPage")
+                    .path("user.following.pageInfo.hasNextPage")
                     .entity(Boolean.class)
                     .isEqualTo(false)
-                    .path("following.pageInfo.hasPreviousPage")
+                    .path("user.following.pageInfo.hasPreviousPage")
                     .entity(Boolean.class)
                     .isEqualTo(false);
         }
@@ -978,6 +996,77 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("user.followingCount")
                     .entity(Integer.class)
                     .isEqualTo(15);
+        }
+    }
+
+    // =========================================================================
+    // BatchMapping: CurrentUser.followerCount / followingCount
+    // =========================================================================
+
+    @Nested
+    class CurrentUserFollowCounts {
+
+        @Test
+        void returnsCountsForCurrentUser() {
+            var principal = createPrincipal("current-user-id");
+            setAuthentication(principal);
+
+            PlaygroundUser user = buildUser("current-user-id", "testuser");
+            when(playgroundUserService.getUserStrict(eq("current-user-id"), eq(principal)))
+                    .thenReturn(user);
+            when(followService.batchCountFollowers(any())).thenReturn(Map.of("current-user-id", 25L));
+            when(followService.batchCountFollowing(any())).thenReturn(Map.of("current-user-id", 10L));
+
+            graphQlTester
+                    .document("""
+                            query {
+                              me {
+                                id
+                                followerCount
+                                followingCount
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("me.id")
+                    .entity(String.class)
+                    .isEqualTo("current-user-id")
+                    .path("me.followerCount")
+                    .entity(Integer.class)
+                    .isEqualTo(25)
+                    .path("me.followingCount")
+                    .entity(Integer.class)
+                    .isEqualTo(10);
+        }
+
+        @Test
+        void returnsZeroWhenNoCounts() {
+            var principal = createPrincipal("current-user-id");
+            setAuthentication(principal);
+
+            PlaygroundUser user = buildUser("current-user-id", "testuser");
+            when(playgroundUserService.getUserStrict(eq("current-user-id"), eq(principal)))
+                    .thenReturn(user);
+            when(followService.batchCountFollowers(any())).thenReturn(Map.of());
+            when(followService.batchCountFollowing(any())).thenReturn(Map.of());
+
+            graphQlTester
+                    .document("""
+                            query {
+                              me {
+                                id
+                                followerCount
+                                followingCount
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("me.followerCount")
+                    .entity(Integer.class)
+                    .isEqualTo(0)
+                    .path("me.followingCount")
+                    .entity(Integer.class)
+                    .isEqualTo(0);
         }
     }
 }

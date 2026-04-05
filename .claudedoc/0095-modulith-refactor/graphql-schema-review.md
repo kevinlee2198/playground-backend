@@ -167,9 +167,9 @@ The `ConfirmUploadResult` issue (#2) is a symptom of a systemic module boundary 
 | # | Issue | Severity | Effort |
 |---|-------|----------|--------|
 | 1 | BoxScoreSavedEvent basketball-only | **High** | Medium |
-| 2 | ConfirmUploadResult two success types | **High** | Low |
-| 3 | followers/following as root queries | **Medium** | Medium |
-| 4 | CurrentUser missing counts/visibility | **Medium** | Low |
+| 2 | ~~ConfirmUploadResult two success types~~ | ~~**High**~~ | ~~Low~~ | **Fixed** |
+| 3 | ~~followers/following as root queries~~ | ~~**Medium**~~ | ~~Medium~~ | **Fixed** |
+| 4 | ~~CurrentUser missing counts/visibility~~ | ~~**Medium**~~ | ~~Low~~ | **Fixed** |
 | 5 | No unread counts | **Medium** | Medium |
 | 6 | PlayerNotFoundError missing from stats | **Medium** | Low |
 | 7 | Stats queries bloating root Query | **Low** | High |

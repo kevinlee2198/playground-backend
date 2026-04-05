@@ -64,14 +64,24 @@ public class UserPreferencesController {
 
     @BatchMapping(typeName = "User", field = "profileVisibility")
     public Map<UserGraphQLDto, ProfileVisibility> profileVisibility(List<UserGraphQLDto> users) {
+        return resolveProfileVisibility(users);
+    }
+
+    @BatchMapping(typeName = "CurrentUser", field = "profileVisibility")
+    public Map<CurrentUserGraphQLDto, ProfileVisibility> currentUserProfileVisibility(
+            List<CurrentUserGraphQLDto> users) {
+        return resolveProfileVisibility(users);
+    }
+
+    private <T extends UserGraphQLDto> Map<T, ProfileVisibility> resolveProfileVisibility(List<T> users) {
         Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
         List<UserPreferences> allPrefs = userPreferencesRepository.findByPlaygroundUserIdIn(userIds);
         Map<String, ProfileVisibility> byUserId = new HashMap<>();
         for (UserPreferences prefs : allPrefs) {
             byUserId.put(prefs.getPlaygroundUser().getId(), prefs.getProfileVisibility());
         }
-        Map<UserGraphQLDto, ProfileVisibility> result = new HashMap<>();
-        for (UserGraphQLDto user : users) {
+        Map<T, ProfileVisibility> result = new HashMap<>();
+        for (T user : users) {
             result.put(user, byUserId.getOrDefault(user.getId(), ProfileVisibility.PUBLIC));
         }
         return result;
