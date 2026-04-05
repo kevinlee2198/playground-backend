@@ -13,9 +13,7 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
-import com.wilton.playground.notification.domain.NotificationTemplate;
-import com.wilton.playground.notification.service.NotificationPublisher;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import com.wilton.playground.core.service.dto.event.GameStartedNotificationEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Collection;
@@ -26,6 +24,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -38,7 +37,7 @@ public class GameNotificationListener {
     private final GameService gameService;
     private final GameMetadataService gameMetadataService;
     private final GameParticipantService gameParticipantService;
-    private final NotificationPublisher notificationPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final PlaygroundUserService playgroundUserService;
     private final GameMediaService gameMediaService;
 
@@ -47,13 +46,13 @@ public class GameNotificationListener {
             GameService gameService,
             GameMetadataService gameMetadataService,
             GameParticipantService gameParticipantService,
-            NotificationPublisher notificationPublisher,
+            ApplicationEventPublisher applicationEventPublisher,
             PlaygroundUserService playgroundUserService,
             GameMediaService gameMediaService) {
         this.gameService = gameService;
         this.gameMetadataService = gameMetadataService;
         this.gameParticipantService = gameParticipantService;
-        this.notificationPublisher = notificationPublisher;
+        this.applicationEventPublisher = applicationEventPublisher;
         this.playgroundUserService = playgroundUserService;
         this.gameMediaService = gameMediaService;
     }
@@ -112,18 +111,13 @@ public class GameNotificationListener {
     }
 
     private void sendNotificationsToUsers(Game game, Window<PlaygroundUser> playgroundUsers) {
-        List<CreateNotificationRequest> requests = playgroundUsers.stream()
-                .map(user -> CreateNotificationRequest.builder()
-                        .recipientId(user.getId())
-                        .template(NotificationTemplate.GAME_STARTED)
-                        .tokenMap(Map.of("gameId", game.getId()))
-                        .build())
-                .toList();
+        List<String> recipientIds =
+                playgroundUsers.stream().map(PlaygroundUser::getId).toList();
 
-        if (requests.isEmpty()) {
+        if (recipientIds.isEmpty()) {
             return;
         }
-        notificationPublisher.publish(requests);
+        applicationEventPublisher.publishEvent(new GameStartedNotificationEvent(game.getId(), recipientIds));
     }
 
     @ApplicationModuleListener

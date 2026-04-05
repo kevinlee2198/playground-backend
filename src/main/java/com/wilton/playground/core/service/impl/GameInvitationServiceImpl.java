@@ -24,9 +24,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult.SendGameInvitationItemServiceResult;
-import com.wilton.playground.notification.domain.NotificationTemplate;
-import com.wilton.playground.notification.service.NotificationPublisher;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.user.exception.UserBlockedException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
@@ -41,6 +39,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,7 +59,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final FollowService followService;
-    private final NotificationPublisher notificationPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
     public GameInvitationServiceImpl(
@@ -71,7 +70,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             GameOwnershipResolver gameOwnershipResolver,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             FollowService followService,
-            NotificationPublisher notificationPublisher) {
+            ApplicationEventPublisher applicationEventPublisher) {
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -79,7 +78,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.followService = followService;
-        this.notificationPublisher = notificationPublisher;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Override
@@ -195,14 +194,8 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     }
 
     private void sendInvitationNotification(GameInvitation invitation, PlaygroundPrincipal principal) {
-        notificationPublisher.publish(CreateNotificationRequest.builder()
-                .recipientId(invitation.getInvitee().getId())
-                .template(NotificationTemplate.GAME_INVITATION_RECEIVED)
-                .tokenMap(Map.of(
-                        "gameId", invitation.getGame().getId(),
-                        "inviterId", principal.id(),
-                        "invitationId", invitation.getId()))
-                .build());
+        applicationEventPublisher.publishEvent(new GameInvitationNotificationEvent(
+                invitation.getInvitee().getId(), invitation.getGame().getId(), principal.id(), invitation.getId()));
     }
 
     @Override

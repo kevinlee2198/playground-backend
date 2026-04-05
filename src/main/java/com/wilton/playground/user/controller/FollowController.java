@@ -7,9 +7,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
-import com.wilton.playground.notification.domain.ChatRoomMember;
-import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.user.controller.dto.BlockUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.BlockUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowGraphQLDto;
@@ -38,7 +35,6 @@ import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -72,7 +68,6 @@ public class FollowController {
     private final FollowService followService;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
-    private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final UserPreferencesService userPreferencesService;
 
     @Autowired
@@ -80,12 +75,10 @@ public class FollowController {
             FollowService followService,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService,
-            ChatRoomMemberRepository chatRoomMemberRepository,
             UserPreferencesService userPreferencesService) {
         this.followService = followService;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
-        this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.userPreferencesService = userPreferencesService;
     }
 
@@ -341,58 +334,5 @@ public class FollowController {
         userPreferencesService.applyBatchMasking(response.values(), principal);
 
         return response;
-    }
-
-    @BatchMapping(typeName = "DirectMessageChatRoom", field = "canMessage")
-    public Map<DirectMessageChatRoomGraphQLDto, Boolean> canMessage(
-            List<DirectMessageChatRoomGraphQLDto> chatRooms, @ContextValue PlaygroundPrincipal principal) {
-        // Phase 1: Resolve the "other user" for each DM room
-        Map<DirectMessageChatRoomGraphQLDto, String> roomToOtherUser = new HashMap<>();
-        Set<Long> roomIdsNeedingMembers = new HashSet<>();
-
-        for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
-            Set<String> memberIds = room.getMemberUserIds();
-            if (memberIds != null && !memberIds.isEmpty()) {
-                String otherUserId = memberIds.stream()
-                        .filter(id -> !id.equals(principal.id()))
-                        .findFirst()
-                        .orElse(null);
-                roomToOtherUser.put(room, otherUserId);
-            } else {
-                roomIdsNeedingMembers.add(room.getId());
-            }
-        }
-
-        // Phase 2: Batch-load members for rooms that didn't have them populated
-        if (!roomIdsNeedingMembers.isEmpty()) {
-            Map<Long, List<ChatRoomMember>> membersByRoom =
-                    chatRoomMemberRepository.findByChatRoomIdIn(roomIdsNeedingMembers).stream()
-                            .collect(Collectors.groupingBy(m -> m.getChatRoom().getId()));
-            for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
-                if (roomIdsNeedingMembers.contains(room.getId())) {
-                    String otherUserId = membersByRoom.getOrDefault(room.getId(), List.of()).stream()
-                            .map(m -> m.getUser().getId())
-                            .filter(id -> !id.equals(principal.id()))
-                            .findFirst()
-                            .orElse(null);
-                    roomToOtherUser.put(room, otherUserId);
-                }
-            }
-        }
-
-        // Phase 3: Batch-check mutual follow status
-        Set<String> otherUserIds =
-                roomToOtherUser.values().stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<String> viewerFollows = followService.filterFollowing(principal.id(), otherUserIds);
-        Set<String> followViewer = followService.filterFollowers(principal.id(), otherUserIds);
-
-        Map<DirectMessageChatRoomGraphQLDto, Boolean> result = new HashMap<>();
-        for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
-            String otherUserId = roomToOtherUser.get(room);
-            boolean canMsg =
-                    otherUserId != null && viewerFollows.contains(otherUserId) && followViewer.contains(otherUserId);
-            result.put(room, canMsg);
-        }
-        return result;
     }
 }

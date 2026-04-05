@@ -14,10 +14,12 @@ import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLD
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.exception.MessageNotEditableException;
+import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
+import com.wilton.playground.user.service.FollowService;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,12 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    private FollowService followService;
+
+    @MockitoBean
+    private ChatRoomMemberRepository chatRoomMemberRepository;
 
     // =========================================================================
     // SchemaMapping: chatRoom { chatMessages }

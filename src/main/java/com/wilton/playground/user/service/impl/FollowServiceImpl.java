@@ -4,9 +4,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.notification.domain.NotificationTemplate;
-import com.wilton.playground.notification.service.NotificationPublisher;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -23,6 +20,7 @@ import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
+import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -34,6 +32,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
@@ -49,7 +48,7 @@ public class FollowServiceImpl implements FollowService {
     private final FollowRequestRepository followRequestRepository;
     private final UserBlockRepository userBlockRepository;
     private final PlaygroundUserService playgroundUserService;
-    private final NotificationPublisher notificationPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final UserPreferencesService userPreferencesService;
     private final FollowRequestService followRequestService;
 
@@ -59,14 +58,14 @@ public class FollowServiceImpl implements FollowService {
             FollowRequestRepository followRequestRepository,
             UserBlockRepository userBlockRepository,
             PlaygroundUserService playgroundUserService,
-            NotificationPublisher notificationPublisher,
+            ApplicationEventPublisher applicationEventPublisher,
             UserPreferencesService userPreferencesService,
             FollowRequestService followRequestService) {
         this.followRepository = followRepository;
         this.followRequestRepository = followRequestRepository;
         this.userBlockRepository = userBlockRepository;
         this.playgroundUserService = playgroundUserService;
-        this.notificationPublisher = notificationPublisher;
+        this.applicationEventPublisher = applicationEventPublisher;
         this.userPreferencesService = userPreferencesService;
         this.followRequestService = followRequestService;
     }
@@ -123,11 +122,7 @@ public class FollowServiceImpl implements FollowService {
             throw new AccessDeniedException("Cannot follow: one of the users has blocked the other");
         }
 
-        notificationPublisher.publish(CreateNotificationRequest.builder()
-                .template(NotificationTemplate.NEW_FOLLOWER)
-                .recipientId(targetUserId)
-                .tokenMap(Map.of("followerId", principal.id()))
-                .build());
+        applicationEventPublisher.publishEvent(new NewFollowerEvent(targetUserId, principal.id()));
 
         log.debug("User {} followed user {}", principal.id(), targetUserId);
         return new FollowUserResult.InstantFollow(saved);

@@ -12,9 +12,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.notification.domain.NotificationTemplate;
-import com.wilton.playground.notification.service.NotificationPublisher;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -31,6 +28,7 @@ import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
+import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
@@ -64,7 +63,7 @@ class FollowServiceImplTest {
     private PlaygroundUserService playgroundUserService;
 
     @Mock
-    private NotificationPublisher notificationPublisher;
+    private ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
     private UserPreferencesService userPreferencesService;
@@ -83,7 +82,7 @@ class FollowServiceImplTest {
                 followRequestRepository,
                 userBlockRepository,
                 playgroundUserService,
-                notificationPublisher,
+                applicationEventPublisher,
                 userPreferencesService,
                 followRequestService);
     }
@@ -165,7 +164,7 @@ class FollowServiceImplTest {
             assertThat(result).isInstanceOf(FollowUserResult.InstantFollow.class);
             assertThat(((FollowUserResult.InstantFollow) result).follow()).isSameAs(existingFollow);
             verify(followRepository, never()).save(any(Follow.class));
-            verify(notificationPublisher, never()).publish(any(CreateNotificationRequest.class));
+            verify(applicationEventPublisher, never()).publishEvent(any(NewFollowerEvent.class));
         }
 
         @Test
@@ -193,12 +192,11 @@ class FollowServiceImplTest {
             assertThat(((FollowUserResult.InstantFollow) result).follow()).isSameAs(savedFollow);
             verify(followRepository).save(any(Follow.class));
 
-            ArgumentCaptor<CreateNotificationRequest> captor = ArgumentCaptor.forClass(CreateNotificationRequest.class);
-            verify(notificationPublisher).publish(captor.capture());
-            CreateNotificationRequest published = captor.getValue();
-            assertThat(published.getTemplate()).isEqualTo(NotificationTemplate.NEW_FOLLOWER);
-            assertThat(published.getRecipientId()).isEqualTo("user-b");
-            assertThat(published.getTokenMap()).containsEntry("followerId", "user-a");
+            ArgumentCaptor<NewFollowerEvent> captor = ArgumentCaptor.forClass(NewFollowerEvent.class);
+            verify(applicationEventPublisher).publishEvent(captor.capture());
+            NewFollowerEvent published = captor.getValue();
+            assertThat(published.recipientId()).isEqualTo("user-b");
+            assertThat(published.followerId()).isEqualTo("user-a");
         }
 
         @Test
@@ -228,7 +226,7 @@ class FollowServiceImplTest {
                     .hasMessage("Cannot follow: one of the users has blocked the other");
 
             verify(followRepository).delete(savedFollow);
-            verify(notificationPublisher, never()).publish(any(CreateNotificationRequest.class));
+            verify(applicationEventPublisher, never()).publishEvent(any(NewFollowerEvent.class));
         }
 
         @Test

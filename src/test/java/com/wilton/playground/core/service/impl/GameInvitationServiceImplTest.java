@@ -32,8 +32,7 @@ import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
-import com.wilton.playground.notification.service.NotificationPublisher;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.exception.UserBlockedException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -49,6 +48,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -79,7 +79,7 @@ class GameInvitationServiceImplTest {
     private FollowService followService;
 
     @Mock
-    private NotificationPublisher notificationPublisher;
+    private ApplicationEventPublisher applicationEventPublisher;
 
     @BeforeEach
     void setUp() {
@@ -92,7 +92,7 @@ class GameInvitationServiceImplTest {
                 gameOwnershipResolver,
                 gameParticipantUserIdResolver,
                 followService,
-                notificationPublisher);
+                applicationEventPublisher);
     }
 
     @Nested
@@ -133,7 +133,7 @@ class GameInvitationServiceImplTest {
             assertThat(result).isNotNull();
             assertThat(result.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
             verify(gameInvitationRepository).save(any(GameInvitation.class));
-            verify(notificationPublisher).publish(any(CreateNotificationRequest.class));
+            verify(applicationEventPublisher).publishEvent(any(GameInvitationNotificationEvent.class));
         }
 
         @Test
@@ -372,7 +372,7 @@ class GameInvitationServiceImplTest {
             assertThat(existingCancelled.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
             assertThat(existingCancelled.getAcceptedDate()).isNull();
             verify(gameInvitationRepository).save(existingCancelled);
-            verify(notificationPublisher).publish(any(CreateNotificationRequest.class));
+            verify(applicationEventPublisher).publishEvent(any(GameInvitationNotificationEvent.class));
         }
 
         @Test
@@ -406,7 +406,7 @@ class GameInvitationServiceImplTest {
             assertThat(existingAccepted.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
             assertThat(existingAccepted.getAcceptedDate()).isNull();
             verify(gameInvitationRepository).save(existingAccepted);
-            verify(notificationPublisher).publish(any(CreateNotificationRequest.class));
+            verify(applicationEventPublisher).publishEvent(any(GameInvitationNotificationEvent.class));
         }
     }
 

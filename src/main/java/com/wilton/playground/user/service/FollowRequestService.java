@@ -2,10 +2,6 @@ package com.wilton.playground.user.service;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.notification.domain.NotificationTemplate;
-import com.wilton.playground.notification.repository.NotificationRepository;
-import com.wilton.playground.notification.service.NotificationPublisher;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -14,12 +10,17 @@ import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.UserBlockRepository;
+import com.wilton.playground.user.service.dto.event.BulkFollowRequestApprovedEvent;
+import com.wilton.playground.user.service.dto.event.FollowRequestApprovedEvent;
+import com.wilton.playground.user.service.dto.event.FollowRequestCancelledEvent;
+import com.wilton.playground.user.service.dto.event.FollowRequestReceivedEvent;
+import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,8 +40,7 @@ public class FollowRequestService {
     private final FollowRepository followRepository;
     private final UserPreferencesService userPreferencesService;
     private final UserBlockRepository userBlockRepository;
-    private final NotificationPublisher notificationPublisher;
-    private final NotificationRepository notificationRepository;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
     public FollowRequestService(
@@ -48,14 +48,12 @@ public class FollowRequestService {
             FollowRepository followRepository,
             UserPreferencesService userPreferencesService,
             UserBlockRepository userBlockRepository,
-            NotificationPublisher notificationPublisher,
-            NotificationRepository notificationRepository) {
+            ApplicationEventPublisher applicationEventPublisher) {
         this.followRequestRepository = followRequestRepository;
         this.followRepository = followRepository;
         this.userPreferencesService = userPreferencesService;
         this.userBlockRepository = userBlockRepository;
-        this.notificationPublisher = notificationPublisher;
-        this.notificationRepository = notificationRepository;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Transactional
@@ -68,11 +66,7 @@ public class FollowRequestService {
             follow.setFollower(requesterUser);
             follow.setFollowing(targetUser);
             Follow saved = followRepository.save(follow);
-            notificationPublisher.publish(CreateNotificationRequest.builder()
-                    .template(NotificationTemplate.NEW_FOLLOWER)
-                    .recipientId(targetUser.getId())
-                    .tokenMap(Map.of("followerId", requesterUser.getId()))
-                    .build());
+            applicationEventPublisher.publishEvent(new NewFollowerEvent(targetUser.getId(), requesterUser.getId()));
             log.debug(
                     "TOCTOU: target {} switched to PUBLIC, created instant follow for {}",
                     targetUser.getId(),
@@ -85,11 +79,8 @@ public class FollowRequestService {
         request.setRequester(requesterUser);
         request.setTarget(targetUser);
         FollowRequest saved = followRequestRepository.save(request);
-        notificationPublisher.publish(CreateNotificationRequest.builder()
-                .template(NotificationTemplate.FOLLOW_REQUEST_RECEIVED)
-                .recipientId(targetUser.getId())
-                .tokenMap(Map.of("requesterId", requesterUser.getId(), "requestId", saved.getId()))
-                .build());
+        applicationEventPublisher.publishEvent(
+                new FollowRequestReceivedEvent(targetUser.getId(), requesterUser.getId(), saved.getId()));
         log.debug("User {} sent follow request to {}", requesterUser.getId(), targetUser.getId());
         return new CreateFollowRequestResult.RequestCreated(saved);
     }
@@ -121,17 +112,8 @@ public class FollowRequestService {
             followRepository.delete(saved);
             throw new AccessDeniedException("Cannot approve: one of the users has blocked the other");
         }
-        notificationPublisher.publish(List.of(
-                CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.FOLLOW_REQUEST_APPROVED)
-                        .recipientId(request.getRequester().getId())
-                        .tokenMap(Map.of("approverId", principal.id()))
-                        .build(),
-                CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.NEW_FOLLOWER)
-                        .recipientId(principal.id())
-                        .tokenMap(Map.of("followerId", request.getRequester().getId()))
-                        .build()));
+        applicationEventPublisher.publishEvent(
+                new FollowRequestApprovedEvent(request.getRequester().getId(), principal.id()));
         log.debug(
                 "User {} approved follow request {} from {}",
                 principal.id(),
@@ -161,8 +143,8 @@ public class FollowRequestService {
             throw new ResourceNotFoundException("FollowRequest", "id", requestId);
         }
         followRequestRepository.delete(request);
-        notificationRepository.deleteUnreadFollowRequestReceivedNotifications(
-                request.getTarget().getId(), principal.id());
+        applicationEventPublisher.publishEvent(
+                new FollowRequestCancelledEvent(request.getTarget().getId(), principal.id()));
         log.debug("User {} cancelled follow request {}", principal.id(), requestId);
     }
 
@@ -172,26 +154,18 @@ public class FollowRequestService {
         if (requests.isEmpty()) {
             return;
         }
-        List<CreateNotificationRequest> notifications = new ArrayList<>();
+        List<FollowRequestApprovedEvent> approvals = new ArrayList<>();
         for (FollowRequest request : requests) {
             int inserted = followRepository.insertIgnoreDuplicate(
                     request.getRequester().getId(), targetUserId);
             if (inserted > 0) {
-                notifications.add(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.FOLLOW_REQUEST_APPROVED)
-                        .recipientId(request.getRequester().getId())
-                        .tokenMap(Map.of("approverId", targetUserId))
-                        .build());
-                notifications.add(CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.NEW_FOLLOWER)
-                        .recipientId(targetUserId)
-                        .tokenMap(Map.of("followerId", request.getRequester().getId()))
-                        .build());
+                approvals.add(
+                        new FollowRequestApprovedEvent(request.getRequester().getId(), targetUserId));
             }
         }
         followRequestRepository.deleteAll(requests);
-        if (!notifications.isEmpty()) {
-            notificationPublisher.publish(notifications);
+        if (!approvals.isEmpty()) {
+            applicationEventPublisher.publishEvent(new BulkFollowRequestApprovedEvent(approvals));
         }
         log.debug("Bulk-approved {} follow requests for user {}", requests.size(), targetUserId);
     }

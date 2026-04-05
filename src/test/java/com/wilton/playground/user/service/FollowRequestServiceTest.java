@@ -9,10 +9,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.notification.domain.NotificationTemplate;
-import com.wilton.playground.notification.repository.NotificationRepository;
-import com.wilton.playground.notification.service.NotificationPublisher;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -22,6 +18,11 @@ import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.FollowRequestService.CreateFollowRequestResult;
+import com.wilton.playground.user.service.dto.event.BulkFollowRequestApprovedEvent;
+import com.wilton.playground.user.service.dto.event.FollowRequestApprovedEvent;
+import com.wilton.playground.user.service.dto.event.FollowRequestCancelledEvent;
+import com.wilton.playground.user.service.dto.event.FollowRequestReceivedEvent;
+import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -56,10 +58,7 @@ class FollowRequestServiceTest {
     private UserBlockRepository userBlockRepository;
 
     @Mock
-    private NotificationPublisher notificationPublisher;
-
-    @Mock
-    private NotificationRepository notificationRepository;
+    private ApplicationEventPublisher applicationEventPublisher;
 
     @BeforeEach
     void setUp() {
@@ -69,8 +68,7 @@ class FollowRequestServiceTest {
                 followRepository,
                 userPreferencesService,
                 userBlockRepository,
-                notificationPublisher,
-                notificationRepository);
+                applicationEventPublisher);
     }
 
     private PlaygroundPrincipal createPrincipal(String userId) {
@@ -134,14 +132,13 @@ class FollowRequestServiceTest {
             verify(followRequestRepository).save(any(FollowRequest.class));
             verify(followRepository, never()).save(any(Follow.class));
 
-            ArgumentCaptor<CreateNotificationRequest> notifCaptor =
-                    ArgumentCaptor.forClass(CreateNotificationRequest.class);
-            verify(notificationPublisher).publish(notifCaptor.capture());
-            CreateNotificationRequest notification = notifCaptor.getValue();
-            assertThat(notification.getTemplate()).isEqualTo(NotificationTemplate.FOLLOW_REQUEST_RECEIVED);
-            assertThat(notification.getRecipientId()).isEqualTo(TARGET_ID);
-            assertThat(notification.getTokenMap()).containsKey("requesterId");
-            assertThat(notification.getTokenMap()).containsKey("requestId");
+            ArgumentCaptor<FollowRequestReceivedEvent> notifCaptor =
+                    ArgumentCaptor.forClass(FollowRequestReceivedEvent.class);
+            verify(applicationEventPublisher).publishEvent(notifCaptor.capture());
+            FollowRequestReceivedEvent event = notifCaptor.getValue();
+            assertThat(event.recipientId()).isEqualTo(TARGET_ID);
+            assertThat(event.requesterId()).isEqualTo(REQUESTER_ID);
+            assertThat(event.requestId()).isNotNull();
         }
 
         @Test
@@ -164,13 +161,11 @@ class FollowRequestServiceTest {
             verify(followRepository).save(any(Follow.class));
             verify(followRequestRepository, never()).save(any(FollowRequest.class));
 
-            ArgumentCaptor<CreateNotificationRequest> notifCaptor =
-                    ArgumentCaptor.forClass(CreateNotificationRequest.class);
-            verify(notificationPublisher).publish(notifCaptor.capture());
-            CreateNotificationRequest notification = notifCaptor.getValue();
-            assertThat(notification.getTemplate()).isEqualTo(NotificationTemplate.NEW_FOLLOWER);
-            assertThat(notification.getRecipientId()).isEqualTo(TARGET_ID);
-            assertThat(notification.getTokenMap()).containsKey("followerId");
+            ArgumentCaptor<NewFollowerEvent> notifCaptor = ArgumentCaptor.forClass(NewFollowerEvent.class);
+            verify(applicationEventPublisher).publishEvent(notifCaptor.capture());
+            NewFollowerEvent event = notifCaptor.getValue();
+            assertThat(event.recipientId()).isEqualTo(TARGET_ID);
+            assertThat(event.followerId()).isEqualTo(REQUESTER_ID);
         }
     }
 
@@ -197,14 +192,12 @@ class FollowRequestServiceTest {
             verify(followRequestRepository).delete(request);
             verify(followRepository).save(any(Follow.class));
 
-            ArgumentCaptor<List<CreateNotificationRequest>> notifCaptor = ArgumentCaptor.forClass(List.class);
-            verify(notificationPublisher).publish(notifCaptor.capture());
-            List<CreateNotificationRequest> notifications = notifCaptor.getValue();
-            assertThat(notifications).hasSize(2);
-            assertThat(notifications.get(0).getTemplate()).isEqualTo(NotificationTemplate.FOLLOW_REQUEST_APPROVED);
-            assertThat(notifications.get(0).getRecipientId()).isEqualTo(REQUESTER_ID);
-            assertThat(notifications.get(1).getTemplate()).isEqualTo(NotificationTemplate.NEW_FOLLOWER);
-            assertThat(notifications.get(1).getRecipientId()).isEqualTo(TARGET_ID);
+            ArgumentCaptor<FollowRequestApprovedEvent> notifCaptor =
+                    ArgumentCaptor.forClass(FollowRequestApprovedEvent.class);
+            verify(applicationEventPublisher).publishEvent(notifCaptor.capture());
+            FollowRequestApprovedEvent event = notifCaptor.getValue();
+            assertThat(event.requesterId()).isEqualTo(REQUESTER_ID);
+            assertThat(event.approverId()).isEqualTo(TARGET_ID);
         }
 
         @Test
@@ -247,7 +240,7 @@ class FollowRequestServiceTest {
                     .isInstanceOf(AccessDeniedException.class);
 
             verify(followRepository).delete(savedFollow);
-            verify(notificationPublisher, never()).publish(any(List.class));
+            verify(applicationEventPublisher, never()).publishEvent(any(FollowRequestApprovedEvent.class));
         }
     }
 
@@ -306,7 +299,12 @@ class FollowRequestServiceTest {
             followRequestService.cancel(10L, principal);
 
             verify(followRequestRepository).delete(request);
-            verify(notificationRepository).deleteUnreadFollowRequestReceivedNotifications(TARGET_ID, REQUESTER_ID);
+            ArgumentCaptor<FollowRequestCancelledEvent> cancelledCaptor =
+                    ArgumentCaptor.forClass(FollowRequestCancelledEvent.class);
+            verify(applicationEventPublisher).publishEvent(cancelledCaptor.capture());
+            FollowRequestCancelledEvent cancelledEvent = cancelledCaptor.getValue();
+            assertThat(cancelledEvent.targetId()).isEqualTo(TARGET_ID);
+            assertThat(cancelledEvent.requesterId()).isEqualTo(REQUESTER_ID);
         }
 
         @Test
@@ -343,7 +341,7 @@ class FollowRequestServiceTest {
 
             verify(followRepository, never()).insertIgnoreDuplicate(any(), any());
             verify(followRequestRepository, never()).deleteAll(any());
-            verify(notificationPublisher, never()).publish(any(List.class));
+            verify(applicationEventPublisher, never()).publishEvent(any(BulkFollowRequestApprovedEvent.class));
         }
 
         @Test
@@ -366,10 +364,11 @@ class FollowRequestServiceTest {
             verify(followRepository).insertIgnoreDuplicate(OTHER_ID, TARGET_ID);
             verify(followRequestRepository).deleteAll(requests);
 
-            ArgumentCaptor<List<CreateNotificationRequest>> notifCaptor = ArgumentCaptor.forClass(List.class);
-            verify(notificationPublisher).publish(notifCaptor.capture());
-            List<CreateNotificationRequest> notifications = notifCaptor.getValue();
-            assertThat(notifications).hasSize(4);
+            ArgumentCaptor<BulkFollowRequestApprovedEvent> notifCaptor =
+                    ArgumentCaptor.forClass(BulkFollowRequestApprovedEvent.class);
+            verify(applicationEventPublisher).publishEvent(notifCaptor.capture());
+            BulkFollowRequestApprovedEvent event = notifCaptor.getValue();
+            assertThat(event.approvals()).hasSize(2);
         }
 
         @Test
@@ -387,7 +386,7 @@ class FollowRequestServiceTest {
 
             verify(followRepository).insertIgnoreDuplicate(REQUESTER_ID, TARGET_ID);
             verify(followRequestRepository).deleteAll(requests);
-            verify(notificationPublisher, never()).publish(any(List.class));
+            verify(applicationEventPublisher, never()).publishEvent(any(BulkFollowRequestApprovedEvent.class));
         }
     }
 }
