@@ -1,8 +1,8 @@
 package com.wilton.playground.notification.service.impl;
 
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;

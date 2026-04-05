@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller.dto;
 
-import com.wilton.playground.common.core.GameInvitationStatus;
+import com.wilton.playground.core.domain.GameInvitationStatus;
 import java.time.Instant;
 
 public record GameInvitationGraphQLDto(

@@ -1,10 +1,9 @@
 package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.FollowRequestNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.ApproveFollowRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.ApproveFollowRequestResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.CancelFollowRequestInputGraphQLDto;
@@ -14,6 +13,7 @@ import com.wilton.playground.user.controller.dto.DeclineFollowRequestResponseGra
 import com.wilton.playground.user.controller.dto.FollowGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowRequestGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.controller.dto.error.FollowRequestNotFoundError;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.FollowRequestDirection;

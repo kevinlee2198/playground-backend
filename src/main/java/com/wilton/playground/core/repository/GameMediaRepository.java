@@ -1,7 +1,7 @@
 package com.wilton.playground.core.repository;
 
-import com.wilton.playground.common.core.MediaType;
 import com.wilton.playground.core.domain.GameMedia;
+import com.wilton.playground.core.domain.MediaType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -31,36 +31,36 @@ public interface GameMediaRepository extends JpaRepository<GameMedia, Long>, Jpa
     Optional<GameMedia> findByResource_Id(Long resourceId);
 
     @Modifying
-    @Query("UPDATE GameMedia gm SET gm.type = com.wilton.playground.common.core.MediaType.VIDEO, "
+    @Query("UPDATE GameMedia gm SET gm.type = com.wilton.playground.core.domain.MediaType.VIDEO, "
             + "gm.lastHeartbeatAt = null "
-            + "WHERE gm.type = com.wilton.playground.common.core.MediaType.LIVESTREAM "
+            + "WHERE gm.type = com.wilton.playground.core.domain.MediaType.LIVESTREAM "
             + "AND gm.lastHeartbeatAt < :threshold")
     int transitionStaleLivestreams(@Param("threshold") Instant threshold);
 
     @Modifying
-    @Query("UPDATE GameMedia gm SET gm.type = com.wilton.playground.common.core.MediaType.VIDEO, "
+    @Query("UPDATE GameMedia gm SET gm.type = com.wilton.playground.core.domain.MediaType.VIDEO, "
             + "gm.lastHeartbeatAt = null "
-            + "WHERE gm.type = com.wilton.playground.common.core.MediaType.LIVESTREAM "
+            + "WHERE gm.type = com.wilton.playground.core.domain.MediaType.LIVESTREAM "
             + "AND gm.createdDate < :threshold")
     int transitionOldLivestreams(@Param("threshold") Instant threshold);
 
     @Modifying
     @Query("UPDATE GameMedia gm SET gm.lastHeartbeatAt = :now "
-            + "WHERE gm.id = :id AND gm.type = com.wilton.playground.common.core.MediaType.LIVESTREAM")
+            + "WHERE gm.id = :id AND gm.type = com.wilton.playground.core.domain.MediaType.LIVESTREAM")
     int updateHeartbeat(@Param("id") Long id, @Param("now") Instant now);
 
     @Modifying
-    @Query("UPDATE GameMedia gm SET gm.type = com.wilton.playground.common.core.MediaType.VIDEO, "
+    @Query("UPDATE GameMedia gm SET gm.type = com.wilton.playground.core.domain.MediaType.VIDEO, "
             + "gm.lastHeartbeatAt = null "
-            + "WHERE gm.game.id = :gameId AND gm.type = com.wilton.playground.common.core.MediaType.LIVESTREAM")
+            + "WHERE gm.game.id = :gameId AND gm.type = com.wilton.playground.core.domain.MediaType.LIVESTREAM")
     int endLivestreamsByGameId(@Param("gameId") Long gameId);
 
     @Query("SELECT COUNT(gm) FROM GameMedia gm WHERE gm.addedBy.id = :userId AND gm.game.id = :gameId "
-            + "AND gm.source <> com.wilton.playground.common.core.MediaSource.UPLOAD AND gm.createdDate > :since")
+            + "AND gm.source <> com.wilton.playground.core.domain.MediaSource.UPLOAD AND gm.createdDate > :since")
     long countLinksPerGamePerUserSince(
             @Param("userId") String userId, @Param("gameId") Long gameId, @Param("since") Instant since);
 
     @Query("SELECT COUNT(gm) FROM GameMedia gm WHERE gm.addedBy.id = :userId "
-            + "AND gm.source <> com.wilton.playground.common.core.MediaSource.UPLOAD AND gm.createdDate > :since")
+            + "AND gm.source <> com.wilton.playground.core.domain.MediaSource.UPLOAD AND gm.createdDate > :since")
     long countLinksPerUserSince(@Param("userId") String userId, @Param("since") Instant since);
 }

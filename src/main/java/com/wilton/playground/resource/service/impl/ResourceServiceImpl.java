@@ -1,0 +1,317 @@
+package com.wilton.playground.resource.service.impl;
+
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.ResourceAttributeEnricher;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.queryplan.AttributeMapping;
+import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
+import com.wilton.playground.common.security.queryplan.QueryPlanResult;
+import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.configuration.ResourceStorageProperties;
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
+import com.wilton.playground.resource.domain.ResourceKeyGenerator;
+import com.wilton.playground.resource.domain.ResourceMetadata;
+import com.wilton.playground.resource.domain.ResourceOwnerType;
+import com.wilton.playground.resource.domain.ResourceStatus;
+import com.wilton.playground.resource.domain.ResourceStorageType;
+import com.wilton.playground.resource.repository.ResourceMetadataRepository;
+import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.S3StorageClient;
+import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
+import com.wilton.playground.resource.service.dto.RequestUploadRequest;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import dev.cerbos.sdk.PlanResourcesResult;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ResourceServiceImpl implements ResourceService {
+    private static final Logger log = LoggerFactory.getLogger(ResourceServiceImpl.class);
+    private static final String RESOURCE_NAME = "resource_metadata";
+
+    private static final Map<String, AttributeMapping<ResourceMetadata>> RESOURCE_ATTR_MAP =
+            Map.of("request.resource.attr.owner", new AttributeMapping.PathMapping<>(root -> root.get("createdBy")));
+
+    private final ResourceMetadataRepository resourceMetadataRepository;
+    private final S3StorageClient s3StorageClient;
+    private final ResourceStorageProperties storageProperties;
+    private final PlaygroundUserRepository playgroundUserRepository;
+    private final PermissionService permissionService;
+
+    @Autowired
+    public ResourceServiceImpl(
+            ResourceMetadataRepository resourceMetadataRepository,
+            S3StorageClient s3StorageClient,
+            PlaygroundConfigurationProperties configProperties,
+            PlaygroundUserRepository playgroundUserRepository,
+            PermissionService permissionService) {
+        this.resourceMetadataRepository = resourceMetadataRepository;
+        this.s3StorageClient = s3StorageClient;
+        this.storageProperties = configProperties.getStorage();
+        this.playgroundUserRepository = playgroundUserRepository;
+        this.permissionService = permissionService;
+    }
+
+    @Override
+    @Transactional
+    public PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal) {
+        String key = ResourceKeyGenerator.generateKey(request.ownerType(), request.ownerEntityId(), request.filename());
+
+        ResourceMetadata resourceMetadata = new ResourceMetadata();
+        resourceMetadata.setOwnerType(request.ownerType());
+        resourceMetadata.setOwnerEntityId(request.ownerEntityId());
+        resourceMetadata.setFilename(request.filename());
+        resourceMetadata.setKey(key);
+        resourceMetadata.setSize(request.size());
+        resourceMetadata.setMimeType(request.mimeType());
+        resourceMetadata.setStorageType(request.storageType());
+        resourceMetadata.setUser(playgroundUserRepository.getReferenceById(principal.id()));
+        resourceMetadata.setResourceStatus(ResourceStatus.REQUESTED);
+        resourceMetadata = resourceMetadataRepository.save(resourceMetadata);
+
+        String url = null;
+        if (request.storageType() == ResourceStorageType.REMOTE) {
+            url = s3StorageClient.generatePresignedUploadUrl(key, request.mimeType());
+        }
+
+        log.debug("Upload requested for resource {}", resourceMetadata.getId());
+        return new PresignedUrlResponse(url, key, resourceMetadata.getId());
+    }
+
+    @Override
+    @Transactional
+    public ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal) {
+        ResourceMetadata resourceMetadata = resourceMetadataRepository
+                .findByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
+                .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+
+        SecurityUtil.canUserPerformActionStrict(
+                permissionService,
+                principal,
+                RESOURCE_NAME,
+                resourceMetadata,
+                PlaygroundResourceAction.CONFIRM,
+                resourceOwnerEnricher(resourceMetadata));
+
+        if (resourceMetadata.getStorageType() == ResourceStorageType.REMOTE) {
+            s3StorageClient.objectExists(resourceMetadata.getKey());
+        } else {
+            Path filePath = Path.of(storageProperties.getLocal().getPath(), resourceMetadata.getKey());
+            if (!Files.exists(filePath)) {
+                throw new ResourceNotFoundException(RESOURCE_NAME, "key", resourceMetadata.getKey());
+            }
+        }
+
+        resourceMetadata.setResourceStatus(ResourceStatus.PERMANENT);
+        ResourceMetadata saved = resourceMetadataRepository.save(resourceMetadata);
+        log.debug("Upload confirmed for resource {}", resourceId);
+        return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String generateDownloadUrl(Long resourceId) {
+        ResourceMetadata resourceMetadata = resourceMetadataRepository
+                .findByIdAndResourceStatus(resourceId, ResourceStatus.PERMANENT)
+                .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+
+        if (resourceMetadata.getStorageType() == ResourceStorageType.LOCAL) {
+            return storageProperties.getLocal().getPath() + "/" + resourceMetadata.getKey();
+        }
+
+        return s3StorageClient.generatePresignedDownloadUrl(resourceMetadata.getKey());
+    }
+
+    @Override
+    @Transactional
+    public void deleteResource(Long resourceId, PlaygroundPrincipal principal) {
+        ResourceMetadata resourceMetadata = resourceMetadataRepository
+                .findById(resourceId)
+                .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+
+        SecurityUtil.canUserPerformActionStrict(
+                permissionService,
+                principal,
+                RESOURCE_NAME,
+                resourceMetadata,
+                PlaygroundResourceAction.DELETE,
+                resourceOwnerEnricher(resourceMetadata));
+
+        deleteBackingFile(resourceMetadata);
+        resourceMetadataRepository.delete(resourceMetadata);
+        log.debug("Resource {} deleted", resourceId);
+    }
+
+    @Override
+    @Transactional
+    public ResourceMetadata confirmAndLinkResource(
+            Long resourceId, String ownerEntityId, PlaygroundPrincipal principal) {
+        ResourceMetadata resourceMetadata = resourceMetadataRepository
+                .findByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
+                .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+
+        SecurityUtil.canUserPerformActionStrict(
+                permissionService,
+                principal,
+                RESOURCE_NAME,
+                resourceMetadata,
+                PlaygroundResourceAction.CONFIRM,
+                resourceOwnerEnricher(resourceMetadata));
+
+        if (resourceMetadata.getStorageType() == ResourceStorageType.REMOTE) {
+            s3StorageClient.objectExists(resourceMetadata.getKey());
+        } else {
+            Path filePath = Path.of(storageProperties.getLocal().getPath(), resourceMetadata.getKey());
+            if (!Files.exists(filePath)) {
+                throw new ResourceNotFoundException(RESOURCE_NAME, "key", resourceMetadata.getKey());
+            }
+        }
+
+        resourceMetadata.setResourceStatus(ResourceStatus.PERMANENT);
+        resourceMetadata.setOwnerEntityId(ownerEntityId);
+        return resourceMetadataRepository.save(resourceMetadata);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<ResourceMetadata> getResourcesByOwner(
+            ResourceOwnerType ownerType, String ownerEntityId, Scrollable scrollable) {
+        return resourceMetadataRepository.findByOwnerTypeAndOwnerEntityIdAndResourceStatus(
+                ownerType,
+                ownerEntityId,
+                ResourceStatus.PERMANENT,
+                scrollable.position(),
+                scrollable.limit(),
+                scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<ResourceMetadata> getResourcesByOwners(
+            ResourceOwnerType ownerType, Collection<String> ownerEntityIds, Scrollable scrollable) {
+        return resourceMetadataRepository.findByOwnerTypeAndOwnerEntityIdInAndResourceStatus(
+                ownerType,
+                ownerEntityIds,
+                ResourceStatus.PERMANENT,
+                scrollable.position(),
+                scrollable.limit(),
+                scrollable.sort());
+    }
+
+    @Override
+    @Transactional
+    public int cleanupStaleResources(Instant threshold) {
+        ScrollPosition scrollPosition = ScrollPosition.keyset();
+        Limit limit = Limit.of(1_000);
+        Sort sort = Sort.by("id");
+        int numDeleted = 0;
+
+        Window<ResourceMetadata> batch = resourceMetadataRepository.findByResourceStatusAndCreatedDateBefore(
+                ResourceStatus.REQUESTED, threshold, scrollPosition, limit, sort);
+
+        while (!batch.isEmpty()) {
+            deleteBackingFiles(batch);
+            resourceMetadataRepository.deleteAll(batch);
+            numDeleted += batch.size();
+
+            if (!batch.hasNext()) {
+                break;
+            }
+            scrollPosition = batch.positionAt(batch.size() - 1);
+            batch = resourceMetadataRepository.findByResourceStatusAndCreatedDateBefore(
+                    ResourceStatus.REQUESTED, threshold, scrollPosition, limit, sort);
+        }
+
+        return numDeleted;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<ResourceMetadata> getGameMedia(
+            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        if (principal == null) {
+            principal = SecurityUtil.getAnonymousUser();
+        }
+
+        Specification<ResourceMetadata> baseSpec = (root, _, cb) -> cb.and(
+                cb.equal(root.get("ownerType"), ResourceOwnerType.GAME),
+                cb.equal(root.get("ownerEntityId"), gameId.toString()),
+                cb.equal(root.get("resourceStatus"), ResourceStatus.PERMANENT));
+
+        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+        PlanResourcesResult plan = permissionService.planResources(permPrincipal, RESOURCE_NAME, "read");
+        QueryPlanResult<ResourceMetadata> result = JpaQueryPlanAdapter.toSpecification(plan, RESOURCE_ATTR_MAP);
+
+        Specification<ResourceMetadata> finalSpec =
+                switch (result) {
+                    case QueryPlanResult.AlwaysDenied<?> _ -> null;
+                    case QueryPlanResult.AlwaysAllowed<?> _ -> baseSpec;
+                    case QueryPlanResult.Conditional<ResourceMetadata> c -> baseSpec.and(c.specification());
+                };
+
+        if (finalSpec == null) {
+            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
+        }
+
+        return resourceMetadataRepository.findBy(
+                finalSpec,
+                q -> q.sortBy(scrollable.sort()).limit(scrollable.limit().max()).scroll(scrollable.position()));
+    }
+
+    private static ResourceAttributeEnricher resourceOwnerEnricher(ResourceMetadata resourceMetadata) {
+        return () -> Map.of("owner", PermissionAttribute.stringValue(resourceMetadata.getCreatedBy()));
+    }
+
+    private void deleteBackingFiles(Iterable<ResourceMetadata> resources) {
+        List<String> s3Keys = new ArrayList<>();
+
+        for (ResourceMetadata resource : resources) {
+            switch (resource.getStorageType()) {
+                case REMOTE -> s3Keys.add(resource.getKey());
+                case LOCAL -> deleteLocalFile(resource.getKey());
+            }
+        }
+
+        if (!s3Keys.isEmpty()) {
+            s3StorageClient.deleteObjects(s3Keys);
+        }
+    }
+
+    private void deleteBackingFile(ResourceMetadata resource) {
+        switch (resource.getStorageType()) {
+            case REMOTE -> s3StorageClient.deleteObject(resource.getKey());
+            case LOCAL -> deleteLocalFile(resource.getKey());
+        }
+    }
+
+    private void deleteLocalFile(String key) {
+        try {
+            Files.deleteIfExists(Path.of(storageProperties.getLocal().getPath(), key));
+        } catch (IOException e) {
+            log.warn("Failed to delete local file: {}", key, e);
+        }
+    }
+}

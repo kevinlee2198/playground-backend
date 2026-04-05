@@ -1,16 +1,16 @@
 package com.wilton.playground.core.service;
 
-import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;

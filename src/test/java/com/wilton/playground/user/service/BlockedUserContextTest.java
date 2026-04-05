@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.repository.UserBlockRepository;
@@ -34,7 +35,7 @@ class BlockedUserContextTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        blockedUserContext = new BlockedUserContext(PRINCIPAL_ID, userBlockRepository);
+        blockedUserContext = new BlockedUserContextImpl(PRINCIPAL_ID, userBlockRepository);
     }
 
     private UserBlock userBlock(String blockerId, String blockedId) {

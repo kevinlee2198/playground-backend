@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.exception;
 
-import com.wilton.playground.common.notification.ChatRoomRole;
+import com.wilton.playground.common.shared.ChatRoomRole;
 
 public class InvalidRoleTransitionException extends RuntimeException {
 

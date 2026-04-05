@@ -1,10 +1,9 @@
 package com.wilton.playground.configuration.graphql;
 
-import com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.repository.UserBlockRepository;
-import com.wilton.playground.user.service.BlockedUserContext;
+import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -32,7 +31,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
 
     private final JwtDecoder jwtDecoder;
     private final PlaygroundPrincipalJwtAuthenticationConverter converter;
-    private final UserBlockRepository userBlockRepository;
+    private final BlockedUserContext.Factory blockedUserContextFactory;
     private final WebSocketSessionRegistry registry;
     private final WebSocketExpiryScheduler expiryScheduler;
 
@@ -40,12 +39,12 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
     public AuthenticationGraphQlInterceptor(
             JwtDecoder jwtDecoder,
             PlaygroundPrincipalJwtAuthenticationConverter converter,
-            UserBlockRepository userBlockRepository,
+            BlockedUserContext.Factory blockedUserContextFactory,
             WebSocketSessionRegistry registry,
             WebSocketExpiryScheduler expiryScheduler) {
         this.jwtDecoder = jwtDecoder;
         this.converter = converter;
-        this.userBlockRepository = userBlockRepository;
+        this.blockedUserContextFactory = blockedUserContextFactory;
         this.registry = registry;
         this.expiryScheduler = expiryScheduler;
     }
@@ -83,7 +82,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
     private void putPrincipalInContext(WebGraphQlRequest request, PlaygroundPrincipal principal) {
         request.configureExecutionInput((_, builder) -> builder.graphQLContext(ctx -> {
                     ctx.put(PRINCIPAL_KEY, principal);
-                    ctx.put(BLOCKED_CONTEXT_KEY, new BlockedUserContext(principal.id(), userBlockRepository));
+                    ctx.put(BLOCKED_CONTEXT_KEY, blockedUserContextFactory.create(principal.id()));
                 })
                 .build());
     }

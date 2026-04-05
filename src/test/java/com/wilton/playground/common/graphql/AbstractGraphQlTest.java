@@ -4,18 +4,21 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.security.PlaygroundPrincipalJwtAuthenticationConverter;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.configuration.api.exception.GraphQLExceptionAdvice;
 import com.wilton.playground.configuration.graphql.GraphQLConfig;
 import com.wilton.playground.configuration.graphql.ResultUnionTypeResolverConfiguration;
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.repository.UserBlockRepository;
+import com.wilton.playground.user.service.BlockedUserContextImpl;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Limit;
@@ -45,6 +48,15 @@ public abstract class AbstractGraphQlTest {
 
     @MockitoBean
     protected UserBlockRepository userBlockRepository;
+
+    @MockitoBean
+    private BlockedUserContext.Factory blockedUserContextFactory;
+
+    @BeforeEach
+    void setUpBlockedUserContextFactory() {
+        when(blockedUserContextFactory.create(any(String.class)))
+                .thenAnswer(invocation -> new BlockedUserContextImpl(invocation.getArgument(0), userBlockRepository));
+    }
 
     @AfterEach
     void clearSecurityContext() {
@@ -79,7 +91,7 @@ public abstract class AbstractGraphQlTest {
 
     /**
      * Stubs the userBlockRepository to indicate that the principal has blocked the given user
-     * (or vice-versa), so that {@link com.wilton.playground.user.service.BlockedUserContext}
+     * (or vice-versa), so that {@link com.wilton.playground.common.security.BlockedUserContext}
      * reports the user as blocked.
      */
     protected void stubBlockedUser(String principalId, String blockedUserId) {

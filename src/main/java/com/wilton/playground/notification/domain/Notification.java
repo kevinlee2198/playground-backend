@@ -1,7 +1,6 @@
 package com.wilton.playground.notification.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.common.notification.NotificationTemplate;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

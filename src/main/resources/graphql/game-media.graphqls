@@ -363,16 +363,23 @@ union LivestreamHeartbeatResult =
   | GameMediaNotFoundError
 
 # ============================================================================
-# Confirm Upload Override
+# Confirm Game Media Upload
 #
-# When the upload context is gameMedia, confirmUpload returns the GameMedia
-# wrapper instead of a bare Resource. This extends the existing
-# ConfirmUploadResult union.
+# Phase 2 of the upload flow specifically for game media.
+# After the client uploads the file to S3, call confirmGameMediaUpload
+# to transition the resource from REQUESTED to PERMANENT and create
+# the GameMedia record.
 # ============================================================================
+
+input ConfirmGameMediaUploadInput {
+  resourceId: ID!
+}
 
 type ConfirmGameMediaUploadResponse {
   gameMedia: GameMedia!
 }
+
+union ConfirmGameMediaUploadResult = ConfirmGameMediaUploadResponse | ResourceNotFoundError | GameNotFoundError
 
 # ============================================================================
 # Error Types

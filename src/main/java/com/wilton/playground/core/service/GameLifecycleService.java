@@ -1,7 +1,7 @@
 package com.wilton.playground.core.service;
 
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 
 public interface GameLifecycleService {

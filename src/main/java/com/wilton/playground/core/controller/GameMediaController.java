@@ -1,18 +1,15 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.DuplicateMediaError;
-import com.wilton.playground.common.controller.dto.error.GameMediaNotFoundError;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
-import com.wilton.playground.common.controller.dto.error.GameNotInProgressError;
-import com.wilton.playground.common.controller.dto.error.RateLimitedError;
-import com.wilton.playground.common.controller.dto.error.UrlResolutionError;
-import com.wilton.playground.common.core.MediaSource;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.file.service.ResourceService;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.AddGameMediaLinkInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameMediaLinkResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.ConfirmGameMediaUploadInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.ConfirmGameMediaUploadResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.DeleteGameMediaInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.DeleteGameMediaResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.EndLivestreamInputGraphQLDto;
@@ -27,7 +24,13 @@ import com.wilton.playground.core.controller.dto.StartLivestreamInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartLivestreamResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateLivestreamInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateLivestreamResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.error.DuplicateMediaError;
+import com.wilton.playground.core.controller.dto.error.GameMediaNotFoundError;
+import com.wilton.playground.core.controller.dto.error.GameNotInProgressError;
+import com.wilton.playground.core.controller.dto.error.RateLimitedError;
+import com.wilton.playground.core.controller.dto.error.UrlResolutionError;
 import com.wilton.playground.core.domain.GameMedia;
+import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.dto.StartLivestreamRequest;
 import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
@@ -35,10 +38,11 @@ import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.core.service.exception.UrlResolutionException;
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
+import com.wilton.playground.resource.domain.ResourceMetadata;
+import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.HashMap;
 import java.util.List;
@@ -61,6 +65,7 @@ import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -280,6 +285,26 @@ public class GameMediaController {
                     conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new GameMediaNotFoundError(e.getMessage());
+        }
+    }
+
+    @Transactional
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object confirmGameMediaUpload(
+            @Argument ConfirmGameMediaUploadInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            ResourceMetadata resourceMetadata = resourceService.confirmUpload(input.resourceId(), principal);
+            Long gameId = Long.parseLong(resourceMetadata.getOwnerEntityId());
+            GameMedia gameMedia = gameMediaService.createGameMediaForUpload(resourceMetadata, gameId, principal);
+            return new ConfirmGameMediaUploadResponseGraphQLDto(
+                    conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
+        } catch (ResourceNotFoundException e) {
+            if ("game".equals(e.getResourceName())) {
+                return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+            }
+            return new ResourceNotFoundError(e.getMessage());
         }
     }
 

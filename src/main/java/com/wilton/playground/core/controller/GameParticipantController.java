@@ -2,14 +2,11 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
-import com.wilton.playground.common.controller.dto.error.InvalidParticipantTypeError;
-import com.wilton.playground.common.controller.dto.error.ParticipantNotFoundError;
-import com.wilton.playground.common.controller.dto.error.PlayerNotFoundError;
-import com.wilton.playground.common.controller.dto.error.TeamInstanceNotFoundError;
-import com.wilton.playground.common.core.ParticipationType;
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.AddGameParticipantInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantsInputGraphQLDto;
@@ -35,6 +32,10 @@ import com.wilton.playground.core.controller.dto.UpdateGameParticipantInputGraph
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.error.InvalidParticipantTypeError;
+import com.wilton.playground.core.controller.dto.error.ParticipantNotFoundError;
+import com.wilton.playground.core.controller.dto.error.PlayerNotFoundError;
+import com.wilton.playground.core.controller.dto.error.TeamInstanceNotFoundError;
 import com.wilton.playground.core.controller.dto.sport.baseball.BaseballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.football.FootballParticipantMetadataGraphQLDto;
@@ -43,6 +44,7 @@ import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantM
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.BaseballTeamMetadata;
@@ -64,8 +66,6 @@ import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;

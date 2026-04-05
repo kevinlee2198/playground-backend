@@ -1,7 +1,7 @@
 package com.wilton.playground.core.domain;
 
-import com.wilton.playground.common.core.GameRole;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

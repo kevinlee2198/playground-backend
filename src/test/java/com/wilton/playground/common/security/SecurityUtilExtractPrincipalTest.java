@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -14,6 +13,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -26,7 +27,7 @@ class SecurityUtilExtractPrincipalTest {
     private JwtDecoder jwtDecoder;
 
     @Mock
-    private PlaygroundPrincipalJwtAuthenticationConverter converter;
+    private Converter<Jwt, AbstractAuthenticationToken> converter;
 
     @BeforeEach
     void setUp() {

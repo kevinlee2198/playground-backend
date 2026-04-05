@@ -3,10 +3,10 @@ package com.wilton.playground.core.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.common.core.MediaSource;
-import com.wilton.playground.common.core.MediaType;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.core.domain.GameMedia;
+import com.wilton.playground.core.domain.MediaSource;
+import com.wilton.playground.core.domain.MediaType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import java.time.Instant;

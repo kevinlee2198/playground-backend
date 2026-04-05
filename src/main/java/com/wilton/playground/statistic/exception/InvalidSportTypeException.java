@@ -1,6 +1,6 @@
 package com.wilton.playground.statistic.exception;
 
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.shared.SportType;
 
 public class InvalidSportTypeException extends RuntimeException {
     private final SportType expectedSportType;

@@ -1,6 +1,6 @@
 package com.wilton.playground.user.controller;
 
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserPreferencesInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserPreferencesResponseGraphQLDto;

@@ -1,7 +1,7 @@
 package com.wilton.playground.user.domain;
 
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.common.shared.SportType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;

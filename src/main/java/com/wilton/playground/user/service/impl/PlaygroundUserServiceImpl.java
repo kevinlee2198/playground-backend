@@ -8,11 +8,11 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
 import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
 import com.wilton.playground.common.repository.keyset.KeysetWindows;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import com.wilton.playground.user.service.BlockedUserContext;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import com.wilton.playground.user.service.dto.UserSearchResult;
@@ -28,6 +28,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -129,11 +130,19 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
         return playgroundUserRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
+    @Transactional(readOnly = true)
     @Override
     public Window<PlaygroundUser> getUsersFromPlayerIds(
             Collection<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return playgroundUserRepository.findByPlayer_IdIn(
-                playerIds, scrollable.position(), scrollable.limit(), scrollable.sort());
+        if (playerIds.isEmpty()) {
+            return Window.from(List.of(), ignored -> ScrollPosition.keyset(), false);
+        }
+        List<String> userIds = playgroundUserRepository.findUserIdsByPlayerIds(playerIds);
+        if (userIds.isEmpty()) {
+            return Window.from(List.of(), ignored -> ScrollPosition.keyset(), false);
+        }
+        return playgroundUserRepository.findByIdIn(
+                userIds, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override

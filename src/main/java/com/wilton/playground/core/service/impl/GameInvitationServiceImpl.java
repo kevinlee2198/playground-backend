@@ -3,21 +3,20 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
 
-import com.wilton.playground.common.core.GameInvitationStatus;
-import com.wilton.playground.common.core.GameStatus;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.AlreadyInvitedException;
-import com.wilton.playground.common.exception.AlreadyParticipantException;
-import com.wilton.playground.common.exception.GameCompleteException;
-import com.wilton.playground.common.exception.InvalidInvitationStatusException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.UserBlockedException;
-import com.wilton.playground.common.notification.NotificationTemplate;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
+import com.wilton.playground.core.domain.GameInvitationStatus;
+import com.wilton.playground.core.exception.AlreadyInvitedException;
+import com.wilton.playground.core.exception.AlreadyParticipantException;
+import com.wilton.playground.core.exception.GameCompleteException;
+import com.wilton.playground.core.exception.InvalidInvitationStatusException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameInvitationService;
@@ -25,9 +24,8 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult.SendGameInvitationItemServiceResult;
-import com.wilton.playground.notification.service.NotificationPublisher;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
+import com.wilton.playground.user.exception.UserBlockedException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
@@ -41,6 +39,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,7 +59,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final FollowService followService;
-    private final NotificationPublisher notificationPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
     public GameInvitationServiceImpl(
@@ -71,7 +70,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             GameOwnershipResolver gameOwnershipResolver,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             FollowService followService,
-            NotificationPublisher notificationPublisher) {
+            ApplicationEventPublisher applicationEventPublisher) {
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -79,7 +78,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.followService = followService;
-        this.notificationPublisher = notificationPublisher;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Override
@@ -195,14 +194,8 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     }
 
     private void sendInvitationNotification(GameInvitation invitation, PlaygroundPrincipal principal) {
-        notificationPublisher.publish(CreateNotificationRequest.builder()
-                .recipientId(invitation.getInvitee().getId())
-                .template(NotificationTemplate.GAME_INVITATION_RECEIVED)
-                .tokenMap(Map.of(
-                        "gameId", invitation.getGame().getId(),
-                        "inviterId", principal.id(),
-                        "invitationId", invitation.getId()))
-                .build());
+        applicationEventPublisher.publishEvent(new GameInvitationNotificationEvent(
+                invitation.getInvitee().getId(), invitation.getGame().getId(), principal.id(), invitation.getId()));
     }
 
     @Override

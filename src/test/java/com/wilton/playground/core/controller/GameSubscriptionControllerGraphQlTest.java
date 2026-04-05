@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -15,7 +16,6 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.statistic.service.BasketballBoxScoreService;
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;

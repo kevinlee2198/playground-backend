@@ -1,7 +1,9 @@
 package com.wilton.playground.notification.service;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.notification.ChatRoomRole;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
@@ -9,8 +11,6 @@ import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;

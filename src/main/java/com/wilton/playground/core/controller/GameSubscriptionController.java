@@ -1,13 +1,13 @@
 package com.wilton.playground.core.controller;
 
-import com.wilton.playground.common.core.ParticipationType;
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.BoxScoreSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
@@ -15,14 +15,11 @@ import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGra
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.statistic.controller.dto.BasketballBoxScoreGraphQLDto;
-import com.wilton.playground.statistic.service.BasketballBoxScoreService;
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.service.BlockedUserContext;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +43,6 @@ public class GameSubscriptionController {
     private final GameEventPublisher gameEventPublisher;
     private final GameService gameService;
     private final GameParticipantService gameParticipantService;
-    private final BasketballBoxScoreService basketballBoxScoreService;
     private final ConversionService conversionService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
@@ -55,13 +51,11 @@ public class GameSubscriptionController {
             GameEventPublisher gameEventPublisher,
             GameService gameService,
             GameParticipantService gameParticipantService,
-            BasketballBoxScoreService basketballBoxScoreService,
             ConversionService conversionService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameEventPublisher = gameEventPublisher;
         this.gameService = gameService;
         this.gameParticipantService = gameParticipantService;
-        this.basketballBoxScoreService = basketballBoxScoreService;
         this.conversionService = conversionService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
@@ -123,21 +117,6 @@ public class GameSubscriptionController {
         TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
         dto.setSportType(getSportType(event.gameId(), principal));
         return dto;
-    }
-
-    @SchemaMapping(typeName = "BoxScoreSavedEvent", field = "basketballBoxScores")
-    public List<BasketballBoxScoreGraphQLDto> basketballBoxScores(
-            BoxScoreSavedEventGraphQLDto event,
-            @ContextValue PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        var scrollable = Scrollable.ofSize(event.boxScoreIds().size());
-        return basketballBoxScoreService
-                .getBoxScores(Set.of(event.gameId()), Set.of(), scrollable, principal, blockedUserContext)
-                .getContent()
-                .stream()
-                .filter(bs -> event.boxScoreIds().contains(bs.getId()))
-                .map(bs -> conversionService.convert(bs, BasketballBoxScoreGraphQLDto.class))
-                .toList();
     }
 
     private Object resolveParticipant(

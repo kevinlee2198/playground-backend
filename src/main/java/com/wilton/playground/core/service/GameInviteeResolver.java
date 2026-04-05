@@ -1,6 +1,6 @@
 package com.wilton.playground.core.service;
 
-import com.wilton.playground.common.core.GameInvitationStatus;
+import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;

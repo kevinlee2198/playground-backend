@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
@@ -13,8 +14,10 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
+import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
+import com.wilton.playground.user.service.FollowService;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -32,6 +35,12 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    private FollowService followService;
+
+    @MockitoBean
+    private ChatRoomMemberRepository chatRoomMemberRepository;
 
     // =========================================================================
     // Query: chatRoom
@@ -444,8 +453,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
         UpdateChatRoomMemberRoleResult result = new UpdateChatRoomMemberRoleResult(member, null);
 
-        when(chatRoomService.updateChatRoomMemberRole(
-                        eq(1L), eq("user-2"), eq(com.wilton.playground.common.notification.ChatRoomRole.ADMIN), any()))
+        when(chatRoomService.updateChatRoomMemberRole(eq(1L), eq("user-2"), eq(ChatRoomRole.ADMIN), any()))
                 .thenReturn(result);
         when(conversionService.convert(eq(member), eq(ChatRoomMemberGraphQLDto.class)))
                 .thenReturn(memberDto);

@@ -1,7 +1,8 @@
 package com.wilton.playground.user.service;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;

@@ -1,9 +1,7 @@
 package com.wilton.playground.core.domain;
 
-import com.wilton.playground.common.core.MediaSource;
-import com.wilton.playground.common.core.MediaType;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.common.file.domain.ResourceMetadata;
+import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

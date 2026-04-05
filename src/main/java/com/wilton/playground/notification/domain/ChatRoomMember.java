@@ -1,7 +1,7 @@
 package com.wilton.playground.notification.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.common.notification.ChatRoomRole;
+import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

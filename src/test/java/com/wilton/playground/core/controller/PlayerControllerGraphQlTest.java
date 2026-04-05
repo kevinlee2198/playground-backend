@@ -9,6 +9,8 @@ import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.UpdatePlayerRequest;
+import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.UserPreferencesService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -19,6 +21,12 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private PlayerService playerService;
+
+    @MockitoBean
+    private PlaygroundUserService playgroundUserService;
+
+    @MockitoBean
+    private UserPreferencesService userPreferencesService;
 
     @MockitoBean
     private ConversionService conversionService;

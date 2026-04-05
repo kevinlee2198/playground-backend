@@ -4,13 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.wilton.playground.common.core.GameStatus;
-import com.wilton.playground.common.core.GameVisibility;
-import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.StatEntryMode;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 

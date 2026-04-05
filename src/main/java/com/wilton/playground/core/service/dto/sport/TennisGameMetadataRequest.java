@@ -1,6 +1,6 @@
 package com.wilton.playground.core.service.dto.sport;
 
-import com.wilton.playground.common.core.ParticipationType;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import java.util.Optional;
 

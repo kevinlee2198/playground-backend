@@ -2,8 +2,8 @@ package com.wilton.playground.user.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.core.SportType;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.user.domain.UserPreferences;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;

@@ -3,8 +3,8 @@ package com.wilton.playground.integration;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.core.MediaSource;
-import com.wilton.playground.common.core.MediaType;
+import com.wilton.playground.core.domain.MediaSource;
+import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import org.junit.jupiter.api.BeforeEach;

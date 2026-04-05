@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.service.dto;
 
-import com.wilton.playground.common.notification.NotificationTemplate;
+import com.wilton.playground.notification.domain.NotificationTemplate;
 import java.util.Map;
 
 public class CreateNotificationRequest {

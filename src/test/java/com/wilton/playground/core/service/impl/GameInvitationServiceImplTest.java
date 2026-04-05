@@ -8,34 +8,33 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.core.GameInvitationStatus;
-import com.wilton.playground.common.core.GameStatus;
-import com.wilton.playground.common.core.GameVisibility;
-import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.StatEntryMode;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.AlreadyInvitedException;
-import com.wilton.playground.common.exception.AlreadyParticipantException;
-import com.wilton.playground.common.exception.GameCompleteException;
-import com.wilton.playground.common.exception.InvalidInvitationStatusException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.UserBlockedException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
+import com.wilton.playground.core.domain.GameInvitationStatus;
+import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.exception.AlreadyInvitedException;
+import com.wilton.playground.core.exception.AlreadyParticipantException;
+import com.wilton.playground.core.exception.GameCompleteException;
+import com.wilton.playground.core.exception.InvalidInvitationStatusException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
-import com.wilton.playground.notification.service.NotificationPublisher;
-import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.exception.UserBlockedException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
@@ -49,6 +48,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -79,7 +79,7 @@ class GameInvitationServiceImplTest {
     private FollowService followService;
 
     @Mock
-    private NotificationPublisher notificationPublisher;
+    private ApplicationEventPublisher applicationEventPublisher;
 
     @BeforeEach
     void setUp() {
@@ -92,7 +92,7 @@ class GameInvitationServiceImplTest {
                 gameOwnershipResolver,
                 gameParticipantUserIdResolver,
                 followService,
-                notificationPublisher);
+                applicationEventPublisher);
     }
 
     @Nested
@@ -133,7 +133,7 @@ class GameInvitationServiceImplTest {
             assertThat(result).isNotNull();
             assertThat(result.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
             verify(gameInvitationRepository).save(any(GameInvitation.class));
-            verify(notificationPublisher).publish(any(CreateNotificationRequest.class));
+            verify(applicationEventPublisher).publishEvent(any(GameInvitationNotificationEvent.class));
         }
 
         @Test
@@ -372,7 +372,7 @@ class GameInvitationServiceImplTest {
             assertThat(existingCancelled.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
             assertThat(existingCancelled.getAcceptedDate()).isNull();
             verify(gameInvitationRepository).save(existingCancelled);
-            verify(notificationPublisher).publish(any(CreateNotificationRequest.class));
+            verify(applicationEventPublisher).publishEvent(any(GameInvitationNotificationEvent.class));
         }
 
         @Test
@@ -406,7 +406,7 @@ class GameInvitationServiceImplTest {
             assertThat(existingAccepted.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
             assertThat(existingAccepted.getAcceptedDate()).isNull();
             verify(gameInvitationRepository).save(existingAccepted);
-            verify(notificationPublisher).publish(any(CreateNotificationRequest.class));
+            verify(applicationEventPublisher).publishEvent(any(GameInvitationNotificationEvent.class));
         }
     }
 

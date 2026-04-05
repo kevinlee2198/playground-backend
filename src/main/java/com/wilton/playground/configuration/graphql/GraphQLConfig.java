@@ -1,8 +1,5 @@
 package com.wilton.playground.configuration.graphql;
 
-import com.wilton.playground.common.core.MediaType;
-import com.wilton.playground.common.file.controller.dto.FileResourceGraphQLDto;
-import com.wilton.playground.common.file.controller.dto.ImageResourceGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
@@ -27,6 +24,7 @@ import com.wilton.playground.core.controller.dto.sport.tennis.TennisGameMetadata
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballParticipantMetadataGraphQLDto;
+import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
@@ -41,6 +39,8 @@ import com.wilton.playground.notification.controller.dto.event.ChatMessageSentEv
 import com.wilton.playground.notification.controller.dto.event.ChatMessageUpdatedEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberAddedEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberRemovedEventGraphQLDto;
+import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
+import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import graphql.schema.GraphQLScalarType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

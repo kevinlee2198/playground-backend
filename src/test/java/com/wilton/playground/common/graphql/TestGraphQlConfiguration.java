@@ -1,8 +1,7 @@
 package com.wilton.playground.common.graphql;
 
-import com.wilton.playground.user.PlaygroundPrincipal;
-import com.wilton.playground.user.repository.UserBlockRepository;
-import com.wilton.playground.user.service.BlockedUserContext;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.graphql.ExecutionGraphQlService;
@@ -14,7 +13,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 public class TestGraphQlConfiguration {
 
     @Bean
-    public WebGraphQlTester webGraphQlTester(ExecutionGraphQlService service, UserBlockRepository userBlockRepository) {
+    public WebGraphQlTester webGraphQlTester(
+            ExecutionGraphQlService service, BlockedUserContext.Factory blockedUserContextFactory) {
         WebGraphQlHandler handler = WebGraphQlHandler.builder(service)
                 .interceptor((request, chain) -> {
                     var authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -22,9 +22,7 @@ public class TestGraphQlConfiguration {
                             && authentication.getPrincipal() instanceof PlaygroundPrincipal principal) {
                         request.configureExecutionInput((executionInput, builder) -> builder.graphQLContext(ctx -> {
                                     ctx.put("principal", principal);
-                                    ctx.put(
-                                            "blockedUserContext",
-                                            new BlockedUserContext(principal.id(), userBlockRepository));
+                                    ctx.put("blockedUserContext", blockedUserContextFactory.create(principal.id()));
                                 })
                                 .build());
                     }

@@ -1,18 +1,12 @@
 package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.CannotRemoveOwnerError;
-import com.wilton.playground.common.controller.dto.error.ChatRoomNotFoundError;
-import com.wilton.playground.common.controller.dto.error.DirectMessageNotAllowedError;
-import com.wilton.playground.common.controller.dto.error.EmptyChatRoomError;
-import com.wilton.playground.common.controller.dto.error.InsufficientRoleError;
-import com.wilton.playground.common.controller.dto.error.InvalidRoleTransitionError;
-import com.wilton.playground.common.controller.dto.error.MutualFollowRequiredError;
-import com.wilton.playground.common.controller.dto.error.OwnerCannotLeaveError;
 import com.wilton.playground.common.controller.dto.error.UserBlockedError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMemberInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMemberResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
@@ -22,6 +16,7 @@ import com.wilton.playground.notification.controller.dto.CreateDirectMessageInpu
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateGroupChatInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateGroupChatResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeaveChatRoomInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeaveChatRoomResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.RemoveChatRoomMemberInputGraphQLDto;
@@ -30,20 +25,29 @@ import com.wilton.playground.notification.controller.dto.RenameChatRoomInputGrap
 import com.wilton.playground.notification.controller.dto.RenameChatRoomResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.UpdateChatRoomMemberRoleInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.UpdateChatRoomMemberRoleResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.error.CannotRemoveOwnerError;
+import com.wilton.playground.notification.controller.dto.error.ChatRoomNotFoundError;
+import com.wilton.playground.notification.controller.dto.error.DirectMessageNotAllowedError;
+import com.wilton.playground.notification.controller.dto.error.EmptyChatRoomError;
+import com.wilton.playground.notification.controller.dto.error.InsufficientRoleError;
+import com.wilton.playground.notification.controller.dto.error.InvalidRoleTransitionError;
+import com.wilton.playground.notification.controller.dto.error.OwnerCannotLeaveError;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
 import com.wilton.playground.notification.exception.InvalidRoleTransitionException;
 import com.wilton.playground.notification.exception.OwnerCannotLeaveException;
+import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
-import com.wilton.playground.user.PlaygroundPrincipal;
+import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
-import com.wilton.playground.user.service.BlockedUserContext;
+import com.wilton.playground.user.service.FollowService;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -72,11 +76,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class ChatRoomController {
     private final ChatRoomService chatRoomService;
     private final ConversionService conversionService;
+    private final FollowService followService;
+    private final ChatRoomMemberRepository chatRoomMemberRepository;
 
     @Autowired
-    public ChatRoomController(ChatRoomService chatRoomService, ConversionService conversionService) {
+    public ChatRoomController(
+            ChatRoomService chatRoomService,
+            ConversionService conversionService,
+            FollowService followService,
+            ChatRoomMemberRepository chatRoomMemberRepository) {
         this.chatRoomService = chatRoomService;
         this.conversionService = conversionService;
+        this.followService = followService;
+        this.chatRoomMemberRepository = chatRoomMemberRepository;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -148,7 +160,7 @@ public class ChatRoomController {
         Map<Long, List<ChatMessageGraphQLDto>> chatMessageByChatRoom = new HashMap<>();
         for (ChatMessageGraphQLDto chatMessageGraphQLDto : chatMessages) {
             chatMessageByChatRoom
-                    .computeIfAbsent(chatMessageGraphQLDto.getChatRoomId(), chatRoomId -> new ArrayList<>())
+                    .computeIfAbsent(chatMessageGraphQLDto.getChatRoomId(), _ -> new ArrayList<>())
                     .add(chatMessageGraphQLDto);
         }
 
@@ -310,5 +322,58 @@ public class ChatRoomController {
         } catch (AccessDeniedException e) {
             return new InsufficientRoleError(e.getMessage());
         }
+    }
+
+    @BatchMapping(typeName = "DirectMessageChatRoom", field = "canMessage")
+    public Map<DirectMessageChatRoomGraphQLDto, Boolean> canMessage(
+            List<DirectMessageChatRoomGraphQLDto> chatRooms, @ContextValue PlaygroundPrincipal principal) {
+        // Phase 1: Resolve the "other user" for each DM room
+        Map<DirectMessageChatRoomGraphQLDto, String> roomToOtherUser = new HashMap<>();
+        Set<Long> roomIdsNeedingMembers = new HashSet<>();
+
+        for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
+            Set<String> memberIds = room.getMemberUserIds();
+            if (memberIds != null && !memberIds.isEmpty()) {
+                String otherUserId = memberIds.stream()
+                        .filter(id -> !id.equals(principal.id()))
+                        .findFirst()
+                        .orElse(null);
+                roomToOtherUser.put(room, otherUserId);
+            } else {
+                roomIdsNeedingMembers.add(room.getId());
+            }
+        }
+
+        // Phase 2: Batch-load members for rooms that didn't have them populated
+        if (!roomIdsNeedingMembers.isEmpty()) {
+            Map<Long, List<ChatRoomMember>> membersByRoom =
+                    chatRoomMemberRepository.findByChatRoomIdIn(roomIdsNeedingMembers).stream()
+                            .collect(Collectors.groupingBy(m -> m.getChatRoom().getId()));
+            for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
+                if (roomIdsNeedingMembers.contains(room.getId())) {
+                    String otherUserId = membersByRoom.getOrDefault(room.getId(), List.of()).stream()
+                            .map(m -> m.getUser().getId())
+                            .filter(id -> !id.equals(principal.id()))
+                            .findFirst()
+                            .orElse(null);
+                    roomToOtherUser.put(room, otherUserId);
+                }
+            }
+        }
+
+        // Phase 3: Batch-check mutual follow status
+        Set<String> otherUserIds =
+                roomToOtherUser.values().stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> viewerFollows = followService.filterFollowing(principal.id(), otherUserIds);
+        Set<String> followViewer = followService.filterFollowers(principal.id(), otherUserIds);
+
+        Map<DirectMessageChatRoomGraphQLDto, Boolean> result = new HashMap<>();
+        for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
+            String otherUserId = roomToOtherUser.get(room);
+            boolean canMsg =
+                    otherUserId != null && viewerFollows.contains(otherUserId) && followViewer.contains(otherUserId);
+            result.put(room, canMsg);
+        }
+        return result;
     }
 }

@@ -1,6 +1,6 @@
 package com.wilton.playground.core.domain.sport;
 
-import com.wilton.playground.common.core.ParticipationType;
+import com.wilton.playground.core.domain.ParticipationType;
 import java.util.Optional;
 
 public enum VolleyballFormat {

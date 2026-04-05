@@ -1,8 +1,8 @@
 package com.wilton.playground.core.service.impl;
 
-import com.wilton.playground.common.core.MediaSource;
-import com.wilton.playground.common.core.MediaType;
-import com.wilton.playground.common.core.UrlResolutionErrorCode;
+import com.wilton.playground.core.domain.MediaSource;
+import com.wilton.playground.core.domain.MediaType;
+import com.wilton.playground.core.domain.UrlResolutionErrorCode;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.core.service.exception.UrlResolutionException;

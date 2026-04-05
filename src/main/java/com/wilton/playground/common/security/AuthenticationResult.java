@@ -1,6 +1,5 @@
 package com.wilton.playground.common.security;
 
-import com.wilton.playground.user.PlaygroundPrincipal;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 

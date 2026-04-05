@@ -1,10 +1,10 @@
 package com.wilton.playground.core.controller.converter;
 
 import com.wilton.playground.common.api.geo.converter.LocationInputGraphQlDtoToLocation;
-import com.wilton.playground.common.core.GameVisibility;
-import com.wilton.playground.common.core.SportType;
-import com.wilton.playground.common.core.StatEntryMode;
+import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
+import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;

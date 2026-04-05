@@ -1,6 +1,6 @@
 package com.wilton.playground.user.service.dto;
 
-import com.wilton.playground.common.core.SportType;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.user.domain.EmailDigestFrequency;
 import com.wilton.playground.user.domain.MeasurementUnit;
 import com.wilton.playground.user.domain.ProfileVisibility;
