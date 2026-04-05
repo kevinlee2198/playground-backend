@@ -125,7 +125,7 @@ public class ChatMessageController {
         for (T chatMessageGraphQLDto : chatMessages) {
             if (chatMessageGraphQLDto.getReplyToId() != null) {
                 chatMessageByReplyToId
-                        .computeIfAbsent(chatMessageGraphQLDto.getReplyToId(), chatRoomId -> new ArrayList<>())
+                        .computeIfAbsent(chatMessageGraphQLDto.getReplyToId(), _ -> new ArrayList<>())
                         .add(chatMessageGraphQLDto);
             }
         }

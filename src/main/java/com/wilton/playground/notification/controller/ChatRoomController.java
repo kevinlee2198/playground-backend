@@ -160,7 +160,7 @@ public class ChatRoomController {
         Map<Long, List<ChatMessageGraphQLDto>> chatMessageByChatRoom = new HashMap<>();
         for (ChatMessageGraphQLDto chatMessageGraphQLDto : chatMessages) {
             chatMessageByChatRoom
-                    .computeIfAbsent(chatMessageGraphQLDto.getChatRoomId(), chatRoomId -> new ArrayList<>())
+                    .computeIfAbsent(chatMessageGraphQLDto.getChatRoomId(), _ -> new ArrayList<>())
                     .add(chatMessageGraphQLDto);
         }
 

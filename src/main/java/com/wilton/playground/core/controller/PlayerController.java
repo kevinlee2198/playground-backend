@@ -106,13 +106,11 @@ public class PlayerController {
 
         Map<String, List<PlayerGraphQLDto>> playersByUserId = new HashMap<>();
         for (PlayerGraphQLDto player : players) {
+            response.put(player, null);
             if (player.userId() != null) {
                 playersByUserId
                         .computeIfAbsent(player.userId(), _ -> new ArrayList<>())
                         .add(player);
-                response.put(player, null);
-            } else {
-                response.put(player, null);
             }
         }
 
