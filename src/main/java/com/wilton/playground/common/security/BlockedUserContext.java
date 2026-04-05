@@ -23,4 +23,12 @@ public interface BlockedUserContext {
     static BlockedUserContext orEmpty(BlockedUserContext context) {
         return context != null ? context : empty();
     }
+
+    /**
+     * Factory for creating BlockedUserContext instances. Decouples consumers from the
+     * concrete implementation class.
+     */
+    interface Factory {
+        BlockedUserContext create(String principalId);
+    }
 }
