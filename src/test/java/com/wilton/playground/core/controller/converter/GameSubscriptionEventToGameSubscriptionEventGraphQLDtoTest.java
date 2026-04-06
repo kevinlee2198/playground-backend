@@ -2,7 +2,7 @@ package com.wilton.playground.core.controller.converter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.core.controller.dto.event.BoxScoreSavedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.BasketballStatsSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantRemovedEventGraphQLDto;
@@ -12,7 +12,7 @@ import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGrap
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.domain.ParticipationType;
-import com.wilton.playground.core.service.dto.event.BoxScoreSavedEvent;
+import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
@@ -93,10 +93,11 @@ class GameSubscriptionEventToGameSubscriptionEventGraphQLDtoTest {
     }
 
     @Test
-    void convertsBoxScoreSavedEvent() {
-        var event = new BoxScoreSavedEvent(1L, Instant.now(), List.of(100L, 200L));
+    void convertsBasketballStatsSavedEvent() {
+        var event = new BasketballStatsSavedEvent(1L, Instant.now(), List.of(100L, 200L));
         var result = converter.convert(event);
-        assertThat(result).isInstanceOf(BoxScoreSavedEventGraphQLDto.class);
-        assertThat(((BoxScoreSavedEventGraphQLDto) result).boxScoreIds()).containsExactly(100L, 200L);
+        assertThat(result).isInstanceOf(BasketballStatsSavedEventGraphQLDto.class);
+        assertThat(((BasketballStatsSavedEventGraphQLDto) result).statisticIds())
+                .containsExactly(100L, 200L);
     }
 }

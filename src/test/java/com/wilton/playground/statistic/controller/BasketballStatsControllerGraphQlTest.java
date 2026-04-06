@@ -1,0 +1,317 @@
+package com.wilton.playground.statistic.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.PlayerService;
+import com.wilton.playground.statistic.controller.dto.BasketballStatsGraphQLDto;
+import com.wilton.playground.statistic.domain.basketball.BasketballStats;
+import com.wilton.playground.statistic.service.BasketballStatsService;
+import com.wilton.playground.statistic.service.dto.BasketballStatsSaveRequest;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+@GraphQlTest(BasketballStatsController.class)
+class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
+
+    @MockitoBean
+    private BasketballStatsService basketballStatsService;
+
+    @MockitoBean
+    private PlayerService playerService;
+
+    @MockitoBean
+    private GameService gameService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
+
+    @MockitoBean
+    private ConversionService conversionService;
+
+    // =========================================================================
+    // Query: basketballStats
+    // =========================================================================
+
+    @Test
+    void basketballStats_returnsPaginatedResults() {
+        var principal = createPrincipal("user-1");
+        setAuthentication(principal);
+
+        BasketballStats stats = new BasketballStats();
+        stats.setId(1L);
+        stats.setPoints(25);
+        stats.setAssists(5);
+        stats.setTotalRebounds(10);
+
+        BasketballStatsGraphQLDto dto = new BasketballStatsGraphQLDto();
+        dto.setId(1L);
+        dto.setPoints(25);
+        dto.setAssists(5);
+        dto.setTotalRebounds(10);
+
+        Window<BasketballStats> window = Window.from(List.of(stats), ScrollPosition::offset, false);
+
+        when(basketballStatsService.getStats(any(), any(), any(), any(), any())).thenReturn(window);
+        when(conversionService.convert(stats, BasketballStatsGraphQLDto.class)).thenReturn(dto);
+
+        graphQlTester
+                .document("""
+                        query {
+                          basketballStats(
+                            input: { gameIds: [1] }
+                            sort: [{ field: POINTS, direction: DESC }]
+                            first: 10
+                          ) {
+                            edges {
+                              node {
+                                id
+                                points
+                                assists
+                                totalRebounds
+                              }
+                            }
+                            pageInfo {
+                              hasNextPage
+                              hasPreviousPage
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("basketballStats.edges[0].node.id")
+                .entity(String.class)
+                .isEqualTo("1")
+                .path("basketballStats.edges[0].node.points")
+                .entity(Integer.class)
+                .isEqualTo(25)
+                .path("basketballStats.edges[0].node.assists")
+                .entity(Integer.class)
+                .isEqualTo(5)
+                .path("basketballStats.edges[0].node.totalRebounds")
+                .entity(Integer.class)
+                .isEqualTo(10)
+                .path("basketballStats.pageInfo.hasNextPage")
+                .entity(Boolean.class)
+                .isEqualTo(false);
+    }
+
+    // =========================================================================
+    // Mutation: saveBasketballStats
+    // =========================================================================
+
+    @Test
+    void saveBasketballStats_returnsResponse() {
+        var principal = createPrincipal("user-2");
+        setAuthentication(principal);
+
+        BasketballStats stats = new BasketballStats();
+        stats.setId(10L);
+        stats.setPoints(25);
+
+        BasketballStatsGraphQLDto dto = new BasketballStatsGraphQLDto();
+        dto.setId(10L);
+        dto.setPoints(25);
+
+        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
+                .thenReturn(null);
+        when(basketballStatsService.saveStats(any(), eq(principal), any())).thenReturn(stats);
+        when(conversionService.convert(stats, BasketballStatsGraphQLDto.class)).thenReturn(dto);
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          saveBasketballStats(input: {
+                            gameId: 1
+                            playerId: 1
+                            twoPointersMade: 5
+                            twoPointersAttempted: 10
+                            threePointersMade: 3
+                            threePointersAttempted: 8
+                            freeThrowsMade: 4
+                            freeThrowsAttempted: 5
+                            offensiveRebounds: 3
+                            defensiveRebounds: 7
+                            assists: 5
+                            steals: 2
+                            blocks: 1
+                            turnovers: 3
+                            personalFouls: 2
+                          }) {
+                            ... on SaveBasketballStatsResponse {
+                              basketballStats {
+                                id
+                                points
+                              }
+                            }
+                            ... on GameNotFoundError {
+                              message
+                            }
+                            ... on InvalidSportTypeError {
+                              message
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("saveBasketballStats.basketballStats.id")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("saveBasketballStats.basketballStats.points")
+                .entity(Integer.class)
+                .isEqualTo(25);
+    }
+
+    @Test
+    void saveBasketballStats_returnsGameNotFoundError() {
+        var principal = createPrincipal("user-3");
+        setAuthentication(principal);
+
+        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
+                .thenReturn(null);
+        when(basketballStatsService.saveStats(any(), eq(principal), any()))
+                .thenThrow(new ResourceNotFoundException("game", "id", 99L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          saveBasketballStats(input: {
+                            gameId: 99
+                            playerId: 1
+                          }) {
+                            ... on GameNotFoundError {
+                              message
+                              gameId
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("saveBasketballStats.message")
+                .entity(String.class)
+                .matches(msg -> msg.contains("game"))
+                .path("saveBasketballStats.gameId")
+                .entity(String.class)
+                .isEqualTo("99");
+    }
+
+    // =========================================================================
+    // Mutation: saveBasketballStatsBulk
+    // =========================================================================
+
+    @Test
+    void saveBasketballStatsBulk_returnsResponse() {
+        var principal = createPrincipal("user-4");
+        setAuthentication(principal);
+
+        BasketballStats stats1 = new BasketballStats();
+        stats1.setId(20L);
+        stats1.setPoints(15);
+
+        BasketballStats stats2 = new BasketballStats();
+        stats2.setId(21L);
+        stats2.setPoints(30);
+
+        BasketballStatsGraphQLDto dto1 = new BasketballStatsGraphQLDto();
+        dto1.setId(20L);
+        dto1.setPoints(15);
+
+        BasketballStatsGraphQLDto dto2 = new BasketballStatsGraphQLDto();
+        dto2.setId(21L);
+        dto2.setPoints(30);
+
+        BasketballStatsSaveRequest saveRequest =
+                BasketballStatsSaveRequest.builder().playerId(1L).build();
+        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
+                .thenReturn(saveRequest);
+        when(basketballStatsService.saveStatsBulk(any(), eq(principal), any())).thenReturn(List.of(stats1, stats2));
+        when(conversionService.convert(stats1, BasketballStatsGraphQLDto.class)).thenReturn(dto1);
+        when(conversionService.convert(stats2, BasketballStatsGraphQLDto.class)).thenReturn(dto2);
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          saveBasketballStatsBulk(input: {
+                            gameId: 1
+                            stats: [
+                              { playerId: 1, twoPointersMade: 5, assists: 5 }
+                              { playerId: 2, twoPointersMade: 10, assists: 3 }
+                            ]
+                          }) {
+                            ... on SaveBasketballStatsBulkResponse {
+                              stats {
+                                id
+                                points
+                              }
+                            }
+                            ... on GameNotFoundError {
+                              message
+                            }
+                            ... on InvalidSportTypeError {
+                              message
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("saveBasketballStatsBulk.stats[0].id")
+                .entity(String.class)
+                .isEqualTo("20")
+                .path("saveBasketballStatsBulk.stats[0].points")
+                .entity(Integer.class)
+                .isEqualTo(15)
+                .path("saveBasketballStatsBulk.stats[1].id")
+                .entity(String.class)
+                .isEqualTo("21")
+                .path("saveBasketballStatsBulk.stats[1].points")
+                .entity(Integer.class)
+                .isEqualTo(30);
+    }
+
+    @Test
+    void saveBasketballStatsBulk_returnsGameNotFoundError() {
+        var principal = createPrincipal("user-5");
+        setAuthentication(principal);
+
+        BasketballStatsSaveRequest saveRequest =
+                BasketballStatsSaveRequest.builder().playerId(1L).build();
+        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
+                .thenReturn(saveRequest);
+        when(basketballStatsService.saveStatsBulk(any(), eq(principal), any()))
+                .thenThrow(new ResourceNotFoundException("game", "id", 99L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          saveBasketballStatsBulk(input: {
+                            gameId: 99
+                            stats: [
+                              { playerId: 1 }
+                            ]
+                          }) {
+                            ... on GameNotFoundError {
+                              message
+                              gameId
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("saveBasketballStatsBulk.message")
+                .entity(String.class)
+                .matches(msg -> msg.contains("game"))
+                .path("saveBasketballStatsBulk.gameId")
+                .entity(String.class)
+                .isEqualTo("99");
+    }
+}

@@ -300,12 +300,12 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    class SaveVolleyballStatistics {
+    class SaveVolleyballStats {
 
         private static final String USER_ID = "integ-vb-stats-save";
 
         @Test
-        void owner_canSaveStatistics_whenPlayerIsParticipant() {
+        void owner_canSaveStats_whenPlayerIsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
             String playerId = getPlayerIdForUser(tester);
@@ -316,7 +316,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
 
             tester.document("""
                             mutation {
-                              saveVolleyballStatistics(input: {
+                              saveVolleyballStats(input: {
                                 playerId: %s,
                                 gameId: %s,
                                 kills: 12,
@@ -331,8 +331,8 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                                 assists: 25
                               }) {
                                 __typename
-                                ... on SaveVolleyballStatisticsResponse {
-                                  volleyballStatistics {
+                                ... on SaveVolleyballStatsResponse {
+                                  volleyballStats {
                                     id
                                     kills
                                     attackErrors
@@ -348,31 +348,31 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(playerId, gameId))
                     .execute()
-                    .path("saveVolleyballStatistics.__typename")
+                    .path("saveVolleyballStats.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveVolleyballStatisticsResponse")
-                    .path("saveVolleyballStatistics.volleyballStatistics.kills")
+                    .isEqualTo("SaveVolleyballStatsResponse")
+                    .path("saveVolleyballStats.volleyballStats.kills")
                     .entity(Integer.class)
                     .isEqualTo(12)
-                    .path("saveVolleyballStatistics.volleyballStatistics.aces")
+                    .path("saveVolleyballStats.volleyballStats.aces")
                     .entity(Integer.class)
                     .isEqualTo(5)
-                    .path("saveVolleyballStatistics.volleyballStatistics.blocks")
+                    .path("saveVolleyballStats.volleyballStats.blocks")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveVolleyballStatistics.volleyballStatistics.digs")
+                    .path("saveVolleyballStats.volleyballStats.digs")
                     .entity(Integer.class)
                     .isEqualTo(18)
-                    .path("saveVolleyballStatistics.volleyballStatistics.assists")
+                    .path("saveVolleyballStats.volleyballStats.assists")
                     .entity(Integer.class)
                     .isEqualTo(25)
-                    .path("saveVolleyballStatistics.volleyballStatistics.points")
+                    .path("saveVolleyballStats.volleyballStats.points")
                     .entity(Integer.class)
                     .isEqualTo(21); // kills(12) + aces(5) + blocks(4) = 21
         }
 
         @Test
-        void saveStatistics_withoutParticipant_failsWithError() {
+        void saveStats_withoutParticipant_failsWithError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-participant");
 
             String playerId = getPlayerIdForUser(tester);
@@ -381,13 +381,13 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
 
             tester.document("""
                             mutation {
-                              saveVolleyballStatistics(input: {
+                              saveVolleyballStats(input: {
                                 playerId: %s,
                                 gameId: %s,
                                 kills: 5
                               }) {
-                                ... on SaveVolleyballStatisticsResponse {
-                                  volleyballStatistics { id }
+                                ... on SaveVolleyballStatsResponse {
+                                  volleyballStats { id }
                                 }
                               }
                             }
@@ -399,7 +399,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void saveStatistics_wrongSportType_returnsInvalidSportTypeError() {
+        void saveStats_wrongSportType_returnsInvalidSportTypeError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-wrong-sport");
 
             String playerId = getPlayerIdForUser(tester);
@@ -407,7 +407,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
 
             tester.document("""
                             mutation {
-                              saveVolleyballStatistics(input: {
+                              saveVolleyballStats(input: {
                                 playerId: %s,
                                 gameId: %s,
                                 kills: 5
@@ -420,19 +420,19 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(playerId, gameId))
                     .execute()
-                    .path("saveVolleyballStatistics.__typename")
+                    .path("saveVolleyballStats.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }
     }
 
     @Nested
-    class SaveVolleyballStatisticsBulk {
+    class SaveVolleyballStatsBulk {
 
         private static final String USER_ID = "integ-vb-stats-bulk";
 
         @Test
-        void owner_canSaveBulkStatistics_forMultiplePlayers() {
+        void owner_canSaveBulkStats_forMultiplePlayers() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
             HttpGraphQlTester tester2 = authenticatedTester(USER_ID + "-player2");
             provisionUser(tester2);
@@ -448,9 +448,9 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
 
             tester.document("""
                             mutation {
-                              saveVolleyballStatisticsBulk(input: {
+                              saveVolleyballStatsBulk(input: {
                                 gameId: %s,
-                                statistics: [
+                                stats: [
                                   {
                                     playerId: %s,
                                     kills: 10,
@@ -466,8 +466,8 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                                 ]
                               }) {
                                 __typename
-                                ... on SaveVolleyballStatisticsBulkResponse {
-                                  statistics {
+                                ... on SaveVolleyballStatsBulkResponse {
+                                  stats {
                                     id
                                     kills
                                     aces
@@ -479,22 +479,22 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(gameId, player1Id, player2Id))
                     .execute()
-                    .path("saveVolleyballStatisticsBulk.__typename")
+                    .path("saveVolleyballStatsBulk.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveVolleyballStatisticsBulkResponse")
-                    .path("saveVolleyballStatisticsBulk.statistics")
+                    .isEqualTo("SaveVolleyballStatsBulkResponse")
+                    .path("saveVolleyballStatsBulk.stats")
                     .entityList(Object.class)
                     .hasSize(2);
         }
     }
 
     @Nested
-    class QueryVolleyballStatistics {
+    class QueryVolleyballStats {
 
         private static final String USER_ID = "integ-vb-stats-query";
 
         @Test
-        void queryByGameId_returnsStatisticsForGame() {
+        void queryByGameId_returnsStatsForGame() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
             String playerId = getPlayerIdForUser(tester);
@@ -503,30 +503,30 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
             addPlayerToTeamInstance(tester, teamId, playerId);
             startGame(tester, gameId);
 
-            // Save statistics first
+            // Save stats first
             tester.document("""
                             mutation {
-                              saveVolleyballStatistics(input: {
+                              saveVolleyballStats(input: {
                                 playerId: %s,
                                 gameId: %s,
                                 kills: 7,
                                 aces: 2,
                                 blocks: 1
                               }) {
-                                ... on SaveVolleyballStatisticsResponse {
-                                  volleyballStatistics { id }
+                                ... on SaveVolleyballStatsResponse {
+                                  volleyballStats { id }
                                 }
                               }
                             }
                             """.formatted(playerId, gameId))
                     .execute()
-                    .path("saveVolleyballStatistics.volleyballStatistics.id")
+                    .path("saveVolleyballStats.volleyballStats.id")
                     .hasValue();
 
             // Query by gameId
             tester.document("""
                             query {
-                              volleyballStatistics(
+                              volleyballStats(
                                 input: { gameIds: [%s] },
                                 first: 10
                               ) {
@@ -543,19 +543,19 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(gameId))
                     .execute()
-                    .path("volleyballStatistics.edges")
+                    .path("volleyballStats.edges")
                     .entityList(Object.class)
                     .hasSize(1)
-                    .path("volleyballStatistics.edges[0].node.kills")
+                    .path("volleyballStats.edges[0].node.kills")
                     .entity(Integer.class)
                     .isEqualTo(7)
-                    .path("volleyballStatistics.edges[0].node.aces")
+                    .path("volleyballStats.edges[0].node.aces")
                     .entity(Integer.class)
                     .isEqualTo(2)
-                    .path("volleyballStatistics.edges[0].node.blocks")
+                    .path("volleyballStats.edges[0].node.blocks")
                     .entity(Integer.class)
                     .isEqualTo(1)
-                    .path("volleyballStatistics.edges[0].node.points")
+                    .path("volleyballStats.edges[0].node.points")
                     .entity(Integer.class)
                     .isEqualTo(10); // kills(7) + aces(2) + blocks(1) = 10
         }

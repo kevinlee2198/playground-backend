@@ -76,26 +76,26 @@ public class ResultUnionTypeResolverConfiguration {
             // Notification unions
             wiringBuilder.type("ReadNotificationsResult", b -> b.typeResolver(resolver));
             // Statistic unions
-            wiringBuilder.type("SaveBasketballBoxScoreResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("SaveBasketballBoxScoresResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SaveBasketballStatsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SaveBasketballStatsBulkResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveFootballOffensiveStatsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveFootballOffensiveStatsBulkResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveFootballDefensiveStatsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveFootballDefensiveStatsBulkResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveFootballSpecialTeamsStatsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveFootballSpecialTeamsStatsBulkResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("SavePickleballStatisticsResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("SavePickleballStatisticsBulkResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("SaveTennisStatisticsResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("SaveTennisStatisticsBulkResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SavePickleballStatsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SavePickleballStatsBulkResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SaveTennisStatsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SaveTennisStatsBulkResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveBaseballBattingStatsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveBaseballBattingStatsBulkResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveBaseballPitchingStatsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveBaseballPitchingStatsBulkResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveBaseballFieldingStatsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SaveBaseballFieldingStatsBulkResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("SaveVolleyballStatisticsResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("SaveVolleyballStatisticsBulkResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SaveVolleyballStatsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SaveVolleyballStatsBulkResult", b -> b.typeResolver(resolver));
             // Game invitation unions
             wiringBuilder.type("SendGameInvitationResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SendGameInvitationsResult", b -> b.typeResolver(resolver));

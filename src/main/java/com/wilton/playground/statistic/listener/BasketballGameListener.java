@@ -5,10 +5,10 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
-import com.wilton.playground.core.service.dto.event.BoxScoreSavedEvent;
+import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.statistic.domain.InternalPointBasedGameTeamScore;
-import com.wilton.playground.statistic.repository.BasketballBoxScoreRepository;
+import com.wilton.playground.statistic.repository.BasketballStatsRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,24 +26,24 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class BasketballGameListener {
-    private final BasketballBoxScoreRepository basketballBoxScoreRepository;
+    private final BasketballStatsRepository basketballStatsRepository;
     private final GameParticipantService gameParticipantService;
 
     private static final Logger log = LoggerFactory.getLogger(BasketballGameListener.class);
 
     @Autowired
     public BasketballGameListener(
-            BasketballBoxScoreRepository basketballBoxScoreRepository, GameParticipantService gameParticipantService) {
-        this.basketballBoxScoreRepository = basketballBoxScoreRepository;
+            BasketballStatsRepository basketballStatsRepository, GameParticipantService gameParticipantService) {
+        this.basketballStatsRepository = basketballStatsRepository;
         this.gameParticipantService = gameParticipantService;
     }
 
     // TODO: Migrate to use ParticipantMetadataService instead of attributes (removed from TeamInstance)
     //    @Async // Run in background thread so user doesn't wait
     //    @EventListener // Standard listener is fine now!
-    public void onScoreChange(BoxScoreSavedEvent event) {
+    public void onBasketballStatsSaved(BasketballStatsSavedEvent event) {
         Map<Long, InternalPointBasedGameTeamScore> scores =
-                basketballBoxScoreRepository.findAllGameScores(Set.of(event.gameId())).stream()
+                basketballStatsRepository.findAllGameScores(Set.of(event.gameId())).stream()
                         .collect(Collectors.toMap(InternalPointBasedGameTeamScore::teamId, Function.identity()));
 
         Window<TeamInstance> teamInstances = gameParticipantService.getTeamInstancesByGameId(

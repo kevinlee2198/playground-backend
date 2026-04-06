@@ -11,7 +11,7 @@ public sealed interface GameSubscriptionEvent
                 GameParticipantAddedEvent,
                 GameParticipantRemovedEvent,
                 TeamRosterUpdatedEvent,
-                BoxScoreSavedEvent {
+                BasketballStatsSavedEvent {
     Long gameId();
 
     Instant occurredAt();

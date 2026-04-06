@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller.converter;
 
-import com.wilton.playground.core.controller.dto.event.BoxScoreSavedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.BasketballStatsSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantRemovedEventGraphQLDto;
@@ -10,7 +10,7 @@ import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGrap
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
-import com.wilton.playground.core.service.dto.event.BoxScoreSavedEvent;
+import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
@@ -41,7 +41,8 @@ public class GameSubscriptionEventToGameSubscriptionEventGraphQLDto
                 new GameParticipantRemovedEventGraphQLDto(e.gameId(), e.occurredAt(), e.participantId());
             case TeamRosterUpdatedEvent e ->
                 new TeamRosterUpdatedEventGraphQLDto(e.gameId(), e.occurredAt(), e.teamInstanceId());
-            case BoxScoreSavedEvent e -> new BoxScoreSavedEventGraphQLDto(e.gameId(), e.occurredAt(), e.boxScoreIds());
+            case BasketballStatsSavedEvent e ->
+                new BasketballStatsSavedEventGraphQLDto(e.gameId(), e.occurredAt(), e.statisticIds());
         };
     }
 }

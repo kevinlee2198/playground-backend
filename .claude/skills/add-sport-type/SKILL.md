@@ -15,7 +15,7 @@ Before starting, decide:
 3. **Does any format have a definitional team size limit?** Doubles formats use `maxTeamSize = 2` because doubles literally means 2 per side. Open team sports use `null` (no format-level cap). Individual formats use `null` (no teams involved). Store as nullable `Integer`, return via `Optional.ofNullable()`.
 4. **What sport-specific game metadata fields does it need?** (e.g., `periods` for basketball, `bestOf` and `tiebreakFinalSet` for tennis, `innings` for baseball)
 5. **What sport-specific participant metadata fields does it need?** (e.g., `score` for basketball, `setsWon` + `sets` for tennis)
-6. **What statistics does this sport track?** Every sport needs a statistics/box score model. Research the sport's standard statistics (use web search or context7 for official stat categories) and ask the user which ones to include. Design the statistics entity, GraphQL types, and Cerbos policy as part of the core work - not as an afterthought.
+6. **What statistics does this sport track?** Every sport needs a statistics model. Research the sport's standard statistics (use web search or context7 for official stat categories) and ask the user which ones to include. Design the statistics entity, GraphQL types, and Cerbos policy as part of the core work - not as an afterthought.
 
 Read `references/checklist.md` for the full ordered checklist with file paths and code patterns. Follow it top-to-bottom - the order matters because later steps depend on earlier ones.
 
@@ -61,6 +61,6 @@ Steps 1-6 are foundational. Steps 7-8 can be done in parallel. Steps 9-10 depend
 
 **Optional team size enforcement**: When `getMaxTeamSize()` returns `Optional.empty()`, the uncapped repository methods (`addPlayerToTeamInstanceUncapped`, `addPlayersToTeamInstanceUncapped`) are used — no `COUNT(*)` check. When present, the capped methods enforce the limit.
 
-**Statistics naming convention**: Basketball uses legacy "BoxScore" naming. All other sports use "Statistics" (e.g., `VolleyballStatistics`, `TennisStatistics`). New sports must use "Statistics" terminology. Use the Volleyball implementation as the primary reference — it reflects the latest architecture including `JpaSpecificationExecutor` and game visibility filtering.
+**Statistics naming convention**: All sports use "Stats" terminology (e.g., `BasketballStats`, `VolleyballStats`, `TennisStats`, `FootballOffensiveStats`). New sports must use the `{Sport}Stats` (or `{Sport}{Category}Stats` for sports with multiple stat categories like football/baseball) naming pattern. Use the Volleyball implementation as the primary reference — it reflects the latest architecture including `JpaSpecificationExecutor` and game visibility filtering.
 
 **Game visibility filtering**: Statistic read queries enforce game visibility via `GameVisibilityAttributeMaps`, which maps Cerbos resource attributes to JPA predicates. This is handled by `AbstractStatisticService.getStatistics()` automatically — the statistic repository just needs to extend `JpaSpecificationExecutor`.

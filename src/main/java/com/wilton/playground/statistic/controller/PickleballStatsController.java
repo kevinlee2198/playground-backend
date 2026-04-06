@@ -1,0 +1,143 @@
+package com.wilton.playground.statistic.controller;
+
+import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.InvalidSportTypeError;
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.PlayerService;
+import com.wilton.playground.statistic.controller.dto.PickleballStatsFilterInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.PickleballStatsGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.PickleballStatsSortInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SavePickleballStatsBulkInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SavePickleballStatsBulkResponseGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SavePickleballStatsInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SavePickleballStatsResponseGraphQLDto;
+import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
+import com.wilton.playground.statistic.exception.InvalidSportTypeException;
+import com.wilton.playground.statistic.service.PickleballStatsService;
+import com.wilton.playground.statistic.service.dto.PickleballStatsSaveRequest;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class PickleballStatsController extends AbstractStatisticController {
+    private final PickleballStatsService pickleballStatsService;
+
+    @Autowired
+    public PickleballStatsController(
+            PickleballStatsService pickleballStatsService,
+            PlayerService playerService,
+            GameService gameService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory,
+            ConversionService conversionService) {
+        super(playerService, gameService, gameGraphQLDtoFactory, conversionService);
+        this.pickleballStatsService = pickleballStatsService;
+    }
+
+    @QueryMapping
+    public Window<PickleballStatsGraphQLDto> pickleballStats(
+            @Argument PickleballStatsFilterInputGraphQLDto input,
+            @Argument List<PickleballStatsSortInputGraphQLDto> sort,
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        if ((input.gameIds() == null || input.gameIds().isEmpty())
+                && (input.playerIds() == null || input.playerIds().isEmpty())) {
+            throw new IllegalArgumentException("At least one of gameIds or playerIds must be provided");
+        }
+
+        Sort sortObj = buildSort(sort);
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+
+        Window<PickleballStats> stats = pickleballStatsService.getStats(
+                input.gameIds(),
+                input.playerIds(),
+                new Scrollable(position, limit, sortObj),
+                principal,
+                blockedUserContext);
+        return stats.map(stat -> conversionService.convert(stat, PickleballStatsGraphQLDto.class));
+    }
+
+    @BatchMapping(typeName = "PickleballStats", field = "player")
+    public Map<PickleballStatsGraphQLDto, PlayerGraphQLDto> player(
+            List<PickleballStatsGraphQLDto> statDtos,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return super.batchMapPlayer(statDtos, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "PickleballStats", field = "game")
+    public Map<PickleballStatsGraphQLDto, GameGraphQLDto> game(
+            List<PickleballStatsGraphQLDto> statDtos,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return super.batchMapGame(statDtos, principal, blockedUserContext);
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object savePickleballStats(
+            @Argument SavePickleballStatsInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        try {
+            PickleballStatsSaveRequest request = conversionService.convert(input, PickleballStatsSaveRequest.class);
+            PickleballStats stats = pickleballStatsService.saveStats(request, principal, blockedUserContext);
+            return new SavePickleballStatsResponseGraphQLDto(
+                    conversionService.convert(stats, PickleballStatsGraphQLDto.class));
+        } catch (ResourceNotFoundException e) {
+            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (InvalidSportTypeException e) {
+            return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
+        }
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object savePickleballStatsBulk(
+            @Argument SavePickleballStatsBulkInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        try {
+            Long gameId = input.gameId();
+            Set<PickleballStatsSaveRequest> saveRequests = input.stats().stream()
+                    .map(dto -> conversionService.convert(dto, PickleballStatsSaveRequest.class))
+                    .peek(req -> req.setGameId(gameId))
+                    .collect(Collectors.toSet());
+            List<PickleballStats> stats =
+                    pickleballStatsService.saveStatsBulk(saveRequests, principal, blockedUserContext);
+            return new SavePickleballStatsBulkResponseGraphQLDto(stats.stream()
+                    .map(stat -> conversionService.convert(stat, PickleballStatsGraphQLDto.class))
+                    .toList());
+        } catch (ResourceNotFoundException e) {
+            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (InvalidSportTypeException e) {
+            return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
+        }
+    }
+}

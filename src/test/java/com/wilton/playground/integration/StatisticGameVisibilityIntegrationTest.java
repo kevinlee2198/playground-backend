@@ -84,34 +84,34 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("IN_PROGRESS");
     }
 
-    private void saveBoxScore(HttpGraphQlTester tester, String gameId, String playerId) {
+    private void saveStats(HttpGraphQlTester tester, String gameId, String playerId) {
         tester.document("""
                         mutation {
-                          saveBasketballBoxScore(input: {
+                          saveBasketballStats(input: {
                             playerId: %s,
                             gameId: %s,
                             assists: 10,
                             twoPointersMade: 5,
                             twoPointersAttempted: 10
                           }) {
-                            ... on SaveBasketballBoxScoreResponse {
-                              basketballBoxScore { id }
+                            ... on SaveBasketballStatsResponse {
+                              basketballStats { id }
                             }
                           }
                         }
                         """.formatted(playerId, gameId))
                 .execute()
-                .path("saveBasketballBoxScore.basketballBoxScore.id")
+                .path("saveBasketballStats.basketballStats.id")
                 .hasValue();
     }
 
-    private String setupPrivateGameWithBoxScore(HttpGraphQlTester ownerTester) {
+    private String setupPrivateGameWithStats(HttpGraphQlTester ownerTester) {
         String playerId = getPlayerIdForUser(ownerTester);
         String gameId = createBasketballGame(ownerTester, "PRIVATE");
         String teamId = addTeamAndGetId(ownerTester, gameId, "Team A");
         addPlayerToTeam(ownerTester, teamId, playerId);
         startGame(ownerTester, gameId);
-        saveBoxScore(ownerTester, gameId, playerId);
+        saveStats(ownerTester, gameId, playerId);
         return gameId;
     }
 
@@ -125,12 +125,12 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
             provisionUser(ownerTester);
             provisionUser(outsiderTester);
 
-            String privateGameId = setupPrivateGameWithBoxScore(ownerTester);
+            String privateGameId = setupPrivateGameWithStats(ownerTester);
 
             outsiderTester
                     .document("""
                             query {
-                              basketballBoxScores(
+                              basketballStats(
                                 input: { gameIds: [%s] }
                                 first: 10
                               ) {
@@ -141,7 +141,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(privateGameId))
                     .execute()
-                    .path("basketballBoxScores.edges")
+                    .path("basketballStats.edges")
                     .entityList(Object.class)
                     .hasSize(0);
         }
@@ -151,12 +151,12 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-own");
             provisionUser(ownerTester);
 
-            String privateGameId = setupPrivateGameWithBoxScore(ownerTester);
+            String privateGameId = setupPrivateGameWithStats(ownerTester);
 
             ownerTester
                     .document("""
                             query {
-                              basketballBoxScores(
+                              basketballStats(
                                 input: { gameIds: [%s] }
                                 first: 10
                               ) {
@@ -167,7 +167,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(privateGameId))
                     .execute()
-                    .path("basketballBoxScores.edges")
+                    .path("basketballStats.edges")
                     .entityList(Object.class)
                     .hasSize(1);
         }
@@ -177,19 +177,19 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
     class QueryByPlayerIds {
 
         /**
-         * Creates one public game and one private game, each with a box score for the owner's player.
+         * Creates one public game and one private game, each with stats for the owner's player.
          * Returns the owner's player ID.
          */
-        private String setupPublicAndPrivateGamesWithBoxScores(HttpGraphQlTester ownerTester) {
+        private String setupPublicAndPrivateGamesWithStats(HttpGraphQlTester ownerTester) {
             String playerId = getPlayerIdForUser(ownerTester);
 
             String publicGameId = createBasketballGame(ownerTester, null);
             String publicTeamId = addTeamAndGetId(ownerTester, publicGameId, "Public Team");
             addPlayerToTeam(ownerTester, publicTeamId, playerId);
             startGame(ownerTester, publicGameId);
-            saveBoxScore(ownerTester, publicGameId, playerId);
+            saveStats(ownerTester, publicGameId, playerId);
 
-            setupPrivateGameWithBoxScore(ownerTester);
+            setupPrivateGameWithStats(ownerTester);
 
             return playerId;
         }
@@ -201,12 +201,12 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
             provisionUser(ownerTester);
             provisionUser(outsiderTester);
 
-            String playerId = setupPublicAndPrivateGamesWithBoxScores(ownerTester);
+            String playerId = setupPublicAndPrivateGamesWithStats(ownerTester);
 
             outsiderTester
                     .document("""
                             query {
-                              basketballBoxScores(
+                              basketballStats(
                                 input: { playerIds: [%s] }
                                 first: 10
                               ) {
@@ -217,7 +217,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(playerId))
                     .execute()
-                    .path("basketballBoxScores.edges")
+                    .path("basketballStats.edges")
                     .entityList(Object.class)
                     .hasSize(1);
         }
@@ -227,12 +227,12 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-both");
             provisionUser(ownerTester);
 
-            String playerId = setupPublicAndPrivateGamesWithBoxScores(ownerTester);
+            String playerId = setupPublicAndPrivateGamesWithStats(ownerTester);
 
             ownerTester
                     .document("""
                             query {
-                              basketballBoxScores(
+                              basketballStats(
                                 input: { playerIds: [%s] }
                                 first: 10
                               ) {
@@ -243,7 +243,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(playerId))
                     .execute()
-                    .path("basketballBoxScores.edges")
+                    .path("basketballStats.edges")
                     .entityList(Object.class)
                     .hasSize(2);
         }

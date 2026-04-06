@@ -5,7 +5,7 @@ Placeholders: `{Sport}` = PascalCase, `{SPORT}` = UPPER_SNAKE, `{sport}` = lower
 Use an existing sport as a reference implementation:
 - **With format variants**: Basketball (team-only) or Tennis (team + individual)
 - **Without format variants**: Baseball (no format enum, constant participation type)
-- **Statistics module**: Volleyball (preferred — uses current "Statistics" naming and latest architecture including `JpaSpecificationExecutor` and game visibility filtering)
+- **Statistics module**: Volleyball (preferred — uses current "Stats" naming and latest architecture including `JpaSpecificationExecutor` and game visibility filtering)
 
 ---
 
@@ -522,7 +522,7 @@ case {Sport}IndividualMetadata m -> conversionService.convert(m, {Sport}Particip
 
 Every sport needs a statistics model. Before implementing, research the sport's standard statistics using web search or context7 to find official stat categories. Ask the user which statistics to include and confirm the list before building.
 
-**Naming convention:** New sports use "Statistics" terminology (e.g., `{Sport}Statistics`, `{Sport}StatisticsService`). Basketball uses the legacy "BoxScore" naming — do NOT follow that convention for new sports. Use `VolleyballStatistics*` classes as the best reference implementation.
+**Naming convention:** All sports use "Stats" terminology (e.g., `{Sport}Stats`, `{Sport}StatsService`). For sports with multiple stat categories (like football offensive/defensive/special teams or baseball batting/pitching/fielding), use `{Sport}{Category}Stats`. Use `VolleyballStats*` classes as the best reference implementation.
 
 ### Files to create:
 
@@ -605,7 +605,7 @@ Tests are a hard requirement - do not skip this step or defer it. Write tests as
 
 ### Service unit tests (1 per statistics entity):
 
-Follow `VolleyballStatisticsServiceImplTest` pattern (preferred — uses the current architecture). For each statistics entity, test:
+Follow `VolleyballStatsServiceImplTest` pattern (preferred — uses the current architecture). For each statistics entity, test:
 - Save (create new + update existing)
 - Get with filters (by game, by player, by both)
 - Delete

@@ -1205,12 +1205,12 @@ type TeamRosterUpdatedEvent implements GameEvent {
   teamInstance: TeamInstance!
 }
 
-# --- Box score events ---
+# --- Basketball stats events ---
 
-type BoxScoreSavedEvent implements GameEvent {
+type BasketballStatsSavedEvent implements GameEvent {
   game: Game!
   occurredAt: DateTime!
-  basketballBoxScores: [BasketballBoxScore!]!
+  basketballStats: [BasketballStats!]!
 }
 
 # ============================================================================

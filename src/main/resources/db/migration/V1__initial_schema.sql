@@ -10,7 +10,7 @@ EXTENSION IF NOT EXISTS pg_trgm;
 -- ===============================
 CREATE SEQUENCE player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE basketball_box_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE basketball_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_room_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_message_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_room_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -22,10 +22,10 @@ CREATE SEQUENCE individual_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50
 CREATE SEQUENCE game_media_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE location_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE pickleball_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE pickleball_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_game_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE tennis_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE tennis_statistics_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE tennis_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_offensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_defensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE football_special_teams_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -159,9 +159,9 @@ CREATE INDEX game_invitation_invitee_status_idx ON game_invitation (invitee_id, 
 CREATE INDEX game_invitation_game_status_idx ON game_invitation (game_id, status);
 
 
-CREATE TABLE basketball_box_score
+CREATE TABLE basketball_stats
 (
-    id                        BIGINT PRIMARY KEY DEFAULT nextval('basketball_box_score_seq'),
+    id                        BIGINT PRIMARY KEY DEFAULT nextval('basketball_stats_seq'),
     game_id                   BIGINT NOT NULL,
     player_id                 BIGINT NOT NULL,
 
@@ -196,13 +196,13 @@ CREATE TABLE basketball_box_score
     created_date              TIMESTAMPTZ,
     last_modified_date        TIMESTAMPTZ,
 
-    CONSTRAINT basketball_box_score_player_game_uq UNIQUE (player_id, game_id),
-    CONSTRAINT fk_basketball_box_score_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_basketball_box_score_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT basketball_stats_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT fk_basketball_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_basketball_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
 );
 
-CREATE INDEX basketball_box_score_game_id_idx ON basketball_box_score (game_id);
-CREATE INDEX basketball_box_score_player_id_idx ON basketball_box_score (player_id);
+CREATE INDEX basketball_stats_game_id_idx ON basketball_stats (game_id);
+CREATE INDEX basketball_stats_player_id_idx ON basketball_stats (player_id);
 
 
 CREATE TABLE chat_room
@@ -413,9 +413,9 @@ CREATE INDEX notification_user_id_idx ON notification (user_id);
 CREATE INDEX notification_template_idx ON notification (template);
 
 
-CREATE TABLE pickleball_statistics
+CREATE TABLE pickleball_stats
 (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('pickleball_statistics_seq'),
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('pickleball_stats_seq'),
     game_id            BIGINT NOT NULL,
     player_id          BIGINT NOT NULL,
 
@@ -443,13 +443,13 @@ CREATE TABLE pickleball_statistics
     CONSTRAINT fk_pickleball_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
 );
 
-CREATE INDEX pickleball_game_id_idx ON pickleball_statistics (game_id);
-CREATE INDEX pickleball_player_id_idx ON pickleball_statistics (player_id);
+CREATE INDEX pickleball_game_id_idx ON pickleball_stats (game_id);
+CREATE INDEX pickleball_player_id_idx ON pickleball_stats (player_id);
 
 
-CREATE TABLE tennis_statistics
+CREATE TABLE tennis_stats
 (
-    id                          BIGINT PRIMARY KEY DEFAULT nextval('tennis_statistics_seq'),
+    id                          BIGINT PRIMARY KEY DEFAULT nextval('tennis_stats_seq'),
     game_id                     BIGINT NOT NULL,
     player_id                   BIGINT NOT NULL,
 
@@ -479,8 +479,8 @@ CREATE TABLE tennis_statistics
     CONSTRAINT fk_tennis_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
 );
 
-CREATE INDEX tennis_stats_game_id_idx ON tennis_statistics (game_id);
-CREATE INDEX tennis_stats_player_id_idx ON tennis_statistics (player_id);
+CREATE INDEX tennis_stats_game_id_idx ON tennis_stats (game_id);
+CREATE INDEX tennis_stats_player_id_idx ON tennis_stats (player_id);
 
 
 CREATE TABLE football_offensive_stats
@@ -900,7 +900,7 @@ CREATE INDEX idx_pickleball_game_score_team ON pickleball_game_score (pickleball
 
 -- Volleyball
 CREATE SEQUENCE volleyball_set_score_seq INCREMENT BY 50;
-CREATE SEQUENCE volleyball_statistics_seq INCREMENT BY 50;
+CREATE SEQUENCE volleyball_stats_seq INCREMENT BY 50;
 
 CREATE TABLE volleyball_game_metadata (
     game_id            BIGINT PRIMARY KEY,
@@ -943,8 +943,8 @@ CREATE TABLE volleyball_set_score (
 
 CREATE INDEX idx_volleyball_set_score_team ON volleyball_set_score (volleyball_team_metadata_id);
 
-CREATE TABLE volleyball_statistics (
-    id                 BIGINT DEFAULT nextval('volleyball_statistics_seq') PRIMARY KEY,
+CREATE TABLE volleyball_stats (
+    id                 BIGINT DEFAULT nextval('volleyball_stats_seq') PRIMARY KEY,
     player_id          BIGINT NOT NULL,
     game_id            BIGINT NOT NULL,
     kills              INTEGER,
@@ -962,13 +962,13 @@ CREATE TABLE volleyball_statistics (
     last_modified_by   TEXT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
-    CONSTRAINT fk_volleyball_statistics_player FOREIGN KEY (player_id) REFERENCES player (id),
-    CONSTRAINT fk_volleyball_statistics_game FOREIGN KEY (game_id) REFERENCES game (id),
-    CONSTRAINT uq_volleyball_statistics_player_game UNIQUE (player_id, game_id)
+    CONSTRAINT fk_volleyball_stats_player FOREIGN KEY (player_id) REFERENCES player (id),
+    CONSTRAINT fk_volleyball_stats_game FOREIGN KEY (game_id) REFERENCES game (id),
+    CONSTRAINT uq_volleyball_stats_player_game UNIQUE (player_id, game_id)
 );
 
-CREATE INDEX volleyball_game_id_idx ON volleyball_statistics (game_id);
-CREATE INDEX volleyball_player_id_idx ON volleyball_statistics (player_id);
+CREATE INDEX volleyball_game_id_idx ON volleyball_stats (game_id);
+CREATE INDEX volleyball_player_id_idx ON volleyball_stats (player_id);
 
 
 CREATE TABLE event_publication

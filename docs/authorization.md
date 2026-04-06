@@ -280,7 +280,7 @@ Every sport type has its own statistics queries and save mutations. **All sport-
 
 | Sport                    | Query                            | Save (single)                   | Save (bulk)                         | Cerbos Resource                |
 | ------------------------ | -------------------------------- | ------------------------------- | ----------------------------------- | ------------------------------ |
-| Basketball               | `basketballBoxScores(...)`       | `saveBasketballBoxScore`        | `saveBasketballBoxScores`           | `basketball-box-score`         |
+| Basketball               | `basketballStats(...)`           | `saveBasketballStats`           | `saveBasketballStatsBulk`           | `basketball-stats`             |
 | Football (Offense)       | `footballOffensiveStats(...)`    | `saveFootballOffensiveStats`    | `saveFootballOffensiveStatsBulk`    | `football-offensive-stats`     |
 | Football (Defense)       | `footballDefensiveStats(...)`    | `saveFootballDefensiveStats`    | `saveFootballDefensiveStatsBulk`    | `football-defensive-stats`     |
 | Football (Special Teams) | `footballSpecialTeamsStats(...)` | `saveFootballSpecialTeamsStats` | `saveFootballSpecialTeamsStatsBulk` | `football-special-teams-stats` |
@@ -288,9 +288,9 @@ Every sport type has its own statistics queries and save mutations. **All sport-
 | Baseball (Pitching)      | `baseballPitchingStats(...)`     | `saveBaseballPitchingStats`     | `saveBaseballPitchingStatsBulk`     | `baseball-pitching-stats`      |
 | Baseball (Fielding)      | `baseballFieldingStats(...)`     | `saveBaseballFieldingStats`     | `saveBaseballFieldingStatsBulk`     | `baseball-fielding-stats`      |
 | Baseball (Game Metadata) | via `Game.metadata`              | via `createGame` / `updateGame` | —                                   | `baseball-game-metadata`       |
-| Pickleball               | `pickleballStatistics(...)`      | `savePickleballStatistics`      | `savePickleballStatisticsBulk`      | `pickleball-statistics`        |
-| Tennis                   | `tennisStatistics(...)`          | `saveTennisStatistics`          | `saveTennisStatisticsBulk`          | `tennis-statistics`            |
-| Volleyball               | `volleyballStatistics(...)`      | `saveVolleyballStatistics`      | `saveVolleyballStatisticsBulk`      | `volleyball-statistics`        |
+| Pickleball               | `pickleballStats(...)`           | `savePickleballStats`           | `savePickleballStatsBulk`           | `pickleball-stats`             |
+| Tennis                   | `tennisStats(...)`               | `saveTennisStats`               | `saveTennisStatsBulk`               | `tennis-stats`                 |
+| Volleyball               | `volleyballStats(...)`           | `saveVolleyballStats`           | `saveVolleyballStatsBulk`           | `volleyball-stats`             |
 
 All statistics queries support filtering by `gameIds` and/or `playerIds`, with cursor-based pagination. Statistics queries also enforce **game visibility** — statistics for PRIVATE games are excluded for uninvolved viewers, using the same Cerbos-based filtering as game queries.
 
@@ -649,7 +649,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 #### Statistics Queries
 
-**All statistics queries** (`basketballBoxScores`, `footballOffensiveStats`, `footballDefensiveStats`, `footballSpecialTeamsStats`, `baseballBattingStats`, `baseballPitchingStats`, `baseballFieldingStats`, `pickleballStatistics`, `tennisStatistics`, `volleyballStatistics`)
+**All statistics queries** (`basketballStats`, `footballOffensiveStats`, `footballDefensiveStats`, `footballSpecialTeamsStats`, `baseballBattingStats`, `baseballPitchingStats`, `baseballFieldingStats`, `pickleballStats`, `tennisStats`, `volleyballStats`)
 
 - **Behavior:** All matching statistics are returned. The nested `Player` on each stat record is **anonymized** — blocked players' identifying fields are nulled (same pattern as game participants). Stat data remains fully visible.
 
@@ -904,7 +904,7 @@ The `gameEvents` subscription performs a Cerbos READ check on the game at subscr
 - **PUBLIC/PROTECTED games:** Any user (including anonymous) can subscribe
 - **PRIVATE games:** Only managers, participants, and invitees can subscribe — uninvolved users receive `AccessDeniedException`
 
-Events include: `GameStartedEvent`, `GameEndedEvent`, `GameResultsFinalizedEvent`, `GameResultsUnfinalizedEvent`, `GameScoreUpdatedEvent`, `GameParticipantAddedEvent`, `GameParticipantRemovedEvent`, `TeamRosterUpdatedEvent`, `BoxScoreSavedEvent`.
+Events include: `GameStartedEvent`, `GameEndedEvent`, `GameResultsFinalizedEvent`, `GameResultsUnfinalizedEvent`, `GameScoreUpdatedEvent`, `GameParticipantAddedEvent`, `GameParticipantRemovedEvent`, `TeamRosterUpdatedEvent`, `BasketballStatsSavedEvent`.
 
 ### Chat Events
 

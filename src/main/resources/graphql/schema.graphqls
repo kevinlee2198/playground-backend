@@ -200,16 +200,16 @@ type Query {
   """
   directMessageChatRoom(userId: ID!): ChatRoom
   """
-  Query and filter basketball box scores
+  Query and filter basketball stats
   """
-  basketballBoxScores(
-    input: BasketballBoxScoreFilterInput!
-    sort: [BoxScoreSortInput!]
+  basketballStats(
+    input: BasketballStatsFilterInput!
+    sort: [BasketballStatsSortInput!]
     first: Int
     after: String
     last: Int
     before: String
-  ): BasketballBoxScoreConnection!
+  ): BasketballStatsConnection!
   """
   Query and filter football offensive stats
   """
@@ -244,27 +244,27 @@ type Query {
     before: String
   ): FootballSpecialTeamsStatsConnection!
   """
-  Query and filter pickleball statistics
+  Query and filter pickleball stats
   """
-  pickleballStatistics(
-    input: PickleballStatisticsFilterInput!
-    sort: [PickleballStatisticsSortInput!]
+  pickleballStats(
+    input: PickleballStatsFilterInput!
+    sort: [PickleballStatsSortInput!]
     first: Int
     after: String
     last: Int
     before: String
-  ): PickleballStatisticsConnection!
+  ): PickleballStatsConnection!
   """
-  Query and filter tennis match statistics
+  Query and filter tennis match stats
   """
-  tennisStatistics(
-    input: TennisStatisticsFilterInput!
-    sort: [TennisStatisticsSortInput!]
+  tennisStats(
+    input: TennisStatsFilterInput!
+    sort: [TennisStatsSortInput!]
     first: Int
     after: String
     last: Int
     before: String
-  ): TennisStatisticsConnection!
+  ): TennisStatsConnection!
   """
   Query and filter baseball batting stats
   """
@@ -299,16 +299,16 @@ type Query {
     before: String
   ): BaseballFieldingStatsConnection!
   """
-  Query and filter volleyball statistics
+  Query and filter volleyball stats
   """
-  volleyballStatistics(
-    input: VolleyballStatisticsFilterInput!
-    sort: [VolleyballStatisticsSortInput!]
+  volleyballStats(
+    input: VolleyballStatsFilterInput!
+    sort: [VolleyballStatsSortInput!]
     first: Int
     after: String
     last: Int
     before: String
-  ): VolleyballStatisticsConnection!
+  ): VolleyballStatsConnection!
   """
   Resolve a URL to detect its media type, fetch oEmbed/OpenGraph metadata,
   and check for duplicates. Phase 1 of the Add Link flow.
@@ -523,19 +523,19 @@ type Mutation {
   """
   deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResult!
   """
-  Save a box score for a basketball game.
+  Save stats for a basketball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
-  saveBasketballBoxScore(
-    input: SaveBasketballBoxScoreInput!
-  ): SaveBasketballBoxScoreResult!
+  saveBasketballStats(
+    input: SaveBasketballStatsInput!
+  ): SaveBasketballStatsResult!
   """
-  Save box scores for a basketball game.
+  Save stats for multiple players in a basketball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
-  saveBasketballBoxScores(
-    input: SaveBasketballBoxScoresInput!
-  ): SaveBasketballBoxScoresResult!
+  saveBasketballStatsBulk(
+    input: SaveBasketballStatsBulkInput!
+  ): SaveBasketballStatsBulkResult!
   """
   Save offensive stats for a football game.
   Only available for games that are IN_PROGRESS or COMPLETE
@@ -579,33 +579,33 @@ type Mutation {
     input: SaveFootballSpecialTeamsStatsBulkInput!
   ): SaveFootballSpecialTeamsStatsBulkResult!
   """
-  Save statistics for a pickleball game.
+  Save stats for a pickleball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
-  savePickleballStatistics(
-    input: SavePickleballStatisticsInput!
-  ): SavePickleballStatisticsResult!
+  savePickleballStats(
+    input: SavePickleballStatsInput!
+  ): SavePickleballStatsResult!
   """
-  Save statistics for multiple players in a pickleball game.
+  Save stats for multiple players in a pickleball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
-  savePickleballStatisticsBulk(
-    input: SavePickleballStatisticsBulkInput!
-  ): SavePickleballStatisticsBulkResult!
+  savePickleballStatsBulk(
+    input: SavePickleballStatsBulkInput!
+  ): SavePickleballStatsBulkResult!
   """
-  Save statistics for a tennis match.
+  Save stats for a tennis match.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
-  saveTennisStatistics(
-    input: SaveTennisStatisticsInput!
-  ): SaveTennisStatisticsResult!
+  saveTennisStats(
+    input: SaveTennisStatsInput!
+  ): SaveTennisStatsResult!
   """
-  Save statistics for multiple players in a tennis match.
+  Save stats for multiple players in a tennis match.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
-  saveTennisStatisticsBulk(
-    input: SaveTennisStatisticsBulkInput!
-  ): SaveTennisStatisticsBulkResult!
+  saveTennisStatsBulk(
+    input: SaveTennisStatsBulkInput!
+  ): SaveTennisStatsBulkResult!
   """
   Save batting stats for a baseball game.
   Only available for games that are IN_PROGRESS or COMPLETE
@@ -649,19 +649,19 @@ type Mutation {
     input: SaveBaseballFieldingStatsBulkInput!
   ): SaveBaseballFieldingStatsBulkResult!
   """
-  Save statistics for a volleyball game.
+  Save stats for a volleyball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
-  saveVolleyballStatistics(
-    input: SaveVolleyballStatisticsInput!
-  ): SaveVolleyballStatisticsResult!
+  saveVolleyballStats(
+    input: SaveVolleyballStatsInput!
+  ): SaveVolleyballStatsResult!
   """
-  Save statistics for multiple players in a volleyball game.
+  Save stats for multiple players in a volleyball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
-  saveVolleyballStatisticsBulk(
-    input: SaveVolleyballStatisticsBulkInput!
-  ): SaveVolleyballStatisticsBulkResult!
+  saveVolleyballStatsBulk(
+    input: SaveVolleyballStatsBulkInput!
+  ): SaveVolleyballStatsBulkResult!
   """
   Send a game invitation to a user. Only managers (owner/editor) can send.
   """
@@ -722,7 +722,7 @@ type Subscription {
   notificationEvents: NotificationEvent!
   """
   Subscribe to real-time events for a specific game.
-  Receives score updates, status changes, participant/roster changes, and box score updates.
+  Receives score updates, status changes, participant/roster changes, and basketball stats updates.
   Does not require the subscriber to be a participant — anyone viewing the game can subscribe.
   """
   gameEvents(gameId: ID!): GameEvent!

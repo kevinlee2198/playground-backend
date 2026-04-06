@@ -15,7 +15,7 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
-import com.wilton.playground.statistic.service.BasketballBoxScoreService;
+import com.wilton.playground.statistic.service.BasketballStatsService;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -38,7 +38,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     private GameParticipantService gameParticipantService;
 
     @MockitoBean
-    private BasketballBoxScoreService basketballBoxScoreService;
+    private BasketballStatsService basketballStatsService;
 
     @MockitoBean
     private ConversionService conversionService;

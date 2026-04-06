@@ -744,15 +744,15 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             expectForbidden(participantTester
                     .document("""
                             mutation {
-                              saveBasketballBoxScore(input: {
+                              saveBasketballStats(input: {
                                 playerId: %s,
                                 gameId: %s,
                                 assists: 5,
                                 twoPointersMade: 3,
                                 twoPointersAttempted: 6
                               }) {
-                                ... on SaveBasketballBoxScoreResponse {
-                                  basketballBoxScore { id }
+                                ... on SaveBasketballStatsResponse {
+                                  basketballStats { id }
                                 }
                               }
                             }
@@ -768,7 +768,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             ownerTester
                     .document("""
                             mutation {
-                              saveBasketballBoxScore(input: {
+                              saveBasketballStats(input: {
                                 playerId: %s,
                                 gameId: %s,
                                 assists: 7,
@@ -776,8 +776,8 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 twoPointersAttempted: 8
                               }) {
                                 __typename
-                                ... on SaveBasketballBoxScoreResponse {
-                                  basketballBoxScore {
+                                ... on SaveBasketballStatsResponse {
+                                  basketballStats {
                                     id
                                     assists
                                   }
@@ -786,10 +786,10 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(setup.participantPlayerId(), setup.gameId()))
                     .execute()
-                    .path("saveBasketballBoxScore.__typename")
+                    .path("saveBasketballStats.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveBasketballBoxScoreResponse")
-                    .path("saveBasketballBoxScore.basketballBoxScore.assists")
+                    .isEqualTo("SaveBasketballStatsResponse")
+                    .path("saveBasketballStats.basketballStats.assists")
                     .entity(Integer.class)
                     .isEqualTo(7);
         }

@@ -3,7 +3,7 @@ package com.wilton.playground.configuration.graphql;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.BoxScoreSavedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.BasketballStatsSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantRemovedEventGraphQLDto;
@@ -191,8 +191,8 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("GameParticipantRemovedEvent");
                                 case TeamRosterUpdatedEventGraphQLDto ignored ->
                                     env.getSchema().getObjectType("TeamRosterUpdatedEvent");
-                                case BoxScoreSavedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("BoxScoreSavedEvent");
+                                case BasketballStatsSavedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("BasketballStatsSavedEvent");
                                 case null, default -> null;
                             };
                         }))

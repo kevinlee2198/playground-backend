@@ -1,0 +1,156 @@
+package com.wilton.playground.statistic.service.impl;
+
+import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
+
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.core.repository.PlayerRepository;
+import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
+import com.wilton.playground.statistic.repository.PickleballStatsRepository;
+import com.wilton.playground.statistic.service.PickleballStatsService;
+import com.wilton.playground.statistic.service.dto.PickleballStatsSaveRequest;
+import com.wilton.playground.statistic.service.dto.StatisticEntityId;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.util.List;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class PickleballStatsServiceImpl extends AbstractStatisticService<PickleballStats, PickleballStatsSaveRequest>
+        implements PickleballStatsService {
+    private static final String PICKLEBALL_STATS_RESOURCE_NAME = "pickleball-stats";
+
+    private final PickleballStatsRepository pickleballStatsRepository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    @Autowired
+    public PickleballStatsServiceImpl(
+            PickleballStatsRepository pickleballStatsRepository,
+            GameService gameService,
+            GameParticipantService gameParticipantService,
+            PlayerRepository playerRepository,
+            PermissionService permissionService,
+            GameParticipantUserIdResolver gameParticipantUserIdResolver,
+            GameOwnershipResolver gameOwnershipResolver) {
+        super(
+                PICKLEBALL_STATS_RESOURCE_NAME,
+                SportType.PICKLEBALL,
+                gameService,
+                gameParticipantService,
+                playerRepository,
+                permissionService,
+                gameParticipantUserIdResolver,
+                gameOwnershipResolver);
+        this.pickleballStatsRepository = pickleballStatsRepository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<PickleballStats> getStats(
+            Set<Long> gameIds,
+            Set<Long> playerIds,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        return super.getStatistics(gameIds, playerIds, scrollable, principal, blockedUserContext);
+    }
+
+    @Override
+    @Transactional
+    public PickleballStats saveStats(
+            PickleballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        List<PickleballStats> toSave =
+                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
+        return pickleballStatsRepository.save(toSave.getFirst());
+    }
+
+    @Override
+    @Transactional
+    public List<PickleballStats> saveStatsBulk(
+            Set<PickleballStatsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<PickleballStats> toSave = super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
+        return pickleballStatsRepository.saveAll(toSave);
+    }
+
+    @Override
+    @Transactional
+    public List<PickleballStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal) {
+        return super.deleteStatistics(gameIds, playerIds, principal);
+    }
+
+    @Override
+    protected List<PickleballStats> findAllByGameAndPlayerIdPairs(Set<StatisticEntityId> idsToFind) {
+        Specification<PickleballStats> spec = gameAndPlayerPairSpec(idsToFind);
+        return pickleballStatsRepository.findAll(spec);
+    }
+
+    @Override
+    protected PickleballStats createNewStatisticEntity(PickleballStatsSaveRequest req, Game game, Player player) {
+        PickleballStats stats = new PickleballStats();
+        stats.setPlayer(player);
+        stats.setGame(game);
+        stats.setAces(req.getAces().value());
+        stats.setFaults(req.getFaults().value());
+        stats.setDoubleFaults(req.getDoubleFaults().value());
+        stats.setPointsWon(req.getPointsWon().value());
+        stats.setWinners(req.getWinners().value());
+        stats.setUnforcedErrors(req.getUnforcedErrors().value());
+        stats.setForcedErrors(req.getForcedErrors().value());
+        stats.setDinks(req.getDinks().value());
+        stats.setDrives(req.getDrives().value());
+        stats.setDrops(req.getDrops().value());
+        stats.setLobs(req.getLobs().value());
+        stats.setVolleys(req.getVolleys().value());
+        stats.setOverheads(req.getOverheads().value());
+        return stats;
+    }
+
+    @Override
+    protected PickleballStats updateStatisticEntity(PickleballStats entity, PickleballStatsSaveRequest req) {
+        callIfNotOmitted(req.getAces(), entity::setAces);
+        callIfNotOmitted(req.getFaults(), entity::setFaults);
+        callIfNotOmitted(req.getDoubleFaults(), entity::setDoubleFaults);
+        callIfNotOmitted(req.getPointsWon(), entity::setPointsWon);
+        callIfNotOmitted(req.getWinners(), entity::setWinners);
+        callIfNotOmitted(req.getUnforcedErrors(), entity::setUnforcedErrors);
+        callIfNotOmitted(req.getForcedErrors(), entity::setForcedErrors);
+        callIfNotOmitted(req.getDinks(), entity::setDinks);
+        callIfNotOmitted(req.getDrives(), entity::setDrives);
+        callIfNotOmitted(req.getDrops(), entity::setDrops);
+        callIfNotOmitted(req.getLobs(), entity::setLobs);
+        callIfNotOmitted(req.getVolleys(), entity::setVolleys);
+        callIfNotOmitted(req.getOverheads(), entity::setOverheads);
+        return entity;
+    }
+
+    @Override
+    protected void deleteEntities(List<Long> ids) {
+        pickleballStatsRepository.deleteAllByIdInBatch(ids);
+        pickleballStatsRepository.flush();
+        entityManager.clear();
+    }
+
+    @Override
+    protected JpaSpecificationExecutor<PickleballStats> getSpecificationExecutor() {
+        return pickleballStatsRepository;
+    }
+}

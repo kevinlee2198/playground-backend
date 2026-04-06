@@ -1,16 +1,16 @@
 """
-Filter for box scores by game and/or player.
+Filter for basketball stats by game and/or player.
 At least one of gameIds or playerIds must be provided.
 """
-input BasketballBoxScoreFilterInput {
+input BasketballStatsFilterInput {
     gameIds: [ID!]
     playerIds: [ID!]
 }
 
 """
-Box scores for basketball
+Stats for basketball
 """
-type BasketballBoxScore implements Node {
+type BasketballStats implements Node {
     id: ID!
     player: Player!
     game: Game!
@@ -37,17 +37,17 @@ type BasketballBoxScore implements Node {
     fieldGoalPercentage: Float
 }
 
-type BasketballBoxScoreEdge implements Edge{
-    node: BasketballBoxScore!
+type BasketballStatsEdge implements Edge{
+    node: BasketballStats!
     cursor: String!
 }
 
-type BasketballBoxScoreConnection implements Connection{
-    edges: [BasketballBoxScoreEdge!]!
+type BasketballStatsConnection implements Connection{
+    edges: [BasketballStatsEdge!]!
     pageInfo: PageInfo!
 }
 
-enum BoxScoreSortField {
+enum BasketballStatsSortField {
     POINTS
     ASSISTS
     TOTAL_REBOUNDS
@@ -55,20 +55,20 @@ enum BoxScoreSortField {
     BLOCKS
 }
 
-input BoxScoreSortInput {
-    field: BoxScoreSortField!
+input BasketballStatsSortInput {
+    field: BasketballStatsSortField!
     direction: SortDirection = ASC
 }
 
-input SaveBasketballBoxScoresInput {
+input SaveBasketballStatsBulkInput {
     gameId: ID!
-    basketballBoxScores: [SaveBasketballBoxScoreData!]!
+    stats: [SaveBasketballStatsData!]!
 }
 
 """
-Box score data for a single player within a bulk save (gameId is at parent level).
+Stats data for a single player within a bulk save (gameId is at parent level).
 """
-input SaveBasketballBoxScoreData {
+input SaveBasketballStatsData {
     playerId: ID!
     defensiveRebounds: Int
     offensiveRebounds: Int
@@ -85,7 +85,7 @@ input SaveBasketballBoxScoreData {
     freeThrowsAttempted: Int
 }
 
-input SaveBasketballBoxScoreInput {
+input SaveBasketballStatsInput {
     playerId: ID!
     gameId: ID!
     defensiveRebounds: Int
@@ -103,20 +103,20 @@ input SaveBasketballBoxScoreInput {
     freeThrowsAttempted: Int
 }
 
-type SaveBasketballBoxScoresResponse {
-    basketballBoxScores: [BasketballBoxScore!]!
+type SaveBasketballStatsBulkResponse {
+    stats: [BasketballStats!]!
 }
 
-type SaveBasketballBoxScoreResponse {
-    basketballBoxScore: BasketballBoxScore!
+type SaveBasketballStatsResponse {
+    basketballStats: BasketballStats!
 }
 
 # ============================================================================
 # Statistic Result Unions
 # ============================================================================
 
-union SaveBasketballBoxScoreResult = SaveBasketballBoxScoreResponse | GameNotFoundError | InvalidSportTypeError
-union SaveBasketballBoxScoresResult = SaveBasketballBoxScoresResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBasketballStatsResult = SaveBasketballStatsResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBasketballStatsBulkResult = SaveBasketballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
 
 # ============================================================================
 # Football Offensive Stats
@@ -473,22 +473,22 @@ union SaveFootballSpecialTeamsStatsResult = SaveFootballSpecialTeamsStatsRespons
 union SaveFootballSpecialTeamsStatsBulkResult = SaveFootballSpecialTeamsStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
 
 # ============================================================================
-# Pickleball Statistics
+# Pickleball Stats
 # ============================================================================
 
 """
-Filter for pickleball statistics by game and/or player.
+Filter for pickleball stats by game and/or player.
 At least one of gameIds or playerIds must be provided.
 """
-input PickleballStatisticsFilterInput {
+input PickleballStatsFilterInput {
     gameIds: [ID!]
     playerIds: [ID!]
 }
 
 """
-Pickleball statistics for a single player in a game.
+Pickleball stats for a single player in a game.
 """
-type PickleballStatistics implements Node {
+type PickleballStats implements Node {
     id: ID!
     player: Player!
     game: Game!
@@ -507,17 +507,17 @@ type PickleballStatistics implements Node {
     overheads: Int
 }
 
-type PickleballStatisticsEdge implements Edge {
-    node: PickleballStatistics!
+type PickleballStatsEdge implements Edge {
+    node: PickleballStats!
     cursor: String!
 }
 
-type PickleballStatisticsConnection implements Connection {
-    edges: [PickleballStatisticsEdge!]!
+type PickleballStatsConnection implements Connection {
+    edges: [PickleballStatsEdge!]!
     pageInfo: PageInfo!
 }
 
-enum PickleballStatisticsSortField {
+enum PickleballStatsSortField {
     POINTS_WON
     ACES
     WINNERS
@@ -525,12 +525,12 @@ enum PickleballStatisticsSortField {
     DINKS
 }
 
-input PickleballStatisticsSortInput {
-    field: PickleballStatisticsSortField!
+input PickleballStatsSortInput {
+    field: PickleballStatsSortField!
     direction: SortDirection = ASC
 }
 
-input SavePickleballStatisticsInput {
+input SavePickleballStatsInput {
     playerId: ID!
     gameId: ID!
     aces: Int
@@ -549,9 +549,9 @@ input SavePickleballStatisticsInput {
 }
 
 """
-Pickleball statistics data for a single player within a bulk save (gameId is at parent level).
+Pickleball stats data for a single player within a bulk save (gameId is at parent level).
 """
-input SavePickleballStatisticsData {
+input SavePickleballStatsData {
     playerId: ID!
     aces: Int
     faults: Int
@@ -568,40 +568,40 @@ input SavePickleballStatisticsData {
     overheads: Int
 }
 
-input SavePickleballStatisticsBulkInput {
+input SavePickleballStatsBulkInput {
     gameId: ID!
-    statistics: [SavePickleballStatisticsData!]!
+    stats: [SavePickleballStatsData!]!
 }
 
-type SavePickleballStatisticsResponse {
-    pickleballStatistics: PickleballStatistics!
+type SavePickleballStatsResponse {
+    pickleballStats: PickleballStats!
 }
 
-type SavePickleballStatisticsBulkResponse {
-    statistics: [PickleballStatistics!]!
+type SavePickleballStatsBulkResponse {
+    stats: [PickleballStats!]!
 }
 
-union SavePickleballStatisticsResult = SavePickleballStatisticsResponse | GameNotFoundError | InvalidSportTypeError
-union SavePickleballStatisticsBulkResult = SavePickleballStatisticsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SavePickleballStatsResult = SavePickleballStatsResponse | GameNotFoundError | InvalidSportTypeError
+union SavePickleballStatsBulkResult = SavePickleballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
 
 # ============================================================================
-# Tennis Statistics
+# Tennis Stats
 # ============================================================================
 
 """
-Filter for tennis statistics by game and/or player.
+Filter for tennis stats by game and/or player.
 At least one of gameIds or playerIds must be provided.
 """
-input TennisStatisticsFilterInput {
+input TennisStatsFilterInput {
     gameIds: [ID!]
     playerIds: [ID!]
 }
 
 """
-Tennis match statistics for a single player in a game.
+Tennis match stats for a single player in a game.
 Covers serving, returning, and general point play.
 """
-type TennisStatistics implements Node {
+type TennisStats implements Node {
     id: ID!
     player: Player!
     game: Game!
@@ -637,17 +637,17 @@ type TennisStatistics implements Node {
     totalPointsWon: Int
 }
 
-type TennisStatisticsEdge implements Edge {
-    node: TennisStatistics!
+type TennisStatsEdge implements Edge {
+    node: TennisStats!
     cursor: String!
 }
 
-type TennisStatisticsConnection implements Connection {
-    edges: [TennisStatisticsEdge!]!
+type TennisStatsConnection implements Connection {
+    edges: [TennisStatsEdge!]!
     pageInfo: PageInfo!
 }
 
-enum TennisStatisticsSortField {
+enum TennisStatsSortField {
     ACES
     TOTAL_POINTS_WON
     WINNERS
@@ -655,12 +655,12 @@ enum TennisStatisticsSortField {
     DOUBLE_FAULTS
 }
 
-input TennisStatisticsSortInput {
-    field: TennisStatisticsSortField!
+input TennisStatsSortInput {
+    field: TennisStatsSortField!
     direction: SortDirection = ASC
 }
 
-input SaveTennisStatisticsInput {
+input SaveTennisStatsInput {
     playerId: ID!
     gameId: ID!
     aces: Int
@@ -681,9 +681,9 @@ input SaveTennisStatisticsInput {
 }
 
 """
-Tennis statistics data for a single player within a bulk save (gameId is at parent level).
+Tennis stats data for a single player within a bulk save (gameId is at parent level).
 """
-input SaveTennisStatisticsData {
+input SaveTennisStatsData {
     playerId: ID!
     aces: Int
     doubleFaults: Int
@@ -702,21 +702,21 @@ input SaveTennisStatisticsData {
     totalPointsWon: Int
 }
 
-input SaveTennisStatisticsBulkInput {
+input SaveTennisStatsBulkInput {
     gameId: ID!
-    statistics: [SaveTennisStatisticsData!]!
+    stats: [SaveTennisStatsData!]!
 }
 
-type SaveTennisStatisticsResponse {
-    tennisStatistics: TennisStatistics!
+type SaveTennisStatsResponse {
+    tennisStats: TennisStats!
 }
 
-type SaveTennisStatisticsBulkResponse {
-    statistics: [TennisStatistics!]!
+type SaveTennisStatsBulkResponse {
+    stats: [TennisStats!]!
 }
 
-union SaveTennisStatisticsResult = SaveTennisStatisticsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveTennisStatisticsBulkResult = SaveTennisStatisticsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveTennisStatsResult = SaveTennisStatsResponse | GameNotFoundError | InvalidSportTypeError
+union SaveTennisStatsBulkResult = SaveTennisStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
 
 # ============================================================================
 # Baseball Batting Stats
@@ -1027,22 +1027,22 @@ union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | Game
 union SaveBaseballFieldingStatsBulkResult = SaveBaseballFieldingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
 
 # ============================================================================
-# Volleyball Statistics
+# Volleyball Stats
 # ============================================================================
 
 """
-Filter for volleyball statistics by game and/or player.
+Filter for volleyball stats by game and/or player.
 At least one of gameIds or playerIds must be provided.
 """
-input VolleyballStatisticsFilterInput {
+input VolleyballStatsFilterInput {
     gameIds: [ID!]
     playerIds: [ID!]
 }
 
 """
-Volleyball statistics for a single player in a game.
+Volleyball stats for a single player in a game.
 """
-type VolleyballStatistics implements Node {
+type VolleyballStats implements Node {
     id: ID!
     player: Player!
     game: Game!
@@ -1060,17 +1060,17 @@ type VolleyballStatistics implements Node {
     points: Int
 }
 
-type VolleyballStatisticsEdge implements Edge {
-    node: VolleyballStatistics!
+type VolleyballStatsEdge implements Edge {
+    node: VolleyballStats!
     cursor: String!
 }
 
-type VolleyballStatisticsConnection implements Connection {
-    edges: [VolleyballStatisticsEdge!]!
+type VolleyballStatsConnection implements Connection {
+    edges: [VolleyballStatsEdge!]!
     pageInfo: PageInfo!
 }
 
-enum VolleyballStatisticsSortField {
+enum VolleyballStatsSortField {
     KILLS
     POINTS
     ACES
@@ -1079,12 +1079,12 @@ enum VolleyballStatisticsSortField {
     DIGS
 }
 
-input VolleyballStatisticsSortInput {
-    field: VolleyballStatisticsSortField!
+input VolleyballStatsSortInput {
+    field: VolleyballStatsSortField!
     direction: SortDirection = ASC
 }
 
-input SaveVolleyballStatisticsInput {
+input SaveVolleyballStatsInput {
     playerId: ID!
     gameId: ID!
     kills: Int
@@ -1100,9 +1100,9 @@ input SaveVolleyballStatisticsInput {
 }
 
 """
-Volleyball statistics data for a single player within a bulk save (gameId is at parent level).
+Volleyball stats data for a single player within a bulk save (gameId is at parent level).
 """
-input SaveVolleyballStatisticsData {
+input SaveVolleyballStatsData {
     playerId: ID!
     kills: Int
     attackErrors: Int
@@ -1116,18 +1116,18 @@ input SaveVolleyballStatisticsData {
     assists: Int
 }
 
-input SaveVolleyballStatisticsBulkInput {
+input SaveVolleyballStatsBulkInput {
     gameId: ID!
-    statistics: [SaveVolleyballStatisticsData!]!
+    stats: [SaveVolleyballStatsData!]!
 }
 
-type SaveVolleyballStatisticsResponse {
-    volleyballStatistics: VolleyballStatistics!
+type SaveVolleyballStatsResponse {
+    volleyballStats: VolleyballStats!
 }
 
-type SaveVolleyballStatisticsBulkResponse {
-    statistics: [VolleyballStatistics!]!
+type SaveVolleyballStatsBulkResponse {
+    stats: [VolleyballStats!]!
 }
 
-union SaveVolleyballStatisticsResult = SaveVolleyballStatisticsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveVolleyballStatisticsBulkResult = SaveVolleyballStatisticsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveVolleyballStatsResult = SaveVolleyballStatsResponse | GameNotFoundError | InvalidSportTypeError
+union SaveVolleyballStatsBulkResult = SaveVolleyballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
