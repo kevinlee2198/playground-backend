@@ -10,6 +10,7 @@ import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
 import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -81,7 +82,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
             .descending()
             .nullsLast()
             .done()
-            .column("id", String.class)
+            .column("id", Long.class)
             .extractor(UserSearchResult::id)
             .descending()
             .done()
@@ -99,8 +100,14 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<PlaygroundUser> getUser(String id, PlaygroundPrincipal principal) {
+    public Optional<PlaygroundUser> getUser(Long id, PlaygroundPrincipal principal) {
         return playgroundUserRepository.findById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PlaygroundUser> getByKeycloakSub(String keycloakSub) {
+        return playgroundUserRepository.findByKeycloakSub(keycloakSub);
     }
 
     @Override
@@ -111,7 +118,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     @Override
     @Transactional(readOnly = true)
-    public PlaygroundUser getUserStrict(String id, PlaygroundPrincipal principal) {
+    public PlaygroundUser getUserStrict(Long id, PlaygroundPrincipal principal) {
         return getUser(id, principal).orElseThrow(() -> new ResourceNotFoundException("user", "id", id));
     }
 
@@ -125,8 +132,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<PlaygroundUser> getUsers(
-            Collection<String> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<PlaygroundUser> getUsers(Collection<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
         return playgroundUserRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
@@ -137,7 +143,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
         if (playerIds.isEmpty()) {
             return Window.from(List.of(), ignored -> ScrollPosition.keyset(), false);
         }
-        List<String> userIds = playgroundUserRepository.findUserIdsByPlayerIds(playerIds);
+        List<Long> userIds = playgroundUserRepository.findUserIdsByPlayerIds(playerIds);
         if (userIds.isEmpty()) {
             return Window.from(List.of(), ignored -> ScrollPosition.keyset(), false);
         }
@@ -149,12 +155,12 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     @Transactional(readOnly = true)
     public Window<PlaygroundUser> searchUsers(
             String query, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        String currentUserId = principal != null ? principal.id() : "";
+        Long currentUserId = principal != null ? principal.id() : SecurityConstants.ANONYMOUS_USER_ID;
         Set<String> blockedIds = BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
 
-        List<String> excludedUserIds = new ArrayList<>();
+        List<Long> excludedUserIds = new ArrayList<>();
         excludedUserIds.add(currentUserId);
-        excludedUserIds.addAll(blockedIds);
+        blockedIds.stream().map(Long::parseLong).forEach(excludedUserIds::add);
 
         Window<UserSearchResult> searchResults = KeysetWindows.execute(
                 scrollable,
@@ -170,9 +176,9 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                         .resultClass(UserSearchResult.class)
                         .execute());
 
-        List<String> userIds = searchResults.stream().map(UserSearchResult::id).toList();
+        List<Long> userIds = searchResults.stream().map(UserSearchResult::id).toList();
 
-        Map<String, PlaygroundUser> userMap = playgroundUserRepository.findAllById(userIds).stream()
+        Map<Long, PlaygroundUser> userMap = playgroundUserRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(PlaygroundUser::getId, Function.identity()));
         return searchResults.map(result -> userMap.get(result.id()));
     }
@@ -181,7 +187,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     @Transactional
     public PlaygroundUser createUser(Jwt jwt) {
         PlaygroundUser playgroundUser = new PlaygroundUser();
-        playgroundUser.setId(jwt.getSubject());
+        playgroundUser.setKeycloakSub(jwt.getSubject());
         playgroundUser.setUsername(SecurityUtil.getPrincipalUsername(jwt));
         playgroundUser.setEmail(SecurityUtil.getPrincipalEmail(jwt));
         playgroundUser.setFirstName(SecurityUtil.getPrincipalFirstName(jwt));

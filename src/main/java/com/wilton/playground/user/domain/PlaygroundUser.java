@@ -5,17 +5,32 @@ import com.wilton.playground.common.domain.LocaleAttributeConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
 import java.util.Locale;
 
 @Entity
-@Table(name = "playground_user", uniqueConstraints = @UniqueConstraint(columnNames = {"username"}))
-public class PlaygroundUser extends AbstractTimestampEntity<String> {
+@Table(
+        name = "playground_user",
+        uniqueConstraints = {
+            @UniqueConstraint(columnNames = {"username"}),
+            @UniqueConstraint(columnNames = {"keycloak_sub"})
+        })
+public class PlaygroundUser extends AbstractTimestampEntity<Long> {
+
     @Id
-    private String id; // sub of the JWT token
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "playground_user_seq_gen")
+    @SequenceGenerator(name = "playground_user_seq_gen", sequenceName = "playground_user_seq", allocationSize = 50)
+    private Long id;
+
+    @NotNull
+    @Column(name = "keycloak_sub")
+    private String keycloakSub;
 
     @Column(name = "username")
     private String username;
@@ -40,12 +55,20 @@ public class PlaygroundUser extends AbstractTimestampEntity<String> {
     @Convert(converter = LocaleAttributeConverter.class)
     private Locale locale = Locale.US;
 
-    public String getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(String id) {
+    public void setId(Long id) {
         this.id = id;
+    }
+
+    public String getKeycloakSub() {
+        return keycloakSub;
+    }
+
+    public void setKeycloakSub(String keycloakSub) {
+        this.keycloakSub = keycloakSub;
     }
 
     public String getUsername() {

@@ -12,7 +12,9 @@ import org.springframework.data.domain.Window;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 public interface PlaygroundUserService {
-    Optional<PlaygroundUser> getUser(String id, PlaygroundPrincipal principal);
+    Optional<PlaygroundUser> getUser(Long id, PlaygroundPrincipal principal);
+
+    Optional<PlaygroundUser> getByKeycloakSub(String keycloakSub);
 
     Optional<PlaygroundUser> getUserByUsername(String username, PlaygroundPrincipal principal);
 
@@ -23,7 +25,7 @@ public interface PlaygroundUserService {
      * @return the user
      * @throws ResourceNotFoundException if the user cannot be found
      */
-    PlaygroundUser getUserStrict(String id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
+    PlaygroundUser getUserStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
     PlaygroundUser getUserByUsernameStrict(String username, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
@@ -34,7 +36,7 @@ public interface PlaygroundUserService {
      * @param principal the user making the request
      * @return users
      */
-    Window<PlaygroundUser> getUsers(Collection<String> ids, Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<PlaygroundUser> getUsers(Collection<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
      *

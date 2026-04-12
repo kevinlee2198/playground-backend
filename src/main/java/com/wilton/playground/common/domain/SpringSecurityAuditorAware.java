@@ -9,10 +9,10 @@ import org.springframework.stereotype.Component;
  * Implementation of {@link AuditorAware} based on Spring Security.
  */
 @Component
-public class SpringSecurityAuditorAware implements AuditorAware<String> {
+public class SpringSecurityAuditorAware implements AuditorAware<Long> {
 
     @Override
-    public Optional<String> getCurrentAuditor() {
-        return SecurityUtil.getPrincipalSubject();
+    public Optional<Long> getCurrentAuditor() {
+        return SecurityUtil.getPrincipalUserId();
     }
 }
