@@ -90,7 +90,7 @@ public class PlayerController {
     @BatchMapping(typeName = "Player", field = "user")
     public Map<PlayerGraphQLDto, UserGraphQLDto> playerUser(
             List<PlayerGraphQLDto> players, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<String> userIds = players.stream()
+        Set<Long> userIds = players.stream()
                 .map(PlayerGraphQLDto::userId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -104,7 +104,7 @@ public class PlayerController {
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<String, List<PlayerGraphQLDto>> playersByUserId = new HashMap<>();
+        Map<Long, List<PlayerGraphQLDto>> playersByUserId = new HashMap<>();
         for (PlayerGraphQLDto player : players) {
             response.put(player, null);
             if (player.userId() != null) {
@@ -139,12 +139,12 @@ public class PlayerController {
 
     private Map<UserGraphQLDto, PlayerGraphQLDto> getPlayerForUsers(
             List<UserGraphQLDto> users, PlaygroundPrincipal principal) {
-        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        Set<Long> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
         Map<UserGraphQLDto, PlayerGraphQLDto> response = new HashMap<>();
-        Map<String, UserGraphQLDto> userByUserId =
+        Map<Long, UserGraphQLDto> userByUserId =
                 users.stream().collect(Collectors.toMap(UserGraphQLDto::getId, Function.identity()));
 
         boolean hasNext;

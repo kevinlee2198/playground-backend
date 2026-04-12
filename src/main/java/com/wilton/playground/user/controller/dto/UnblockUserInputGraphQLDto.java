@@ -1,5 +1,3 @@
 package com.wilton.playground.user.controller.dto;
 
-import jakarta.validation.constraints.NotEmpty;
-
-public record UnblockUserInputGraphQLDto(@NotEmpty String userId) {}
+public record UnblockUserInputGraphQLDto(Long userId) {}

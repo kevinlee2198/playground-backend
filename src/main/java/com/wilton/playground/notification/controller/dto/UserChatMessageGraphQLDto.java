@@ -4,17 +4,17 @@ import com.wilton.playground.common.api.HasUserGraphQLDto;
 import java.time.Instant;
 
 public abstract class UserChatMessageGraphQLDto extends ChatMessageGraphQLDto implements HasUserGraphQLDto {
-    private String userId;
+    private Long userId;
     private Instant updatedDate;
     private Instant deletedDate;
     private Long replyToId;
 
     @Override
-    public String getUserId() {
+    public Long getUserId() {
         return userId;
     }
 
-    public void setUserId(String userId) {
+    public void setUserId(Long userId) {
         this.userId = userId;
     }
 

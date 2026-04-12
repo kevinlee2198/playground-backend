@@ -106,7 +106,7 @@ public class GameInvitationController {
             if ("game".equals(e.getResourceName())) {
                 return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
-            return new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+            return new UserNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (AlreadyInvitedException e) {
             return new AlreadyInvitedError(e.getMessage());
         } catch (AlreadyParticipantException e) {
@@ -131,8 +131,7 @@ public class GameInvitationController {
             for (var item : serviceResult.results()) {
                 GameInvitationGraphQLDto invitationDto = item.invitation() != null ? toDto(item.invitation()) : null;
                 Object error = mapItemError(item.error());
-                itemResults.add(new SendGameInvitationItemResultGraphQLDto(
-                        item.userId().toString(), invitationDto, error));
+                itemResults.add(new SendGameInvitationItemResultGraphQLDto(item.userId(), invitationDto, error));
             }
             return new SendGameInvitationsResponseGraphQLDto(itemResults);
         } catch (ResourceNotFoundException e) {
@@ -272,10 +271,10 @@ public class GameInvitationController {
     }
 
     private Map<GameInvitationGraphQLDto, UserGraphQLDto> resolveUsers(
-            List<GameInvitationGraphQLDto> invitations, List<String> userIds, PlaygroundPrincipal principal) {
-        Set<String> uniqueUserIds = userIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+            List<GameInvitationGraphQLDto> invitations, List<Long> userIds, PlaygroundPrincipal principal) {
+        Set<Long> uniqueUserIds = userIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<String, UserGraphQLDto> userCache = new HashMap<>();
+        Map<Long, UserGraphQLDto> userCache = new HashMap<>();
         if (!uniqueUserIds.isEmpty()) {
             var scrollable = Scrollable.ofSize(uniqueUserIds.size());
             Window<PlaygroundUser> users = playgroundUserService.getUsers(uniqueUserIds, scrollable, principal);
@@ -300,7 +299,7 @@ public class GameInvitationController {
             case null -> null;
             case ResourceNotFoundException e ->
                 "user".equals(e.getResourceName())
-                        ? new UserNotFoundError(e.getMessage(), (String) e.getFieldValue())
+                        ? new UserNotFoundError(e.getMessage(), (Long) e.getFieldValue())
                         : new GameNotFoundError(e.getMessage(), null);
             case AlreadyInvitedException e -> new AlreadyInvitedError(e.getMessage());
             case AlreadyParticipantException e -> new AlreadyParticipantError(e.getMessage());

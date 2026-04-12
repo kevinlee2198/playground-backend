@@ -161,12 +161,12 @@ public class FollowRequestController {
 
     private Map<FollowRequestGraphQLDto, UserGraphQLDto> resolveUsersForRequests(
             List<FollowRequestGraphQLDto> requests,
-            Function<FollowRequestGraphQLDto, String> idExtractor,
+            Function<FollowRequestGraphQLDto, Long> idExtractor,
             PlaygroundPrincipal principal) {
-        Set<String> userIds =
+        Set<Long> userIds =
                 requests.stream().map(idExtractor).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<String, UserGraphQLDto> userCache = new HashMap<>();
+        Map<Long, UserGraphQLDto> userCache = new HashMap<>();
         if (!userIds.isEmpty()) {
             Scrollable scrollable = Scrollable.ofSize(userIds.size());
             Window<PlaygroundUser> users = playgroundUserService.getUsers(userIds, scrollable, principal);
@@ -209,18 +209,18 @@ public class FollowRequestController {
     private Map<UserGraphQLDto, FollowRequestGraphQLDto> resolveFollowRequests(
             List<UserGraphQLDto> users,
             PlaygroundPrincipal principal,
-            BiFunction<String, Collection<String>, List<FollowRequest>> queryFn,
-            Function<FollowRequest, String> counterpartIdExtractor) {
+            BiFunction<Long, Collection<Long>, List<FollowRequest>> queryFn,
+            Function<FollowRequest, Long> counterpartIdExtractor) {
         if (principal == null) {
             Map<UserGraphQLDto, FollowRequestGraphQLDto> result = new HashMap<>();
             users.forEach(u -> result.put(u, null));
             return result;
         }
 
-        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        Set<Long> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
         List<FollowRequest> requests = queryFn.apply(principal.id(), userIds);
 
-        Map<String, FollowRequestGraphQLDto> requestByCounterpartId = new HashMap<>();
+        Map<Long, FollowRequestGraphQLDto> requestByCounterpartId = new HashMap<>();
         for (FollowRequest req : requests) {
             requestByCounterpartId.put(
                     counterpartIdExtractor.apply(req), conversionService.convert(req, FollowRequestGraphQLDto.class));

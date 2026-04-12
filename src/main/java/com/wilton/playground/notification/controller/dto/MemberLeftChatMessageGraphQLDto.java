@@ -1,13 +1,13 @@
 package com.wilton.playground.notification.controller.dto;
 
 public class MemberLeftChatMessageGraphQLDto extends SystemChatMessageGraphQLDto {
-    private String memberId;
+    private Long memberId;
 
-    public String getMemberId() {
+    public Long getMemberId() {
         return memberId;
     }
 
-    public void setMemberId(String memberId) {
+    public void setMemberId(Long memberId) {
         this.memberId = memberId;
     }
 }

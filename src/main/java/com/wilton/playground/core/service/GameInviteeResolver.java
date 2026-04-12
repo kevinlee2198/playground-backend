@@ -21,9 +21,9 @@ public class GameInviteeResolver {
 
     @Transactional(readOnly = true)
     public GameInvitees resolve(Long gameId) {
-        List<String> pending =
+        List<Long> pending =
                 gameInvitationRepository.findInviteeIdsByGameIdAndStatus(gameId, GameInvitationStatus.PENDING);
-        List<String> accepted =
+        List<Long> accepted =
                 gameInvitationRepository.findInviteeIdsByGameIdAndStatus(gameId, GameInvitationStatus.ACCEPTED);
         return new GameInvitees(pending, accepted);
     }

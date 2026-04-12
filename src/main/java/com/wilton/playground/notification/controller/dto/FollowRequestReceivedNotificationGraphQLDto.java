@@ -1,14 +1,14 @@
 package com.wilton.playground.notification.controller.dto;
 
 public class FollowRequestReceivedNotificationGraphQLDto extends NotificationGraphQLDto {
-    private String requesterId;
+    private Long requesterId;
     private Long requestId;
 
-    public String getRequesterId() {
+    public Long getRequesterId() {
         return requesterId;
     }
 
-    public void setRequesterId(String requesterId) {
+    public void setRequesterId(Long requesterId) {
         this.requesterId = requesterId;
     }
 

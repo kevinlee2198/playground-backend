@@ -123,13 +123,13 @@ public class UserController {
     @BatchMapping(typeName = "HasUser", field = "user")
     public Map<HasUserGraphQLDto, UserGraphQLDto> user(
             List<HasUserGraphQLDto> hasUserSources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<String> userIds =
+        Set<Long> userIds =
                 hasUserSources.stream().map(HasUserGraphQLDto::getUserId).collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
         Map<HasUserGraphQLDto, UserGraphQLDto> response = new HashMap<>();
-        Map<String, List<HasUserGraphQLDto>> hasUserByUserId = new HashMap<>();
+        Map<Long, List<HasUserGraphQLDto>> hasUserByUserId = new HashMap<>();
         for (HasUserGraphQLDto hasUserGraphQLDto : hasUserSources) {
             hasUserByUserId
                     .computeIfAbsent(hasUserGraphQLDto.getUserId(), _ -> new ArrayList<>())

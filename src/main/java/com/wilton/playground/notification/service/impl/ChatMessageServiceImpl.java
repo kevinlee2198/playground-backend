@@ -236,8 +236,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         // For media messages, confirm the resource and link it to the saved message
         if (request instanceof SendMediaChatMessageRequest mediaRequest) {
-            resourceService.confirmAndLinkResource(
-                    mediaRequest.getResourceId(), savedMessage.getId().toString(), principal);
+            resourceService.confirmAndLinkResource(mediaRequest.getResourceId(), savedMessage.getId(), principal);
         }
 
         // Update the chat room modified date

@@ -296,7 +296,7 @@ public class GameMediaController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             ResourceMetadata resourceMetadata = resourceService.confirmUpload(input.resourceId(), principal);
-            Long gameId = Long.parseLong(resourceMetadata.getOwnerEntityId());
+            Long gameId = resourceMetadata.getOwnerEntityId();
             GameMedia gameMedia = gameMediaService.createGameMediaForUpload(resourceMetadata, gameId, principal);
             return new ConfirmGameMediaUploadResponseGraphQLDto(
                     conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
@@ -310,12 +310,12 @@ public class GameMediaController {
 
     private Map<GameMediaGraphQLDto, UserGraphQLDto> resolveAddedBy(
             List<GameMediaGraphQLDto> mediaItems, PlaygroundPrincipal principal) {
-        Set<String> userIds = mediaItems.stream()
+        Set<Long> userIds = mediaItems.stream()
                 .map(GameMediaGraphQLDto::getUserId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, UserGraphQLDto> userCache = new HashMap<>();
+        Map<Long, UserGraphQLDto> userCache = new HashMap<>();
         if (!userIds.isEmpty()) {
             Scrollable scrollable = Scrollable.ofSize(userIds.size());
             Window<PlaygroundUser> users = playgroundUserService.getUsers(userIds, scrollable, principal);

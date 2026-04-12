@@ -66,8 +66,7 @@ public class FollowRequestService {
             follow.setFollower(requesterUser);
             follow.setFollowing(targetUser);
             Follow saved = followRepository.save(follow);
-            applicationEventPublisher.publishEvent(
-                    new NewFollowerEvent(targetUser.getId(), requesterUser.getId()));
+            applicationEventPublisher.publishEvent(new NewFollowerEvent(targetUser.getId(), requesterUser.getId()));
             log.debug(
                     "TOCTOU: target {} switched to PUBLIC, created instant follow for {}",
                     targetUser.getId(),
@@ -160,7 +159,8 @@ public class FollowRequestService {
             int inserted = followRepository.insertIgnoreDuplicate(
                     request.getRequester().getId(), targetUserId);
             if (inserted > 0) {
-                approvals.add(new FollowRequestApprovedEvent(request.getRequester().getId(), targetUserId));
+                approvals.add(
+                        new FollowRequestApprovedEvent(request.getRequester().getId(), targetUserId));
             }
         }
         followRequestRepository.deleteAll(requests);

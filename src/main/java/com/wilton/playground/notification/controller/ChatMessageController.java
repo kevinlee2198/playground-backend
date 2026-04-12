@@ -201,9 +201,10 @@ public class ChatMessageController {
     @BatchMapping(typeName = "MediaChatMessage", field = "resource")
     public Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> mediaChatMessageResource(
             List<MediaChatMessageGraphQLDto> messages) {
-        Set<String> ownerIds = messages.stream().map(m -> m.getId().toString()).collect(Collectors.toSet());
+        Set<Long> ownerIds =
+                messages.stream().map(MediaChatMessageGraphQLDto::getId).collect(Collectors.toSet());
 
-        Map<String, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
+        Map<Long, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
         try {
             fetchResourcesByOwners(ResourceOwnerType.CHAT_MESSAGE, ownerIds, resourcesByOwner);
         } catch (Exception e) {
@@ -215,8 +216,7 @@ public class ChatMessageController {
 
         Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
         for (MediaChatMessageGraphQLDto message : messages) {
-            List<ResourceGraphQLDto> resources =
-                    resourcesByOwner.get(message.getId().toString());
+            List<ResourceGraphQLDto> resources = resourcesByOwner.get(message.getId());
             if (resources == null || resources.isEmpty()) {
                 log.warn("Missing resource for MediaChatMessage id={}", message.getId());
                 result.put(message, null);
@@ -228,7 +228,7 @@ public class ChatMessageController {
     }
 
     private void fetchResourcesByOwners(
-            ResourceOwnerType ownerType, Set<String> ownerIds, Map<String, List<ResourceGraphQLDto>> resourcesByOwner) {
+            ResourceOwnerType ownerType, Set<Long> ownerIds, Map<Long, List<ResourceGraphQLDto>> resourcesByOwner) {
         Scrollable scrollable = Scrollable.unbounded();
 
         boolean hasNext;

@@ -1,13 +1,13 @@
 package com.wilton.playground.notification.controller.dto;
 
 public class FollowRequestApprovedNotificationGraphQLDto extends NotificationGraphQLDto {
-    private String approverId;
+    private Long approverId;
 
-    public String getApproverId() {
+    public Long getApproverId() {
         return approverId;
     }
 
-    public void setApproverId(String approverId) {
+    public void setApproverId(Long approverId) {
         this.approverId = approverId;
     }
 }

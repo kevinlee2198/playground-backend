@@ -5,7 +5,7 @@ import com.wilton.playground.resource.domain.ResourceStorageType;
 
 public record RequestUploadRequest(
         ResourceOwnerType ownerType,
-        String ownerEntityId,
+        Long ownerEntityId,
         String filename,
         String mimeType,
         long size,

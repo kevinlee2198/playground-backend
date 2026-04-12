@@ -95,7 +95,6 @@ public class UserPreferencesService {
                 .filter(Objects::nonNull)
                 .map(UserGraphQLDto::getId)
                 .filter(Objects::nonNull)
-                .map(Long::parseLong)
                 .distinct()
                 .toList();
 
@@ -111,11 +110,10 @@ public class UserPreferencesService {
             if (dto == null) {
                 continue;
             }
-            String dtoId = dto.getId();
-            if (dtoId == null) {
+            Long dtoUserId = dto.getId();
+            if (dtoUserId == null) {
                 continue;
             }
-            Long dtoUserId = Long.parseLong(dtoId);
             UserPreferences prefs = prefsById.get(dtoUserId);
             if (prefs != null && !isProfileVisibleTo(prefs, principal, dtoUserId)) {
                 applyPartialUserMasking(dto);

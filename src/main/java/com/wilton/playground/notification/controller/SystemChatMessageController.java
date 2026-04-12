@@ -36,14 +36,14 @@ public class SystemChatMessageController {
     @BatchMapping(typeName = "MemberJoinedChatMessage", field = "member")
     public Map<MemberJoinedChatMessageGraphQLDto, UserGraphQLDto> memberJoinedMember(
             List<MemberJoinedChatMessageGraphQLDto> messages, @ContextValue PlaygroundPrincipal principal) {
-        Set<String> memberIds = messages.stream()
+        Set<Long> memberIds = messages.stream()
                 .map(MemberJoinedChatMessageGraphQLDto::getMemberId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<String, List<MemberJoinedChatMessageGraphQLDto>> messagesByMemberId = new HashMap<>();
+        Map<Long, List<MemberJoinedChatMessageGraphQLDto>> messagesByMemberId = new HashMap<>();
         for (MemberJoinedChatMessageGraphQLDto message : messages) {
             if (message.getMemberId() != null) {
                 messagesByMemberId
@@ -78,14 +78,14 @@ public class SystemChatMessageController {
     @BatchMapping(typeName = "MemberLeftChatMessage", field = "member")
     public Map<MemberLeftChatMessageGraphQLDto, UserGraphQLDto> memberLeftMember(
             List<MemberLeftChatMessageGraphQLDto> messages, @ContextValue PlaygroundPrincipal principal) {
-        Set<String> memberIds = messages.stream()
+        Set<Long> memberIds = messages.stream()
                 .map(MemberLeftChatMessageGraphQLDto::getMemberId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<String, List<MemberLeftChatMessageGraphQLDto>> messagesByMemberId = new HashMap<>();
+        Map<Long, List<MemberLeftChatMessageGraphQLDto>> messagesByMemberId = new HashMap<>();
         for (MemberLeftChatMessageGraphQLDto message : messages) {
             if (message.getMemberId() != null) {
                 messagesByMemberId
