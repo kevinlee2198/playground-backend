@@ -12,10 +12,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
-    Window<Notification> findByUser_Id(String userId, ScrollPosition position, Limit limit, Sort sort);
+    Window<Notification> findByUser_Id(Long userId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<Notification> findByIdInAndUser_Id(
-            Collection<Long> ids, String userId, ScrollPosition position, Limit limit, Sort sort);
+            Collection<Long> ids, Long userId, ScrollPosition position, Limit limit, Sort sort);
 
     /**
      * Delete unread FOLLOW_REQUEST_RECEIVED notifications for a specific requester→target pair.
@@ -28,5 +28,5 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
                     + "AND token_map->>'requesterId' = :requesterId",
             nativeQuery = true)
     void deleteUnreadFollowRequestReceivedNotifications(
-            @Param("targetId") String targetId, @Param("requesterId") String requesterId);
+            @Param("targetId") Long targetId, @Param("requesterId") Long requesterId);
 }

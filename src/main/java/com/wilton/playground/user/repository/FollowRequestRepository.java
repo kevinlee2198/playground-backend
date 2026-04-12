@@ -12,20 +12,20 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface FollowRequestRepository extends JpaRepository<FollowRequest, Long> {
 
-    Optional<FollowRequest> findByRequesterIdAndTargetId(String requesterId, String targetId);
+    Optional<FollowRequest> findByRequesterIdAndTargetId(Long requesterId, Long targetId);
 
-    boolean existsByRequesterIdAndTargetId(String requesterId, String targetId);
+    boolean existsByRequesterIdAndTargetId(Long requesterId, Long targetId);
 
-    Window<FollowRequest> findByTargetId(String targetId, ScrollPosition position, Limit limit, Sort sort);
+    Window<FollowRequest> findByTargetId(Long targetId, ScrollPosition position, Limit limit, Sort sort);
 
-    Window<FollowRequest> findByRequesterId(String requesterId, ScrollPosition position, Limit limit, Sort sort);
+    Window<FollowRequest> findByRequesterId(Long requesterId, ScrollPosition position, Limit limit, Sort sort);
 
     void deleteByRequesterIdAndTargetIdOrRequesterIdAndTargetId(
-            String requesterId1, String targetId1, String requesterId2, String targetId2);
+            Long requesterId1, Long targetId1, Long requesterId2, Long targetId2);
 
-    List<FollowRequest> findByTargetId(String targetId);
+    List<FollowRequest> findByTargetId(Long targetId);
 
-    List<FollowRequest> findByRequesterIdAndTargetIdIn(String requesterId, Collection<String> targetIds);
+    List<FollowRequest> findByRequesterIdAndTargetIdIn(Long requesterId, Collection<Long> targetIds);
 
-    List<FollowRequest> findByTargetIdAndRequesterIdIn(String targetId, Collection<String> requesterIds);
+    List<FollowRequest> findByTargetIdAndRequesterIdIn(Long targetId, Collection<Long> requesterIds);
 }

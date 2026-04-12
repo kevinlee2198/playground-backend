@@ -102,5 +102,5 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
             JOIN p.playgroundUser u
             WHERE ti.game.id = :gameId
             """)
-    Set<String> findUserIdsByGameId(@Param("gameId") Long gameId);
+    Set<Long> findUserIdsByGameId(@Param("gameId") Long gameId);
 }

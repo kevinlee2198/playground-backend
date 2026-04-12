@@ -10,16 +10,16 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserBlockRepository extends JpaRepository<UserBlock, Long> {
 
-    Optional<UserBlock> findByBlockerIdAndBlockedId(String blockerId, String blockedId);
+    Optional<UserBlock> findByBlockerIdAndBlockedId(Long blockerId, Long blockedId);
 
     // Check if either user has blocked the other
     boolean existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
-            String blockerId1, String blockedId1, String blockerId2, String blockedId2);
+            Long blockerId1, Long blockedId1, Long blockerId2, Long blockedId2);
 
     // For blockedUsers query: users the caller has blocked (paginated)
-    Window<UserBlock> findByBlockerId(String blockerId, ScrollPosition position, Limit limit, Sort sort);
+    Window<UserBlock> findByBlockerId(Long blockerId, ScrollPosition position, Limit limit, Sort sort);
 
     // For BlockedUserContext: all blocks involving a user (both directions)
     Window<UserBlock> findByBlockerIdOrBlockedId(
-            String blockerId, String blockedId, ScrollPosition position, Limit limit, Sort sort);
+            Long blockerId, Long blockedId, ScrollPosition position, Limit limit, Sort sort);
 }

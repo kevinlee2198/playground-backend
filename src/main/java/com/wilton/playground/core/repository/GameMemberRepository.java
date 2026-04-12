@@ -12,7 +12,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
 
-    Optional<GameMember> findByGameIdAndUserId(Long gameId, String userId);
+    Optional<GameMember> findByGameIdAndUserId(Long gameId, Long userId);
 
     @EntityGraph(attributePaths = "user")
     Window<GameMember> findWithUserByGameId(Long gameId, ScrollPosition position, Limit limit, Sort sort);
@@ -23,7 +23,7 @@ public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
      */
     @EntityGraph(attributePaths = "game")
     Window<GameMember> findByGameIdInAndUserId(
-            Set<Long> gameIds, String userId, ScrollPosition position, Limit limit, Sort sort);
+            Set<Long> gameIds, Long userId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<GameMember> findByGameId(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 }

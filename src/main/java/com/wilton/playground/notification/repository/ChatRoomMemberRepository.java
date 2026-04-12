@@ -11,7 +11,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, Long> {
-    Optional<ChatRoomMember> findByChatRoomIdAndUserId(Long chatRoomId, String userId);
+    Optional<ChatRoomMember> findByChatRoomIdAndUserId(Long chatRoomId, Long userId);
 
     Window<ChatRoomMember> findByChatRoomId(Long chatRoomId, ScrollPosition position, Limit limit, Sort sort);
 
