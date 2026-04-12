@@ -111,8 +111,9 @@ public class GameNotificationListener {
     }
 
     private void sendNotificationsToUsers(Game game, Window<PlaygroundUser> playgroundUsers) {
-        List<String> recipientIds =
-                playgroundUsers.stream().map(PlaygroundUser::getId).toList();
+        List<Long> recipientIds = playgroundUsers.stream()
+                .map(PlaygroundUser::getId)
+                .toList();
 
         if (recipientIds.isEmpty()) {
             return;

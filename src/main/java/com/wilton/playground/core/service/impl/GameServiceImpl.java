@@ -167,7 +167,7 @@ public class GameServiceImpl implements GameService {
         Optional<Game> game = gameRepository.findById(id);
         game.ifPresent(value -> {
             var ownership = gameOwnershipResolver.resolve(value.getId());
-            List<String> participantUserIds =
+            List<Long> participantUserIds =
                     List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(value.getId()));
             var invitees = gameInviteeResolver.resolve(value.getId());
             canUserPerformActionStrict(
@@ -256,7 +256,7 @@ public class GameServiceImpl implements GameService {
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         SqlQueryPlanResult cerbosResult = SqlQueryPlanAdapter.toSql(plan, GAME_SQL_ATTR_MAP);
 
-        Set<String> blockedUserIds = blockedUserContext != null ? blockedUserContext.getBlockedUserIds() : Set.of();
+        Set<Long> blockedUserIds = blockedUserContext != null ? blockedUserContext.getBlockedUserIds() : Set.of();
 
         Optional<GameQueryBuilder.Result> queryResultOpt =
                 GameQueryBuilder.build(request, cerbosResult, blockedUserIds);

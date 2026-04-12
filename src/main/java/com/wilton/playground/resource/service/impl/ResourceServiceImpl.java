@@ -282,7 +282,9 @@ public class ResourceServiceImpl implements ResourceService {
     }
 
     private static ResourceAttributeEnricher resourceOwnerEnricher(ResourceMetadata resourceMetadata) {
-        return () -> Map.of("owner", PermissionAttribute.stringValue(resourceMetadata.getCreatedBy()));
+        return () -> Map.of(
+                "owner",
+                PermissionAttribute.stringValue(resourceMetadata.getCreatedBy().toString()));
     }
 
     private void deleteBackingFiles(Iterable<ResourceMetadata> resources) {

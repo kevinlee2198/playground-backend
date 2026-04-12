@@ -11,7 +11,7 @@ import reactor.core.publisher.Sinks;
 
 @Service
 public class NotificationEventPublisherImpl implements NotificationEventPublisher {
-    private final Map<String, Sinks.Many<NotificationEvent>> SINKS = new ConcurrentHashMap<>();
+    private final Map<Long, Sinks.Many<NotificationEvent>> SINKS = new ConcurrentHashMap<>();
 
     @Override
     public Flux<NotificationEvent> events(PlaygroundPrincipal principal) {
@@ -23,11 +23,11 @@ public class NotificationEventPublisherImpl implements NotificationEventPublishe
         sink(event.getUserId()).tryEmitNext(event);
     }
 
-    private Sinks.Many<NotificationEvent> sink(String userId) {
+    private Sinks.Many<NotificationEvent> sink(Long userId) {
         return SINKS.computeIfAbsent(userId, id -> Sinks.many().multicast().onBackpressureBuffer());
     }
 
-    private void cleanupIfEmpty(String userId) {
+    private void cleanupIfEmpty(Long userId) {
         Sinks.Many<NotificationEvent> sink = SINKS.get(userId);
         if (sink != null && sink.currentSubscriberCount() == 0) {
             SINKS.remove(userId);

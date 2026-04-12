@@ -17,7 +17,7 @@ public interface ResourceMetadataRepository
         extends JpaRepository<ResourceMetadata, Long>, JpaSpecificationExecutor<ResourceMetadata> {
     Window<ResourceMetadata> findByOwnerTypeAndOwnerEntityIdAndResourceStatus(
             ResourceOwnerType ownerType,
-            Long ownerEntityId,
+            String ownerEntityId,
             ResourceStatus resourceStatus,
             ScrollPosition position,
             Limit limit,
@@ -25,7 +25,7 @@ public interface ResourceMetadataRepository
 
     Window<ResourceMetadata> findByOwnerTypeAndOwnerEntityIdInAndResourceStatus(
             ResourceOwnerType ownerType,
-            Collection<Long> ownerEntityIds,
+            Collection<String> ownerEntityIds,
             ResourceStatus resourceStatus,
             ScrollPosition position,
             Limit limit,

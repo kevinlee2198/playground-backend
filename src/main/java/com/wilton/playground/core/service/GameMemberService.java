@@ -9,19 +9,19 @@ import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface GameMemberService {
-    GameMember addEditor(Long gameId, String userId, PlaygroundPrincipal principal);
+    GameMember addEditor(Long gameId, Long userId, PlaygroundPrincipal principal);
 
-    GameMember removeEditor(Long gameId, String userId, PlaygroundPrincipal principal);
+    GameMember removeEditor(Long gameId, Long userId, PlaygroundPrincipal principal);
 
-    GameMember transferOwnership(Long gameId, String userId, PlaygroundPrincipal principal);
+    GameMember transferOwnership(Long gameId, Long userId, PlaygroundPrincipal principal);
 
     Window<GameMember> getMembers(Long gameId, Scrollable scrollable);
 
-    GameRole getViewerRole(Long gameId, String userId);
+    GameRole getViewerRole(Long gameId, Long userId);
 
     /**
      * Batch lookup for @BatchMapping — returns the viewer's role per game ID.
      * Uses a single query via GameMemberRepository.findByGameIdInAndUserId().
      */
-    Map<Long, GameRole> getMembersByGameIds(Set<Long> gameIds, String userId);
+    Map<Long, GameRole> getMembersByGameIds(Set<Long> gameIds, Long userId);
 }

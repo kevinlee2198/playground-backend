@@ -4,7 +4,7 @@ import java.util.Set;
 
 public class CreateGroupChatRequest {
     private String name;
-    private Set<String> members;
+    private Set<Long> members;
 
     public String getName() {
         return name;
@@ -14,11 +14,11 @@ public class CreateGroupChatRequest {
         this.name = name;
     }
 
-    public Set<String> getMembers() {
+    public Set<Long> getMembers() {
         return members;
     }
 
-    public void setMembers(Set<String> members) {
+    public void setMembers(Set<Long> members) {
         this.members = members;
     }
 }

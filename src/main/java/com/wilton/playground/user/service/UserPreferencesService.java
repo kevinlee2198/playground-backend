@@ -37,14 +37,14 @@ public class UserPreferencesService {
     }
 
     @Transactional(readOnly = true)
-    public UserPreferences getByUserId(String userId) {
+    public UserPreferences getByUserId(Long userId) {
         return userPreferencesRepository
                 .findByPlaygroundUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("UserPreferences", "userId", userId));
     }
 
     @Transactional
-    public UserPreferences updatePreferences(String userId, UpdateUserPreferencesRequest request) {
+    public UserPreferences updatePreferences(Long userId, UpdateUserPreferencesRequest request) {
         UserPreferences preferences = userPreferencesRepository
                 .findByPlaygroundUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("UserPreferences", "userId", userId));
@@ -73,11 +73,11 @@ public class UserPreferencesService {
     }
 
     @Transactional(readOnly = true)
-    public boolean isProfileVisibleTo(String targetUserId, PlaygroundPrincipal principal) {
+    public boolean isProfileVisibleTo(Long targetUserId, PlaygroundPrincipal principal) {
         return isProfileVisibleTo(getByUserId(targetUserId), principal, targetUserId);
     }
 
-    public boolean isProfileVisibleTo(UserPreferences prefs, PlaygroundPrincipal principal, String targetUserId) {
+    public boolean isProfileVisibleTo(UserPreferences prefs, PlaygroundPrincipal principal, Long targetUserId) {
         if (prefs.getProfileVisibility() != ProfileVisibility.PRIVATE) {
             return true;
         }
@@ -91,10 +91,11 @@ public class UserPreferencesService {
     }
 
     public void applyBatchMasking(Collection<UserGraphQLDto> dtos, PlaygroundPrincipal principal) {
-        List<String> userIds = dtos.stream()
+        List<Long> userIds = dtos.stream()
                 .filter(Objects::nonNull)
                 .map(UserGraphQLDto::getId)
                 .filter(Objects::nonNull)
+                .map(Long::parseLong)
                 .distinct()
                 .toList();
 
@@ -102,7 +103,7 @@ public class UserPreferencesService {
             return;
         }
 
-        Map<String, UserPreferences> prefsById = new HashMap<>();
+        Map<Long, UserPreferences> prefsById = new HashMap<>();
         for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUserIdIn(userIds)) {
             prefsById.put(prefs.getPlaygroundUser().getId(), prefs);
         }
@@ -110,8 +111,13 @@ public class UserPreferencesService {
             if (dto == null) {
                 continue;
             }
-            UserPreferences prefs = prefsById.get(dto.getId());
-            if (prefs != null && !isProfileVisibleTo(prefs, principal, dto.getId())) {
+            String dtoId = dto.getId();
+            if (dtoId == null) {
+                continue;
+            }
+            Long dtoUserId = Long.parseLong(dtoId);
+            UserPreferences prefs = prefsById.get(dtoUserId);
+            if (prefs != null && !isProfileVisibleTo(prefs, principal, dtoUserId)) {
                 applyPartialUserMasking(dto);
             }
         }

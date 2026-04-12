@@ -20,10 +20,10 @@ public class ResolveUrlRateLimiterImpl implements ResolveUrlRateLimiter {
     private static final int PER_HOUR_LIMIT = 100;
     private static final Duration EVICTION_THRESHOLD = Duration.ofHours(1);
 
-    private final ConcurrentHashMap<String, BucketEntry> buckets = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, BucketEntry> buckets = new ConcurrentHashMap<>();
 
     @Override
-    public void checkRateLimit(String userId) {
+    public void checkRateLimit(Long userId) {
         evictStaleEntries();
 
         BucketEntry entry = buckets.computeIfAbsent(userId, this::createBucketEntry);
@@ -35,7 +35,7 @@ public class ResolveUrlRateLimiterImpl implements ResolveUrlRateLimiter {
         }
     }
 
-    private BucketEntry createBucketEntry(String userId) {
+    private BucketEntry createBucketEntry(Long userId) {
         Bucket bucket = Bucket.builder()
                 .addLimit(Bandwidth.builder()
                         .capacity(PER_MINUTE_LIMIT)
@@ -55,7 +55,7 @@ public class ResolveUrlRateLimiterImpl implements ResolveUrlRateLimiter {
     }
 
     // Package-private for testing
-    Map<String, BucketEntry> getBuckets() {
+    Map<Long, BucketEntry> getBuckets() {
         return buckets;
     }
 

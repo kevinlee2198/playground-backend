@@ -12,7 +12,7 @@ public class GameInviteeResolver {
 
     private final GameInvitationRepository gameInvitationRepository;
 
-    public record GameInvitees(List<String> pendingInviteeIds, List<String> acceptedInviteeIds) {}
+    public record GameInvitees(List<Long> pendingInviteeIds, List<Long> acceptedInviteeIds) {}
 
     @Autowired
     public GameInviteeResolver(GameInvitationRepository gameInvitationRepository) {

@@ -14,7 +14,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PlayerRepository extends JpaRepository<Player, Long> {
-    Optional<Player> findByPlaygroundUserId(String id);
+    Optional<Player> findByPlaygroundUserId(Long id);
 
     @EntityGraph(attributePaths = "playgroundUser")
     Optional<Player> findWithUserById(Long id);
@@ -22,7 +22,7 @@ public interface PlayerRepository extends JpaRepository<Player, Long> {
     Window<Player> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     @EntityGraph(attributePaths = "playgroundUser")
-    Window<Player> findByPlaygroundUserIdIn(Collection<String> ids, ScrollPosition position, Limit limit, Sort sort);
+    Window<Player> findByPlaygroundUserIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     long countByIdIn(Collection<Long> ids);
 
@@ -30,5 +30,5 @@ public interface PlayerRepository extends JpaRepository<Player, Long> {
     Window<Player> findWithUserByIdIn(Set<Long> playerIds, ScrollPosition position, Limit limit, Sort sort);
 
     @Query("SELECT p.playgroundUser.id FROM Player p WHERE p.id = :playerId")
-    Optional<String> findUserIdByPlayerId(@Param("playerId") Long playerId);
+    Optional<Long> findUserIdByPlayerId(@Param("playerId") Long playerId);
 }

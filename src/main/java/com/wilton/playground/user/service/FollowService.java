@@ -25,22 +25,22 @@ public interface FollowService {
     }
 
     /** Follow a user. Routes to instant follow (PUBLIC) or request (PRIVATE). */
-    FollowUserResult followUser(String targetUserId, PlaygroundPrincipal principal);
+    FollowUserResult followUser(Long targetUserId, PlaygroundPrincipal principal);
 
     /**
      * Unfollow a user. Returns an UnfollowResult containing the deleted follow
      * and whether this broke a mutual follow, or empty if not following.
      */
-    Optional<UnfollowResult> unfollowUser(String targetUserId, PlaygroundPrincipal principal);
+    Optional<UnfollowResult> unfollowUser(Long targetUserId, PlaygroundPrincipal principal);
 
     /** Remove a follower (the caller is the one being followed). */
-    Optional<Follow> removeFollower(String followerUserId, PlaygroundPrincipal principal);
+    Optional<Follow> removeFollower(Long followerUserId, PlaygroundPrincipal principal);
 
     /** Get followers of a user (paginated). Filters out blocked users. */
-    Window<Follow> getFollowers(String userId, Scrollable scrollable, BlockedUserContext blockedUserContext);
+    Window<Follow> getFollowers(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext);
 
     /** Get users that a user follows (paginated). Filters out blocked users. */
-    Window<Follow> getFollowing(String userId, Scrollable scrollable, BlockedUserContext blockedUserContext);
+    Window<Follow> getFollowing(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext);
 
     /** Get mutual follows for the principal (paginated). For chat selector. */
     Window<PlaygroundUser> getMutualFollows(Scrollable scrollable, PlaygroundPrincipal principal);
@@ -49,35 +49,35 @@ public interface FollowService {
     Window<UserBlock> getBlockedUsers(Scrollable scrollable, PlaygroundPrincipal principal);
 
     /** Count followers of a user. */
-    long countFollowers(String userId);
+    long countFollowers(Long userId);
 
     /** Count users that a user follows. */
-    long countFollowing(String userId);
+    long countFollowing(Long userId);
 
     /** Batch count followers for multiple users. Returns map of userId -> count. */
-    Map<String, Long> batchCountFollowers(Set<String> userIds);
+    Map<Long, Long> batchCountFollowers(Set<Long> userIds);
 
     /** Batch count following for multiple users. Returns map of userId -> count. */
-    Map<String, Long> batchCountFollowing(Set<String> userIds);
+    Map<Long, Long> batchCountFollowing(Set<Long> userIds);
 
     /** Check if follower follows following. */
-    boolean isFollowing(String followerId, String followingId);
+    boolean isFollowing(Long followerId, Long followingId);
 
     /** Batch check: does viewer follow these users? Returns set of user IDs the viewer follows. */
-    Set<String> filterFollowing(String viewerId, Set<String> userIds);
+    Set<Long> filterFollowing(Long viewerId, Set<Long> userIds);
 
     /** Batch check: do these users follow the viewer? Returns set of user IDs that follow the viewer. */
-    Set<String> filterFollowers(String viewerId, Set<String> userIds);
+    Set<Long> filterFollowers(Long viewerId, Set<Long> userIds);
 
     /** Check if two users mutually follow each other. */
-    boolean areMutualFollows(String userId1, String userId2);
+    boolean areMutualFollows(Long userId1, Long userId2);
 
     /** Block a user. Removes any follows in both directions. */
-    UserBlock blockUser(String targetUserId, PlaygroundPrincipal principal);
+    UserBlock blockUser(Long targetUserId, PlaygroundPrincipal principal);
 
     /** Unblock a user. */
-    void unblockUser(String targetUserId, PlaygroundPrincipal principal);
+    void unblockUser(Long targetUserId, PlaygroundPrincipal principal);
 
     /** Check if either user has blocked the other. */
-    boolean isEitherUserBlocked(String userId1, String userId2);
+    boolean isEitherUserBlocked(Long userId1, Long userId2);
 }

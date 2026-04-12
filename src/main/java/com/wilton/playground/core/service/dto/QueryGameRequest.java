@@ -16,7 +16,7 @@ public class QueryGameRequest {
     private Boolean organizedByMe;
     private Boolean invitedToMe;
     private Boolean myGames;
-    private String viewerUserId;
+    private Long viewerUserId;
     private NearLocation nearLocation;
 
     public Long getPlayerId() {
@@ -83,11 +83,11 @@ public class QueryGameRequest {
         this.myGames = myGames;
     }
 
-    public String getViewerUserId() {
+    public Long getViewerUserId() {
         return viewerUserId;
     }
 
-    public void setViewerUserId(String viewerUserId) {
+    public void setViewerUserId(Long viewerUserId) {
         this.viewerUserId = viewerUserId;
     }
 

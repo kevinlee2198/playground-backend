@@ -15,7 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface GameInvitationRepository extends JpaRepository<GameInvitation, Long> {
 
-    Optional<GameInvitation> findByGameIdAndInviteeId(Long gameId, String inviteeId);
+    Optional<GameInvitation> findByGameIdAndInviteeId(Long gameId, Long inviteeId);
 
     Window<GameInvitation> findByGameIdAndStatus(
             Long gameId, GameInvitationStatus status, ScrollPosition position, Limit limit, Sort sort);
@@ -25,12 +25,12 @@ public interface GameInvitationRepository extends JpaRepository<GameInvitation, 
     @EntityGraph(attributePaths = "game")
     Window<GameInvitation> findByGameIdInAndInviteeIdAndStatusIn(
             Set<Long> gameIds,
-            String inviteeId,
+            Long inviteeId,
             List<GameInvitationStatus> statuses,
             ScrollPosition position,
             Limit limit,
             Sort sort);
 
     @Query("SELECT gi.invitee.id FROM GameInvitation gi WHERE gi.game.id = :gameId AND gi.status = :status")
-    List<String> findInviteeIdsByGameIdAndStatus(Long gameId, GameInvitationStatus status);
+    List<Long> findInviteeIdsByGameIdAndStatus(Long gameId, GameInvitationStatus status);
 }

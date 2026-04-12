@@ -83,7 +83,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
 
     @Override
     @Transactional
-    public GameInvitation sendInvitation(Long gameId, String inviteeUserId, PlaygroundPrincipal principal) {
+    public GameInvitation sendInvitation(Long gameId, Long inviteeUserId, PlaygroundPrincipal principal) {
         Game game = gameRepository
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
@@ -101,14 +101,14 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             throw new GameCompleteException(gameId);
         }
 
-        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
+        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
         return sendInvitationInternal(game, inviteeUserId, principal, ownership, participantUserIds);
     }
 
     @Override
     @Transactional
     public SendGameInvitationsServiceResult sendInvitations(
-            Long gameId, List<String> inviteeUserIds, PlaygroundPrincipal principal) {
+            Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal) {
         Game game = gameRepository
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
@@ -126,10 +126,10 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             throw new GameCompleteException(gameId);
         }
 
-        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
+        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
 
         List<SendGameInvitationItemServiceResult> results = new ArrayList<>();
-        for (String inviteeUserId : inviteeUserIds) {
+        for (Long inviteeUserId : inviteeUserIds) {
             try {
                 GameInvitation invitation =
                         sendInvitationInternal(game, inviteeUserId, principal, ownership, participantUserIds);
@@ -143,10 +143,10 @@ public class GameInvitationServiceImpl implements GameInvitationService {
 
     private GameInvitation sendInvitationInternal(
             Game game,
-            String inviteeUserId,
+            Long inviteeUserId,
             PlaygroundPrincipal principal,
             GameOwnershipResolver.GameOwnership ownership,
-            Set<String> participantUserIds) {
+            Set<Long> participantUserIds) {
         Long gameId = game.getId();
 
         playgroundUserRepository
@@ -274,7 +274,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, GameInvitation> getViewerInvitationsByGameIds(Set<Long> gameIds, String userId) {
+    public Map<Long, GameInvitation> getViewerInvitationsByGameIds(Set<Long> gameIds, Long userId) {
         if (userId == null || gameIds.isEmpty()) {
             return Map.of();
         }
@@ -303,7 +303,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         return gameInvitationRepository.findAllById(ids);
     }
 
-    private void checkBlocked(String principalId, String inviteeUserId) {
+    private void checkBlocked(Long principalId, Long inviteeUserId) {
         if (followService.isEitherUserBlocked(principalId, inviteeUserId)) {
             throw new UserBlockedException(inviteeUserId);
         }

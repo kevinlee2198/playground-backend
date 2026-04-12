@@ -168,7 +168,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                                 entity.getPlayer().getId(), entity.getGame().getId()),
                         Function.identity()));
 
-        Map<Long, Set<String>> gameIdToParticipantUserIds = new HashMap<>();
+        Map<Long, Set<Long>> gameIdToParticipantUserIds = new HashMap<>();
         for (Long gameId : gameIds) {
             gameIdToParticipantUserIds.put(gameId, gameParticipantUserIdResolver.resolveParticipantUserIds(gameId));
         }
@@ -180,7 +180,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
         Set<Long> allPlayerIds = saveRequests.stream().map(S::getPlayerId).collect(Collectors.toSet());
         var s = Scrollable.ofSize(allPlayerIds.size());
-        Map<Long, String> playerIdToUserId =
+        Map<Long, Long> playerIdToUserId =
                 playerRepository.findWithUserByIdIn(allPlayerIds, s.position(), s.limit(), s.sort()).stream()
                         .filter(p -> p.getPlaygroundUser() != null)
                         .collect(Collectors.toMap(
@@ -207,9 +207,9 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                     isUpdate ? PlaygroundResourceAction.UPDATE : PlaygroundResourceAction.CREATE;
 
             Game game = gameMap.get(req.getGameId());
-            Set<String> participantUserIds = gameIdToParticipantUserIds.get(req.getGameId());
+            Set<Long> participantUserIds = gameIdToParticipantUserIds.get(req.getGameId());
             var ownership = gameIdToOwnership.get(req.getGameId());
-            String targetPlayerUserId = playerIdToUserId.get(req.getPlayerId());
+            Long targetPlayerUserId = playerIdToUserId.get(req.getPlayerId());
 
             ResourceAttributeEnricher enricher =
                     statisticEnricher(game, ownership, participantUserIds, targetPlayerUserId);
@@ -252,7 +252,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             }
 
             Map<Long, GameOwnershipResolver.GameOwnership> ownershipMap = new HashMap<>();
-            Map<Long, Set<String>> participantMap = new HashMap<>();
+            Map<Long, Set<Long>> participantMap = new HashMap<>();
             for (T entity : window.getContent()) {
                 Long gid = entity.getGame().getId();
                 ownershipMap.computeIfAbsent(gid, gameOwnershipResolver::resolve);
@@ -268,9 +268,9 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                     entity -> {
                         Game game = entity.getGame();
                         var ownership = ownershipMap.get(game.getId());
-                        Set<String> participantUserIds = participantMap.get(game.getId());
+                        Set<Long> participantUserIds = participantMap.get(game.getId());
                         Player player = entity.getPlayer();
-                        String targetPlayerUserId = (player != null && player.getPlaygroundUser() != null)
+                        Long targetPlayerUserId = (player != null && player.getPlaygroundUser() != null)
                                 ? player.getPlaygroundUser().getId()
                                 : null;
                         return statisticEnricher(game, ownership, participantUserIds, targetPlayerUserId);
@@ -288,8 +288,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     private ResourceAttributeEnricher statisticEnricher(
             Game game,
             GameOwnershipResolver.GameOwnership ownership,
-            Set<String> participantUserIds,
-            String targetPlayerUserId) {
+            Set<Long> participantUserIds,
+            Long targetPlayerUserId) {
         return ResourceAttributeEnrichers.statisticContext(
                 ownership.ownerId(),
                 ownership.editorIds(),

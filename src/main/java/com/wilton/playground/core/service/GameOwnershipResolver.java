@@ -19,17 +19,17 @@ public class GameOwnershipResolver {
         this.gameMemberRepository = gameMemberRepository;
     }
 
-    public record GameOwnership(String ownerId, List<String> editorIds) {}
+    public record GameOwnership(Long ownerId, List<Long> editorIds) {}
 
     @Transactional(readOnly = true)
     public GameOwnership resolve(Long gameId) {
         var s = Scrollable.unbounded();
         Window<GameMember> members =
                 gameMemberRepository.findWithUserByGameId(gameId, s.position(), s.limit(), s.sort());
-        String ownerId = null;
-        List<String> editorIds = new ArrayList<>();
+        Long ownerId = null;
+        List<Long> editorIds = new ArrayList<>();
         for (GameMember m : members) {
-            String uid = m.getUser().getId();
+            Long uid = m.getUser().getId();
             switch (m.getRole()) {
                 case OWNER -> ownerId = uid;
                 case EDITOR -> editorIds.add(uid);

@@ -178,7 +178,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         canUserPerformActionStrict(
                 permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
 
-        String otherUserId = request.getUserId();
+        Long otherUserId = request.getUserId();
 
         // Check that neither user has blocked the other
         if (followService.isEitherUserBlocked(principal.id(), otherUserId)) {
@@ -211,7 +211,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         canUserPerformActionStrict(
                 permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
 
-        Set<String> usersToAdd = filterUsersFromCreateChatRoomRequest(request.getMembers(), principal);
+        Set<Long> usersToAdd = filterUsersFromCreateChatRoomRequest(request.getMembers(), principal);
         if (usersToAdd.isEmpty()) {
             throw new IllegalArgumentException("Cannot create empty chat room");
         }
@@ -226,14 +226,14 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         return savedChatRoom;
     }
 
-    private Set<String> filterUsersFromCreateChatRoomRequest(Set<String> members, PlaygroundPrincipal principal) {
+    private Set<Long> filterUsersFromCreateChatRoomRequest(Set<Long> members, PlaygroundPrincipal principal) {
         return members.stream()
                 .filter(userId -> !principal.id().equals(userId))
                 .filter(userId -> !followService.isEitherUserBlocked(principal.id(), userId))
                 .collect(Collectors.toSet());
     }
 
-    private ChatRoomMember createChatRoomMember(ChatRoom chatRoom, ChatRoomRole role, String userId) {
+    private ChatRoomMember createChatRoomMember(ChatRoom chatRoom, ChatRoomRole role, Long userId) {
         ChatRoomMember chatRoomMember = new ChatRoomMember();
         chatRoomMember.setChatRoom(chatRoom);
         chatRoomMember.setUser(playgroundUserRepository.getReferenceById(userId));
@@ -259,7 +259,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional
-    public ChatRoomMember addChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal) {
+    public ChatRoomMember addChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
         if (chatRoom instanceof DirectMessageChatRoom) {
@@ -306,8 +306,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional
-    public Optional<ChatRoomMember> removeChatRoomMember(
-            Long chatRoomId, String userId, PlaygroundPrincipal principal) {
+    public Optional<ChatRoomMember> removeChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
         if (chatRoom instanceof DirectMessageChatRoom) {
@@ -379,7 +378,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional
     public UpdateChatRoomMemberRoleResult updateChatRoomMemberRole(
-            Long chatRoomId, String userId, ChatRoomRole newRole, PlaygroundPrincipal principal) {
+            Long chatRoomId, Long userId, ChatRoomRole newRole, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
         if (chatRoom instanceof DirectMessageChatRoom) {
@@ -486,11 +485,11 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<DirectMessageChatRoom> getDirectMessageChatRoom(String otherUserId, PlaygroundPrincipal principal) {
+    public Optional<DirectMessageChatRoom> getDirectMessageChatRoom(Long otherUserId, PlaygroundPrincipal principal) {
         return findDirectMessageBetweenUsers(principal.id(), otherUserId);
     }
 
-    private Optional<DirectMessageChatRoom> findDirectMessageBetweenUsers(String userId1, String userId2) {
+    private Optional<DirectMessageChatRoom> findDirectMessageBetweenUsers(Long userId1, Long userId2) {
         var s = Scrollable.unbounded();
         return directMessageChatRoomRepository.findByMembersUserId(userId1, s.position(), s.limit(), s.sort()).stream()
                 .filter(chatRoom -> chatRoom.getMembers().stream()
@@ -498,7 +497,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                 .findFirst();
     }
 
-    private SystemChatMessage createMemberSystemMessage(Long chatRoomId, String userId, SystemChatMessageType type) {
+    private SystemChatMessage createMemberSystemMessage(Long chatRoomId, Long userId, SystemChatMessageType type) {
         SystemChatMessage systemMessage = new SystemChatMessage();
         systemMessage.setRoom(chatRoomRepository.getReferenceById(chatRoomId));
         systemMessage.setSystemMessageType(type);

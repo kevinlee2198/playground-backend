@@ -16,7 +16,7 @@ public interface PlayerService {
 
     Window<Player> getPlayers(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    Window<Player> getPlayersForUsers(Set<String> userIds, Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<Player> getPlayersForUsers(Set<Long> userIds, Scrollable scrollable, PlaygroundPrincipal principal);
 
     Player updatePlayer(UpdatePlayerRequest request, PlaygroundPrincipal principal);
 }

@@ -131,7 +131,8 @@ public class GameInvitationController {
             for (var item : serviceResult.results()) {
                 GameInvitationGraphQLDto invitationDto = item.invitation() != null ? toDto(item.invitation()) : null;
                 Object error = mapItemError(item.error());
-                itemResults.add(new SendGameInvitationItemResultGraphQLDto(item.userId(), invitationDto, error));
+                itemResults.add(new SendGameInvitationItemResultGraphQLDto(
+                        item.userId().toString(), invitationDto, error));
             }
             return new SendGameInvitationsResponseGraphQLDto(itemResults);
         } catch (ResourceNotFoundException e) {

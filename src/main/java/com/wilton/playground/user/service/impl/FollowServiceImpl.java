@@ -72,7 +72,7 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     @Transactional
-    public FollowUserResult followUser(String targetUserId, PlaygroundPrincipal principal) {
+    public FollowUserResult followUser(Long targetUserId, PlaygroundPrincipal principal) {
         if (principal.id().equals(targetUserId)) {
             throw new SelfActionException("Cannot follow yourself");
         }
@@ -130,7 +130,7 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     @Transactional
-    public Optional<UnfollowResult> unfollowUser(String targetUserId, PlaygroundPrincipal principal) {
+    public Optional<UnfollowResult> unfollowUser(Long targetUserId, PlaygroundPrincipal principal) {
         if (principal.id().equals(targetUserId)) {
             throw new SelfActionException("Cannot unfollow yourself");
         }
@@ -152,7 +152,7 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     @Transactional
-    public Optional<Follow> removeFollower(String followerUserId, PlaygroundPrincipal principal) {
+    public Optional<Follow> removeFollower(Long followerUserId, PlaygroundPrincipal principal) {
         if (principal.id().equals(followerUserId)) {
             throw new SelfActionException("Cannot remove yourself as a follower");
         }
@@ -171,7 +171,7 @@ public class FollowServiceImpl implements FollowService {
     }
 
     @Override
-    public Window<Follow> getFollowers(String userId, Scrollable scrollable, BlockedUserContext blockedUserContext) {
+    public Window<Follow> getFollowers(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext) {
         Window<Follow> window = followRepository.findByFollowingId(
                 userId, scrollable.position(), scrollable.limit(), scrollable.sort());
         return filterBlockedFromWindow(
@@ -179,7 +179,7 @@ public class FollowServiceImpl implements FollowService {
     }
 
     @Override
-    public Window<Follow> getFollowing(String userId, Scrollable scrollable, BlockedUserContext blockedUserContext) {
+    public Window<Follow> getFollowing(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext) {
         Window<Follow> window =
                 followRepository.findByFollowerId(userId, scrollable.position(), scrollable.limit(), scrollable.sort());
         return filterBlockedFromWindow(
@@ -187,8 +187,8 @@ public class FollowServiceImpl implements FollowService {
     }
 
     private Window<Follow> filterBlockedFromWindow(
-            Window<Follow> window, BlockedUserContext blockedUserContext, Function<Follow, String> userIdExtractor) {
-        Set<String> blockedIds = blockedUserContext.getBlockedUserIds();
+            Window<Follow> window, BlockedUserContext blockedUserContext, Function<Follow, Long> userIdExtractor) {
+        Set<Long> blockedIds = blockedUserContext.getBlockedUserIds();
         List<Follow> content = window.getContent();
         List<Follow> filtered = new ArrayList<>();
         List<Integer> originalIndices = new ArrayList<>();
@@ -207,12 +207,12 @@ public class FollowServiceImpl implements FollowService {
         Window<Follow> following = followRepository.findByFollowerId(
                 principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
         List<Follow> content = following.getContent();
-        Set<String> followingIds =
+        Set<Long> followingIds =
                 content.stream().map(f -> f.getFollowing().getId()).collect(Collectors.toSet());
         if (followingIds.isEmpty()) {
             return Window.from(List.of(), index -> ScrollPosition.keyset(), false);
         }
-        Set<String> mutualIds = followRepository.findByFollowingIdAndFollowerIdIn(principal.id(), followingIds).stream()
+        Set<Long> mutualIds = followRepository.findByFollowingIdAndFollowerIdIn(principal.id(), followingIds).stream()
                 .map(f -> f.getFollower().getId())
                 .collect(Collectors.toSet());
         // Preserve original page order: iterate content, keep mutual entries, track original index
@@ -235,60 +235,60 @@ public class FollowServiceImpl implements FollowService {
     }
 
     @Override
-    public long countFollowers(String userId) {
+    public long countFollowers(Long userId) {
         return followRepository.countByFollowingId(userId);
     }
 
     @Override
-    public long countFollowing(String userId) {
+    public long countFollowing(Long userId) {
         return followRepository.countByFollowerId(userId);
     }
 
     @Override
-    public Map<String, Long> batchCountFollowers(Set<String> userIds) {
+    public Map<Long, Long> batchCountFollowers(Set<Long> userIds) {
         return toCountMap(followRepository.countFollowersByFollowingIdIn(userIds));
     }
 
     @Override
-    public Map<String, Long> batchCountFollowing(Set<String> userIds) {
+    public Map<Long, Long> batchCountFollowing(Set<Long> userIds) {
         return toCountMap(followRepository.countFollowingByFollowerIdIn(userIds));
     }
 
-    private Map<String, Long> toCountMap(List<Object[]> rows) {
-        Map<String, Long> result = new HashMap<>();
+    private Map<Long, Long> toCountMap(List<Object[]> rows) {
+        Map<Long, Long> result = new HashMap<>();
         for (Object[] row : rows) {
-            result.put((String) row[0], (Long) row[1]);
+            result.put((Long) row[0], (Long) row[1]);
         }
         return result;
     }
 
     @Override
-    public boolean isFollowing(String followerId, String followingId) {
+    public boolean isFollowing(Long followerId, Long followingId) {
         return followRepository.existsByFollowerIdAndFollowingId(followerId, followingId);
     }
 
     @Override
-    public Set<String> filterFollowing(String viewerId, Set<String> userIds) {
+    public Set<Long> filterFollowing(Long viewerId, Set<Long> userIds) {
         return followRepository.findByFollowerIdAndFollowingIdIn(viewerId, userIds).stream()
                 .map(f -> f.getFollowing().getId())
                 .collect(Collectors.toSet());
     }
 
     @Override
-    public Set<String> filterFollowers(String viewerId, Set<String> userIds) {
+    public Set<Long> filterFollowers(Long viewerId, Set<Long> userIds) {
         return followRepository.findByFollowingIdAndFollowerIdIn(viewerId, userIds).stream()
                 .map(f -> f.getFollower().getId())
                 .collect(Collectors.toSet());
     }
 
     @Override
-    public boolean areMutualFollows(String userId1, String userId2) {
+    public boolean areMutualFollows(Long userId1, Long userId2) {
         return isFollowing(userId1, userId2) && isFollowing(userId2, userId1);
     }
 
     @Override
     @Transactional
-    public UserBlock blockUser(String targetUserId, PlaygroundPrincipal principal) {
+    public UserBlock blockUser(Long targetUserId, PlaygroundPrincipal principal) {
         if (principal.id().equals(targetUserId)) {
             throw new SelfActionException("Cannot block yourself");
         }
@@ -317,7 +317,7 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     @Transactional
-    public void unblockUser(String targetUserId, PlaygroundPrincipal principal) {
+    public void unblockUser(Long targetUserId, PlaygroundPrincipal principal) {
         UserBlock userBlock = userBlockRepository
                 .findByBlockerIdAndBlockedId(principal.id(), targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("blocked_user", "userId", targetUserId));
@@ -327,7 +327,7 @@ public class FollowServiceImpl implements FollowService {
     }
 
     @Override
-    public boolean isEitherUserBlocked(String userId1, String userId2) {
+    public boolean isEitherUserBlocked(Long userId1, Long userId2) {
         return userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
                 userId1, userId2, userId2, userId1);
     }
