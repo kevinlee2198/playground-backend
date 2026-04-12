@@ -59,7 +59,7 @@ CREATE TABLE playground_user
 -- Create GIN index on playground_user for trigram similarity search
 -- This index will speed up similarity searches across multiple text columns
 CREATE INDEX playground_user_search_idx ON playground_user
-    USING gin ((first_name || ' ' || last_name || ' ' || COALESCE (display_name, '') || ' ' || COALESCE (email, '')) gin_trgm_ops);
+    USING gin ((COALESCE(first_name, '') || ' ' || COALESCE(last_name, '') || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(email, '')) gin_trgm_ops);
 
 CREATE TABLE player
 (
@@ -154,8 +154,8 @@ CREATE TABLE game_invitation (
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT game_invitation_game_invitee_uq UNIQUE (game_id, invitee_id),
     CONSTRAINT fk_game_invitation_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_game_invitation_inviter FOREIGN KEY (inviter_id) REFERENCES playground_user (id),
-    CONSTRAINT fk_game_invitation_invitee FOREIGN KEY (invitee_id) REFERENCES playground_user (id)
+    CONSTRAINT fk_game_invitation_inviter FOREIGN KEY (inviter_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_invitation_invitee FOREIGN KEY (invitee_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX game_invitation_invitee_status_idx ON game_invitation (invitee_id, status);
@@ -902,8 +902,8 @@ CREATE INDEX idx_pickleball_game_score_team ON pickleball_game_score (pickleball
 
 
 -- Volleyball
-CREATE SEQUENCE volleyball_set_score_seq INCREMENT BY 50;
-CREATE SEQUENCE volleyball_stats_seq INCREMENT BY 50;
+CREATE SEQUENCE volleyball_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE volleyball_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE volleyball_game_metadata (
     game_id            BIGINT PRIMARY KEY,
@@ -965,8 +965,8 @@ CREATE TABLE volleyball_stats (
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
-    CONSTRAINT fk_volleyball_stats_player FOREIGN KEY (player_id) REFERENCES player (id),
-    CONSTRAINT fk_volleyball_stats_game FOREIGN KEY (game_id) REFERENCES game (id),
+    CONSTRAINT fk_volleyball_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE,
+    CONSTRAINT fk_volleyball_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT uq_volleyball_stats_player_game UNIQUE (player_id, game_id)
 );
 
