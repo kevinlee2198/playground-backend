@@ -156,11 +156,11 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     public Window<PlaygroundUser> searchUsers(
             String query, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Long currentUserId = principal != null ? principal.id() : SecurityConstants.ANONYMOUS_USER_ID;
-        Set<String> blockedIds = BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
+        Set<Long> blockedIds = BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
 
         List<Long> excludedUserIds = new ArrayList<>();
         excludedUserIds.add(currentUserId);
-        blockedIds.stream().map(Long::parseLong).forEach(excludedUserIds::add);
+        excludedUserIds.addAll(blockedIds);
 
         Window<UserSearchResult> searchResults = KeysetWindows.execute(
                 scrollable,

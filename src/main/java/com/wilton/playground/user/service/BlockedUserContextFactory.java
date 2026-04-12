@@ -16,7 +16,7 @@ public class BlockedUserContextFactory implements BlockedUserContext.Factory {
     }
 
     @Override
-    public BlockedUserContext create(String principalId) {
+    public BlockedUserContext create(Long principalId) {
         return new BlockedUserContextImpl(principalId, userBlockRepository);
     }
 }
