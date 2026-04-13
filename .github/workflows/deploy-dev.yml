@@ -1,8 +1,11 @@
 name: Deploy to Dev
 
-on:
-  push:
-    branches: [main]
+# Temporarily disabled — re-enable by removing this line and uncommenting the trigger below
+on: workflow_dispatch
+
+# on:
+#   push:
+#     branches: [main]
 
 permissions:
   id-token: write
