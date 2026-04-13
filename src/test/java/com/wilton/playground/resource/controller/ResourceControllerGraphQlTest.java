@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.GameController;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
@@ -52,7 +53,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void requestUpload_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         PresignedUrlResponse presignedUrlResponse =
@@ -90,7 +91,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void requestUpload_returnsError_whenServiceThrowsIllegalArgument() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
 
         when(resourceService.requestUpload(any(), eq(principal)))
@@ -127,7 +128,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void confirmUpload_returnsResponse() {
-        var principal = createPrincipal("user-3");
+        var principal = TestConstants.principal(3L);
         setAuthentication(principal);
 
         ResourceMetadata resourceMetadata = new ResourceMetadata();
@@ -182,7 +183,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void confirmUpload_returnsError_whenNotFound() {
-        var principal = createPrincipal("user-4");
+        var principal = TestConstants.principal(4L);
         setAuthentication(principal);
 
         when(resourceService.confirmUpload(eq(99L), eq(principal)))
@@ -217,7 +218,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void deleteResource_returnsResponse() {
-        var principal = createPrincipal("user-5");
+        var principal = TestConstants.principal(5L);
         setAuthentication(principal);
 
         graphQlTester
@@ -241,7 +242,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void deleteResource_returnsError_whenNotFound() {
-        var principal = createPrincipal("user-6");
+        var principal = TestConstants.principal(6L);
         setAuthentication(principal);
 
         doThrow(new ResourceNotFoundException("resource", "id", 77L))

@@ -33,16 +33,16 @@ class CoreEventNotificationListenerTest {
 
         @Test
         void publishesNotificationWithCorrectTemplateAndTokens() {
-            var event = new GameInvitationNotificationEvent("recipient-1", 10L, "inviter-1", 42L);
+            var event = new GameInvitationNotificationEvent(1L, 10L, 2L, 42L);
 
             listener.onGameInvitationNotification(event);
 
             verify(notificationPublisher)
                     .publish(argThat((CreateNotificationRequest req) ->
-                            req.getRecipientId().equals("recipient-1")
+                            req.getRecipientId().equals(1L)
                                     && req.getTemplate() == NotificationTemplate.GAME_INVITATION_RECEIVED
                                     && req.getTokenMap().get("gameId").equals(10L)
-                                    && req.getTokenMap().get("inviterId").equals("inviter-1")
+                                    && req.getTokenMap().get("inviterId").equals(2L)
                                     && req.getTokenMap().get("invitationId").equals(42L)));
         }
     }
@@ -52,7 +52,7 @@ class CoreEventNotificationListenerTest {
 
         @Test
         void publishesNotificationForEachRecipient() {
-            var event = new GameStartedNotificationEvent(5L, List.of("user-1", "user-2", "user-3"));
+            var event = new GameStartedNotificationEvent(5L, List.of(1L, 2L, 3L));
 
             listener.onGameStartedNotification(event);
 
@@ -64,7 +64,7 @@ class CoreEventNotificationListenerTest {
                             && requests.stream()
                                     .map(CreateNotificationRequest::getRecipientId)
                                     .toList()
-                                    .containsAll(List.of("user-1", "user-2", "user-3"))));
+                                    .containsAll(List.of(1L, 2L, 3L))));
         }
     }
 }

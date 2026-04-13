@@ -89,14 +89,14 @@ public class GameServiceImpl implements GameService {
                 new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
                         "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id"
                                 + " AND gm.role = 'OWNER' AND gm.user_id = :" + prefix + ")",
-                        Map.of(prefix, val))));
+                        Map.of(prefix, SqlFragment.toLong(val)))));
 
         map.put(
                 "request.resource.attr.game_editor_ids",
                 new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
                         "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id"
                                 + " AND gm.role = 'EDITOR' AND gm.user_id = :" + prefix + ")",
-                        Map.of(prefix, val))));
+                        Map.of(prefix, SqlFragment.toLong(val)))));
 
         map.put(
                 "request.resource.attr.game_participant_ids",
@@ -107,21 +107,21 @@ public class GameServiceImpl implements GameService {
                                 + " OR EXISTS (SELECT 1 FROM individual_participant ip"
                                 + " JOIN player p2 ON p2.id = ip.player_id"
                                 + " WHERE ip.game_id = g.id AND p2.user_id = :" + prefix + "))",
-                        Map.of(prefix, val))));
+                        Map.of(prefix, SqlFragment.toLong(val)))));
 
         map.put(
                 "request.resource.attr.game_pending_invitee_ids",
                 new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
                         "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id"
                                 + " AND gi.status = 'PENDING' AND gi.invitee_id = :" + prefix + ")",
-                        Map.of(prefix, val))));
+                        Map.of(prefix, SqlFragment.toLong(val)))));
 
         map.put(
                 "request.resource.attr.game_accepted_invitee_ids",
                 new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
                         "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id"
                                 + " AND gi.status = 'ACCEPTED' AND gi.invitee_id = :" + prefix + ")",
-                        Map.of(prefix, val))));
+                        Map.of(prefix, SqlFragment.toLong(val)))));
 
         return Map.copyOf(map);
     }

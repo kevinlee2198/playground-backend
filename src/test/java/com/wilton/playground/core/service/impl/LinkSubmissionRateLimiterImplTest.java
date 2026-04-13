@@ -33,20 +33,19 @@ class LinkSubmissionRateLimiterImplTest {
 
         @Test
         void underLimit_doesNotThrow() {
-            when(gameMediaRepository.countLinksPerGamePerUserSince(eq("user1"), eq(1L), any()))
+            when(gameMediaRepository.countLinksPerGamePerUserSince(eq(1L), eq(1L), any()))
                     .thenReturn(9L);
-            when(gameMediaRepository.countLinksPerUserSince(eq("user1"), any())).thenReturn(0L);
+            when(gameMediaRepository.countLinksPerUserSince(eq(1L), any())).thenReturn(0L);
 
-            assertThatCode(() -> rateLimiter.checkRateLimit("user1", 1L)).doesNotThrowAnyException();
+            assertThatCode(() -> rateLimiter.checkRateLimit(1L, 1L)).doesNotThrowAnyException();
         }
 
         @Test
         void atLimit_throwsRateLimitExceededException() {
-            when(gameMediaRepository.countLinksPerGamePerUserSince(eq("user1"), eq(1L), any()))
+            when(gameMediaRepository.countLinksPerGamePerUserSince(eq(1L), eq(1L), any()))
                     .thenReturn(10L);
 
-            assertThatThrownBy(() -> rateLimiter.checkRateLimit("user1", 1L))
-                    .isInstanceOf(RateLimitExceededException.class);
+            assertThatThrownBy(() -> rateLimiter.checkRateLimit(1L, 1L)).isInstanceOf(RateLimitExceededException.class);
         }
     }
 
@@ -55,21 +54,20 @@ class LinkSubmissionRateLimiterImplTest {
 
         @Test
         void underLimit_doesNotThrow() {
-            when(gameMediaRepository.countLinksPerGamePerUserSince(eq("user1"), eq(1L), any()))
+            when(gameMediaRepository.countLinksPerGamePerUserSince(eq(1L), eq(1L), any()))
                     .thenReturn(0L);
-            when(gameMediaRepository.countLinksPerUserSince(eq("user1"), any())).thenReturn(29L);
+            when(gameMediaRepository.countLinksPerUserSince(eq(1L), any())).thenReturn(29L);
 
-            assertThatCode(() -> rateLimiter.checkRateLimit("user1", 1L)).doesNotThrowAnyException();
+            assertThatCode(() -> rateLimiter.checkRateLimit(1L, 1L)).doesNotThrowAnyException();
         }
 
         @Test
         void atLimit_throwsRateLimitExceededException() {
-            when(gameMediaRepository.countLinksPerGamePerUserSince(eq("user1"), eq(1L), any()))
+            when(gameMediaRepository.countLinksPerGamePerUserSince(eq(1L), eq(1L), any()))
                     .thenReturn(0L);
-            when(gameMediaRepository.countLinksPerUserSince(eq("user1"), any())).thenReturn(30L);
+            when(gameMediaRepository.countLinksPerUserSince(eq(1L), any())).thenReturn(30L);
 
-            assertThatThrownBy(() -> rateLimiter.checkRateLimit("user1", 1L))
-                    .isInstanceOf(RateLimitExceededException.class);
+            assertThatThrownBy(() -> rateLimiter.checkRateLimit(1L, 1L)).isInstanceOf(RateLimitExceededException.class);
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.wilton.playground.common.repository;
 
+import com.wilton.playground.common.test.TestConstants;
 import java.util.Optional;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -40,8 +41,8 @@ public abstract class AbstractDataJpaTest {
     @TestConfiguration
     static class TestAuditingConfiguration {
         @Bean
-        public AuditorAware<String> auditorAware() {
-            return () -> Optional.of("test-user");
+        public AuditorAware<Long> auditorAware() {
+            return () -> Optional.of(TestConstants.TEST_AUDITOR_ID);
         }
     }
 }

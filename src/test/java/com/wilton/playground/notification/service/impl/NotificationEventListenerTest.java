@@ -47,8 +47,8 @@ class NotificationEventListenerTest {
         @Test
         void persistsNotificationFromEvent() {
             PlaygroundUser user = new PlaygroundUser();
-            user.setId("user-1");
-            when(playgroundUserRepository.getReferenceById("user-1")).thenReturn(user);
+            user.setId(1L);
+            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(user);
 
             Notification saved = new Notification();
             saved.setId(100L);
@@ -57,7 +57,7 @@ class NotificationEventListenerTest {
 
             CreateNotificationRequest request = CreateNotificationRequest.builder()
                     .template(NotificationTemplate.GAME_STARTED)
-                    .recipientId("user-1")
+                    .recipientId(1L)
                     .tokenMap(Map.of("gameId", 42L))
                     .build();
             CreateNotificationApplicationEvent event = new CreateNotificationApplicationEvent(List.of(request));
@@ -75,11 +75,11 @@ class NotificationEventListenerTest {
         @Test
         void persistsMultipleNotificationsFromBatchEvent() {
             PlaygroundUser user1 = new PlaygroundUser();
-            user1.setId("user-1");
+            user1.setId(1L);
             PlaygroundUser user2 = new PlaygroundUser();
-            user2.setId("user-2");
-            when(playgroundUserRepository.getReferenceById("user-1")).thenReturn(user1);
-            when(playgroundUserRepository.getReferenceById("user-2")).thenReturn(user2);
+            user2.setId(2L);
+            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(user1);
+            when(playgroundUserRepository.getReferenceById(2L)).thenReturn(user2);
 
             Notification saved1 = new Notification();
             saved1.setId(100L);
@@ -92,12 +92,12 @@ class NotificationEventListenerTest {
             List<CreateNotificationRequest> requests = List.of(
                     CreateNotificationRequest.builder()
                             .template(NotificationTemplate.GAME_STARTED)
-                            .recipientId("user-1")
+                            .recipientId(1L)
                             .tokenMap(Map.of("gameId", 1L))
                             .build(),
                     CreateNotificationRequest.builder()
                             .template(NotificationTemplate.GAME_STARTED)
-                            .recipientId("user-2")
+                            .recipientId(2L)
                             .tokenMap(Map.of("gameId", 1L))
                             .build());
             CreateNotificationApplicationEvent event = new CreateNotificationApplicationEvent(requests);

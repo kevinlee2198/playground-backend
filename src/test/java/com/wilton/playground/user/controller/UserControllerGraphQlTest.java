@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -44,7 +45,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private UserPreferencesRepository userPreferencesRepository;
 
-    private void stubPublicVisibility(String userId) {
+    private void stubPublicVisibility(Long userId) {
         UserPreferences prefs = new UserPreferences();
         prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
         when(userPreferencesService.getByUserId(userId)).thenReturn(prefs);
@@ -58,29 +59,29 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void user_byId_returnsUser() {
-        var principal = createPrincipal("viewer-1");
+        var principal = TestConstants.principal(10L);
         setAuthentication(principal);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("uid1");
+        user.setId(1L);
         user.setUsername("testuser");
 
         UserGraphQLDto dto = new UserGraphQLDto();
-        dto.setId("uid1");
+        dto.setId(1L);
         dto.setUsername("testuser");
         dto.setFirstName("Alice");
         dto.setLastName("Smith");
         dto.setDisplayName("Alice Smith");
 
-        when(playgroundUserService.getUserStrict(eq("uid1"), any())).thenReturn(user);
+        when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
-        stubPublicVisibility("uid1");
-        stubNoBlockedUsers("viewer-1");
+        stubPublicVisibility(1L);
+        stubNoBlockedUsers(10L);
 
         graphQlTester
                 .document("""
                         query {
-                          user(input: { id: "uid1" }) {
+                          user(input: { id: "1" }) {
                             id
                             username
                             firstName
@@ -91,7 +92,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .execute()
                 .path("user.id")
                 .entity(String.class)
-                .isEqualTo("uid1")
+                .isEqualTo("1")
                 .path("user.username")
                 .entity(String.class)
                 .isEqualTo("testuser")
@@ -109,15 +110,15 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void user_byUsername_returnsUser() {
-        var principal = createPrincipal("viewer-2");
+        var principal = TestConstants.principal(11L);
         setAuthentication(principal);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("uid2");
+        user.setId(2L);
         user.setUsername("janedoe");
 
         UserGraphQLDto dto = new UserGraphQLDto();
-        dto.setId("uid2");
+        dto.setId(2L);
         dto.setUsername("janedoe");
         dto.setFirstName("Jane");
         dto.setLastName("Doe");
@@ -126,8 +127,8 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         when(playgroundUserService.getUserByUsernameStrict(eq("janedoe"), any()))
                 .thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
-        stubPublicVisibility("uid2");
-        stubNoBlockedUsers("viewer-2");
+        stubPublicVisibility(2L);
+        stubNoBlockedUsers(11L);
 
         graphQlTester
                 .document("""
@@ -142,7 +143,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .execute()
                 .path("user.id")
                 .entity(String.class)
-                .isEqualTo("uid2")
+                .isEqualTo("2")
                 .path("user.username")
                 .entity(String.class)
                 .isEqualTo("janedoe")
@@ -157,26 +158,26 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void user_returnsNull_whenBlocked() {
-        var principal = createPrincipal("viewer-3");
+        var principal = TestConstants.principal(12L);
         setAuthentication(principal);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("blocked-user");
+        user.setId(20L);
 
         UserGraphQLDto dto = new UserGraphQLDto();
-        dto.setId("blocked-user");
+        dto.setId(20L);
         dto.setUsername("blockeduser");
         dto.setFirstName("Blocked");
         dto.setLastName("Person");
         dto.setDisplayName("Blocked Person");
 
-        when(playgroundUserService.getUserStrict(eq("blocked-user"), any())).thenReturn(user);
+        when(playgroundUserService.getUserStrict(eq(20L), any())).thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
-        stubBlockedUser("viewer-3", "blocked-user");
+        stubBlockedUser(12L, 20L);
 
         graphQlTester.document("""
                         query {
-                          user(input: { id: "blocked-user" }) {
+                          user(input: { id: "20" }) {
                             id
                             username
                           }
@@ -190,15 +191,15 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void user_privateProfile_returnsPartialUser() {
-        var principal = createPrincipal("viewer-4");
+        var principal = TestConstants.principal(13L);
         setAuthentication(principal);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("private-user");
+        user.setId(30L);
         user.setUsername("privateuser");
 
         UserGraphQLDto dto = new UserGraphQLDto();
-        dto.setId("private-user");
+        dto.setId(30L);
         dto.setUsername("privateuser");
         dto.setDisplayName("Private Person");
         dto.setFirstName("Private");
@@ -209,21 +210,21 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         privatePrefs.setProfileVisibility(ProfileVisibility.PRIVATE);
 
         PlaygroundUser prefUser = new PlaygroundUser();
-        prefUser.setId("private-user");
+        prefUser.setId(30L);
         privatePrefs.setPlaygroundUser(prefUser);
 
-        when(playgroundUserService.getUserStrict(eq("private-user"), any())).thenReturn(user);
+        when(playgroundUserService.getUserStrict(eq(30L), any())).thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
-        when(userPreferencesService.getByUserId("private-user")).thenReturn(privatePrefs);
-        when(userPreferencesService.isProfileVisibleTo(eq(privatePrefs), any(), eq("private-user")))
+        when(userPreferencesService.getByUserId(30L)).thenReturn(privatePrefs);
+        when(userPreferencesService.isProfileVisibleTo(eq(privatePrefs), any(), eq(30L)))
                 .thenReturn(false);
         when(userPreferencesRepository.findByPlaygroundUserIdIn(any())).thenReturn(List.of(privatePrefs));
-        stubNoBlockedUsers("viewer-4");
+        stubNoBlockedUsers(13L);
 
         graphQlTester
                 .document("""
                         query {
-                          user(input: { id: "private-user" }) {
+                          user(input: { id: "30" }) {
                             username
                             displayName
                             profileVisibility
@@ -257,19 +258,18 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void me_returnsCurrentUser() {
-        var principal = createPrincipal("current-user-id");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("current-user-id");
+        user.setId(1L);
         user.setUsername("testuser");
         user.setFirstName("Test");
         user.setLastName("User");
         user.setDisplayName("Test User");
         user.setBiography("A biography");
 
-        when(playgroundUserService.getUserStrict(eq("current-user-id"), eq(principal)))
-                .thenReturn(user);
+        when(playgroundUserService.getUserStrict(eq(1L), eq(principal))).thenReturn(user);
 
         graphQlTester
                 .document("""
@@ -285,13 +285,13 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .execute()
                 .path("me.id")
                 .entity(String.class)
-                .isEqualTo("current-user-id")
+                .isEqualTo("1")
                 .path("me.username")
                 .entity(String.class)
                 .isEqualTo("testuser")
                 .path("me.email")
                 .entity(String.class)
-                .isEqualTo("test@example.com")
+                .isEqualTo("test-1@example.com")
                 .path("me.biography")
                 .entity(String.class)
                 .isEqualTo("A biography");
@@ -303,11 +303,11 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void updateUser_returnsBiography() {
-        var principal = createPrincipal("current-user-id");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         PlaygroundUser updatedUser = new PlaygroundUser();
-        updatedUser.setId("current-user-id");
+        updatedUser.setId(1L);
         updatedUser.setBiography("Updated biography");
 
         when(conversionService.convert(any(), eq(UpdateUserRequest.class))).thenReturn(null);
@@ -329,7 +329,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .execute()
                 .path("updateUser.user.id")
                 .entity(String.class)
-                .isEqualTo("current-user-id")
+                .isEqualTo("1")
                 .path("updateUser.user.biography")
                 .entity(String.class)
                 .isEqualTo("Updated biography");
@@ -341,24 +341,24 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void searchUsers_returnsResults() {
-        var principal = createPrincipal("searcher-1");
+        var principal = TestConstants.principal(14L);
         setAuthentication(principal);
 
         PlaygroundUser user1 = new PlaygroundUser();
-        user1.setId("result-1");
+        user1.setId(100L);
 
         PlaygroundUser user2 = new PlaygroundUser();
-        user2.setId("result-2");
+        user2.setId(101L);
 
         UserGraphQLDto dto1 = new UserGraphQLDto();
-        dto1.setId("result-1");
+        dto1.setId(100L);
         dto1.setUsername("alice");
         dto1.setFirstName("Alice");
         dto1.setLastName("Smith");
         dto1.setDisplayName("Alice Smith");
 
         UserGraphQLDto dto2 = new UserGraphQLDto();
-        dto2.setId("result-2");
+        dto2.setId(101L);
         dto2.setUsername("alicia");
         dto2.setFirstName("Alicia");
         dto2.setLastName("Jones");
@@ -391,13 +391,13 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .execute()
                 .path("searchUsers.edges[0].node.id")
                 .entity(String.class)
-                .isEqualTo("result-1")
+                .isEqualTo("100")
                 .path("searchUsers.edges[0].node.username")
                 .entity(String.class)
                 .isEqualTo("alice")
                 .path("searchUsers.edges[1].node.id")
                 .entity(String.class)
-                .isEqualTo("result-2")
+                .isEqualTo("101")
                 .path("searchUsers.pageInfo.hasNextPage")
                 .entity(Boolean.class)
                 .isEqualTo(false);

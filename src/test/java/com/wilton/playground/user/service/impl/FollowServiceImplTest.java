@@ -12,6 +12,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -30,7 +31,6 @@ import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -44,7 +44,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class FollowServiceImplTest {
 
@@ -96,9 +95,9 @@ class FollowServiceImplTest {
 
         @Test
         void selfFollow_throwsSelfActionException() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            assertThatThrownBy(() -> followService.followUser("user-a", principal))
+            assertThatThrownBy(() -> followService.followUser(1L, principal))
                     .isInstanceOf(SelfActionException.class)
                     .hasMessage("Cannot follow yourself");
 
@@ -107,15 +106,15 @@ class FollowServiceImplTest {
 
         @Test
         void targetNotFound_throwsResourceNotFoundException() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser principalUser = createUser("user-a");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser principalUser = createUser(1L);
 
-            when(playgroundUserService.getUserStrict(eq("user-a"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(principalUser);
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
-                    .thenThrow(new ResourceNotFoundException("user", "id", "user-b"));
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
+                    .thenThrow(new ResourceNotFoundException("user", "id", 2L));
 
-            assertThatThrownBy(() -> followService.followUser("user-b", principal))
+            assertThatThrownBy(() -> followService.followUser(2L, principal))
                     .isInstanceOf(ResourceNotFoundException.class);
 
             verify(followRepository, never()).save(any(Follow.class));
@@ -123,19 +122,18 @@ class FollowServiceImplTest {
 
         @Test
         void eitherUserBlocked_throwsAccessDeniedException() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser principalUser = createUser("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser principalUser = createUser(1L);
+            PlaygroundUser targetUser = createUser(2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-a"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(principalUser);
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
-                            "user-a", "user-b", "user-b", "user-a"))
+            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> followService.followUser("user-b", principal))
+            assertThatThrownBy(() -> followService.followUser(2L, principal))
                     .isInstanceOf(AccessDeniedException.class)
                     .hasMessage("Cannot follow: one of the users has blocked the other");
 
@@ -144,22 +142,20 @@ class FollowServiceImplTest {
 
         @Test
         void alreadyFollowing_returnsExisting() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser principalUser = createUser("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
-            Follow existingFollow = createFollow("user-a", "user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser principalUser = createUser(1L);
+            PlaygroundUser targetUser = createUser(2L);
+            Follow existingFollow = createFollow(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-a"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(principalUser);
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
-                            "user-a", "user-b", "user-b", "user-a"))
+            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
                     .thenReturn(false);
-            when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
-                    .thenReturn(Optional.of(existingFollow));
+            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.of(existingFollow));
 
-            FollowUserResult result = followService.followUser("user-b", principal);
+            FollowUserResult result = followService.followUser(2L, principal);
 
             assertThat(result).isInstanceOf(FollowUserResult.InstantFollow.class);
             assertThat(((FollowUserResult.InstantFollow) result).follow()).isSameAs(existingFollow);
@@ -169,24 +165,22 @@ class FollowServiceImplTest {
 
         @Test
         void successfulFollow_createsAndPublishesNotification() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
-            PlaygroundUser followerUser = createUser("user-a");
-            Follow savedFollow = createFollow("user-a", "user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser targetUser = createUser(2L);
+            PlaygroundUser followerUser = createUser(1L);
+            Follow savedFollow = createFollow(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(playgroundUserService.getUserStrict(eq("user-a"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(followerUser);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
-                            "user-a", "user-b", "user-b", "user-a"))
+            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
                     .thenReturn(false);
-            when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
-                    .thenReturn(Optional.empty());
-            when(userPreferencesService.getByUserId("user-b")).thenReturn(createPublicPrefs());
+            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.empty());
+            when(userPreferencesService.getByUserId(2L)).thenReturn(createPublicPrefs());
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
 
-            FollowUserResult result = followService.followUser("user-b", principal);
+            FollowUserResult result = followService.followUser(2L, principal);
 
             assertThat(result).isInstanceOf(FollowUserResult.InstantFollow.class);
             assertThat(((FollowUserResult.InstantFollow) result).follow()).isSameAs(savedFollow);
@@ -195,33 +189,31 @@ class FollowServiceImplTest {
             ArgumentCaptor<NewFollowerEvent> captor = ArgumentCaptor.forClass(NewFollowerEvent.class);
             verify(applicationEventPublisher).publishEvent(captor.capture());
             NewFollowerEvent published = captor.getValue();
-            assertThat(published.recipientId()).isEqualTo("user-b");
-            assertThat(published.followerId()).isEqualTo("user-a");
+            assertThat(published.recipientId()).isEqualTo(2L);
+            assertThat(published.followerId()).isEqualTo(1L);
         }
 
         @Test
         void blockAppearsAfterSave_deletesFollowAndThrows() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
-            PlaygroundUser followerUser = createUser("user-a");
-            Follow savedFollow = createFollow("user-a", "user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser targetUser = createUser(2L);
+            PlaygroundUser followerUser = createUser(1L);
+            Follow savedFollow = createFollow(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(playgroundUserService.getUserStrict(eq("user-a"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(followerUser);
-            when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
-                    .thenReturn(Optional.empty());
-            when(userPreferencesService.getByUserId("user-b")).thenReturn(createPublicPrefs());
+            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.empty());
+            when(userPreferencesService.getByUserId(2L)).thenReturn(createPublicPrefs());
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
 
             // First check (pre-save) returns false, second check (post-save) returns true
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
-                            "user-a", "user-b", "user-b", "user-a"))
+            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
                     .thenReturn(false)
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> followService.followUser("user-b", principal))
+            assertThatThrownBy(() -> followService.followUser(2L, principal))
                     .isInstanceOf(AccessDeniedException.class)
                     .hasMessage("Cannot follow: one of the users has blocked the other");
 
@@ -231,25 +223,22 @@ class FollowServiceImplTest {
 
         @Test
         void privateTarget_createsFollowRequest() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser principalUser = createUser("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser principalUser = createUser(1L);
+            PlaygroundUser targetUser = createUser(2L);
             FollowRequest savedRequest = createFollowRequest(1L, principalUser, targetUser);
 
-            when(playgroundUserService.getUserStrict(eq("user-a"), any())).thenReturn(principalUser);
-            when(playgroundUserService.getUserStrict(eq("user-b"), any())).thenReturn(targetUser);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
-                            "user-a", "user-b", "user-b", "user-a"))
+            when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(principalUser);
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
+            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
                     .thenReturn(false);
-            when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
-                    .thenReturn(Optional.empty());
-            when(userPreferencesService.getByUserId("user-b")).thenReturn(createPrivatePrefs());
-            when(followRequestRepository.findByRequesterIdAndTargetId("user-a", "user-b"))
-                    .thenReturn(Optional.empty());
+            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.empty());
+            when(userPreferencesService.getByUserId(2L)).thenReturn(createPrivatePrefs());
+            when(followRequestRepository.findByRequesterIdAndTargetId(1L, 2L)).thenReturn(Optional.empty());
             when(followRequestService.create(principalUser, targetUser))
                     .thenReturn(new FollowRequestService.CreateFollowRequestResult.RequestCreated(savedRequest));
 
-            FollowUserResult result = followService.followUser("user-b", principal);
+            FollowUserResult result = followService.followUser(2L, principal);
 
             assertThat(result).isInstanceOf(FollowUserResult.RequestSent.class);
             assertThat(((FollowUserResult.RequestSent) result).followRequest()).isSameAs(savedRequest);
@@ -257,23 +246,20 @@ class FollowServiceImplTest {
 
         @Test
         void privateTarget_alreadyRequested_returnsAlreadyExists() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser principalUser = createUser("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser principalUser = createUser(1L);
+            PlaygroundUser targetUser = createUser(2L);
             FollowRequest existingRequest = createFollowRequest(1L, principalUser, targetUser);
 
-            when(playgroundUserService.getUserStrict(eq("user-a"), any())).thenReturn(principalUser);
-            when(playgroundUserService.getUserStrict(eq("user-b"), any())).thenReturn(targetUser);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
-                            "user-a", "user-b", "user-b", "user-a"))
+            when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(principalUser);
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
+            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
                     .thenReturn(false);
-            when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
-                    .thenReturn(Optional.empty());
-            when(userPreferencesService.getByUserId("user-b")).thenReturn(createPrivatePrefs());
-            when(followRequestRepository.findByRequesterIdAndTargetId("user-a", "user-b"))
-                    .thenReturn(Optional.of(existingRequest));
+            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.empty());
+            when(userPreferencesService.getByUserId(2L)).thenReturn(createPrivatePrefs());
+            when(followRequestRepository.findByRequesterIdAndTargetId(1L, 2L)).thenReturn(Optional.of(existingRequest));
 
-            FollowUserResult result = followService.followUser("user-b", principal);
+            FollowUserResult result = followService.followUser(2L, principal);
 
             assertThat(result).isInstanceOf(FollowUserResult.RequestAlreadyExists.class);
             assertThat(((FollowUserResult.RequestAlreadyExists) result).followRequest())
@@ -290,35 +276,34 @@ class FollowServiceImplTest {
 
         @Test
         void selfUnfollow_throwsSelfActionException() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            assertThatThrownBy(() -> followService.unfollowUser("user-a", principal))
+            assertThatThrownBy(() -> followService.unfollowUser(1L, principal))
                     .isInstanceOf(SelfActionException.class)
                     .hasMessage("Cannot unfollow yourself");
         }
 
         @Test
         void targetNotFound_throwsResourceNotFoundException() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
-                    .thenThrow(new ResourceNotFoundException("user", "id", "user-b"));
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
+                    .thenThrow(new ResourceNotFoundException("user", "id", 2L));
 
-            assertThatThrownBy(() -> followService.unfollowUser("user-b", principal))
+            assertThatThrownBy(() -> followService.unfollowUser(2L, principal))
                     .isInstanceOf(ResourceNotFoundException.class);
         }
 
         @Test
         void notFollowing_returnsEmpty() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser targetUser = createUser(2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
-                    .thenReturn(Optional.empty());
+            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.empty());
 
-            Optional<UnfollowResult> result = followService.unfollowUser("user-b", principal);
+            Optional<UnfollowResult> result = followService.unfollowUser(2L, principal);
 
             assertThat(result).isEmpty();
             verify(followRepository, never()).delete(any(Follow.class));
@@ -326,18 +311,16 @@ class FollowServiceImplTest {
 
         @Test
         void followingNotMutual_returnsResultWithFalse() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
-            Follow follow = createFollow("user-a", "user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser targetUser = createUser(2L);
+            Follow follow = createFollow(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
-                    .thenReturn(Optional.of(follow));
-            when(followRepository.existsByFollowerIdAndFollowingId("user-b", "user-a"))
-                    .thenReturn(false);
+            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.of(follow));
+            when(followRepository.existsByFollowerIdAndFollowingId(2L, 1L)).thenReturn(false);
 
-            Optional<UnfollowResult> result = followService.unfollowUser("user-b", principal);
+            Optional<UnfollowResult> result = followService.unfollowUser(2L, principal);
 
             assertThat(result).isPresent();
             assertThat(result.get().deletedFollow()).isSameAs(follow);
@@ -347,18 +330,16 @@ class FollowServiceImplTest {
 
         @Test
         void mutualFollow_returnsResultWithTrue() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
-            Follow follow = createFollow("user-a", "user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser targetUser = createUser(2L);
+            Follow follow = createFollow(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(followRepository.findByFollowerIdAndFollowingId("user-a", "user-b"))
-                    .thenReturn(Optional.of(follow));
-            when(followRepository.existsByFollowerIdAndFollowingId("user-b", "user-a"))
-                    .thenReturn(true);
+            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.of(follow));
+            when(followRepository.existsByFollowerIdAndFollowingId(2L, 1L)).thenReturn(true);
 
-            Optional<UnfollowResult> result = followService.unfollowUser("user-b", principal);
+            Optional<UnfollowResult> result = followService.unfollowUser(2L, principal);
 
             assertThat(result).isPresent();
             assertThat(result.get().deletedFollow()).isSameAs(follow);
@@ -376,21 +357,20 @@ class FollowServiceImplTest {
 
         @Test
         void selfRemove_throwsSelfActionException() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            assertThatThrownBy(() -> followService.removeFollower("user-a", principal))
+            assertThatThrownBy(() -> followService.removeFollower(1L, principal))
                     .isInstanceOf(SelfActionException.class)
                     .hasMessage("Cannot remove yourself as a follower");
         }
 
         @Test
         void notFollower_returnsEmpty() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            when(followRepository.findByFollowerIdAndFollowingId("user-b", "user-a"))
-                    .thenReturn(Optional.empty());
+            when(followRepository.findByFollowerIdAndFollowingId(2L, 1L)).thenReturn(Optional.empty());
 
-            Optional<Follow> result = followService.removeFollower("user-b", principal);
+            Optional<Follow> result = followService.removeFollower(2L, principal);
 
             assertThat(result).isEmpty();
             verify(followRepository, never()).delete(any(Follow.class));
@@ -398,13 +378,12 @@ class FollowServiceImplTest {
 
         @Test
         void successfulRemoval_deletesFollow() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            Follow follow = createFollow("user-b", "user-a");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            Follow follow = createFollow(2L, 1L);
 
-            when(followRepository.findByFollowerIdAndFollowingId("user-b", "user-a"))
-                    .thenReturn(Optional.of(follow));
+            when(followRepository.findByFollowerIdAndFollowingId(2L, 1L)).thenReturn(Optional.of(follow));
 
-            Optional<Follow> result = followService.removeFollower("user-b", principal);
+            Optional<Follow> result = followService.removeFollower(2L, principal);
 
             assertThat(result).isPresent();
             assertThat(result.get()).isSameAs(follow);
@@ -421,9 +400,9 @@ class FollowServiceImplTest {
 
         @Test
         void selfBlock_throwsSelfActionException() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            assertThatThrownBy(() -> followService.blockUser("user-a", principal))
+            assertThatThrownBy(() -> followService.blockUser(1L, principal))
                     .isInstanceOf(SelfActionException.class)
                     .hasMessage("Cannot block yourself");
 
@@ -432,39 +411,36 @@ class FollowServiceImplTest {
 
         @Test
         void successfulBlock_deletesFollowsAndCreatesBlock() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
-            PlaygroundUser principalUser = createUser("user-a");
-            UserBlock savedBlock = createUserBlock("user-a", "user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser targetUser = createUser(2L);
+            PlaygroundUser principalUser = createUser(1L);
+            UserBlock savedBlock = createUserBlock(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(playgroundUserService.getUserStrict(eq("user-a"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(principalUser);
-            when(userBlockRepository.findByBlockerIdAndBlockedId("user-a", "user-b"))
-                    .thenReturn(Optional.empty());
+            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.empty());
             when(userBlockRepository.save(any(UserBlock.class))).thenReturn(savedBlock);
 
-            UserBlock result = followService.blockUser("user-b", principal);
+            UserBlock result = followService.blockUser(2L, principal);
 
             assertThat(result).isSameAs(savedBlock);
-            verify(followRepository)
-                    .deleteByFollowerIdAndFollowingIdOrFollowerIdAndFollowingId("user-a", "user-b", "user-b", "user-a");
+            verify(followRepository).deleteByFollowerIdAndFollowingIdOrFollowerIdAndFollowingId(1L, 2L, 2L, 1L);
             verify(userBlockRepository).save(any(UserBlock.class));
         }
 
         @Test
         void alreadyBlocked_returnsExisting() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
-            UserBlock existingBlock = createUserBlock("user-a", "user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser targetUser = createUser(2L);
+            UserBlock existingBlock = createUserBlock(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(userBlockRepository.findByBlockerIdAndBlockedId("user-a", "user-b"))
-                    .thenReturn(Optional.of(existingBlock));
+            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.of(existingBlock));
 
-            UserBlock result = followService.blockUser("user-b", principal);
+            UserBlock result = followService.blockUser(2L, principal);
 
             assertThat(result).isSameAs(existingBlock);
             verify(userBlockRepository, never()).save(any(UserBlock.class));
@@ -472,21 +448,20 @@ class FollowServiceImplTest {
 
         @Test
         void mutualBlock_allowed() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
-            PlaygroundUser principalUser = createUser("user-a");
-            UserBlock savedBlock = createUserBlock("user-a", "user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser targetUser = createUser(2L);
+            PlaygroundUser principalUser = createUser(1L);
+            UserBlock savedBlock = createUserBlock(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-b"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(playgroundUserService.getUserStrict(eq("user-a"), any(PlaygroundPrincipal.class)))
+            when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(principalUser);
             // target has already blocked principal, but we do NOT check this
-            when(userBlockRepository.findByBlockerIdAndBlockedId("user-a", "user-b"))
-                    .thenReturn(Optional.empty());
+            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.empty());
             when(userBlockRepository.save(any(UserBlock.class))).thenReturn(savedBlock);
 
-            UserBlock result = followService.blockUser("user-b", principal);
+            UserBlock result = followService.blockUser(2L, principal);
 
             assertThat(result).isSameAs(savedBlock);
             verify(userBlockRepository).save(any(UserBlock.class));
@@ -494,21 +469,19 @@ class FollowServiceImplTest {
 
         @Test
         void blockUser_deletesPendingRequests() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            PlaygroundUser targetUser = createUser("user-b");
-            PlaygroundUser principalUser = createUser("user-a");
-            UserBlock savedBlock = createUserBlock("user-a", "user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser targetUser = createUser(2L);
+            PlaygroundUser principalUser = createUser(1L);
+            UserBlock savedBlock = createUserBlock(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq("user-b"), any())).thenReturn(targetUser);
-            when(playgroundUserService.getUserStrict(eq("user-a"), any())).thenReturn(principalUser);
-            when(userBlockRepository.findByBlockerIdAndBlockedId("user-a", "user-b"))
-                    .thenReturn(Optional.empty());
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
+            when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(principalUser);
+            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.empty());
             when(userBlockRepository.save(any(UserBlock.class))).thenReturn(savedBlock);
 
-            followService.blockUser("user-b", principal);
+            followService.blockUser(2L, principal);
 
-            verify(followRequestRepository)
-                    .deleteByRequesterIdAndTargetIdOrRequesterIdAndTargetId("user-a", "user-b", "user-b", "user-a");
+            verify(followRequestRepository).deleteByRequesterIdAndTargetIdOrRequesterIdAndTargetId(1L, 2L, 2L, 1L);
         }
     }
 
@@ -521,12 +494,11 @@ class FollowServiceImplTest {
 
         @Test
         void blockNotFound_throwsResourceNotFoundException() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            when(userBlockRepository.findByBlockerIdAndBlockedId("user-a", "user-b"))
-                    .thenReturn(Optional.empty());
+            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> followService.unblockUser("user-b", principal))
+            assertThatThrownBy(() -> followService.unblockUser(2L, principal))
                     .isInstanceOf(ResourceNotFoundException.class);
 
             verify(userBlockRepository, never()).delete(any(UserBlock.class));
@@ -534,13 +506,12 @@ class FollowServiceImplTest {
 
         @Test
         void successfulUnblock_deletesBlock() {
-            PlaygroundPrincipal principal = createPrincipal("user-a");
-            UserBlock existingBlock = createUserBlock("user-a", "user-b");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            UserBlock existingBlock = createUserBlock(1L, 2L);
 
-            when(userBlockRepository.findByBlockerIdAndBlockedId("user-a", "user-b"))
-                    .thenReturn(Optional.of(existingBlock));
+            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.of(existingBlock));
 
-            followService.unblockUser("user-b", principal);
+            followService.unblockUser(2L, principal);
 
             verify(userBlockRepository).delete(existingBlock);
         }
@@ -555,19 +526,18 @@ class FollowServiceImplTest {
 
         @Test
         void filtersBlockedUsers() {
-            Follow followA = createFollow("user-blocked", "user-target");
-            Follow followB = createFollow("user-ok", "user-target");
+            Follow followA = createFollow(20L, 30L);
+            Follow followB = createFollow(40L, 30L);
             Window<Follow> window = Window.from(List.of(followA, followB), i -> ScrollPosition.offset(i), false);
 
-            when(followRepository.findByFollowingId(eq("user-target"), any(), any(), any()))
+            when(followRepository.findByFollowingId(eq(30L), any(), any(), any()))
                     .thenReturn(window);
-            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of("user-blocked"));
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of(20L));
 
-            Window<Follow> result =
-                    followService.getFollowers("user-target", Scrollable.ofSize(10), blockedUserContext);
+            Window<Follow> result = followService.getFollowers(30L, Scrollable.ofSize(10), blockedUserContext);
 
             assertThat(result.getContent()).hasSize(1);
-            assertThat(result.getContent().get(0).getFollower().getId()).isEqualTo("user-ok");
+            assertThat(result.getContent().get(0).getFollower().getId()).isEqualTo(40L);
         }
     }
 
@@ -580,24 +550,22 @@ class FollowServiceImplTest {
 
         @Test
         void batchCountFollowers_convertsCorrectly() {
-            List<Object[]> rows = List.of(new Object[] {"user-a", 3L}, new Object[] {"user-b", 5L});
-            when(followRepository.countFollowersByFollowingIdIn(Set.of("user-a", "user-b")))
-                    .thenReturn(rows);
+            List<Object[]> rows = List.of(new Object[] {1L, 3L}, new Object[] {2L, 5L});
+            when(followRepository.countFollowersByFollowingIdIn(Set.of(1L, 2L))).thenReturn(rows);
 
-            Map<String, Long> result = followService.batchCountFollowers(Set.of("user-a", "user-b"));
+            Map<Long, Long> result = followService.batchCountFollowers(Set.of(1L, 2L));
 
-            assertThat(result).containsEntry("user-a", 3L).containsEntry("user-b", 5L);
+            assertThat(result).containsEntry(1L, 3L).containsEntry(2L, 5L);
         }
 
         @Test
         void batchCountFollowing_convertsCorrectly() {
-            List<Object[]> rows = List.of(new Object[] {"user-c", 7L}, new Object[] {"user-d", 2L});
-            when(followRepository.countFollowingByFollowerIdIn(Set.of("user-c", "user-d")))
-                    .thenReturn(rows);
+            List<Object[]> rows = List.of(new Object[] {3L, 7L}, new Object[] {4L, 2L});
+            when(followRepository.countFollowingByFollowerIdIn(Set.of(3L, 4L))).thenReturn(rows);
 
-            Map<String, Long> result = followService.batchCountFollowing(Set.of("user-c", "user-d"));
+            Map<Long, Long> result = followService.batchCountFollowing(Set.of(3L, 4L));
 
-            assertThat(result).containsEntry("user-c", 7L).containsEntry("user-d", 2L);
+            assertThat(result).containsEntry(3L, 7L).containsEntry(4L, 2L);
         }
     }
 
@@ -610,46 +578,42 @@ class FollowServiceImplTest {
 
         @Test
         void filterFollowing_returnsCorrectIds() {
-            Follow follow1 = createFollow("viewer", "user-a");
-            Follow follow2 = createFollow("viewer", "user-b");
-            when(followRepository.findByFollowerIdAndFollowingIdIn("viewer", Set.of("user-a", "user-b", "user-c")))
+            Follow follow1 = createFollow(10L, 1L);
+            Follow follow2 = createFollow(10L, 2L);
+            when(followRepository.findByFollowerIdAndFollowingIdIn(10L, Set.of(1L, 2L, 3L)))
                     .thenReturn(List.of(follow1, follow2));
 
-            Set<String> result = followService.filterFollowing("viewer", Set.of("user-a", "user-b", "user-c"));
+            Set<Long> result = followService.filterFollowing(10L, Set.of(1L, 2L, 3L));
 
-            assertThat(result).containsExactlyInAnyOrder("user-a", "user-b");
+            assertThat(result).containsExactlyInAnyOrder(1L, 2L);
         }
 
         @Test
         void filterFollowers_returnsCorrectIds() {
-            Follow follow1 = createFollow("user-x", "viewer");
-            Follow follow2 = createFollow("user-y", "viewer");
-            when(followRepository.findByFollowingIdAndFollowerIdIn("viewer", Set.of("user-x", "user-y", "user-z")))
+            Follow follow1 = createFollow(11L, 10L);
+            Follow follow2 = createFollow(12L, 10L);
+            when(followRepository.findByFollowingIdAndFollowerIdIn(10L, Set.of(11L, 12L, 13L)))
                     .thenReturn(List.of(follow1, follow2));
 
-            Set<String> result = followService.filterFollowers("viewer", Set.of("user-x", "user-y", "user-z"));
+            Set<Long> result = followService.filterFollowers(10L, Set.of(11L, 12L, 13L));
 
-            assertThat(result).containsExactlyInAnyOrder("user-x", "user-y");
+            assertThat(result).containsExactlyInAnyOrder(11L, 12L);
         }
 
         @Test
         void areMutualFollows_bothDirections() {
-            when(followRepository.existsByFollowerIdAndFollowingId("user-a", "user-b"))
-                    .thenReturn(true);
-            when(followRepository.existsByFollowerIdAndFollowingId("user-b", "user-a"))
-                    .thenReturn(true);
+            when(followRepository.existsByFollowerIdAndFollowingId(1L, 2L)).thenReturn(true);
+            when(followRepository.existsByFollowerIdAndFollowingId(2L, 1L)).thenReturn(true);
 
-            assertThat(followService.areMutualFollows("user-a", "user-b")).isTrue();
+            assertThat(followService.areMutualFollows(1L, 2L)).isTrue();
         }
 
         @Test
         void areMutualFollows_oneDirection_returnsFalse() {
-            when(followRepository.existsByFollowerIdAndFollowingId("user-a", "user-b"))
-                    .thenReturn(true);
-            when(followRepository.existsByFollowerIdAndFollowingId("user-b", "user-a"))
-                    .thenReturn(false);
+            when(followRepository.existsByFollowerIdAndFollowingId(1L, 2L)).thenReturn(true);
+            when(followRepository.existsByFollowerIdAndFollowingId(2L, 1L)).thenReturn(false);
 
-            assertThat(followService.areMutualFollows("user-a", "user-b")).isFalse();
+            assertThat(followService.areMutualFollows(1L, 2L)).isFalse();
         }
     }
 
@@ -657,25 +621,13 @@ class FollowServiceImplTest {
     // Helper methods
     // -------------------------------------------------------------------------
 
-    private PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-user")),
-                Locale.US);
-    }
-
-    private PlaygroundUser createUser(String userId) {
+    private PlaygroundUser createUser(Long userId) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(userId);
         return user;
     }
 
-    private Follow createFollow(String followerId, String followingId) {
+    private Follow createFollow(Long followerId, Long followingId) {
         PlaygroundUser follower = createUser(followerId);
         PlaygroundUser following = createUser(followingId);
         Follow follow = new Follow();
@@ -684,7 +636,7 @@ class FollowServiceImplTest {
         return follow;
     }
 
-    private UserBlock createUserBlock(String blockerId, String blockedId) {
+    private UserBlock createUserBlock(Long blockerId, Long blockedId) {
         PlaygroundUser blocker = createUser(blockerId);
         PlaygroundUser blocked = createUser(blockedId);
         UserBlock userBlock = new UserBlock();

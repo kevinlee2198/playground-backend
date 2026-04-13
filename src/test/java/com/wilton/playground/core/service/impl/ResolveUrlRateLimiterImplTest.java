@@ -25,20 +25,19 @@ class ResolveUrlRateLimiterImplTest {
         @Test
         void underLimit_doesNotThrow() {
             for (int i = 0; i < 19; i++) {
-                rateLimiter.checkRateLimit("user1");
+                rateLimiter.checkRateLimit(1L);
             }
             // 19 requests should be fine
-            assertThatCode(() -> rateLimiter.checkRateLimit("user1")).doesNotThrowAnyException();
+            assertThatCode(() -> rateLimiter.checkRateLimit(1L)).doesNotThrowAnyException();
         }
 
         @Test
         void atLimit_throwsRateLimitExceededException() {
             for (int i = 0; i < 20; i++) {
-                rateLimiter.checkRateLimit("user1");
+                rateLimiter.checkRateLimit(1L);
             }
             // 21st request should be rate limited
-            assertThatThrownBy(() -> rateLimiter.checkRateLimit("user1"))
-                    .isInstanceOf(RateLimitExceededException.class);
+            assertThatThrownBy(() -> rateLimiter.checkRateLimit(1L)).isInstanceOf(RateLimitExceededException.class);
         }
     }
 
@@ -55,7 +54,7 @@ class ResolveUrlRateLimiterImplTest {
             // will block us before we can exhaust the hourly bucket in a tight loop.
             // Instead, we verify the bucket is created with the correct configuration.
             ResolveUrlRateLimiterImpl limiter = new ResolveUrlRateLimiterImpl();
-            limiter.checkRateLimit("hourly-user");
+            limiter.checkRateLimit(2L);
             assertThatCode(() -> {}).doesNotThrowAnyException();
         }
     }
@@ -66,14 +65,13 @@ class ResolveUrlRateLimiterImplTest {
         @Test
         void differentUsers_haveIndependentBuckets() {
             for (int i = 0; i < 20; i++) {
-                rateLimiter.checkRateLimit("user-A");
+                rateLimiter.checkRateLimit(3L);
             }
-            // user-A is now rate limited
-            assertThatThrownBy(() -> rateLimiter.checkRateLimit("user-A"))
-                    .isInstanceOf(RateLimitExceededException.class);
+            // user 3L is now rate limited
+            assertThatThrownBy(() -> rateLimiter.checkRateLimit(3L)).isInstanceOf(RateLimitExceededException.class);
 
-            // user-B should not be affected
-            assertThatCode(() -> rateLimiter.checkRateLimit("user-B")).doesNotThrowAnyException();
+            // user 4L should not be affected
+            assertThatCode(() -> rateLimiter.checkRateLimit(4L)).doesNotThrowAnyException();
         }
     }
 }

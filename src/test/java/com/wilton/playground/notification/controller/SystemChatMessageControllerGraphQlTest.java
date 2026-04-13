@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.controller.dto.MemberJoinedChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberLeftChatMessageGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -39,14 +40,14 @@ class SystemChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void memberJoinedMember_resolvesUsers() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("user-42");
+        user.setId(42L);
         user.setUsername("johndoe");
 
         UserGraphQLDto userDto = new UserGraphQLDto();
-        userDto.setId("user-42");
+        userDto.setId(42L);
         userDto.setUsername("johndoe");
 
         Window<PlaygroundUser> window = Window.from(List.of(user), i -> ScrollPosition.offset(), false);
@@ -55,24 +56,24 @@ class SystemChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(userDto);
 
         MemberJoinedChatMessageGraphQLDto message1 = new MemberJoinedChatMessageGraphQLDto();
-        message1.setMemberId("user-42");
+        message1.setMemberId(42L);
 
         MemberJoinedChatMessageGraphQLDto message2 = new MemberJoinedChatMessageGraphQLDto();
-        message2.setMemberId("user-42");
+        message2.setMemberId(42L);
 
         Map<MemberJoinedChatMessageGraphQLDto, UserGraphQLDto> result =
                 controller.memberJoinedMember(List.of(message1, message2), principal);
 
         assertThat(result).hasSize(2);
         assertThat(result.get(message1)).isNotNull();
-        assertThat(result.get(message1).getId()).isEqualTo("user-42");
+        assertThat(result.get(message1).getId()).isEqualTo(42L);
         assertThat(result.get(message2)).isNotNull();
-        assertThat(result.get(message2).getId()).isEqualTo("user-42");
+        assertThat(result.get(message2).getId()).isEqualTo(42L);
     }
 
     @Test
     void memberJoinedMember_handlesNullMemberId() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
 
         Window<PlaygroundUser> emptyWindow = Window.from(List.of(), i -> ScrollPosition.offset(), false);
 
@@ -93,14 +94,14 @@ class SystemChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void memberLeftMember_resolvesUsers() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("user-99");
+        user.setId(99L);
         user.setUsername("janedoe");
 
         UserGraphQLDto userDto = new UserGraphQLDto();
-        userDto.setId("user-99");
+        userDto.setId(99L);
         userDto.setUsername("janedoe");
 
         Window<PlaygroundUser> window = Window.from(List.of(user), i -> ScrollPosition.offset(), false);
@@ -109,24 +110,24 @@ class SystemChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(userDto);
 
         MemberLeftChatMessageGraphQLDto message1 = new MemberLeftChatMessageGraphQLDto();
-        message1.setMemberId("user-99");
+        message1.setMemberId(99L);
 
         MemberLeftChatMessageGraphQLDto message2 = new MemberLeftChatMessageGraphQLDto();
-        message2.setMemberId("user-99");
+        message2.setMemberId(99L);
 
         Map<MemberLeftChatMessageGraphQLDto, UserGraphQLDto> result =
                 controller.memberLeftMember(List.of(message1, message2), principal);
 
         assertThat(result).hasSize(2);
         assertThat(result.get(message1)).isNotNull();
-        assertThat(result.get(message1).getId()).isEqualTo("user-99");
+        assertThat(result.get(message1).getId()).isEqualTo(99L);
         assertThat(result.get(message2)).isNotNull();
-        assertThat(result.get(message2).getId()).isEqualTo("user-99");
+        assertThat(result.get(message2).getId()).isEqualTo(99L);
     }
 
     @Test
     void memberLeftMember_handlesNullMemberId() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
 
         Window<PlaygroundUser> emptyWindow = Window.from(List.of(), i -> ScrollPosition.offset(), false);
 

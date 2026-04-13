@@ -6,10 +6,10 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class FollowIntegrationTest extends AbstractIntegrationTest {
 
-    private void unfollowUser(HttpGraphQlTester tester, String targetUserId) {
+    private void unfollowUser(HttpGraphQlTester tester, Long targetUserId) {
         tester.document("""
                         mutation {
-                          unfollowUser(input: { userId: "%s" }) {
+                          unfollowUser(input: { userId: %d }) {
                             ... on UnfollowUserResponse {
                               user { id }
                               wasMutualFollow
@@ -22,10 +22,10 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                 .hasValue();
     }
 
-    private String createDirectMessageAndGetId(HttpGraphQlTester tester, String otherUserId) {
+    private String createDirectMessageAndGetId(HttpGraphQlTester tester, Long otherUserId) {
         return tester.document("""
                         mutation {
-                          createDirectMessage(input: { userId: "%s" }) {
+                          createDirectMessage(input: { userId: %d }) {
                             ... on CreateDirectMessageResponse {
                               chatRoom { id }
                             }
@@ -39,7 +39,7 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void makeMutualFollow(
-            HttpGraphQlTester follower, String followingId, HttpGraphQlTester following, String followerId) {
+            HttpGraphQlTester follower, Long followingId, HttpGraphQlTester following, Long followerId) {
         followUser(follower, followingId);
         followUser(following, followerId);
     }
@@ -64,22 +64,24 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class FollowLifecycle {
 
-        private static final String USER1_ID = "follow-lc-user1";
-        private static final String USER2_ID = "follow-lc-user2";
+        private static final String USER1_SUB = "follow-lc-user1";
+        private static final String USER2_SUB = "follow-lc-user2";
 
         @Test
         void follow_queriesFollowersAndFollowing_thenUnfollow() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB);
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB);
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
             // user1 follows user2
-            followUser(user1, USER2_ID);
+            followUser(user1, user2Id);
 
             // user2 should appear in user1's following list
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 following(first: 10) {
                                   edges {
                                     node {
@@ -90,19 +92,19 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(USER1_ID))
+                            """.formatted(user1Id))
                     .execute()
                     .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(1)
                     .path("user.following.edges[0].node.following.id")
                     .entity(String.class)
-                    .isEqualTo(USER2_ID);
+                    .isEqualTo(String.valueOf(user2Id));
 
             // user1 should appear in user2's followers list
             user2.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 followers(first: 10) {
                                   edges {
                                     node {
@@ -112,24 +114,24 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2Id))
                     .execute()
                     .path("user.followers.edges")
                     .entityList(Object.class)
                     .hasSize(1)
                     .path("user.followers.edges[0].node.follower.id")
                     .entity(String.class)
-                    .isEqualTo(USER1_ID);
+                    .isEqualTo(String.valueOf(user1Id));
 
             // Verify follower/following counts via user query
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 followerCount
                                 followingCount
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2Id))
                     .execute()
                     .path("user.followerCount")
                     .entity(Integer.class)
@@ -139,18 +141,18 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(0);
 
             // user1 unfollows user2
-            unfollowUser(user1, USER2_ID);
+            unfollowUser(user1, user2Id);
 
             // following list should now be empty
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 following(first: 10) {
                                   edges { node { id } }
                                 }
                               }
                             }
-                            """.formatted(USER1_ID))
+                            """.formatted(user1Id))
                     .execute()
                     .path("user.following.edges")
                     .entityList(Object.class)
@@ -159,11 +161,11 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // follower count should drop back to 0
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 followerCount
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2Id))
                     .execute()
                     .path("user.followerCount")
                     .entity(Integer.class)
@@ -172,23 +174,25 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void unfollow_returnsMutualFollowFlag() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-mutual");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-mutual");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-mutual");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-mutual");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
             // Establish mutual follow
-            makeMutualFollow(user1, USER2_ID + "-mutual", user2, USER1_ID + "-mutual");
+            makeMutualFollow(user1, user2Id, user2, user1Id);
 
             // user1 unfollows user2 — wasMutualFollow should be true
             user1.document("""
                             mutation {
-                              unfollowUser(input: { userId: "%s" }) {
+                              unfollowUser(input: { userId: %d }) {
                                 ... on UnfollowUserResponse {
                                   wasMutualFollow
                                 }
                               }
                             }
-                            """.formatted(USER2_ID + "-mutual"))
+                            """.formatted(user2Id))
                     .execute()
                     .path("unfollowUser.wasMutualFollow")
                     .entity(Boolean.class)
@@ -199,28 +203,29 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class Idempotency {
 
-        private static final String USER1_ID = "follow-idem-user1";
-        private static final String USER2_ID = "follow-idem-user2";
+        private static final String USER1_SUB = "follow-idem-user1";
+        private static final String USER2_SUB = "follow-idem-user2";
 
         @Test
         void followTwice_returnsSameResult() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB);
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB);
             provisionUser(user2);
+            Long user2Id = getCurrentUserId(user2);
 
-            followUser(user1, USER2_ID);
+            followUser(user1, user2Id);
 
             // Follow again — should succeed (idempotent: re-follow returns the existing state)
             user1.document("""
                             mutation {
-                              followUser(input: { userId: "%s" }) {
+                              followUser(input: { userId: %d }) {
                                 __typename
                                 ... on FollowUserResponse {
                                   user { id }
                                 }
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2Id))
                     .execute()
                     .path("followUser.__typename")
                     .entity(String.class)
@@ -229,14 +234,15 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void unfollowWhenNotFollowing_returnsSuccess() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-nf");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-nf");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-nf");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-nf");
             provisionUser(user2);
+            Long user2Id = getCurrentUserId(user2);
 
             // user1 never followed user2 — unfollow should still succeed
             user1.document("""
                             mutation {
-                              unfollowUser(input: { userId: "%s" }) {
+                              unfollowUser(input: { userId: %d }) {
                                 __typename
                                 ... on UnfollowUserResponse {
                                   user { id }
@@ -244,7 +250,7 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(USER2_ID + "-nf"))
+                            """.formatted(user2Id))
                     .execute()
                     .path("unfollowUser.__typename")
                     .entity(String.class)
@@ -258,43 +264,45 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class RemoveFollower {
 
-        private static final String USER1_ID = "follow-rm-user1";
-        private static final String USER2_ID = "follow-rm-user2";
+        private static final String USER1_SUB = "follow-rm-user1";
+        private static final String USER2_SUB = "follow-rm-user2";
 
         @Test
         void removeFollower_removesFollowRelationship() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB);
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB);
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
             // user1 follows user2
-            followUser(user1, USER2_ID);
+            followUser(user1, user2Id);
 
             // user2 removes user1 as follower
             user2.document("""
                             mutation {
-                              removeFollower(input: { userId: "%s" }) {
+                              removeFollower(input: { userId: %d }) {
                                 ... on RemoveFollowerResponse {
                                   userId
                                 }
                               }
                             }
-                            """.formatted(USER1_ID))
+                            """.formatted(user1Id))
                     .execute()
                     .path("removeFollower.userId")
                     .entity(String.class)
-                    .isEqualTo(USER1_ID);
+                    .isEqualTo(String.valueOf(user1Id));
 
             // user2's followers list should now be empty
             user2.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 followers(first: 10) {
                                   edges { node { id } }
                                 }
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2Id))
                     .execute()
                     .path("user.followers.edges")
                     .entityList(Object.class)
@@ -305,23 +313,24 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class SelfFollow {
 
-        private static final String USER_ID = "follow-self-user";
+        private static final String USER_SUB = "follow-self-user";
 
         @Test
         void selfFollow_returnsSelfActionError() {
-            HttpGraphQlTester user = authenticatedTester(USER_ID);
+            HttpGraphQlTester user = authenticatedTester(USER_SUB);
             provisionUser(user);
+            Long userId = getCurrentUserId(user);
 
             user.document("""
                             mutation {
-                              followUser(input: { userId: "%s" }) {
+                              followUser(input: { userId: %d }) {
                                 __typename
                                 ... on SelfActionError {
                                   message
                                 }
                               }
                             }
-                            """.formatted(USER_ID))
+                            """.formatted(userId))
                     .execute()
                     .path("followUser.__typename")
                     .entity(String.class)
@@ -332,43 +341,45 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class Blocking {
 
-        private static final String USER1_ID = "follow-blk-user1";
-        private static final String USER2_ID = "follow-blk-user2";
+        private static final String USER1_SUB = "follow-blk-user1";
+        private static final String USER2_SUB = "follow-blk-user2";
 
         @Test
         void block_removesFollowsInBothDirections() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB);
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB);
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
             // Establish mutual follow
-            makeMutualFollow(user1, USER2_ID, user2, USER1_ID);
+            makeMutualFollow(user1, user2Id, user2, user1Id);
 
             // user1 blocks user2 — follows in both directions should be removed
             user1.document("""
                             mutation {
-                              blockUser(input: { userId: "%s" }) {
+                              blockUser(input: { userId: %d }) {
                                 ... on BlockUserResponse {
                                   userId
                                 }
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2Id))
                     .execute()
                     .path("blockUser.userId")
                     .entity(String.class)
-                    .isEqualTo(USER2_ID);
+                    .isEqualTo(String.valueOf(user2Id));
 
             // user1's following list should be empty
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 following(first: 10) {
                                   edges { node { id } }
                                 }
                               }
                             }
-                            """.formatted(USER1_ID))
+                            """.formatted(user1Id))
                     .execute()
                     .path("user.following.edges")
                     .entityList(Object.class)
@@ -377,13 +388,13 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // user2's following list should be empty
             user2.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 following(first: 10) {
                                   edges { node { id } }
                                 }
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2Id))
                     .execute()
                     .path("user.following.edges")
                     .entityList(Object.class)
@@ -392,18 +403,20 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void cannotFollowBlockedUser_returnsUserBlockedError() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-cf");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-cf");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-cf");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-cf");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
             // user1 blocks user2
             user1.document("""
                             mutation {
-                              blockUser(input: { userId: "%s" }) {
+                              blockUser(input: { userId: %d }) {
                                 ... on BlockUserResponse { userId }
                               }
                             }
-                            """.formatted(USER2_ID + "-cf"))
+                            """.formatted(user2Id))
                     .execute()
                     .path("blockUser.userId")
                     .hasValue();
@@ -411,14 +424,14 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // user2 tries to follow user1 — should fail with UserBlockedError
             user2.document("""
                             mutation {
-                              followUser(input: { userId: "%s" }) {
+                              followUser(input: { userId: %d }) {
                                 __typename
                                 ... on UserBlockedError {
                                   message
                                 }
                               }
                             }
-                            """.formatted(USER1_ID + "-cf"))
+                            """.formatted(user1Id))
                     .execute()
                     .path("followUser.__typename")
                     .entity(String.class)
@@ -427,24 +440,27 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void blockedUser_absentFromFollowerAndFollowingLists() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-abs");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-abs");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-abs");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-abs");
             HttpGraphQlTester user3 = authenticatedTester("follow-blk-user3-abs");
             provisionUser(user2);
             provisionUser(user3);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
+            Long user3Id = getCurrentUserId(user3);
 
             // user1 follows user2 and user3
-            followUser(user1, USER2_ID + "-abs");
-            followUser(user1, "follow-blk-user3-abs");
+            followUser(user1, user2Id);
+            followUser(user1, user3Id);
 
             // user1 blocks user2
             user1.document("""
                             mutation {
-                              blockUser(input: { userId: "%s" }) {
+                              blockUser(input: { userId: %d }) {
                                 ... on BlockUserResponse { userId }
                               }
                             }
-                            """.formatted(USER2_ID + "-abs"))
+                            """.formatted(user2Id))
                     .execute()
                     .path("blockUser.userId")
                     .hasValue();
@@ -452,7 +468,7 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // user1's following list should only contain user3, not user2
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 following(first: 10) {
                                   edges {
                                     node {
@@ -462,31 +478,33 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(USER1_ID + "-abs"))
+                            """.formatted(user1Id))
                     .execute()
                     .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(1)
                     .path("user.following.edges[0].node.following.id")
                     .entity(String.class)
-                    .isEqualTo("follow-blk-user3-abs");
+                    .isEqualTo(String.valueOf(user3Id));
         }
 
         @Test
         void unblock_doesNotRestoreFollows() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-ub");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-ub");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-ub");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-ub");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
             // Establish mutual follow, then block
-            makeMutualFollow(user1, USER2_ID + "-ub", user2, USER1_ID + "-ub");
+            makeMutualFollow(user1, user2Id, user2, user1Id);
             user1.document("""
                             mutation {
-                              blockUser(input: { userId: "%s" }) {
+                              blockUser(input: { userId: %d }) {
                                 ... on BlockUserResponse { userId }
                               }
                             }
-                            """.formatted(USER2_ID + "-ub"))
+                            """.formatted(user2Id))
                     .execute()
                     .path("blockUser.userId")
                     .hasValue();
@@ -494,28 +512,28 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             // user1 unblocks user2
             user1.document("""
                             mutation {
-                              unblockUser(input: { userId: "%s" }) {
+                              unblockUser(input: { userId: %d }) {
                                 ... on UnblockUserResponse {
                                   userId
                                 }
                               }
                             }
-                            """.formatted(USER2_ID + "-ub"))
+                            """.formatted(user2Id))
                     .execute()
                     .path("unblockUser.userId")
                     .entity(String.class)
-                    .isEqualTo(USER2_ID + "-ub");
+                    .isEqualTo(String.valueOf(user2Id));
 
             // Follows should NOT be restored after unblock
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 following(first: 10) {
                                   edges { node { id } }
                                 }
                               }
                             }
-                            """.formatted(USER1_ID + "-ub"))
+                            """.formatted(user1Id))
                     .execute()
                     .path("user.following.edges")
                     .entityList(Object.class)
@@ -526,28 +544,29 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class DmGate {
 
-        private static final String USER1_ID = "follow-dm-user1";
-        private static final String USER2_ID = "follow-dm-user2";
+        private static final String USER1_SUB = "follow-dm-user1";
+        private static final String USER2_SUB = "follow-dm-user2";
 
         @Test
         void createDirectMessage_withoutMutualFollow_returnsMutualFollowRequiredError() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB);
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB);
             provisionUser(user2);
+            Long user2Id = getCurrentUserId(user2);
 
             // One-sided follow — not mutual
-            followUser(user1, USER2_ID);
+            followUser(user1, user2Id);
 
             user1.document("""
                             mutation {
-                              createDirectMessage(input: { userId: "%s" }) {
+                              createDirectMessage(input: { userId: %d }) {
                                 __typename
                                 ... on MutualFollowRequiredError {
                                   message
                                 }
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2Id))
                     .execute()
                     .path("createDirectMessage.__typename")
                     .entity(String.class)
@@ -556,22 +575,24 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void createDirectMessage_withMutualFollow_succeeds() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-ok");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-ok");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-ok");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-ok");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
-            makeMutualFollow(user1, USER2_ID + "-ok", user2, USER1_ID + "-ok");
+            makeMutualFollow(user1, user2Id, user2, user1Id);
 
             user1.document("""
                             mutation {
-                              createDirectMessage(input: { userId: "%s" }) {
+                              createDirectMessage(input: { userId: %d }) {
                                 __typename
                                 ... on CreateDirectMessageResponse {
                                   chatRoom { id }
                                 }
                               }
                             }
-                            """.formatted(USER2_ID + "-ok"))
+                            """.formatted(user2Id))
                     .execute()
                     .path("createDirectMessage.__typename")
                     .entity(String.class)
@@ -580,16 +601,18 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void existingDm_accessibleAfterMutualFollowBreaks() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-brk");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-brk");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-brk");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-brk");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
-            makeMutualFollow(user1, USER2_ID + "-brk", user2, USER1_ID + "-brk");
+            makeMutualFollow(user1, user2Id, user2, user1Id);
 
-            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-brk");
+            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
 
             // Break mutual follow — user1 unfollows user2
-            unfollowUser(user1, USER2_ID + "-brk");
+            unfollowUser(user1, user2Id);
 
             // Chat room should still be queryable by user1
             user1.document("""
@@ -607,16 +630,18 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void cannotSendMessage_afterMutualFollowBreaks() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-nosend");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-nosend");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-nosend");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-nosend");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
-            makeMutualFollow(user1, USER2_ID + "-nosend", user2, USER1_ID + "-nosend");
+            makeMutualFollow(user1, user2Id, user2, user1Id);
 
-            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-nosend");
+            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
 
             // Break mutual follow
-            unfollowUser(user1, USER2_ID + "-nosend");
+            unfollowUser(user1, user2Id);
 
             // user1 tries to send a message — should fail with MutualFollowRequiredError
             user1.document("""
@@ -639,17 +664,19 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void messagesResume_afterRefollow() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-resume");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-resume");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-resume");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-resume");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
-            makeMutualFollow(user1, USER2_ID + "-resume", user2, USER1_ID + "-resume");
+            makeMutualFollow(user1, user2Id, user2, user1Id);
 
-            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-resume");
+            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
 
             // Break and restore mutual follow
-            unfollowUser(user1, USER2_ID + "-resume");
-            followUser(user1, USER2_ID + "-resume");
+            unfollowUser(user1, user2Id);
+            followUser(user1, user2Id);
 
             // Sending should succeed again
             user1.document("""
@@ -681,17 +708,18 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class FollowingActivityFeed {
 
-        private static final String USER1_ID = "follow-feed-user1";
-        private static final String USER2_ID = "follow-feed-user2";
-        private static final String USER3_ID = "follow-feed-user3";
+        private static final String USER1_SUB = "follow-feed-user1";
+        private static final String USER2_SUB = "follow-feed-user2";
+        private static final String USER3_SUB = "follow-feed-user3";
 
         @Test
         void followingActivityFeed_showsGamesFromFollowedUsers() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB);
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB);
             provisionUser(user2);
+            Long user2Id = getCurrentUserId(user2);
 
-            followUser(user1, USER2_ID);
+            followUser(user1, user2Id);
 
             String playerId = getPlayerIdForUser(user2);
             String gameId = createTennisSinglesGameAndGetId(user2);
@@ -717,8 +745,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void followingActivityFeed_excludesGamesFromNonFollowedUsers() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-ex");
-            HttpGraphQlTester user3 = authenticatedTester(USER3_ID + "-ex");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-ex");
+            HttpGraphQlTester user3 = authenticatedTester(USER3_SUB + "-ex");
             provisionUser(user3);
 
             // user1 does not follow user3
@@ -743,27 +771,29 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class BatchMappings {
 
-        private static final String USER1_ID = "follow-batch-user1";
-        private static final String USER2_ID = "follow-batch-user2";
+        private static final String USER1_SUB = "follow-batch-user1";
+        private static final String USER2_SUB = "follow-batch-user2";
 
         @Test
         void viewerFollowsUser_andUserFollowsViewer_reflectMutualFollow() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB);
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB);
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
             // user1 follows user2 (one-sided)
-            followUser(user1, USER2_ID);
+            followUser(user1, user2Id);
 
             // From user1's perspective: viewerFollowsUser=true, userFollowsViewer=false
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 viewerFollowsUser
                                 userFollowsViewer
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2Id))
                     .execute()
                     .path("user.viewerFollowsUser")
                     .entity(Boolean.class)
@@ -773,17 +803,17 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(false);
 
             // user2 follows back — now mutual
-            followUser(user2, USER1_ID);
+            followUser(user2, user1Id);
 
             // From user1's perspective: both true
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 viewerFollowsUser
                                 userFollowsViewer
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2Id))
                     .execute()
                     .path("user.viewerFollowsUser")
                     .entity(Boolean.class)
@@ -795,19 +825,20 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void followerCount_andFollowingCount_incrementAndDecrement() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-cnt");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-cnt");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-cnt");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-cnt");
             provisionUser(user2);
+            Long user2Id = getCurrentUserId(user2);
 
             // Initial counts should be 0
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 followerCount
                                 followingCount
                               }
                             }
-                            """.formatted(USER2_ID + "-cnt"))
+                            """.formatted(user2Id))
                     .execute()
                     .path("user.followerCount")
                     .entity(Integer.class)
@@ -817,17 +848,17 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(0);
 
             // user1 follows user2
-            followUser(user1, USER2_ID + "-cnt");
+            followUser(user1, user2Id);
 
             // user2 now has 1 follower, 0 following
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 followerCount
                                 followingCount
                               }
                             }
-                            """.formatted(USER2_ID + "-cnt"))
+                            """.formatted(user2Id))
                     .execute()
                     .path("user.followerCount")
                     .entity(Integer.class)
@@ -837,16 +868,16 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(0);
 
             // user1 unfollows user2
-            unfollowUser(user1, USER2_ID + "-cnt");
+            unfollowUser(user1, user2Id);
 
             // Back to 0
             user1.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 followerCount
                               }
                             }
-                            """.formatted(USER2_ID + "-cnt"))
+                            """.formatted(user2Id))
                     .execute()
                     .path("user.followerCount")
                     .entity(Integer.class)

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.user.controller.dto.FollowGraphQLDto;
@@ -62,7 +63,7 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
     // Helpers
     // =========================================================================
 
-    private PlaygroundUser buildUser(String id, String username) {
+    private PlaygroundUser buildUser(Long id, String username) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(id);
         user.setUsername(username);
@@ -72,7 +73,7 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
         return user;
     }
 
-    private FollowGraphQLDto buildFollowDto(Long id, String followerId, String followingId) {
+    private FollowGraphQLDto buildFollowDto(Long id, Long followerId, Long followingId) {
         FollowGraphQLDto dto = new FollowGraphQLDto();
         dto.setId(id);
         dto.setFollowerId(followerId);
@@ -90,16 +91,16 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsApproveFollowRequestResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
             Follow follow = new Follow();
             follow.setId(10L);
-            follow.setFollower(buildUser("user-2", "requester"));
-            follow.setFollowing(buildUser("user-1", "target"));
+            follow.setFollower(buildUser(2L, "requester"));
+            follow.setFollowing(buildUser(1L, "target"));
 
-            FollowGraphQLDto followDto = buildFollowDto(10L, "user-2", "user-1");
+            FollowGraphQLDto followDto = buildFollowDto(10L, 2L, 1L);
 
             when(followRequestService.approve(eq(1L), eq(principal))).thenReturn(follow);
             when(conversionService.convert(follow, FollowGraphQLDto.class)).thenReturn(followDto);
@@ -128,7 +129,7 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void notFound_returnsFollowRequestNotFoundError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
@@ -166,7 +167,7 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsDeclineFollowRequestResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
@@ -192,7 +193,7 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void notFound_returnsFollowRequestNotFoundError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
@@ -231,7 +232,7 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsCancelFollowRequestResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
@@ -257,7 +258,7 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void notFound_returnsFollowRequestNotFoundError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 

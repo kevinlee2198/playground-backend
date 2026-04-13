@@ -10,19 +10,17 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.graphql.server.WebSocketSessionInfo;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
@@ -54,18 +52,6 @@ class AuthenticationGraphQlInterceptorTest {
                 jwtDecoder, converter, blockedUserContextFactory, registry, expiryScheduler);
     }
 
-    private PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-USER")),
-                Locale.US);
-    }
-
     @Nested
     class HandleConnectionInitialization {
 
@@ -76,7 +62,7 @@ class AuthenticationGraphQlInterceptorTest {
             when(sessionInfo.getAttributes()).thenReturn(attributes);
             when(sessionInfo.getId()).thenReturn("session-1");
 
-            PlaygroundPrincipal principal = createPrincipal("user-A");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
             Instant expiry = Instant.now().plusSeconds(3600);
             Jwt jwt = Jwt.withTokenValue("test-token")
                     .header("alg", "none")
@@ -93,7 +79,7 @@ class AuthenticationGraphQlInterceptorTest {
 
             assertThat(result.block()).isEqualTo(payload);
             assertThat(attributes.get("principal")).isEqualTo(principal);
-            verify(registry).associateUser("session-1", "user-A");
+            verify(registry).associateUser("session-1", "1");
             verify(expiryScheduler).scheduleExpiry("session-1", expiry);
         }
 
@@ -104,7 +90,7 @@ class AuthenticationGraphQlInterceptorTest {
             when(sessionInfo.getAttributes()).thenReturn(attributes);
             when(sessionInfo.getId()).thenReturn("session-1");
 
-            PlaygroundPrincipal principal = createPrincipal("user-A");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
             Jwt jwt = Jwt.withTokenValue("test-token")
                     .header("alg", "none")
                     .subject("user-A")
@@ -119,7 +105,7 @@ class AuthenticationGraphQlInterceptorTest {
 
             assertThat(result.block()).isEqualTo(payload);
             assertThat(attributes.get("principal")).isEqualTo(principal);
-            verify(registry).associateUser("session-1", "user-A");
+            verify(registry).associateUser("session-1", "1");
             verify(expiryScheduler, never()).scheduleExpiry(any(), any());
         }
 

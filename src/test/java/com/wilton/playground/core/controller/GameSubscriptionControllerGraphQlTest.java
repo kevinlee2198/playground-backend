@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -48,7 +49,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void gameEvents_streamsEvents() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(new Game(1L)));
@@ -79,7 +80,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void gameEvents_streamsEmptyFlux_whenNoEvents() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
 
         when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(new Game(1L)));
@@ -101,7 +102,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void gameEvents_streamsMultipleEvents() {
-        var principal = createPrincipal("user-3");
+        var principal = TestConstants.principal(3L);
         setAuthentication(principal);
 
         when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(new Game(1L)));

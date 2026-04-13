@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
@@ -57,7 +58,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void chatMessages_returnsPaginatedMessages() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
@@ -135,7 +136,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void sendChatMessage_text_returnsResponse() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
 
         TextChatMessage chatMessage = new TextChatMessage();
@@ -183,7 +184,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void sendChatMessage_media_returnsResponse() {
-        var principal = createPrincipal("user-3");
+        var principal = TestConstants.principal(3L);
         setAuthentication(principal);
 
         TextChatMessage chatMessage = new TextChatMessage();
@@ -231,7 +232,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void sendChatMessage_returnsError_chatRoomNotFound() {
-        var principal = createPrincipal("user-4");
+        var principal = TestConstants.principal(4L);
         setAuthentication(principal);
 
         when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(null);
@@ -268,7 +269,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void updateChatMessage_returnsResponse() {
-        var principal = createPrincipal("user-5");
+        var principal = TestConstants.principal(5L);
         setAuthentication(principal);
 
         TextChatMessage chatMessage = new TextChatMessage();
@@ -317,7 +318,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void updateChatMessage_returnsError_messageNotEditable() {
-        var principal = createPrincipal("user-6");
+        var principal = TestConstants.principal(6L);
         setAuthentication(principal);
 
         when(conversionService.convert(any(), eq(UpdateChatMessageRequest.class)))
@@ -354,7 +355,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void deleteChatMessage_returnsResponse() {
-        var principal = createPrincipal("user-7");
+        var principal = TestConstants.principal(7L);
         setAuthentication(principal);
 
         when(chatMessageService.deleteMessage(eq(5L), any())).thenReturn(Optional.empty());

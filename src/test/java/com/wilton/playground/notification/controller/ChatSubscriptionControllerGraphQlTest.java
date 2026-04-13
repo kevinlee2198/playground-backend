@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.controller.dto.event.ChatEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageSentEventGraphQLDto;
 import com.wilton.playground.notification.service.ChatEventPublisher;
@@ -41,7 +42,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void chatEvents_streamsEvents() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         var chatMessageEvent = mock(ChatMessageEvent.class);
@@ -73,7 +74,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void chatEvents_streamsEmptyFlux_whenNoEvents() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
 
         when(eventPublisher.events(any())).thenReturn(Flux.empty());
@@ -94,7 +95,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void chatEvents_streamsMultipleEvents() {
-        var principal = createPrincipal("user-3");
+        var principal = TestConstants.principal(3L);
         setAuthentication(principal);
 
         var chatMessageEvent1 = mock(ChatMessageEvent.class);

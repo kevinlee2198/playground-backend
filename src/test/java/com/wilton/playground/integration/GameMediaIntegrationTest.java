@@ -617,6 +617,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester viewer = authenticatedTester(USER_ID + "-viewer-blk");
             provisionUser(blocked);
             provisionUser(viewer);
+            Long blockedId = getCurrentUserId(blocked);
 
             // Use tennis singles so the blocked user can be added as an IndividualParticipant.
             // Basketball (FIVE_ON_FIVE) requires TeamInstance participants.
@@ -648,15 +649,15 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             // Viewer blocks the blocked user
             viewer.document("""
                             mutation {
-                              blockUser(input: { userId: "%s" }) {
+                              blockUser(input: { userId: %d }) {
                                 ... on BlockUserResponse { userId }
                               }
                             }
-                            """.formatted(USER_ID + "-blocked-blk"))
+                            """.formatted(blockedId))
                     .execute()
                     .path("blockUser.userId")
                     .entity(String.class)
-                    .isEqualTo(USER_ID + "-blocked-blk");
+                    .isEqualTo(String.valueOf(blockedId));
 
             // Now viewer sees only owner's media (blocked user's media is excluded)
             viewer.document("""

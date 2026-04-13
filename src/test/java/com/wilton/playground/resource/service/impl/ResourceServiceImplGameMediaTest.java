@@ -12,6 +12,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.configuration.ResourceStorageProperties;
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.ResourceMetadata;
@@ -21,7 +22,6 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +32,6 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class ResourceServiceImplGameMediaTest {
 
@@ -85,7 +84,7 @@ class ResourceServiceImplGameMediaTest {
         Window<ResourceMetadata> expectedWindow = Window.from(List.of(resource), i -> ScrollPosition.offset(), false);
         when(resourceMetadataRepository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
 
-        PlaygroundPrincipal principal = createPrincipal("viewer1");
+        PlaygroundPrincipal principal = TestConstants.principal(1L);
         Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
         Window<ResourceMetadata> result = service.getGameMedia(1L, scrollable, principal, blockedUserContext);
@@ -102,7 +101,7 @@ class ResourceServiceImplGameMediaTest {
                 .thenReturn(plan);
         when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
-        PlaygroundPrincipal principal = createPrincipal("viewer1");
+        PlaygroundPrincipal principal = TestConstants.principal(1L);
         Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
         Window<ResourceMetadata> result = service.getGameMedia(1L, scrollable, principal, blockedUserContext);
@@ -137,29 +136,17 @@ class ResourceServiceImplGameMediaTest {
         when(plan.isAlwaysAllowed()).thenReturn(true);
         when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                 .thenReturn(plan);
-        when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of("blocked1"));
+        when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of(99L));
 
         Window<ResourceMetadata> emptyWindow =
                 Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
         when(resourceMetadataRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
 
-        PlaygroundPrincipal principal = createPrincipal("viewer1");
+        PlaygroundPrincipal principal = TestConstants.principal(1L);
         Scrollable scrollable = new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
 
         service.getGameMedia(1L, scrollable, principal, blockedUserContext);
 
         verify(blockedUserContext).getBlockedUserIds();
-    }
-
-    private PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-user")),
-                Locale.US);
     }
 }

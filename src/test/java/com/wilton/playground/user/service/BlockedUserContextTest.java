@@ -25,7 +25,7 @@ import org.springframework.data.domain.Window;
 
 class BlockedUserContextTest {
 
-    private static final String PRINCIPAL_ID = "principal-1";
+    private static final Long PRINCIPAL_ID = 1L;
 
     private BlockedUserContext blockedUserContext;
 
@@ -38,7 +38,7 @@ class BlockedUserContextTest {
         blockedUserContext = new BlockedUserContextImpl(PRINCIPAL_ID, userBlockRepository);
     }
 
-    private UserBlock userBlock(String blockerId, String blockedId) {
+    private UserBlock userBlock(Long blockerId, Long blockedId) {
         PlaygroundUser blocker = new PlaygroundUser();
         blocker.setId(blockerId);
         PlaygroundUser blocked = new PlaygroundUser();
@@ -68,41 +68,41 @@ class BlockedUserContextTest {
         void returnsEmptySetWhenNoBlockedUsers() {
             mockSingleWindow(List.of());
 
-            Set<String> result = blockedUserContext.getBlockedUserIds();
+            Set<Long> result = blockedUserContext.getBlockedUserIds();
 
             assertThat(result).isEmpty();
         }
 
         @Test
         void returnBlockedUserIdWhenPrincipalIsBlocker() {
-            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-user-1")));
+            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, 10L)));
 
-            Set<String> result = blockedUserContext.getBlockedUserIds();
+            Set<Long> result = blockedUserContext.getBlockedUserIds();
 
-            assertThat(result).containsExactly("blocked-user-1");
+            assertThat(result).containsExactly(10L);
         }
 
         @Test
         void returnBlockedUserIdWhenPrincipalIsBlocked() {
-            mockSingleWindow(List.of(userBlock("blocker-user-1", PRINCIPAL_ID)));
+            mockSingleWindow(List.of(userBlock(20L, PRINCIPAL_ID)));
 
-            Set<String> result = blockedUserContext.getBlockedUserIds();
+            Set<Long> result = blockedUserContext.getBlockedUserIds();
 
-            assertThat(result).containsExactly("blocker-user-1");
+            assertThat(result).containsExactly(20L);
         }
 
         @Test
         void returnsBothDirections() {
-            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-by-me"), userBlock("blocked-me", PRINCIPAL_ID)));
+            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, 10L), userBlock(20L, PRINCIPAL_ID)));
 
-            Set<String> result = blockedUserContext.getBlockedUserIds();
+            Set<Long> result = blockedUserContext.getBlockedUserIds();
 
-            assertThat(result).containsExactlyInAnyOrder("blocked-by-me", "blocked-me");
+            assertThat(result).containsExactlyInAnyOrder(10L, 20L);
         }
 
         @Test
         void lazilyLoadsOnlyOnce() {
-            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-user-1")));
+            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, 10L)));
 
             blockedUserContext.getBlockedUserIds();
             blockedUserContext.getBlockedUserIds();
@@ -112,8 +112,8 @@ class BlockedUserContextTest {
 
         @Test
         void aggregatesResultsAcrossMultiplePages() {
-            UserBlock page1Block = userBlock(PRINCIPAL_ID, "blocked-user-1");
-            UserBlock page2Block = userBlock(PRINCIPAL_ID, "blocked-user-2");
+            UserBlock page1Block = userBlock(PRINCIPAL_ID, 10L);
+            UserBlock page2Block = userBlock(PRINCIPAL_ID, 11L);
 
             Window<UserBlock> firstWindow = Window.from(List.of(page1Block), ScrollPosition::offset, true);
             Window<UserBlock> secondWindow = Window.from(List.of(page2Block), ScrollPosition::offset, false);
@@ -127,9 +127,9 @@ class BlockedUserContextTest {
                     .thenReturn(firstWindow)
                     .thenReturn(secondWindow);
 
-            Set<String> result = blockedUserContext.getBlockedUserIds();
+            Set<Long> result = blockedUserContext.getBlockedUserIds();
 
-            assertThat(result).containsExactlyInAnyOrder("blocked-user-1", "blocked-user-2");
+            assertThat(result).containsExactlyInAnyOrder(10L, 11L);
             verify(userBlockRepository, times(2)).findByBlockerIdOrBlockedId(any(), any(), any(), any(), any());
         }
     }
@@ -144,7 +144,7 @@ class BlockedUserContextTest {
 
         @Test
         void isNotBlocked() {
-            assertThat(BlockedUserContext.empty().isBlocked("any-user")).isFalse();
+            assertThat(BlockedUserContext.empty().isBlocked(99L)).isFalse();
         }
     }
 
@@ -168,16 +168,16 @@ class BlockedUserContextTest {
 
         @Test
         void returnsTrueForBlockedUser() {
-            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-user-1")));
+            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, 10L)));
 
-            assertThat(blockedUserContext.isBlocked("blocked-user-1")).isTrue();
+            assertThat(blockedUserContext.isBlocked(10L)).isTrue();
         }
 
         @Test
         void returnsFalseForNonBlockedUser() {
-            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, "blocked-user-1")));
+            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, 10L)));
 
-            assertThat(blockedUserContext.isBlocked("other-user")).isFalse();
+            assertThat(blockedUserContext.isBlocked(99L)).isFalse();
         }
     }
 }

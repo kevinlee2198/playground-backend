@@ -26,8 +26,8 @@ class KeysetPaginationIntegrationTest extends AbstractDataJpaTest {
             .extractor(row -> (String) row[1])
             .descending()
             .done()
-            .column("id", String.class)
-            .extractor(row -> (String) row[0])
+            .column("id", Long.class)
+            .extractor(row -> ((Number) row[0]).longValue())
             .descending()
             .done()
             .build();
@@ -37,8 +37,8 @@ class KeysetPaginationIntegrationTest extends AbstractDataJpaTest {
             .extractor(row -> (String) row[1])
             .ascending()
             .done()
-            .column("id", String.class)
-            .extractor(row -> (String) row[0])
+            .column("id", Long.class)
+            .extractor(row -> ((Number) row[0]).longValue())
             .ascending()
             .done()
             .build();
@@ -50,9 +50,10 @@ class KeysetPaginationIntegrationTest extends AbstractDataJpaTest {
         String[] users = {"alice", "bob", "charlie", "dave", "eve", "frank", "grace"};
         for (String user : users) {
             entityManager
-                    .createNativeQuery("INSERT INTO playground_user (id, username, first_name, last_name, locale) "
-                            + "VALUES (:id, :username, :firstName, :lastName, 'en')")
-                    .setParameter("id", "user-" + user)
+                    .createNativeQuery(
+                            "INSERT INTO playground_user (keycloak_sub, username, first_name, last_name, locale) "
+                                    + "VALUES (:keycloakSub, :username, :firstName, :lastName, 'en')")
+                    .setParameter("keycloakSub", "sub-" + user)
                     .setParameter("username", user)
                     .setParameter("firstName", user.substring(0, 1).toUpperCase() + user.substring(1))
                     .setParameter("lastName", "Test")

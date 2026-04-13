@@ -41,15 +41,15 @@ class UserEventNotificationListenerTest {
 
         @Test
         void publishesNewFollowerNotification() {
-            var event = new NewFollowerEvent("target-1", "follower-1");
+            var event = new NewFollowerEvent(1L, 2L);
 
             listener.onNewFollower(event);
 
             verify(notificationPublisher)
                     .publish(argThat((CreateNotificationRequest req) ->
-                            req.getRecipientId().equals("target-1")
+                            req.getRecipientId().equals(1L)
                                     && req.getTemplate() == NotificationTemplate.NEW_FOLLOWER
-                                    && req.getTokenMap().get("followerId").equals("follower-1")));
+                                    && req.getTokenMap().get("followerId").equals(2L)));
         }
     }
 
@@ -58,15 +58,15 @@ class UserEventNotificationListenerTest {
 
         @Test
         void publishesFollowRequestReceivedNotification() {
-            var event = new FollowRequestReceivedEvent("target-1", "requester-1", 99L);
+            var event = new FollowRequestReceivedEvent(1L, 2L, 99L);
 
             listener.onFollowRequestReceived(event);
 
             verify(notificationPublisher)
                     .publish(argThat((CreateNotificationRequest req) ->
-                            req.getRecipientId().equals("target-1")
+                            req.getRecipientId().equals(1L)
                                     && req.getTemplate() == NotificationTemplate.FOLLOW_REQUEST_RECEIVED
-                                    && req.getTokenMap().get("requesterId").equals("requester-1")
+                                    && req.getTokenMap().get("requesterId").equals(2L)
                                     && req.getTokenMap().get("requestId").equals(99L)));
         }
     }
@@ -76,7 +76,7 @@ class UserEventNotificationListenerTest {
 
         @Test
         void publishesBothApprovedAndNewFollowerNotifications() {
-            var event = new FollowRequestApprovedEvent("requester-1", "approver-1");
+            var event = new FollowRequestApprovedEvent(1L, 2L);
 
             listener.onFollowRequestApproved(event);
 
@@ -84,12 +84,12 @@ class UserEventNotificationListenerTest {
                     .publish(argThat((List<CreateNotificationRequest> requests) -> requests.size() == 2
                             && requests.stream()
                                     .anyMatch(r -> r.getTemplate() == NotificationTemplate.FOLLOW_REQUEST_APPROVED
-                                            && r.getRecipientId().equals("requester-1")
-                                            && r.getTokenMap().get("approverId").equals("approver-1"))
+                                            && r.getRecipientId().equals(1L)
+                                            && r.getTokenMap().get("approverId").equals(2L))
                             && requests.stream()
                                     .anyMatch(r -> r.getTemplate() == NotificationTemplate.NEW_FOLLOWER
-                                            && r.getRecipientId().equals("approver-1")
-                                            && r.getTokenMap().get("followerId").equals("requester-1"))));
+                                            && r.getRecipientId().equals(2L)
+                                            && r.getTokenMap().get("followerId").equals(1L))));
         }
     }
 
@@ -98,9 +98,8 @@ class UserEventNotificationListenerTest {
 
         @Test
         void publishesTwoNotificationsPerApproval() {
-            var event = new BulkFollowRequestApprovedEvent(List.of(
-                    new FollowRequestApprovedEvent("req-1", "approver-1"),
-                    new FollowRequestApprovedEvent("req-2", "approver-1")));
+            var event = new BulkFollowRequestApprovedEvent(
+                    List.of(new FollowRequestApprovedEvent(1L, 3L), new FollowRequestApprovedEvent(2L, 3L)));
 
             listener.onBulkFollowRequestApproved(event);
 
@@ -123,11 +122,11 @@ class UserEventNotificationListenerTest {
 
         @Test
         void deletesUnreadNotifications() {
-            var event = new FollowRequestCancelledEvent("target-1", "requester-1");
+            var event = new FollowRequestCancelledEvent(1L, 2L);
 
             listener.onFollowRequestCancelled(event);
 
-            verify(notificationRepository).deleteUnreadFollowRequestReceivedNotifications("target-1", "requester-1");
+            verify(notificationRepository).deleteUnreadFollowRequestReceivedNotifications(1L, 2L);
         }
     }
 }

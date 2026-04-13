@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.controller.dto.UserPreferencesGraphQLDto;
 import com.wilton.playground.user.domain.EmailDigestFrequency;
@@ -51,7 +52,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
     // Helpers
     // =========================================================================
 
-    private PlaygroundUser buildUser(String id, String username) {
+    private PlaygroundUser buildUser(Long id, String username) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(id);
         user.setUsername(username);
@@ -70,11 +71,11 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void resolvesPreferencesOnCurrentUser() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
 
             PlaygroundUser user = new PlaygroundUser();
-            user.setId("user-1");
+            user.setId(1L);
             user.setUsername("testuser");
 
             UserPreferences prefs = new UserPreferences();
@@ -98,9 +99,8 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             prefsDto.setShowStatistics(true);
             prefsDto.setPreferredSports(List.of());
 
-            when(playgroundUserService.getUserStrict(eq("user-1"), eq(principal)))
-                    .thenReturn(user);
-            when(userPreferencesService.getByUserId(eq("user-1"))).thenReturn(prefs);
+            when(playgroundUserService.getUserStrict(eq(1L), eq(principal))).thenReturn(user);
+            when(userPreferencesService.getByUserId(eq(1L))).thenReturn(prefs);
             when(conversionService.convert(prefs, UserPreferencesGraphQLDto.class))
                     .thenReturn(prefsDto);
 
@@ -155,7 +155,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void updatesPreferences() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
 
             UserPreferences updatedPrefs = new UserPreferences();
@@ -181,7 +181,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(conversionService.convert(any(), eq(UpdateUserPreferencesRequest.class)))
                     .thenReturn(new UpdateUserPreferencesRequest());
-            when(userPreferencesService.updatePreferences(eq("user-1"), any())).thenReturn(updatedPrefs);
+            when(userPreferencesService.updatePreferences(eq(1L), any())).thenReturn(updatedPrefs);
             when(conversionService.convert(updatedPrefs, UserPreferencesGraphQLDto.class))
                     .thenReturn(updatedDto);
 
@@ -255,18 +255,16 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void profileVisibility_returnsVisibilityForCurrentUser() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
 
-            PlaygroundUser user = buildUser("user-1", "testuser");
-            when(playgroundUserService.getUserStrict(eq("user-1"), eq(principal)))
-                    .thenReturn(user);
+            PlaygroundUser user = buildUser(1L, "testuser");
+            when(playgroundUserService.getUserStrict(eq(1L), eq(principal))).thenReturn(user);
 
             UserPreferences prefs = new UserPreferences();
             prefs.setProfileVisibility(ProfileVisibility.PRIVATE);
             prefs.setPlaygroundUser(user);
-            when(userPreferencesRepository.findByPlaygroundUserIdIn(Set.of("user-1")))
-                    .thenReturn(List.of(prefs));
+            when(userPreferencesRepository.findByPlaygroundUserIdIn(Set.of(1L))).thenReturn(List.of(prefs));
 
             graphQlTester
                     .document("""
@@ -280,7 +278,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
                     .execute()
                     .path("me.id")
                     .entity(String.class)
-                    .isEqualTo("user-1")
+                    .isEqualTo("1")
                     .path("me.profileVisibility")
                     .entity(String.class)
                     .isEqualTo("PRIVATE");
@@ -288,14 +286,12 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void profileVisibility_defaultsToPublicWhenNoPreferences() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
 
-            PlaygroundUser user = buildUser("user-1", "testuser");
-            when(playgroundUserService.getUserStrict(eq("user-1"), eq(principal)))
-                    .thenReturn(user);
-            when(userPreferencesRepository.findByPlaygroundUserIdIn(Set.of("user-1")))
-                    .thenReturn(List.of());
+            PlaygroundUser user = buildUser(1L, "testuser");
+            when(playgroundUserService.getUserStrict(eq(1L), eq(principal))).thenReturn(user);
+            when(userPreferencesRepository.findByPlaygroundUserIdIn(Set.of(1L))).thenReturn(List.of());
 
             graphQlTester
                     .document("""

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameService;
@@ -53,7 +54,7 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void notifications_returnsPaginatedResults() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         Notification notification1 = new Notification();
@@ -144,7 +145,7 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void readNotifications_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         Notification notification1 = new Notification();

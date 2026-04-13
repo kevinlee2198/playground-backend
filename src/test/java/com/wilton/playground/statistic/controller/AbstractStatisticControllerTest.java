@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -19,7 +20,6 @@ import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +30,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class AbstractStatisticControllerTest {
 
@@ -62,9 +61,9 @@ class AbstractStatisticControllerTest {
 
         @Test
         void blockedPlayer_fieldsRedacted() {
-            PlaygroundPrincipal principal = createPrincipal("viewer");
-            Player blockedPlayer = createPlayer(1L, "blocked-user");
-            PlayerGraphQLDto fullDto = createPlayerDto(1L, "blocked-user");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            Player blockedPlayer = createPlayer(1L, 2L);
+            PlayerGraphQLDto fullDto = createPlayerDto(1L, 2L);
 
             TestStatisticDto scoreDto = new TestStatisticDto(1L, 99L);
 
@@ -72,7 +71,7 @@ class AbstractStatisticControllerTest {
                     .thenReturn(Window.from(List.of(blockedPlayer), i -> ScrollPosition.offset(), false));
             when(conversionService.convert(blockedPlayer, PlayerGraphQLDto.class))
                     .thenReturn(fullDto);
-            when(blockedUserContext.isBlocked("blocked-user")).thenReturn(true);
+            when(blockedUserContext.isBlocked(2L)).thenReturn(true);
 
             Map<TestStatisticDto, PlayerGraphQLDto> result =
                     controller.exposedBatchMapPlayer(List.of(scoreDto), principal, blockedUserContext);
@@ -85,9 +84,9 @@ class AbstractStatisticControllerTest {
 
         @Test
         void nonBlockedPlayer_fieldsPreserved() {
-            PlaygroundPrincipal principal = createPrincipal("viewer");
-            Player normalPlayer = createPlayer(2L, "friend-user");
-            PlayerGraphQLDto fullDto = createPlayerDto(2L, "friend-user");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            Player normalPlayer = createPlayer(2L, 3L);
+            PlayerGraphQLDto fullDto = createPlayerDto(2L, 3L);
 
             TestStatisticDto scoreDto = new TestStatisticDto(2L, 99L);
 
@@ -95,7 +94,7 @@ class AbstractStatisticControllerTest {
                     .thenReturn(Window.from(List.of(normalPlayer), i -> ScrollPosition.offset(), false));
             when(conversionService.convert(normalPlayer, PlayerGraphQLDto.class))
                     .thenReturn(fullDto);
-            when(blockedUserContext.isBlocked("friend-user")).thenReturn(false);
+            when(blockedUserContext.isBlocked(3L)).thenReturn(false);
 
             Map<TestStatisticDto, PlayerGraphQLDto> result =
                     controller.exposedBatchMapPlayer(List.of(scoreDto), principal, blockedUserContext);
@@ -107,8 +106,8 @@ class AbstractStatisticControllerTest {
 
         @Test
         void anonymousPrincipal_noRedaction() {
-            Player player = createPlayer(1L, "some-user");
-            PlayerGraphQLDto fullDto = createPlayerDto(1L, "some-user");
+            Player player = createPlayer(1L, 4L);
+            PlayerGraphQLDto fullDto = createPlayerDto(1L, 4L);
 
             TestStatisticDto scoreDto = new TestStatisticDto(1L, 99L);
 
@@ -129,7 +128,7 @@ class AbstractStatisticControllerTest {
 
         @Test
         void gamesAreMappedCorrectlyFromFactory() {
-            PlaygroundPrincipal principal = createPrincipal("viewer");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
             TestStatisticDto scoreDto = new TestStatisticDto(1L, 10L);
 
             GameGraphQLDto gameDto = new GameGraphQLDto();
@@ -151,7 +150,7 @@ class AbstractStatisticControllerTest {
 
         @Test
         void missingGame_mappedToNull() {
-            PlaygroundPrincipal principal = createPrincipal("viewer");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
             TestStatisticDto scoreDto = new TestStatisticDto(1L, 99L);
 
             when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any()))
@@ -166,7 +165,7 @@ class AbstractStatisticControllerTest {
 
         @Test
         void multipleScoreDtosForSameGame_allMapped() {
-            PlaygroundPrincipal principal = createPrincipal("viewer");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
             TestStatisticDto scoreDto1 = new TestStatisticDto(1L, 10L);
             TestStatisticDto scoreDto2 = new TestStatisticDto(2L, 10L);
 
@@ -190,19 +189,7 @@ class AbstractStatisticControllerTest {
         }
     }
 
-    private PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-user")),
-                Locale.US);
-    }
-
-    private Player createPlayer(Long id, String userId) {
+    private Player createPlayer(Long id, Long userId) {
         Player player = new Player();
         player.setId(id);
         PlaygroundUser user = new PlaygroundUser();
@@ -211,7 +198,7 @@ class AbstractStatisticControllerTest {
         return player;
     }
 
-    private PlayerGraphQLDto createPlayerDto(Long id, String userId) {
+    private PlayerGraphQLDto createPlayerDto(Long id, Long userId) {
         return new PlayerGraphQLDto(id, null, null, null, userId);
     }
 

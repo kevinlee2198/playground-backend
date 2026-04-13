@@ -17,21 +17,11 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
             provisionUser(user2);
+            Long user1InternalId = getCurrentUserId(user1);
+            Long user2InternalId = getCurrentUserId(user2);
 
             // user1 follows user2 — creates a NewFollowerNotification for user2
-            user1.document("""
-                            mutation {
-                              followUser(input: { userId: "%s" }) {
-                                ... on FollowUserResponse {
-                                  user { id }
-                                }
-                              }
-                            }
-                            """.formatted(USER2_ID))
-                    .execute()
-                    .path("followUser.user.id")
-                    .entity(String.class)
-                    .isEqualTo(USER2_ID);
+            followUser(user1, user2InternalId);
 
             awaitNotificationCount(user2, 1);
 
@@ -63,7 +53,7 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(false)
                     .path("notifications.edges[0].node.follower.id")
                     .entity(String.class)
-                    .isEqualTo(USER1_ID);
+                    .isEqualTo(String.valueOf(user1InternalId));
         }
     }
 
@@ -78,20 +68,10 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
             provisionUser(user2);
+            Long user2InternalId = getCurrentUserId(user2);
 
             // Create a notification via follow
-            user1.document("""
-                            mutation {
-                              followUser(input: { userId: "%s" }) {
-                                ... on FollowUserResponse {
-                                  user { id }
-                                }
-                              }
-                            }
-                            """.formatted(USER2_ID))
-                    .execute()
-                    .path("followUser.user.id")
-                    .hasValue();
+            followUser(user1, user2InternalId);
 
             awaitNotificationCount(user2, 1);
 

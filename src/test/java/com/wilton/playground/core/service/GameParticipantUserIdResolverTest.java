@@ -34,32 +34,32 @@ class GameParticipantUserIdResolverTest {
 
         @Test
         void teamOnly_returnsTeamPlayerUserIds() {
-            when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of("user-a", "user-b"));
+            when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of(1L, 2L));
             when(individualParticipantRepository.findUserIdsByGameId(1L)).thenReturn(Set.of());
 
-            Set<String> result = resolver.resolveParticipantUserIds(1L);
+            Set<Long> result = resolver.resolveParticipantUserIds(1L);
 
-            assertEquals(Set.of("user-a", "user-b"), result);
+            assertEquals(Set.of(1L, 2L), result);
         }
 
         @Test
         void individualOnly_returnsIndividualParticipantUserIds() {
             when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of());
-            when(individualParticipantRepository.findUserIdsByGameId(1L)).thenReturn(Set.of("user-x", "user-y"));
+            when(individualParticipantRepository.findUserIdsByGameId(1L)).thenReturn(Set.of(10L, 11L));
 
-            Set<String> result = resolver.resolveParticipantUserIds(1L);
+            Set<Long> result = resolver.resolveParticipantUserIds(1L);
 
-            assertEquals(Set.of("user-x", "user-y"), result);
+            assertEquals(Set.of(10L, 11L), result);
         }
 
         @Test
         void bothTeamAndIndividual_returnsCombinedUnion() {
-            when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of("user-a", "user-b"));
-            when(individualParticipantRepository.findUserIdsByGameId(1L)).thenReturn(Set.of("user-c"));
+            when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of(1L, 2L));
+            when(individualParticipantRepository.findUserIdsByGameId(1L)).thenReturn(Set.of(3L));
 
-            Set<String> result = resolver.resolveParticipantUserIds(1L);
+            Set<Long> result = resolver.resolveParticipantUserIds(1L);
 
-            assertEquals(Set.of("user-a", "user-b", "user-c"), result);
+            assertEquals(Set.of(1L, 2L, 3L), result);
         }
 
         @Test
@@ -67,33 +67,33 @@ class GameParticipantUserIdResolverTest {
             when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of());
             when(individualParticipantRepository.findUserIdsByGameId(1L)).thenReturn(Set.of());
 
-            Set<String> result = resolver.resolveParticipantUserIds(1L);
+            Set<Long> result = resolver.resolveParticipantUserIds(1L);
 
             assertTrue(result.isEmpty());
         }
 
         @Test
         void overlappingUserIds_deduplicatedInUnion() {
-            when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of("user-a", "user-b"));
-            when(individualParticipantRepository.findUserIdsByGameId(1L)).thenReturn(Set.of("user-a", "user-c"));
+            when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of(1L, 2L));
+            when(individualParticipantRepository.findUserIdsByGameId(1L)).thenReturn(Set.of(1L, 3L));
 
-            Set<String> result = resolver.resolveParticipantUserIds(1L);
+            Set<Long> result = resolver.resolveParticipantUserIds(1L);
 
-            assertEquals(Set.of("user-a", "user-b", "user-c"), result);
+            assertEquals(Set.of(1L, 2L, 3L), result);
         }
 
         @Test
         void differentGames_queriedIndependently() {
-            when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of("user-a"));
+            when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of(1L));
             when(individualParticipantRepository.findUserIdsByGameId(1L)).thenReturn(Set.of());
-            when(teamInstanceRepository.findUserIdsByGameId(2L)).thenReturn(Set.of("user-b"));
+            when(teamInstanceRepository.findUserIdsByGameId(2L)).thenReturn(Set.of(2L));
             when(individualParticipantRepository.findUserIdsByGameId(2L)).thenReturn(Set.of());
 
-            Set<String> game1Result = resolver.resolveParticipantUserIds(1L);
-            Set<String> game2Result = resolver.resolveParticipantUserIds(2L);
+            Set<Long> game1Result = resolver.resolveParticipantUserIds(1L);
+            Set<Long> game2Result = resolver.resolveParticipantUserIds(2L);
 
-            assertEquals(Set.of("user-a"), game1Result);
-            assertEquals(Set.of("user-b"), game2Result);
+            assertEquals(Set.of(1L), game1Result);
+            assertEquals(Set.of(2L), game2Result);
         }
     }
 }

@@ -8,15 +8,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.domain.MeasurementUnit;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,8 +27,8 @@ import org.springframework.graphql.data.ArgumentValue;
 
 class UserPreferencesServiceTest {
 
-    private static final String USER_ID = "user-123";
-    private static final String VIEWER_ID = "viewer-456";
+    private static final Long USER_ID = 123L;
+    private static final Long VIEWER_ID = 456L;
 
     private UserPreferencesService userPreferencesService;
 
@@ -47,10 +46,6 @@ class UserPreferencesServiceTest {
         MockitoAnnotations.openMocks(this);
         userPreferencesService =
                 new UserPreferencesService(userPreferencesRepository, followRepository, bulkFollowPublisher);
-    }
-
-    private PlaygroundPrincipal principal(String id) {
-        return new PlaygroundPrincipal(id, "user", "user@example.com", "First", "Last", "Display", Set.of(), Locale.US);
     }
 
     private UserPreferences defaultPreferences() {
@@ -82,7 +77,7 @@ class UserPreferencesServiceTest {
 
             assertThatThrownBy(() -> userPreferencesService.getByUserId(USER_ID))
                     .isInstanceOf(ResourceNotFoundException.class)
-                    .hasMessageContaining(USER_ID);
+                    .hasMessageContaining(String.valueOf(USER_ID));
         }
     }
 
@@ -131,7 +126,7 @@ class UserPreferencesServiceTest {
             assertThatThrownBy(
                             () -> userPreferencesService.updatePreferences(USER_ID, new UpdateUserPreferencesRequest()))
                     .isInstanceOf(ResourceNotFoundException.class)
-                    .hasMessageContaining(USER_ID);
+                    .hasMessageContaining(String.valueOf(USER_ID));
         }
 
         @Test
@@ -187,7 +182,8 @@ class UserPreferencesServiceTest {
         void publicProfileVisibleToAnyone() {
             UserPreferences prefs = prefsWithVisibility(ProfileVisibility.PUBLIC);
 
-            boolean result = userPreferencesService.isProfileVisibleTo(prefs, principal(VIEWER_ID), USER_ID);
+            boolean result =
+                    userPreferencesService.isProfileVisibleTo(prefs, TestConstants.principal(VIEWER_ID), USER_ID);
 
             assertThat(result).isTrue();
         }
@@ -205,7 +201,8 @@ class UserPreferencesServiceTest {
         void privateProfileVisibleToSelf() {
             UserPreferences prefs = prefsWithVisibility(ProfileVisibility.PRIVATE);
 
-            boolean result = userPreferencesService.isProfileVisibleTo(prefs, principal(USER_ID), USER_ID);
+            boolean result =
+                    userPreferencesService.isProfileVisibleTo(prefs, TestConstants.principal(USER_ID), USER_ID);
 
             assertThat(result).isTrue();
         }
@@ -216,7 +213,8 @@ class UserPreferencesServiceTest {
             when(followRepository.existsByFollowerIdAndFollowingId(VIEWER_ID, USER_ID))
                     .thenReturn(true);
 
-            boolean result = userPreferencesService.isProfileVisibleTo(prefs, principal(VIEWER_ID), USER_ID);
+            boolean result =
+                    userPreferencesService.isProfileVisibleTo(prefs, TestConstants.principal(VIEWER_ID), USER_ID);
 
             assertThat(result).isTrue();
         }
@@ -227,7 +225,8 @@ class UserPreferencesServiceTest {
             when(followRepository.existsByFollowerIdAndFollowingId(VIEWER_ID, USER_ID))
                     .thenReturn(false);
 
-            boolean result = userPreferencesService.isProfileVisibleTo(prefs, principal(VIEWER_ID), USER_ID);
+            boolean result =
+                    userPreferencesService.isProfileVisibleTo(prefs, TestConstants.principal(VIEWER_ID), USER_ID);
 
             assertThat(result).isFalse();
         }

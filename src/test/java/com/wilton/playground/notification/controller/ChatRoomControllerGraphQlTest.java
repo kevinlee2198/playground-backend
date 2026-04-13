@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.shared.ChatRoomRole;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
@@ -48,7 +49,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void chatRoom_returnsChatRoom() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
@@ -85,7 +86,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void directMessageChatRoom_returnsChatRoom() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
@@ -94,7 +95,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         DirectMessageChatRoomGraphQLDto dto = new DirectMessageChatRoomGraphQLDto();
         dto.setId(5L);
 
-        when(chatRoomService.getDirectMessageChatRoom(eq("user-2"), any())).thenReturn(Optional.of(chatRoom));
+        when(chatRoomService.getDirectMessageChatRoom(eq(2L), any())).thenReturn(Optional.of(chatRoom));
         when(conversionService.convert(
                         eq(chatRoom), eq(com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto.class)))
                 .thenReturn(dto);
@@ -102,7 +103,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         query {
-                          directMessageChatRoom(userId: "user-2") {
+                          directMessageChatRoom(userId: 2) {
                             ... on DirectMessageChatRoom {
                               id
                             }
@@ -121,7 +122,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void chatRooms_returnsPaginatedResults() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         GroupChatRoom room1 = new GroupChatRoom();
@@ -188,7 +189,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void createDirectMessage_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
@@ -210,7 +211,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          createDirectMessage(input: { userId: "user-2" }) {
+                          createDirectMessage(input: { userId: 2 }) {
                             ... on CreateDirectMessageResponse {
                               chatRoom {
                                 ... on DirectMessageChatRoom {
@@ -233,7 +234,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void createGroupChat_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         GroupChatRoom chatRoom = new GroupChatRoom();
@@ -255,7 +256,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          createGroupChat(input: { name: "Test Group", userIds: ["user2", "user3"] }) {
+                          createGroupChat(input: { name: "Test Group", userIds: [2, 3] }) {
                             ... on CreateGroupChatResponse {
                               chatRoom {
                                 ... on GroupChatRoom {
@@ -282,22 +283,22 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void addChatRoomMember_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         ChatRoomMember member = new ChatRoomMember();
         member.setId(300L);
 
-        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(300L, "user-2", null, null);
+        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(300L, 2L, null, null);
 
-        when(chatRoomService.addChatRoomMember(eq(1L), eq("user-2"), any())).thenReturn(member);
+        when(chatRoomService.addChatRoomMember(eq(1L), eq(2L), any())).thenReturn(member);
         when(conversionService.convert(eq(member), eq(ChatRoomMemberGraphQLDto.class)))
                 .thenReturn(memberDto);
 
         graphQlTester
                 .document("""
                         mutation {
-                          addChatRoomMember(input: { chatRoomId: 1, userId: "user-2" }) {
+                          addChatRoomMember(input: { chatRoomId: 1, userId: 2 }) {
                             ... on AddChatRoomMemberResponse {
                               member {
                                 id
@@ -318,18 +319,18 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void removeChatRoomMember_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         ChatRoomMember member = new ChatRoomMember();
         member.setId(400L);
 
-        when(chatRoomService.removeChatRoomMember(eq(1L), eq("user-2"), any())).thenReturn(Optional.of(member));
+        when(chatRoomService.removeChatRoomMember(eq(1L), eq(2L), any())).thenReturn(Optional.of(member));
 
         graphQlTester
                 .document("""
                         mutation {
-                          removeChatRoomMember(input: { chatRoomId: 1, userId: "user-2" }) {
+                          removeChatRoomMember(input: { chatRoomId: 1, userId: 2 }) {
                             ... on RemoveChatRoomMemberResponse {
                               chatRoomId
                               userId
@@ -343,21 +344,21 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("1")
                 .path("removeChatRoomMember.userId")
                 .entity(String.class)
-                .isEqualTo("user-2");
+                .isEqualTo("2");
     }
 
     @Test
     void removeChatRoomMember_returnsError_cannotRemoveOwner() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
-        when(chatRoomService.removeChatRoomMember(eq(1L), eq("owner-user"), any()))
+        when(chatRoomService.removeChatRoomMember(eq(1L), any(Long.class), any()))
                 .thenThrow(new IllegalArgumentException("Cannot remove the owner of the chat room"));
 
         graphQlTester
                 .document("""
                         mutation {
-                          removeChatRoomMember(input: { chatRoomId: 1, userId: "owner-user" }) {
+                          removeChatRoomMember(input: { chatRoomId: 1, userId: 10 }) {
                             ... on CannotRemoveOwnerError {
                               message
                             }
@@ -376,7 +377,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void renameChatRoom_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         GroupChatRoom chatRoom = new GroupChatRoom();
@@ -418,7 +419,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void leaveChatRoom_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         graphQlTester
@@ -443,17 +444,17 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void updateChatRoomMemberRole_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         ChatRoomMember member = new ChatRoomMember();
         member.setId(500L);
 
-        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(500L, "user-2", null, null);
+        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(500L, 2L, null, null);
 
         UpdateChatRoomMemberRoleResult result = new UpdateChatRoomMemberRoleResult(member, null);
 
-        when(chatRoomService.updateChatRoomMemberRole(eq(1L), eq("user-2"), eq(ChatRoomRole.ADMIN), any()))
+        when(chatRoomService.updateChatRoomMemberRole(eq(1L), eq(2L), eq(ChatRoomRole.ADMIN), any()))
                 .thenReturn(result);
         when(conversionService.convert(eq(member), eq(ChatRoomMemberGraphQLDto.class)))
                 .thenReturn(memberDto);
@@ -461,7 +462,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          updateChatRoomMemberRole(input: { chatRoomId: 1, userId: "user-2", role: ADMIN }) {
+                          updateChatRoomMemberRole(input: { chatRoomId: 1, userId: 2, role: ADMIN }) {
                             ... on UpdateChatRoomMemberRoleResponse {
                               member {
                                 id

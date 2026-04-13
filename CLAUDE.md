@@ -62,8 +62,9 @@ Each module follows: `controller → service → repository → domain`
 - **Authentication**: Keycloak OAuth2 with JWT Bearer tokens
 - **Logging**: Use `org.slf4j.Logger` via `LoggerFactory.getLogger(ClassName.class)`
 - **Constructor injection**: All Spring beans (`@Service`, `@Component`, `@Controller`, etc.) with constructor dependencies must have `@Autowired` annotated above the constructor
-- **Imports**: Never import `*`
+- **Imports**: Never import `*`. Never use inline fully-qualified class names — always add a proper import and use the simple name.
 - **`Collectors.toMap` and nulls**: `Collectors.toMap` throws NPE on null values. Use `HashMap` with imperative loop when values may be null (e.g., batch mappings where auth filtering can remove entities).
+- **Nullable fields**: Store nullable types as fields, return `Optional.ofNullable()` from getters.
 - **Repository queries**: Prefer Spring Data JPA auto-generated queries from method names over `@Query` annotations. Only use `@Query` when the derived query cannot express the logic (e.g., native SQL, complex joins, aggregations).
 
 ## GraphQL
@@ -73,7 +74,8 @@ Each module follows: `controller → service → repository → domain`
 - WebSocket: `ws://localhost:8080/graphql` (subscriptions)
 - Custom scalars: `DateTime`, `JSON`, `Long` - new scalars should follow https://github.com/graphql-java/graphql-java-extended-scalars if they are present there
 - **IDs are unique per-type, not globally unique.** Types implement the `Node` interface for the `id: ID!` contract, but IDs come from separate database tables. Do not implement a generic `node(id: ID!)` query. When an operation needs to identify an entity that could be one of multiple types (e.g., removing a game participant), use `@oneOf` input to explicitly specify the type.
-- **ID types:** `User` and `CurrentUser` IDs are strings (JWT `sub` claim from Keycloak). All other types use BIGINT PostgreSQL primary keys.
+- **ID types:** All entity IDs are BIGINT PostgreSQL primary keys (sequence-generated). `PlaygroundUser` has a separate `keycloak_sub` column (unique, not the PK) used only by the JWT authentication converter for login/provisioning. The Keycloak `sub` never leaks past the security layer — all internal code uses the Long PK.
+- **GraphQL ID scalar:** All entity IDs use `ID!` in the GraphQL schema. It's up to the implementation to decide the backing type — Spring GraphQL auto-coerces between `String` and `Long`. Never change `ID!` to `Long!` for entity identifiers.
 - **Pagination**: Cursor-based window pagination (Relay connections) for infinite scroll. Do not add `totalCount` to Connection types — it adds unnecessary `COUNT(*)` overhead and the frontend does not need it.
   - **Top-down (feed, notifications)**: Newest at top, scroll down for older → sort **DESC** + client uses `first`/`after`
   - **Bottom-up (chat)**: Oldest at top, newest at bottom, scroll up for older → sort **ASC** + client uses `last`/`before`
@@ -100,5 +102,5 @@ Always prioritize correct database design. Breaking changes are encouraged if it
 **Four test layers:**
 - **Unit tests**: JUnit 5 + Mockito. Use `MockitoAnnotations.openMocks(this)` + manual constructor injection (not `@ExtendWith(MockitoExtension.class)` or `@InjectMocks`). Group with `@Nested` classes. AssertJ assertions.
 - **GraphQL controller tests**: `@GraphQlTest` extending `AbstractGraphQlTest` (`src/test/java/.../common/graphql/`). Uses `WebGraphQlTester`, `setAuthentication()`, `stubNoBlockedUsers()`.
-- **Integration tests**: `@SpringBootTest` extending `AbstractIntegrationTest` (`src/test/java/.../integration/`). Testcontainers with PostGIS + Cerbos (real policies from `cerbos/policies/`). JWT mocked via `authenticatedTester(userId, username)`. Tables truncated after each test. All data created via GraphQL mutations.
+- **Integration tests**: `@SpringBootTest` extending `AbstractIntegrationTest` (`src/test/java/.../integration/`). Testcontainers with PostGIS + Cerbos (real policies from `cerbos/policies/`). JWT mocked via `authenticatedTester(keycloakSub, username)` — the first arg is a unique Keycloak sub string (not the Long PK). Use `getCurrentUserId(tester)` after provisioning to get the database-assigned Long ID. Tables truncated after each test. All data created via GraphQL mutations.
 - **Repository tests**: `@DataJpaTest` extending `AbstractDataJpaTest` (`src/test/java/.../common/repository/`).

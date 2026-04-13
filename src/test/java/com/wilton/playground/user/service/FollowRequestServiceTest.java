@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -24,9 +25,7 @@ import com.wilton.playground.user.service.dto.event.FollowRequestCancelledEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestReceivedEvent;
 import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -35,13 +34,12 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class FollowRequestServiceTest {
 
-    private static final String REQUESTER_ID = "requester-user-1";
-    private static final String TARGET_ID = "target-user-2";
-    private static final String OTHER_ID = "other-user-3";
+    private static final Long REQUESTER_ID = 1L;
+    private static final Long TARGET_ID = 2L;
+    private static final Long OTHER_ID = 3L;
 
     private FollowRequestService followRequestService;
 
@@ -71,19 +69,7 @@ class FollowRequestServiceTest {
                 applicationEventPublisher);
     }
 
-    private PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-user")),
-                Locale.US);
-    }
-
-    private PlaygroundUser createUser(String userId) {
+    private PlaygroundUser createUser(Long userId) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(userId);
         return user;
@@ -178,7 +164,7 @@ class FollowRequestServiceTest {
             PlaygroundUser target = createUser(TARGET_ID);
             FollowRequest request = createFollowRequest(10L, requester, target);
             Follow savedFollow = createFollow(requester, target);
-            PlaygroundPrincipal principal = createPrincipal(TARGET_ID);
+            PlaygroundPrincipal principal = TestConstants.principal(TARGET_ID);
 
             when(followRequestRepository.findById(10L)).thenReturn(Optional.of(request));
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
@@ -202,7 +188,7 @@ class FollowRequestServiceTest {
 
         @Test
         void notFound_throwsResourceNotFound() {
-            PlaygroundPrincipal principal = createPrincipal(TARGET_ID);
+            PlaygroundPrincipal principal = TestConstants.principal(TARGET_ID);
             when(followRequestRepository.findById(99L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> followRequestService.approve(99L, principal))
@@ -214,7 +200,7 @@ class FollowRequestServiceTest {
             PlaygroundUser requester = createUser(REQUESTER_ID);
             PlaygroundUser target = createUser(TARGET_ID);
             FollowRequest request = createFollowRequest(10L, requester, target);
-            PlaygroundPrincipal principal = createPrincipal(OTHER_ID);
+            PlaygroundPrincipal principal = TestConstants.principal(OTHER_ID);
 
             when(followRequestRepository.findById(10L)).thenReturn(Optional.of(request));
 
@@ -228,7 +214,7 @@ class FollowRequestServiceTest {
             PlaygroundUser target = createUser(TARGET_ID);
             FollowRequest request = createFollowRequest(10L, requester, target);
             Follow savedFollow = createFollow(requester, target);
-            PlaygroundPrincipal principal = createPrincipal(TARGET_ID);
+            PlaygroundPrincipal principal = TestConstants.principal(TARGET_ID);
 
             when(followRequestRepository.findById(10L)).thenReturn(Optional.of(request));
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
@@ -252,7 +238,7 @@ class FollowRequestServiceTest {
             PlaygroundUser requester = createUser(REQUESTER_ID);
             PlaygroundUser target = createUser(TARGET_ID);
             FollowRequest request = createFollowRequest(10L, requester, target);
-            PlaygroundPrincipal principal = createPrincipal(TARGET_ID);
+            PlaygroundPrincipal principal = TestConstants.principal(TARGET_ID);
 
             when(followRequestRepository.findById(10L)).thenReturn(Optional.of(request));
 
@@ -263,7 +249,7 @@ class FollowRequestServiceTest {
 
         @Test
         void notFound_throwsResourceNotFound() {
-            PlaygroundPrincipal principal = createPrincipal(TARGET_ID);
+            PlaygroundPrincipal principal = TestConstants.principal(TARGET_ID);
             when(followRequestRepository.findById(99L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> followRequestService.decline(99L, principal))
@@ -275,7 +261,7 @@ class FollowRequestServiceTest {
             PlaygroundUser requester = createUser(REQUESTER_ID);
             PlaygroundUser target = createUser(TARGET_ID);
             FollowRequest request = createFollowRequest(10L, requester, target);
-            PlaygroundPrincipal principal = createPrincipal(OTHER_ID);
+            PlaygroundPrincipal principal = TestConstants.principal(OTHER_ID);
 
             when(followRequestRepository.findById(10L)).thenReturn(Optional.of(request));
 
@@ -292,7 +278,7 @@ class FollowRequestServiceTest {
             PlaygroundUser requester = createUser(REQUESTER_ID);
             PlaygroundUser target = createUser(TARGET_ID);
             FollowRequest request = createFollowRequest(10L, requester, target);
-            PlaygroundPrincipal principal = createPrincipal(REQUESTER_ID);
+            PlaygroundPrincipal principal = TestConstants.principal(REQUESTER_ID);
 
             when(followRequestRepository.findById(10L)).thenReturn(Optional.of(request));
 
@@ -309,7 +295,7 @@ class FollowRequestServiceTest {
 
         @Test
         void notFound_throwsResourceNotFound() {
-            PlaygroundPrincipal principal = createPrincipal(REQUESTER_ID);
+            PlaygroundPrincipal principal = TestConstants.principal(REQUESTER_ID);
             when(followRequestRepository.findById(99L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> followRequestService.cancel(99L, principal))
@@ -321,7 +307,7 @@ class FollowRequestServiceTest {
             PlaygroundUser requester = createUser(REQUESTER_ID);
             PlaygroundUser target = createUser(TARGET_ID);
             FollowRequest request = createFollowRequest(10L, requester, target);
-            PlaygroundPrincipal principal = createPrincipal(OTHER_ID);
+            PlaygroundPrincipal principal = TestConstants.principal(OTHER_ID);
 
             when(followRequestRepository.findById(10L)).thenReturn(Optional.of(request));
 

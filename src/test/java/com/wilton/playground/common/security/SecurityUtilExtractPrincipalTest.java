@@ -4,10 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.test.TestConstants;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -15,7 +14,6 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
@@ -32,18 +30,6 @@ class SecurityUtilExtractPrincipalTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-    }
-
-    private PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-USER")),
-                Locale.US);
     }
 
     private Jwt buildJwt(String subject, Instant expiresAt) {
@@ -67,7 +53,7 @@ class SecurityUtilExtractPrincipalTest {
         void returnsAuthenticationResultWithPrincipalAndExpiry() {
             Instant expiry = Instant.now().plusSeconds(3600);
             Jwt jwt = buildJwt("user-1", expiry);
-            PlaygroundPrincipal principal = createPrincipal("user-1");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
 
             when(jwtDecoder.decode("test-token")).thenReturn(jwt);
             when(converter.convert(jwt))
@@ -84,7 +70,7 @@ class SecurityUtilExtractPrincipalTest {
         @Test
         void returnsAuthenticationResultWithNullExpiryWhenJwtHasNoExp() {
             Jwt jwt = buildJwt("user-1", null);
-            PlaygroundPrincipal principal = createPrincipal("user-1");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
 
             when(jwtDecoder.decode("test-token")).thenReturn(jwt);
             when(converter.convert(jwt))
@@ -138,7 +124,7 @@ class SecurityUtilExtractPrincipalTest {
         void stillReturnsPrincipal() {
             Instant expiry = Instant.now().plusSeconds(3600);
             Jwt jwt = buildJwt("user-1", expiry);
-            PlaygroundPrincipal principal = createPrincipal("user-1");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
 
             when(jwtDecoder.decode("test-token")).thenReturn(jwt);
             when(converter.convert(jwt))

@@ -6,13 +6,13 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
-    private static final String USER1_ID = "chat-msg-user1";
-    private static final String USER2_ID = "chat-msg-user2";
+    private static final String USER1_SUB = "chat-msg-user1";
+    private static final String USER2_SUB = "chat-msg-user2";
 
-    private String createDirectMessageAndGetId(HttpGraphQlTester tester, String otherUserId) {
+    private String createDirectMessageAndGetId(HttpGraphQlTester tester, Long otherUserId) {
         return tester.document("""
                         mutation {
-                          createDirectMessage(input: { userId: "%s" }) {
+                          createDirectMessage(input: { userId: %d }) {
                             ... on CreateDirectMessageResponse {
                               chatRoom { id }
                             }
@@ -50,13 +50,15 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void sendTextMessage_returnsMessage() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB);
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB);
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
-            makeMutualFollows(user1, USER1_ID, user2, USER2_ID);
+            makeMutualFollows(user1, user1Id, user2, user2Id);
 
-            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID);
+            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
 
             user1.document("""
                             mutation {
@@ -81,18 +83,20 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("Hello!")
                     .path("sendChatMessage.chatMessage.user.id")
                     .entity(String.class)
-                    .isEqualTo(USER1_ID);
+                    .isEqualTo(String.valueOf(user1Id));
         }
 
         @Test
         void sendTextMessage_withReply() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-reply");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-reply");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-reply");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-reply");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
-            makeMutualFollows(user1, USER1_ID + "-reply", user2, USER2_ID + "-reply");
+            makeMutualFollows(user1, user1Id, user2, user2Id);
 
-            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-reply");
+            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
             String messageId = sendTextMessageAndGetId(user1, chatRoomId, "Original message");
 
             user2.document("""
@@ -131,13 +135,15 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void updateTextMessage_changesContent() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-upd");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-upd");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-upd");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-upd");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
-            makeMutualFollows(user1, USER1_ID + "-upd", user2, USER2_ID + "-upd");
+            makeMutualFollows(user1, user1Id, user2, user2Id);
 
-            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-upd");
+            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
             String messageId = sendTextMessageAndGetId(user1, chatRoomId, "Original");
 
             user1.document("""
@@ -171,13 +177,15 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void deleteChatMessage_softDeletes() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-del");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-del");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-del");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-del");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
-            makeMutualFollows(user1, USER1_ID + "-del", user2, USER2_ID + "-del");
+            makeMutualFollows(user1, user1Id, user2, user2Id);
 
-            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-del");
+            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
             String messageId = sendTextMessageAndGetId(user1, chatRoomId, "To be deleted");
 
             user1.document("""
@@ -225,13 +233,15 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void chatMessages_bottomUpPagination() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-page");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-page");
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-page");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-page");
             provisionUser(user2);
+            Long user1Id = getCurrentUserId(user1);
+            Long user2Id = getCurrentUserId(user2);
 
-            makeMutualFollows(user1, USER1_ID + "-page", user2, USER2_ID + "-page");
+            makeMutualFollows(user1, user1Id, user2, user2Id);
 
-            String chatRoomId = createDirectMessageAndGetId(user1, USER2_ID + "-page");
+            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
 
             // Send 3 messages
             sendTextMessageAndGetId(user1, chatRoomId, "Message 1");
