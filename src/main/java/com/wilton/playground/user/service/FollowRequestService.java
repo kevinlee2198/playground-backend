@@ -149,7 +149,7 @@ public class FollowRequestService {
     }
 
     @Transactional
-    public void bulkApprove(String targetUserId) {
+    public void bulkApprove(Long targetUserId) {
         List<FollowRequest> requests = followRequestRepository.findByTargetId(targetUserId);
         if (requests.isEmpty()) {
             return;

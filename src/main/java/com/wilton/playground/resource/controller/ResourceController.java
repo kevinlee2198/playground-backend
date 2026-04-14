@@ -63,17 +63,17 @@ public class ResourceController {
             UploadContextInputGraphQLDto context = input.context();
 
             ResourceOwnerType ownerType;
-            String ownerEntityId;
+            Long ownerEntityId;
 
             if (context.userProfilePicture() != null) {
                 ownerType = ResourceOwnerType.USER;
                 ownerEntityId = principal.id();
             } else if (context.gameMedia() != null) {
                 ownerType = ResourceOwnerType.GAME;
-                ownerEntityId = context.gameMedia().gameId().toString();
+                ownerEntityId = context.gameMedia().gameId();
             } else if (context.chatMedia() != null) {
                 ownerType = ResourceOwnerType.CHAT_MESSAGE;
-                ownerEntityId = context.chatMedia().chatRoomId().toString();
+                ownerEntityId = context.chatMedia().chatRoomId();
             } else {
                 throw new IllegalArgumentException("Exactly one upload context must be provided");
             }
@@ -126,13 +126,13 @@ public class ResourceController {
 
     @BatchMapping(typeName = "CurrentUser", field = "profilePicture")
     public Map<CurrentUserGraphQLDto, ResourceGraphQLDto> currentUserProfilePicture(List<CurrentUserGraphQLDto> users) {
-        return resolveProfilePictures(users, UserGraphQLDto::getId);
+        return resolveProfilePictures(users, CurrentUserGraphQLDto::getId);
     }
 
-    private <T> Map<T, ResourceGraphQLDto> resolveProfilePictures(List<T> dtos, Function<T, String> idExtractor) {
-        Set<String> ownerIds = dtos.stream().map(idExtractor).collect(Collectors.toSet());
+    private <T> Map<T, ResourceGraphQLDto> resolveProfilePictures(List<T> dtos, Function<T, Long> idExtractor) {
+        Set<Long> ownerIds = dtos.stream().map(idExtractor).collect(Collectors.toSet());
 
-        Map<String, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
+        Map<Long, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
         fetchResourcesByOwners(ResourceOwnerType.USER, ownerIds, resourcesByOwner);
 
         Map<T, ResourceGraphQLDto> result = new HashMap<>();
@@ -154,7 +154,7 @@ public class ResourceController {
     }
 
     private void fetchResourcesByOwners(
-            ResourceOwnerType ownerType, Set<String> ownerIds, Map<String, List<ResourceGraphQLDto>> resourcesByOwner) {
+            ResourceOwnerType ownerType, Set<Long> ownerIds, Map<Long, List<ResourceGraphQLDto>> resourcesByOwner) {
         Scrollable scrollable = Scrollable.unbounded();
 
         boolean hasNext;

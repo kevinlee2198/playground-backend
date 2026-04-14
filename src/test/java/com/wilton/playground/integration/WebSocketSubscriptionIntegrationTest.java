@@ -81,6 +81,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user2Http = authenticatedTester(USER2_ID);
             provisionUser(user1Http);
             provisionUser(user2Http);
+            Long user2InternalId = getCurrentUserId(user2Http);
 
             WebSocketGraphQlTester user2Ws = authenticatedWsTester(USER2_ID);
 
@@ -98,7 +99,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
             // user1 follows user2 -- triggers NewFollowerNotification for user2
-            followUser(user1Http, USER2_ID);
+            followUser(user1Http, user2InternalId);
 
             verifier.verify(VERIFY_TIMEOUT);
         }

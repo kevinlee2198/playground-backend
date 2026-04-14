@@ -799,7 +799,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameOwnershipResolver.GameOwnership ownership,
             TeamInstance teamInstance,
             GameInviteeResolver.GameInvitees invitees) {
-        List<String> memberUserIds = null;
+        List<Long> memberUserIds = null;
         if (teamInstance != null) {
             memberUserIds = teamInstance.getPlayers().stream()
                     .filter(p -> p.getPlaygroundUser() != null)
@@ -833,7 +833,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameOwnershipResolver.GameOwnership ownership,
             Player participantPlayer,
             GameInviteeResolver.GameInvitees invitees) {
-        String participantUserId = null;
+        Long participantUserId = null;
         if (participantPlayer != null && participantPlayer.getPlaygroundUser() != null) {
             participantUserId = participantPlayer.getPlaygroundUser().getId();
         }

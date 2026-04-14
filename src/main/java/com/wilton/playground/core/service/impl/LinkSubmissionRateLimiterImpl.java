@@ -25,7 +25,7 @@ public class LinkSubmissionRateLimiterImpl implements LinkSubmissionRateLimiter 
     }
 
     @Override
-    public void checkRateLimit(String userId, Long gameId) {
+    public void checkRateLimit(Long userId, Long gameId) {
         Instant oneHourAgo = Instant.now().minus(Duration.ofHours(1));
         long countPerGamePerUserHourly = gameMediaRepository.countLinksPerGamePerUserSince(userId, gameId, oneHourAgo);
 

@@ -5,5 +5,5 @@ import java.util.List;
 
 public record SendGameInvitationsServiceResult(List<SendGameInvitationItemServiceResult> results) {
 
-    public record SendGameInvitationItemServiceResult(String userId, GameInvitation invitation, Exception error) {}
+    public record SendGameInvitationItemServiceResult(Long userId, GameInvitation invitation, Exception error) {}
 }

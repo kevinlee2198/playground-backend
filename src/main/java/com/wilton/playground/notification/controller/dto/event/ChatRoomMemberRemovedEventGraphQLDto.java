@@ -1,13 +1,13 @@
 package com.wilton.playground.notification.controller.dto.event;
 
 public class ChatRoomMemberRemovedEventGraphQLDto extends AbstractChatEventGraphQLDto {
-    private String userId;
+    private Long userId;
 
-    public String getUserId() {
+    public Long getUserId() {
         return userId;
     }
 
-    public void setUserId(String userId) {
+    public void setUserId(Long userId) {
         this.userId = userId;
     }
 }

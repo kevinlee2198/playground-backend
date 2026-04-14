@@ -32,14 +32,14 @@ class GameInviteeResolverTest {
         @Test
         void returnsBothPendingAndAcceptedInviteeIds() {
             when(gameInvitationRepository.findInviteeIdsByGameIdAndStatus(1L, GameInvitationStatus.PENDING))
-                    .thenReturn(List.of("user-a", "user-b"));
+                    .thenReturn(List.of(10L, 20L));
             when(gameInvitationRepository.findInviteeIdsByGameIdAndStatus(1L, GameInvitationStatus.ACCEPTED))
-                    .thenReturn(List.of("user-c"));
+                    .thenReturn(List.of(30L));
 
             GameInviteeResolver.GameInvitees result = resolver.resolve(1L);
 
-            assertThat(result.pendingInviteeIds()).containsExactly("user-a", "user-b");
-            assertThat(result.acceptedInviteeIds()).containsExactly("user-c");
+            assertThat(result.pendingInviteeIds()).containsExactly(10L, 20L);
+            assertThat(result.acceptedInviteeIds()).containsExactly(30L);
         }
 
         @Test

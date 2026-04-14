@@ -8,6 +8,7 @@ EXTENSION IF NOT EXISTS pg_trgm;
 -- ===============================
 -- Sequences
 -- ===============================
+CREATE SEQUENCE playground_user_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE basketball_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -40,7 +41,8 @@ CREATE SEQUENCE user_preferences_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 -- ===============================
 CREATE TABLE playground_user
 (
-    id                 TEXT PRIMARY KEY,
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('playground_user_seq'),
+    keycloak_sub       TEXT NOT NULL,
     first_name         TEXT,
     last_name          TEXT,
     display_name       TEXT,
@@ -50,13 +52,14 @@ CREATE TABLE playground_user
     locale             TEXT NOT NULL,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
-    CONSTRAINT playground_user_username_uq UNIQUE (username)
+    CONSTRAINT playground_user_username_uq UNIQUE (username),
+    CONSTRAINT playground_user_keycloak_sub_uq UNIQUE (keycloak_sub)
 );
 
 -- Create GIN index on playground_user for trigram similarity search
 -- This index will speed up similarity searches across multiple text columns
 CREATE INDEX playground_user_search_idx ON playground_user
-    USING gin ((first_name || ' ' || last_name || ' ' || COALESCE (display_name, '') || ' ' || COALESCE (email, '')) gin_trgm_ops);
+    USING gin ((COALESCE(first_name, '') || ' ' || COALESCE(last_name, '') || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(email, '')) gin_trgm_ops);
 
 CREATE TABLE player
 (
@@ -64,9 +67,9 @@ CREATE TABLE player
     age                INTEGER,
     height             REAL,
     weight             REAL,
-    user_id            TEXT NOT NULL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    user_id            BIGINT NOT NULL,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -105,8 +108,8 @@ CREATE TABLE game
     location_id        BIGINT,
     visibility         TEXT        NOT NULL DEFAULT 'PUBLIC',
     stat_entry_mode    TEXT        NOT NULL DEFAULT 'OPEN',
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -122,10 +125,10 @@ CREATE SEQUENCE game_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE TABLE game_member (
     id BIGINT PRIMARY KEY DEFAULT nextval('game_member_seq'),
     game_id BIGINT NOT NULL,
-    user_id TEXT NOT NULL,
+    user_id BIGINT NOT NULL,
     role TEXT NOT NULL,
-    created_by TEXT,
-    last_modified_by TEXT,
+    created_by BIGINT,
+    last_modified_by BIGINT,
     created_date TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT game_member_game_user_uq UNIQUE (game_id, user_id),
@@ -141,18 +144,18 @@ CREATE SEQUENCE game_invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE TABLE game_invitation (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_invitation_seq'),
     game_id            BIGINT NOT NULL,
-    inviter_id         TEXT NOT NULL,
-    invitee_id         TEXT NOT NULL,
+    inviter_id         BIGINT NOT NULL,
+    invitee_id         BIGINT NOT NULL,
     status             TEXT NOT NULL,
     accepted_date      TIMESTAMPTZ,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT game_invitation_game_invitee_uq UNIQUE (game_id, invitee_id),
     CONSTRAINT fk_game_invitation_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_game_invitation_inviter FOREIGN KEY (inviter_id) REFERENCES playground_user (id),
-    CONSTRAINT fk_game_invitation_invitee FOREIGN KEY (invitee_id) REFERENCES playground_user (id)
+    CONSTRAINT fk_game_invitation_inviter FOREIGN KEY (inviter_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_invitation_invitee FOREIGN KEY (invitee_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX game_invitation_invitee_status_idx ON game_invitation (invitee_id, status);
@@ -191,8 +194,8 @@ CREATE TABLE basketball_stats
     free_throws_attempted     INTEGER,
     free_throw_percentage     REAL,
 
-    created_by                TEXT,
-    last_modified_by          TEXT,
+    created_by                BIGINT,
+    last_modified_by          BIGINT,
     created_date              TIMESTAMPTZ,
     last_modified_date        TIMESTAMPTZ,
 
@@ -210,8 +213,8 @@ CREATE TABLE chat_room
     id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_room_seq'),
     name               TEXT,
     room_type          TEXT    NOT NULL   DEFAULT 'GROUP',
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT chk_group_chat_has_name CHECK (room_type = 'DIRECT_MESSAGE' OR name IS NOT NULL)
@@ -222,7 +225,7 @@ CREATE TABLE chat_message
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_message_seq'),
     room_id            BIGINT NOT NULL,
-    sender_id          TEXT,
+    sender_id          BIGINT,
     reply_to_id        BIGINT,
 
     message_type       TEXT   NOT NULL,
@@ -232,8 +235,8 @@ CREATE TABLE chat_message
     content            TEXT,
     caption            TEXT,
 
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     deleted_date       TIMESTAMPTZ,
@@ -255,10 +258,10 @@ CREATE TABLE chat_room_member
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_room_member_seq'),
     chat_room_id       BIGINT NOT NULL,
-    user_id            TEXT   NOT NULL,
+    user_id            BIGINT NOT NULL,
     role               TEXT   NOT NULL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -273,8 +276,8 @@ CREATE INDEX chat_room_member_user_id_idx ON chat_room_member (user_id);
 CREATE TABLE follow
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('follow_seq'),
-    follower_id        TEXT NOT NULL,
-    following_id       TEXT NOT NULL,
+    follower_id        BIGINT NOT NULL,
+    following_id       BIGINT NOT NULL,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -289,8 +292,8 @@ CREATE INDEX follow_following_id_idx ON follow (following_id);
 CREATE TABLE follow_request
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('follow_request_seq'),
-    requester_id       TEXT NOT NULL,
-    target_id          TEXT NOT NULL,
+    requester_id       BIGINT NOT NULL,
+    target_id          BIGINT NOT NULL,
     created_date       TIMESTAMPTZ NOT NULL,
     last_modified_date TIMESTAMPTZ,
 
@@ -305,8 +308,8 @@ CREATE INDEX follow_request_target_id_idx ON follow_request (target_id);
 CREATE TABLE user_block
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('user_block_seq'),
-    blocker_id         TEXT NOT NULL,
-    blocked_id         TEXT NOT NULL,
+    blocker_id         BIGINT NOT NULL,
+    blocked_id         BIGINT NOT NULL,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -321,7 +324,7 @@ CREATE INDEX user_block_blocked_id_idx ON user_block (blocked_id);
 CREATE TABLE user_preferences
 (
     id                     BIGINT PRIMARY KEY DEFAULT nextval('user_preferences_seq'),
-    user_id                TEXT         NOT NULL,
+    user_id                BIGINT       NOT NULL,
     measurement_unit       VARCHAR(20)  NOT NULL DEFAULT 'METRIC',
     notifications_enabled  BOOLEAN      NOT NULL DEFAULT TRUE,
     email_digest_frequency VARCHAR(20)  NOT NULL DEFAULT 'WEEKLY',
@@ -329,8 +332,8 @@ CREATE TABLE user_preferences
     show_online_status     BOOLEAN      NOT NULL DEFAULT TRUE,
     show_game_history      BOOLEAN      NOT NULL DEFAULT TRUE,
     show_statistics        BOOLEAN      NOT NULL DEFAULT TRUE,
-    created_by             TEXT,
-    last_modified_by       TEXT,
+    created_by             BIGINT,
+    last_modified_by       BIGINT,
     created_date           TIMESTAMPTZ,
     last_modified_date     TIMESTAMPTZ,
 
@@ -354,8 +357,8 @@ CREATE TABLE team_instance
     game_id            BIGINT NOT NULL,
     name               TEXT   NOT NULL,
     description        TEXT,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -380,8 +383,8 @@ CREATE TABLE individual_participant
     id                 BIGINT PRIMARY KEY DEFAULT nextval('individual_participant_seq'),
     game_id            BIGINT NOT NULL,
     player_id          BIGINT NOT NULL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -397,12 +400,12 @@ CREATE INDEX individual_participant_player_id_idx ON individual_participant (pla
 CREATE TABLE notification
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('notification_seq'),
-    user_id            TEXT,
+    user_id            BIGINT,
     template           TEXT    NOT NULL,
     token_map          JSONB,
     is_read            BOOLEAN NOT NULL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -433,8 +436,8 @@ CREATE TABLE pickleball_stats
     volleys            INTEGER,
     overheads          INTEGER,
 
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -469,8 +472,8 @@ CREATE TABLE tennis_stats
     unforced_errors             INTEGER,
     total_points_won            INTEGER,
 
-    created_by                  TEXT,
-    last_modified_by            TEXT,
+    created_by                  BIGINT,
+    last_modified_by            BIGINT,
     created_date                TIMESTAMPTZ,
     last_modified_date          TIMESTAMPTZ,
 
@@ -506,8 +509,8 @@ CREATE TABLE football_offensive_stats
     receiving_yards           INTEGER,
     receiving_touchdowns      INTEGER,
 
-    created_by                TEXT,
-    last_modified_by          TEXT,
+    created_by                BIGINT,
+    last_modified_by          BIGINT,
     created_date              TIMESTAMPTZ,
     last_modified_date        TIMESTAMPTZ,
 
@@ -540,8 +543,8 @@ CREATE TABLE football_defensive_stats
     fumble_return_touchdowns          INTEGER,
     safeties                          INTEGER,
 
-    created_by                        TEXT,
-    last_modified_by                  TEXT,
+    created_by                        BIGINT,
+    last_modified_by                  BIGINT,
     created_date                      TIMESTAMPTZ,
     last_modified_date                TIMESTAMPTZ,
 
@@ -575,8 +578,8 @@ CREATE TABLE football_special_teams_stats
     kick_return_yards         INTEGER,
     kick_return_touchdowns    INTEGER,
 
-    created_by                TEXT,
-    last_modified_by          TEXT,
+    created_by                BIGINT,
+    last_modified_by          BIGINT,
     created_date              TIMESTAMPTZ,
     last_modified_date        TIMESTAMPTZ,
 
@@ -608,8 +611,8 @@ CREATE TABLE baseball_batting_stats
     hit_by_pitch       INTEGER,
     sacrifices         INTEGER,
     batting_average    REAL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT baseball_batting_stats_player_game_uq UNIQUE (player_id, game_id),
@@ -640,8 +643,8 @@ CREATE TABLE baseball_pitching_stats
     loss                   BOOLEAN,
     credited_save          BOOLEAN,
     era                    REAL,
-    created_by             TEXT,
-    last_modified_by       TEXT,
+    created_by             BIGINT,
+    last_modified_by       BIGINT,
     created_date           TIMESTAMPTZ,
     last_modified_date     TIMESTAMPTZ,
 
@@ -663,8 +666,8 @@ CREATE TABLE baseball_fielding_stats
     assists              INTEGER,
     errors               INTEGER,
     fielding_percentage  REAL,
-    created_by           TEXT,
-    last_modified_by     TEXT,
+    created_by           BIGINT,
+    last_modified_by     BIGINT,
     created_date         TIMESTAMPTZ,
     last_modified_date   TIMESTAMPTZ,
 
@@ -686,8 +689,8 @@ CREATE TABLE baseball_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
     innings            INTEGER,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -698,8 +701,8 @@ CREATE TABLE baseball_team_metadata
 (
     team_instance_id   BIGINT PRIMARY KEY,
     score              INTEGER NOT NULL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -712,8 +715,8 @@ CREATE TABLE basketball_game_metadata
     game_id            BIGINT PRIMARY KEY,
     format             TEXT NOT NULL,
     periods            INTEGER,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -724,8 +727,8 @@ CREATE TABLE basketball_team_metadata
 (
     team_instance_id   BIGINT PRIMARY KEY,
     score              INTEGER NOT NULL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -736,8 +739,8 @@ CREATE TABLE basketball_individual_metadata
 (
     individual_participant_id BIGINT PRIMARY KEY,
     score                    INTEGER NOT NULL,
-    created_by               TEXT,
-    last_modified_by         TEXT,
+    created_by               BIGINT,
+    last_modified_by         BIGINT,
     created_date             TIMESTAMPTZ,
     last_modified_date       TIMESTAMPTZ,
 
@@ -750,8 +753,8 @@ CREATE TABLE football_game_metadata
     game_id            BIGINT PRIMARY KEY,
     format             TEXT NOT NULL,
     periods            INTEGER,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -762,8 +765,8 @@ CREATE TABLE football_team_metadata
 (
     team_instance_id   BIGINT PRIMARY KEY,
     score              INTEGER NOT NULL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -777,8 +780,8 @@ CREATE TABLE tennis_game_metadata
     format             TEXT NOT NULL,
     best_of            INTEGER,
     tiebreak_final_set BOOLEAN,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -789,8 +792,8 @@ CREATE TABLE tennis_team_metadata
 (
     team_instance_id   BIGINT PRIMARY KEY,
     sets_won           INTEGER NOT NULL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -801,8 +804,8 @@ CREATE TABLE tennis_individual_metadata
 (
     individual_participant_id BIGINT PRIMARY KEY,
     sets_won                 INTEGER NOT NULL,
-    created_by               TEXT,
-    last_modified_by         TEXT,
+    created_by               BIGINT,
+    last_modified_by         BIGINT,
     created_date             TIMESTAMPTZ,
     last_modified_date       TIMESTAMPTZ,
 
@@ -817,8 +820,8 @@ CREATE TABLE tennis_set_score
     tiebreak_points              INTEGER,
     tennis_individual_metadata_id BIGINT,
     tennis_team_metadata_id      BIGINT,
-    created_by                   TEXT,
-    last_modified_by             TEXT,
+    created_by                   BIGINT,
+    last_modified_by             BIGINT,
     created_date                 TIMESTAMPTZ,
     last_modified_date           TIMESTAMPTZ,
 
@@ -842,8 +845,8 @@ CREATE TABLE pickleball_game_metadata
     points_per_game    INTEGER,
     win_by_two         BOOLEAN,
     scoring_type       TEXT,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -854,8 +857,8 @@ CREATE TABLE pickleball_team_metadata
 (
     team_instance_id   BIGINT PRIMARY KEY,
     games_won          INTEGER NOT NULL,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
@@ -866,8 +869,8 @@ CREATE TABLE pickleball_individual_metadata
 (
     individual_participant_id BIGINT PRIMARY KEY,
     games_won                INTEGER NOT NULL,
-    created_by               TEXT,
-    last_modified_by         TEXT,
+    created_by               BIGINT,
+    last_modified_by         BIGINT,
     created_date             TIMESTAMPTZ,
     last_modified_date       TIMESTAMPTZ,
 
@@ -881,8 +884,8 @@ CREATE TABLE pickleball_game_score
     points_scored                   INTEGER NOT NULL,
     pickleball_individual_metadata_id BIGINT,
     pickleball_team_metadata_id     BIGINT,
-    created_by                      TEXT,
-    last_modified_by                TEXT,
+    created_by                      BIGINT,
+    last_modified_by                BIGINT,
     created_date                    TIMESTAMPTZ,
     last_modified_date              TIMESTAMPTZ,
 
@@ -899,8 +902,8 @@ CREATE INDEX idx_pickleball_game_score_team ON pickleball_game_score (pickleball
 
 
 -- Volleyball
-CREATE SEQUENCE volleyball_set_score_seq INCREMENT BY 50;
-CREATE SEQUENCE volleyball_stats_seq INCREMENT BY 50;
+CREATE SEQUENCE volleyball_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE volleyball_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE volleyball_game_metadata (
     game_id            BIGINT PRIMARY KEY,
@@ -909,8 +912,8 @@ CREATE TABLE volleyball_game_metadata (
     points_per_set     INTEGER,
     points_per_final_set INTEGER,
     win_by_two         BOOLEAN,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT fk_volleyball_game_metadata_game
@@ -920,8 +923,8 @@ CREATE TABLE volleyball_game_metadata (
 CREATE TABLE volleyball_team_metadata (
     team_instance_id   BIGINT PRIMARY KEY,
     sets_won           INTEGER NOT NULL DEFAULT 0,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT fk_volleyball_team_metadata_team
@@ -933,8 +936,8 @@ CREATE TABLE volleyball_set_score (
     volleyball_team_metadata_id BIGINT NOT NULL,
     set_number                  INTEGER NOT NULL,
     points_scored               INTEGER NOT NULL,
-    created_by                  TEXT,
-    last_modified_by            TEXT,
+    created_by                  BIGINT,
+    last_modified_by            BIGINT,
     created_date                TIMESTAMPTZ,
     last_modified_date          TIMESTAMPTZ,
     CONSTRAINT fk_volleyball_set_score_team_metadata
@@ -958,12 +961,12 @@ CREATE TABLE volleyball_stats (
     reception_errors   INTEGER,
     assists            INTEGER,
     points             INTEGER,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
-    CONSTRAINT fk_volleyball_stats_player FOREIGN KEY (player_id) REFERENCES player (id),
-    CONSTRAINT fk_volleyball_stats_game FOREIGN KEY (game_id) REFERENCES game (id),
+    CONSTRAINT fk_volleyball_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE,
+    CONSTRAINT fk_volleyball_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT uq_volleyball_stats_player_game UNIQUE (player_id, game_id)
 );
 
@@ -995,8 +998,8 @@ CREATE TABLE resource_metadata
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('resource_metadata_seq'),
     owner_type         TEXT        NOT NULL,
-    owner_entity_id    TEXT        NOT NULL,
-    user_id            TEXT        NOT NULL REFERENCES playground_user (id),
+    owner_entity_id    BIGINT      NOT NULL,
+    user_id            BIGINT      NOT NULL REFERENCES playground_user (id),
     filename           TEXT        NOT NULL,
     key                TEXT        NOT NULL,
     size               BIGINT      NOT NULL DEFAULT 0,
@@ -1005,8 +1008,8 @@ CREATE TABLE resource_metadata
     resource_status    TEXT        NOT NULL,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
-    created_by         TEXT,
-    last_modified_by   TEXT
+    created_by         BIGINT,
+    last_modified_by   BIGINT
 );
 
 CREATE INDEX resource_metadata_owner_idx ON resource_metadata (owner_type, owner_entity_id);
@@ -1018,7 +1021,7 @@ CREATE TABLE game_media
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_media_seq'),
     game_id            BIGINT      NOT NULL,
-    user_id            TEXT        NOT NULL,
+    user_id            BIGINT      NOT NULL,
     media_type         TEXT        NOT NULL,
     media_source       TEXT        NOT NULL,
     url                TEXT        NOT NULL CHECK (length(url) <= 2048),
@@ -1030,8 +1033,8 @@ CREATE TABLE game_media
     description        TEXT,
     resource_id        BIGINT,
     last_heartbeat_at  TIMESTAMPTZ,
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 

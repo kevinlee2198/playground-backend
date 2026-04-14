@@ -24,12 +24,13 @@ class PlayerRepositoryTest extends AbstractDataJpaTest {
     @BeforeEach
     void setUp() {
         entityManager
-                .createNativeQuery("INSERT INTO playground_user (id, username, first_name, last_name, locale) "
-                        + "VALUES ('user-test', 'testuser', 'Test', 'User', 'en')")
+                .createNativeQuery(
+                        "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale) "
+                                + "VALUES (1, 'test-sub-1', 'testuser', 'Test', 'User', 'en')")
                 .executeUpdate();
 
         playerId = ((Number) entityManager
-                        .createNativeQuery("INSERT INTO player (user_id) VALUES ('user-test') RETURNING id")
+                        .createNativeQuery("INSERT INTO player (user_id) VALUES (1) RETURNING id")
                         .getSingleResult())
                 .longValue();
 
@@ -42,15 +43,15 @@ class PlayerRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withExistingPlayer_returnsUserId() {
-            Optional<String> result = playerRepository.findUserIdByPlayerId(playerId);
+            Optional<Long> result = playerRepository.findUserIdByPlayerId(playerId);
 
             assertThat(result).isPresent();
-            assertThat(result.get()).isEqualTo("user-test");
+            assertThat(result.get()).isEqualTo(1L);
         }
 
         @Test
         void withNonExistentPlayer_returnsEmpty() {
-            Optional<String> result = playerRepository.findUserIdByPlayerId(-1L);
+            Optional<Long> result = playerRepository.findUserIdByPlayerId(-1L);
 
             assertThat(result).isEmpty();
         }
@@ -61,7 +62,7 @@ class PlayerRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withExistingUser_returnsPlayer() {
-            Optional<Player> result = playerRepository.findByPlaygroundUserId("user-test");
+            Optional<Player> result = playerRepository.findByPlaygroundUserId(1L);
 
             assertThat(result).isPresent();
             assertThat(result.get().getId()).isEqualTo(playerId);
@@ -69,7 +70,7 @@ class PlayerRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withNonExistentUser_returnsEmpty() {
-            Optional<Player> result = playerRepository.findByPlaygroundUserId("user-does-not-exist");
+            Optional<Player> result = playerRepository.findByPlaygroundUserId(-1L);
 
             assertThat(result).isEmpty();
         }

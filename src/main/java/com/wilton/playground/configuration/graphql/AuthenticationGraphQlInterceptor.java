@@ -56,7 +56,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
         if (request instanceof WebSocketGraphQlRequest wsRequest) {
             Object principal = wsRequest.getSessionInfo().getAttributes().get(PRINCIPAL_KEY);
             if (principal instanceof PlaygroundPrincipal pp) {
-                MDC.put("userId", pp.id());
+                MDC.put("userId", pp.id().toString());
                 log.debug("WebSocket GraphQL request authenticated for user {}", pp.id());
                 var auth = new PreAuthenticatedAuthenticationToken(pp, null, pp.authorities());
                 SecurityContextHolder.getContext().setAuthentication(auth);
@@ -69,7 +69,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
             SecurityUtil.getPrincipal()
                     .ifPresentOrElse(
                             principal -> {
-                                MDC.put("userId", principal.id());
+                                MDC.put("userId", principal.id().toString());
                                 log.debug("HTTP GraphQL request authenticated for user {}", principal.id());
                                 putPrincipalInContext(request, principal);
                             },
@@ -96,7 +96,8 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
                     .orElse(null);
             if (result != null) {
                 sessionInfo.getAttributes().put(PRINCIPAL_KEY, result.principal());
-                registry.associateUser(sessionInfo.getId(), result.principal().id());
+                registry.associateUser(
+                        sessionInfo.getId(), result.principal().id().toString());
                 log.info(
                         "WebSocket connection_init authenticated user {} on session {}",
                         result.principal().id(),

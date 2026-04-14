@@ -16,7 +16,7 @@ import reactor.core.publisher.Sinks;
 
 @Service
 public class ChatEventPublisherImpl implements ChatEventPublisher {
-    private final Map<String, Sinks.Many<ChatEvent>> SINKS = new ConcurrentHashMap<>();
+    private final Map<Long, Sinks.Many<ChatEvent>> SINKS = new ConcurrentHashMap<>();
 
     private final ChatRoomRepository chatRoomRepository;
 
@@ -38,11 +38,11 @@ public class ChatEventPublisherImpl implements ChatEventPublisher {
                 .forEach(member -> sink(member.getUser().getId()).tryEmitNext(event)));
     }
 
-    private Sinks.Many<ChatEvent> sink(String userId) {
+    private Sinks.Many<ChatEvent> sink(Long userId) {
         return SINKS.computeIfAbsent(userId, id -> Sinks.many().multicast().onBackpressureBuffer());
     }
 
-    private void cleanupIfEmpty(String userId) {
+    private void cleanupIfEmpty(Long userId) {
         Sinks.Many<ChatEvent> sink = SINKS.get(userId);
         if (sink != null && sink.currentSubscriberCount() == 0) {
             SINKS.remove(userId);

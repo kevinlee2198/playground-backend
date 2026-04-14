@@ -208,7 +208,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         // DM mutual-follow gate: block sending if mutual follow is broken (before Cerbos check)
         if (chatRoom instanceof DirectMessageChatRoom) {
             var s = Scrollable.unbounded();
-            String otherUserId =
+            Long otherUserId =
                     chatRoomMemberRepository
                             .findByChatRoomId(chatRoom.getId(), s.position(), s.limit(), s.sort())
                             .getContent()
@@ -236,8 +236,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         // For media messages, confirm the resource and link it to the saved message
         if (request instanceof SendMediaChatMessageRequest mediaRequest) {
-            resourceService.confirmAndLinkResource(
-                    mediaRequest.getResourceId(), savedMessage.getId().toString(), principal);
+            resourceService.confirmAndLinkResource(mediaRequest.getResourceId(), savedMessage.getId(), principal);
         }
 
         // Update the chat room modified date

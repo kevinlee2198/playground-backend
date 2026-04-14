@@ -40,10 +40,10 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("PUBLIC");
     }
 
-    private String followPrivateUserAndGetRequestId(HttpGraphQlTester tester, String targetUserId) {
+    private String followPrivateUserAndGetRequestId(HttpGraphQlTester tester, Long targetUserId) {
         return tester.document("""
                         mutation {
-                          followUser(input: { userId: "%s" }) {
+                          followUser(input: { userId: %d }) {
                             __typename
                             ... on FollowRequestSentResponse {
                               followRequest { id }
@@ -63,30 +63,31 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class FollowPrivateUser {
 
-        private static final String USER_A_ID = "fr-fpv-user-a";
-        private static final String USER_B_ID = "fr-fpv-user-b";
+        private static final String USER_A_SUB = "fr-fpv-user-a";
+        private static final String USER_B_SUB = "fr-fpv-user-b";
 
         @Test
         void followPrivateUser_createsFollowRequest() {
-            HttpGraphQlTester userA = authenticatedTester(USER_A_ID);
-            HttpGraphQlTester userB = authenticatedTester(USER_B_ID);
+            HttpGraphQlTester userA = authenticatedTester(USER_A_SUB);
+            HttpGraphQlTester userB = authenticatedTester(USER_B_SUB);
             provisionUser(userA);
             provisionUser(userB);
+            Long userBId = getCurrentUserId(userB);
 
             setProfilePrivate(userB);
 
             // user-a follows user-b → should get FollowRequestSentResponse
-            String requestId = followPrivateUserAndGetRequestId(userA, USER_B_ID);
+            String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
             // Verify viewerSentFollowRequest is set on user-b's profile (from user-a's perspective)
             userA.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 viewerSentFollowRequest { id }
                                 viewerFollowsUser
                               }
                             }
-                            """.formatted(USER_B_ID))
+                            """.formatted(userBId))
                     .execute()
                     .path("user.viewerSentFollowRequest.id")
                     .entity(String.class)
@@ -100,19 +101,21 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class ApproveFollowRequest {
 
-        private static final String USER_A_ID = "fr-apr-user-a";
-        private static final String USER_B_ID = "fr-apr-user-b";
+        private static final String USER_A_SUB = "fr-apr-user-a";
+        private static final String USER_B_SUB = "fr-apr-user-b";
 
         @Test
         void approveFollowRequest_createsFollow() {
-            HttpGraphQlTester userA = authenticatedTester(USER_A_ID);
-            HttpGraphQlTester userB = authenticatedTester(USER_B_ID);
+            HttpGraphQlTester userA = authenticatedTester(USER_A_SUB);
+            HttpGraphQlTester userB = authenticatedTester(USER_B_SUB);
             provisionUser(userA);
             provisionUser(userB);
+            Long userAId = getCurrentUserId(userA);
+            Long userBId = getCurrentUserId(userB);
 
             setProfilePrivate(userB);
 
-            String requestId = followPrivateUserAndGetRequestId(userA, USER_B_ID);
+            String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
             // user-b approves the request
             userB.document("""
@@ -134,20 +137,20 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("ApproveFollowRequestResponse")
                     .path("approveFollowRequest.follow.follower.id")
                     .entity(String.class)
-                    .isEqualTo(USER_A_ID)
+                    .isEqualTo(String.valueOf(userAId))
                     .path("approveFollowRequest.follow.following.id")
                     .entity(String.class)
-                    .isEqualTo(USER_B_ID);
+                    .isEqualTo(String.valueOf(userBId));
 
             // Verify user-a now follows user-b
             userA.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 viewerFollowsUser
                                 viewerSentFollowRequest { id }
                               }
                             }
-                            """.formatted(USER_B_ID))
+                            """.formatted(userBId))
                     .execute()
                     .path("user.viewerFollowsUser")
                     .entity(Boolean.class)
@@ -160,19 +163,20 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class DeclineFollowRequest {
 
-        private static final String USER_A_ID = "fr-dcl-user-a";
-        private static final String USER_B_ID = "fr-dcl-user-b";
+        private static final String USER_A_SUB = "fr-dcl-user-a";
+        private static final String USER_B_SUB = "fr-dcl-user-b";
 
         @Test
         void declineFollowRequest_deletesRequest() {
-            HttpGraphQlTester userA = authenticatedTester(USER_A_ID);
-            HttpGraphQlTester userB = authenticatedTester(USER_B_ID);
+            HttpGraphQlTester userA = authenticatedTester(USER_A_SUB);
+            HttpGraphQlTester userB = authenticatedTester(USER_B_SUB);
             provisionUser(userA);
             provisionUser(userB);
+            Long userBId = getCurrentUserId(userB);
 
             setProfilePrivate(userB);
 
-            String requestId = followPrivateUserAndGetRequestId(userA, USER_B_ID);
+            String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
             // user-b declines the request
             userB.document("""
@@ -196,12 +200,12 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
             // user-a should have no pending request and can re-request
             userA.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 viewerSentFollowRequest { id }
                                 viewerFollowsUser
                               }
                             }
-                            """.formatted(USER_B_ID))
+                            """.formatted(userBId))
                     .execute()
                     .path("user.viewerSentFollowRequest")
                     .valueIsNull()
@@ -210,26 +214,27 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(false);
 
             // user-a can re-send a follow request
-            followPrivateUserAndGetRequestId(userA, USER_B_ID);
+            followPrivateUserAndGetRequestId(userA, userBId);
         }
     }
 
     @Nested
     class CancelFollowRequest {
 
-        private static final String USER_A_ID = "fr-cnc-user-a";
-        private static final String USER_B_ID = "fr-cnc-user-b";
+        private static final String USER_A_SUB = "fr-cnc-user-a";
+        private static final String USER_B_SUB = "fr-cnc-user-b";
 
         @Test
         void cancelFollowRequest_deletesRequest() {
-            HttpGraphQlTester userA = authenticatedTester(USER_A_ID);
-            HttpGraphQlTester userB = authenticatedTester(USER_B_ID);
+            HttpGraphQlTester userA = authenticatedTester(USER_A_SUB);
+            HttpGraphQlTester userB = authenticatedTester(USER_B_SUB);
             provisionUser(userA);
             provisionUser(userB);
+            Long userBId = getCurrentUserId(userB);
 
             setProfilePrivate(userB);
 
-            String requestId = followPrivateUserAndGetRequestId(userA, USER_B_ID);
+            String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
             // user-a cancels their own request
             userA.document("""
@@ -253,51 +258,53 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
             // No pending request should exist; user-a can re-request
             userA.document("""
                             query {
-                              user(input: { id: "%s" }) {
+                              user(input: { id: %d }) {
                                 viewerSentFollowRequest { id }
                               }
                             }
-                            """.formatted(USER_B_ID))
+                            """.formatted(userBId))
                     .execute()
                     .path("user.viewerSentFollowRequest")
                     .valueIsNull();
 
             // user-a can re-send a follow request
-            followPrivateUserAndGetRequestId(userA, USER_B_ID);
+            followPrivateUserAndGetRequestId(userA, userBId);
         }
     }
 
     @Nested
     class BlockWithPendingRequest {
 
-        private static final String USER_A_ID = "fr-blk-user-a";
-        private static final String USER_B_ID = "fr-blk-user-b";
+        private static final String USER_A_SUB = "fr-blk-user-a";
+        private static final String USER_B_SUB = "fr-blk-user-b";
 
         @Test
         void blockUserWithPendingRequest_deletesRequest() {
-            HttpGraphQlTester userA = authenticatedTester(USER_A_ID);
-            HttpGraphQlTester userB = authenticatedTester(USER_B_ID);
+            HttpGraphQlTester userA = authenticatedTester(USER_A_SUB);
+            HttpGraphQlTester userB = authenticatedTester(USER_B_SUB);
             provisionUser(userA);
             provisionUser(userB);
+            Long userAId = getCurrentUserId(userA);
+            Long userBId = getCurrentUserId(userB);
 
             setProfilePrivate(userB);
 
-            followPrivateUserAndGetRequestId(userA, USER_B_ID);
+            followPrivateUserAndGetRequestId(userA, userBId);
 
             // user-b blocks user-a — should remove the pending request
             userB.document("""
                             mutation {
-                              blockUser(input: { userId: "%s" }) {
+                              blockUser(input: { userId: %d }) {
                                 ... on BlockUserResponse {
                                   userId
                                 }
                               }
                             }
-                            """.formatted(USER_A_ID))
+                            """.formatted(userAId))
                     .execute()
                     .path("blockUser.userId")
                     .entity(String.class)
-                    .isEqualTo(USER_A_ID);
+                    .isEqualTo(String.valueOf(userAId));
 
             // user-b's incoming follow requests should be empty
             userB.document("""
@@ -317,24 +324,25 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class PrivateToPublic {
 
-        private static final String USER_A_ID = "fr-p2p-user-a";
-        private static final String USER_B_ID = "fr-p2p-user-b";
-        private static final String USER_C_ID = "fr-p2p-user-c";
+        private static final String USER_A_SUB = "fr-p2p-user-a";
+        private static final String USER_B_SUB = "fr-p2p-user-b";
+        private static final String USER_C_SUB = "fr-p2p-user-c";
 
         @Test
         void privateToPublic_bulkApprovesAllRequests() {
-            HttpGraphQlTester userA = authenticatedTester(USER_A_ID);
-            HttpGraphQlTester userB = authenticatedTester(USER_B_ID);
-            HttpGraphQlTester userC = authenticatedTester(USER_C_ID);
+            HttpGraphQlTester userA = authenticatedTester(USER_A_SUB);
+            HttpGraphQlTester userB = authenticatedTester(USER_B_SUB);
+            HttpGraphQlTester userC = authenticatedTester(USER_C_SUB);
             provisionUser(userA);
             provisionUser(userB);
             provisionUser(userC);
+            Long userBId = getCurrentUserId(userB);
 
             setProfilePrivate(userB);
 
             // user-a and user-c both follow user-b → 2 pending requests
-            followPrivateUserAndGetRequestId(userA, USER_B_ID);
-            followPrivateUserAndGetRequestId(userC, USER_B_ID);
+            followPrivateUserAndGetRequestId(userA, userBId);
+            followPrivateUserAndGetRequestId(userC, userBId);
 
             // Verify 2 incoming requests
             userB.document("""
@@ -359,12 +367,12 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .untilAsserted(() -> {
                         userA.document("""
                                         query {
-                                          user(input: { id: "%s" }) {
+                                          user(input: { id: %d }) {
                                             viewerFollowsUser
                                             viewerSentFollowRequest { id }
                                           }
                                         }
-                                        """.formatted(USER_B_ID))
+                                        """.formatted(userBId))
                                 .execute()
                                 .path("user.viewerFollowsUser")
                                 .entity(Boolean.class)
@@ -374,12 +382,12 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
 
                         userC.document("""
                                         query {
-                                          user(input: { id: "%s" }) {
+                                          user(input: { id: %d }) {
                                             viewerFollowsUser
                                             viewerSentFollowRequest { id }
                                           }
                                         }
-                                        """.formatted(USER_B_ID))
+                                        """.formatted(userBId))
                                 .execute()
                                 .path("user.viewerFollowsUser")
                                 .entity(Boolean.class)
@@ -405,19 +413,21 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class FollowRequestsQuery {
 
-        private static final String USER_A_ID = "fr-qry-user-a";
-        private static final String USER_B_ID = "fr-qry-user-b";
+        private static final String USER_A_SUB = "fr-qry-user-a";
+        private static final String USER_B_SUB = "fr-qry-user-b";
 
         @Test
         void followRequestsQuery_incoming() {
-            HttpGraphQlTester userA = authenticatedTester(USER_A_ID);
-            HttpGraphQlTester userB = authenticatedTester(USER_B_ID);
+            HttpGraphQlTester userA = authenticatedTester(USER_A_SUB);
+            HttpGraphQlTester userB = authenticatedTester(USER_B_SUB);
             provisionUser(userA);
             provisionUser(userB);
+            Long userAId = getCurrentUserId(userA);
+            Long userBId = getCurrentUserId(userB);
 
             setProfilePrivate(userB);
 
-            String requestId = followPrivateUserAndGetRequestId(userA, USER_B_ID);
+            String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
             // user-b queries INCOMING follow requests
             userB.document("""
@@ -442,22 +452,24 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(requestId)
                     .path("followRequests.edges[0].node.requester.id")
                     .entity(String.class)
-                    .isEqualTo(USER_A_ID)
+                    .isEqualTo(String.valueOf(userAId))
                     .path("followRequests.edges[0].node.target.id")
                     .entity(String.class)
-                    .isEqualTo(USER_B_ID);
+                    .isEqualTo(String.valueOf(userBId));
         }
 
         @Test
         void followRequestsQuery_outgoing() {
-            HttpGraphQlTester userA = authenticatedTester(USER_A_ID + "-out");
-            HttpGraphQlTester userB = authenticatedTester(USER_B_ID + "-out");
+            HttpGraphQlTester userA = authenticatedTester(USER_A_SUB + "-out");
+            HttpGraphQlTester userB = authenticatedTester(USER_B_SUB + "-out");
             provisionUser(userA);
             provisionUser(userB);
+            Long userAId = getCurrentUserId(userA);
+            Long userBId = getCurrentUserId(userB);
 
             setProfilePrivate(userB);
 
-            String requestId = followPrivateUserAndGetRequestId(userA, USER_B_ID + "-out");
+            String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
             // user-a queries OUTGOING follow requests
             userA.document("""
@@ -482,10 +494,10 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(requestId)
                     .path("followRequests.edges[0].node.requester.id")
                     .entity(String.class)
-                    .isEqualTo(USER_A_ID + "-out")
+                    .isEqualTo(String.valueOf(userAId))
                     .path("followRequests.edges[0].node.target.id")
                     .entity(String.class)
-                    .isEqualTo(USER_B_ID + "-out");
+                    .isEqualTo(String.valueOf(userBId));
         }
     }
 }

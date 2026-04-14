@@ -14,6 +14,7 @@ class UserIntegrationTest extends AbstractIntegrationTest {
         @Test
         void me_returnsCurrentUser() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID, "testuser123");
+            Long internalId = getCurrentUserId(tester);
 
             tester.document("""
                             query {
@@ -29,7 +30,7 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                     .execute()
                     .path("me.id")
                     .entity(String.class)
-                    .isEqualTo(USER_ID)
+                    .isEqualTo(String.valueOf(internalId))
                     .path("me.username")
                     .entity(String.class)
                     .isEqualTo("testuser123")
@@ -56,6 +57,7 @@ class UserIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID, "janesmith");
             provisionUser(user2);
+            Long user2InternalId = getCurrentUserId(user2);
 
             user1.document("""
                             query {
@@ -65,11 +67,11 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                                 firstName
                               }
                             }
-                            """.formatted(USER2_ID))
+                            """.formatted(user2InternalId))
                     .execute()
                     .path("user.id")
                     .entity(String.class)
-                    .isEqualTo(USER2_ID)
+                    .isEqualTo(String.valueOf(user2InternalId))
                     .path("user.username")
                     .entity(String.class)
                     .isEqualTo("janesmith");
@@ -80,6 +82,7 @@ class UserIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID + "-un");
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID + "-un", "uniquename");
             provisionUser(user2);
+            Long user2InternalId = getCurrentUserId(user2);
 
             user1.document("""
                             query {
@@ -92,7 +95,7 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                     .execute()
                     .path("user.id")
                     .entity(String.class)
-                    .isEqualTo(USER2_ID + "-un")
+                    .isEqualTo(String.valueOf(user2InternalId))
                     .path("user.username")
                     .entity(String.class)
                     .isEqualTo("uniquename");
@@ -184,6 +187,7 @@ class UserIntegrationTest extends AbstractIntegrationTest {
         @Test
         void user_player_resolvesCorrectly() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
+            Long internalId = getCurrentUserId(tester);
 
             // Query me.player to test the batch mapping (player is auto-created)
             tester.document("""
@@ -204,7 +208,7 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                     .hasValue()
                     .path("me.player.user.id")
                     .entity(String.class)
-                    .isEqualTo(USER_ID);
+                    .isEqualTo(String.valueOf(internalId));
         }
     }
 }

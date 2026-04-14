@@ -37,7 +37,7 @@ class SecurityUtilEnricherTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         principal = new PlaygroundPrincipal(
-                "user-sub-123",
+                123L,
                 "testuser",
                 "test@example.com",
                 "Test",
@@ -54,7 +54,7 @@ class SecurityUtilEnricherTest {
     private static class TestEntity extends AbstractAuditingEntity<Long> {
         private final Long id;
 
-        TestEntity(Long id, String createdBy) {
+        TestEntity(Long id, Long createdBy) {
             this.id = id;
             setCreatedBy(createdBy);
         }
@@ -71,7 +71,7 @@ class SecurityUtilEnricherTest {
 
     @Test
     void buildWithEnricher_enricherAttributesArePresentOnResource() {
-        TestEntity entity = new TestEntity(42L, "original-creator");
+        TestEntity entity = new TestEntity(42L, 1L);
         ResourceAttributeEnricher enricher =
                 () -> Map.of("game_owner_id", PermissionAttribute.stringValue("organizer-user"));
 
@@ -85,7 +85,7 @@ class SecurityUtilEnricherTest {
 
     @Test
     void buildWithEnricher_doesNotAutoSetOwnerAttribute() {
-        TestEntity entity = new TestEntity(42L, "some-creator");
+        TestEntity entity = new TestEntity(42L, 1L);
         ResourceAttributeEnricher enricher =
                 () -> Map.of("game_owner_id", PermissionAttribute.stringValue("organizer-user"));
 
@@ -99,7 +99,7 @@ class SecurityUtilEnricherTest {
 
     @Test
     void buildWithEnricher_entityIdIsPreservedOnResource() {
-        TestEntity entity = new TestEntity(99L, "creator");
+        TestEntity entity = new TestEntity(99L, 1L);
         ResourceAttributeEnricher enricher = () -> Map.of("subject_user_id", PermissionAttribute.stringValue("u"));
 
         PermissionActionsOnResource result = SecurityUtil.buildPermissionActionsOnResource(
@@ -123,7 +123,7 @@ class SecurityUtilEnricherTest {
 
     @Test
     void buildWithEnricher_emptyEnricherResultsInEmptyAttributeMap() {
-        TestEntity entity = new TestEntity(1L, "creator");
+        TestEntity entity = new TestEntity(1L, 1L);
         ResourceAttributeEnricher enricher = Map::of;
 
         PermissionActionsOnResource result =
@@ -138,7 +138,7 @@ class SecurityUtilEnricherTest {
 
     @Test
     void canUserPerformActionStrict_withEnricher_doesNotThrowWhenAllowed() {
-        TestEntity entity = new TestEntity(1L, "creator");
+        TestEntity entity = new TestEntity(1L, 1L);
         ResourceAttributeEnricher enricher =
                 () -> Map.of("game_owner_id", PermissionAttribute.stringValue("user-sub-123"));
 
@@ -156,7 +156,7 @@ class SecurityUtilEnricherTest {
 
     @Test
     void canUserPerformActionStrict_withEnricher_throwsAccessDeniedWhenNotAllowed() {
-        TestEntity entity = new TestEntity(1L, "creator");
+        TestEntity entity = new TestEntity(1L, 1L);
         ResourceAttributeEnricher enricher =
                 () -> Map.of("game_owner_id", PermissionAttribute.stringValue("other-user"));
 
@@ -175,7 +175,7 @@ class SecurityUtilEnricherTest {
 
     @Test
     void canUserPerformAction_withEnricher_returnsTrueWhenAllowed() {
-        TestEntity entity = new TestEntity(1L, "creator");
+        TestEntity entity = new TestEntity(1L, 1L);
         ResourceAttributeEnricher enricher =
                 () -> Map.of("game_owner_id", PermissionAttribute.stringValue("user-sub-123"));
 
@@ -200,7 +200,7 @@ class SecurityUtilEnricherTest {
 
     @Test
     void buildPrincipalWithBlockedIds_nonEmptySet_includesAttribute() {
-        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, Set.of("user-x"));
+        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, Set.of(99L));
         assertTrue(result.getAttributes().containsKey("blocked_user_ids"));
     }
 
@@ -212,7 +212,7 @@ class SecurityUtilEnricherTest {
 
     @Test
     void canUserPerformAction_withEnricher_returnsFalseWhenDenied() {
-        TestEntity entity = new TestEntity(1L, "creator");
+        TestEntity entity = new TestEntity(1L, 1L);
         ResourceAttributeEnricher enricher =
                 () -> Map.of("game_owner_id", PermissionAttribute.stringValue("other-user"));
 

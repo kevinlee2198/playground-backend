@@ -120,7 +120,7 @@ public class GameMemberController {
         if (GAME_RESOURCE_NAME.equals(e.getResourceName())) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         }
-        return new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+        return new UserNotFoundError(e.getMessage(), (Long) e.getFieldValue());
     }
 
     private GameMemberGraphQLDto toDto(GameMember member) {

@@ -32,11 +32,11 @@ public interface ChatRoomService {
 
     Window<ChatRoomMember> getChatRoomMembers(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    ChatRoomMember addChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal);
+    ChatRoomMember addChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal);
 
-    Optional<ChatRoomMember> removeChatRoomMember(Long chatRoomId, String userId, PlaygroundPrincipal principal);
+    Optional<ChatRoomMember> removeChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal);
 
-    Optional<DirectMessageChatRoom> getDirectMessageChatRoom(String otherUserId, PlaygroundPrincipal principal);
+    Optional<DirectMessageChatRoom> getDirectMessageChatRoom(Long otherUserId, PlaygroundPrincipal principal);
 
     ChatRoom renameChatRoom(Long chatRoomId, String name, PlaygroundPrincipal principal);
 
@@ -46,7 +46,7 @@ public interface ChatRoomService {
      * can change roles. Not applicable to direct message chat rooms.
      */
     UpdateChatRoomMemberRoleResult updateChatRoomMemberRole(
-            Long chatRoomId, String userId, ChatRoomRole newRole, PlaygroundPrincipal principal);
+            Long chatRoomId, Long userId, ChatRoomRole newRole, PlaygroundPrincipal principal);
 
     void leaveChatRoom(Long chatRoomId, PlaygroundPrincipal principal);
 }

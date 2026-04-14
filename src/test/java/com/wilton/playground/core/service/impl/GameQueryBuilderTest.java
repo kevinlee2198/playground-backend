@@ -184,7 +184,7 @@ class GameQueryBuilderTest {
         void organizedByMe_addsExistsSubquery() {
             QueryGameRequest request = emptyRequest();
             request.setOrganizedByMe(true);
-            request.setViewerUserId("user-123");
+            request.setViewerUserId(123L);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
             GameQueryBuilder.Result result =
@@ -193,7 +193,7 @@ class GameQueryBuilderTest {
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)");
-            assertThat(result.parameters()).containsEntry("viewerUserId", "user-123");
+            assertThat(result.parameters()).containsEntry("viewerUserId", 123L);
         }
 
         @Test
@@ -218,7 +218,7 @@ class GameQueryBuilderTest {
         void invitedToMe_addsPendingInvitationSubquery() {
             QueryGameRequest request = emptyRequest();
             request.setInvitedToMe(true);
-            request.setViewerUserId("user-456");
+            request.setViewerUserId(456L);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
             GameQueryBuilder.Result result =
@@ -227,14 +227,14 @@ class GameQueryBuilderTest {
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id AND gi.invitee_id = :viewerUserId AND gi.status = 'PENDING')");
-            assertThat(result.parameters()).containsEntry("viewerUserId", "user-456");
+            assertThat(result.parameters()).containsEntry("viewerUserId", 456L);
         }
 
         @Test
         void myGames_addsOrOfFourSubqueries() {
             QueryGameRequest request = emptyRequest();
             request.setMyGames(true);
-            request.setViewerUserId("user-789");
+            request.setViewerUserId(789L);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
             GameQueryBuilder.Result result =
@@ -256,7 +256,7 @@ class GameQueryBuilderTest {
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id AND gi.invitee_id = :viewerUserId AND gi.status IN ('PENDING', 'ACCEPTED'))");
-            assertThat(result.parameters()).containsEntry("viewerUserId", "user-789");
+            assertThat(result.parameters()).containsEntry("viewerUserId", 789L);
             // All four subqueries must be grouped with OR, not AND
             assertThat(result.sql()).containsSubsequence("(", " OR ", " OR ", " OR ", ")");
         }
@@ -310,7 +310,7 @@ class GameQueryBuilderTest {
         void blockedUsers_addsNotExistsSubquery() {
             QueryGameRequest request = emptyRequest();
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
-            Set<String> blocked = Set.of("user-a", "user-b");
+            Set<Long> blocked = Set.of(10L, 20L);
 
             GameQueryBuilder.Result result =
                     GameQueryBuilder.build(request, cerbos, blocked).orElseThrow();
@@ -320,7 +320,7 @@ class GameQueryBuilderTest {
                             "NOT EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds))");
             assertThat(result.parameters()).containsKey("blockedUserIds");
             @SuppressWarnings("unchecked")
-            Set<String> actualBlocked = (Set<String>) result.parameters().get("blockedUserIds");
+            Set<Long> actualBlocked = (Set<Long>) result.parameters().get("blockedUserIds");
             assertThat(actualBlocked).containsExactlyInAnyOrderElementsOf(blocked);
         }
 

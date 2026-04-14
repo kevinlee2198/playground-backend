@@ -9,12 +9,12 @@ final class EmptyBlockedUserContext implements BlockedUserContext {
     private EmptyBlockedUserContext() {}
 
     @Override
-    public Set<String> getBlockedUserIds() {
+    public Set<Long> getBlockedUserIds() {
         return Set.of();
     }
 
     @Override
-    public boolean isBlocked(String userId) {
+    public boolean isBlocked(Long userId) {
         return false;
     }
 }

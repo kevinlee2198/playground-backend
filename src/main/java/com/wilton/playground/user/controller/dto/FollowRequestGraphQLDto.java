@@ -5,8 +5,8 @@ import java.time.Instant;
 public class FollowRequestGraphQLDto {
 
     private Long id;
-    private String requesterId;
-    private String targetId;
+    private Long requesterId;
+    private Long targetId;
     private Instant createdDate;
 
     public Long getId() {
@@ -17,19 +17,19 @@ public class FollowRequestGraphQLDto {
         this.id = id;
     }
 
-    public String getRequesterId() {
+    public Long getRequesterId() {
         return requesterId;
     }
 
-    public void setRequesterId(String requesterId) {
+    public void setRequesterId(Long requesterId) {
         this.requesterId = requesterId;
     }
 
-    public String getTargetId() {
+    public Long getTargetId() {
         return targetId;
     }
 
-    public void setTargetId(String targetId) {
+    public void setTargetId(Long targetId) {
         this.targetId = targetId;
     }
 

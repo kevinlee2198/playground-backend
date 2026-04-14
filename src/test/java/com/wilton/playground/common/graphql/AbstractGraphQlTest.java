@@ -15,8 +15,6 @@ import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContextImpl;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +24,6 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.test.tester.WebGraphQlTester;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -54,7 +51,7 @@ public abstract class AbstractGraphQlTest {
 
     @BeforeEach
     void setUpBlockedUserContextFactory() {
-        when(blockedUserContextFactory.create(any(String.class)))
+        when(blockedUserContextFactory.create(any(Long.class)))
                 .thenAnswer(invocation -> new BlockedUserContextImpl(invocation.getArgument(0), userBlockRepository));
     }
 
@@ -68,22 +65,10 @@ public abstract class AbstractGraphQlTest {
         SecurityContextHolder.getContext().setAuthentication(auth);
     }
 
-    protected PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-USER")),
-                Locale.US);
-    }
-
     /**
      * Stubs the userBlockRepository to return no blocked users for the given principal.
      */
-    protected void stubNoBlockedUsers(String principalId) {
+    protected void stubNoBlockedUsers(Long principalId) {
         when(userBlockRepository.findByBlockerIdOrBlockedId(
                         eq(principalId), eq(principalId), any(ScrollPosition.class), any(Limit.class), any(Sort.class)))
                 .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
@@ -94,7 +79,7 @@ public abstract class AbstractGraphQlTest {
      * (or vice-versa), so that {@link com.wilton.playground.common.security.BlockedUserContext}
      * reports the user as blocked.
      */
-    protected void stubBlockedUser(String principalId, String blockedUserId) {
+    protected void stubBlockedUser(Long principalId, Long blockedUserId) {
         PlaygroundUser blocker = new PlaygroundUser();
         blocker.setId(principalId);
         PlaygroundUser blocked = new PlaygroundUser();

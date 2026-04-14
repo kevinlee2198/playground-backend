@@ -90,6 +90,7 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
         void publicUserVisibleToEveryone() {
             HttpGraphQlTester targetTester = authenticatedTester(TARGET_USER_ID, TARGET_USERNAME);
             provisionUser(targetTester);
+            Long targetInternalId = getCurrentUserId(targetTester);
 
             HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID);
             provisionUser(viewerTester);
@@ -105,7 +106,7 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .execute()
                     .path("user.id")
                     .entity(String.class)
-                    .isEqualTo(TARGET_USER_ID);
+                    .isEqualTo(String.valueOf(targetInternalId));
         }
 
         @Test
@@ -152,25 +153,13 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
         void privateUserVisibleToFollower() {
             HttpGraphQlTester targetTester = authenticatedTester(TARGET_USER_ID, TARGET_USERNAME);
             provisionUser(targetTester);
+            Long targetInternalId = getCurrentUserId(targetTester);
 
             HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID);
             provisionUser(viewerTester);
 
             // Viewer follows target while still PUBLIC (instant follow)
-            viewerTester
-                    .document("""
-                            mutation {
-                              followUser(input: { userId: "%s" }) {
-                                ... on FollowUserResponse {
-                                  user { id }
-                                }
-                              }
-                            }
-                            """.formatted(TARGET_USER_ID))
-                    .execute()
-                    .path("followUser.user.id")
-                    .entity(String.class)
-                    .isEqualTo(TARGET_USER_ID);
+            followUser(viewerTester, targetInternalId);
 
             // Target sets profile PRIVATE after viewer already follows
             setTargetProfilePrivate(targetTester);
@@ -186,13 +175,14 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .execute()
                     .path("user.id")
                     .entity(String.class)
-                    .isEqualTo(TARGET_USER_ID);
+                    .isEqualTo(String.valueOf(targetInternalId));
         }
 
         @Test
         void privateUserVisibleToSelf() {
             HttpGraphQlTester targetTester = authenticatedTester(TARGET_USER_ID, TARGET_USERNAME);
             provisionUser(targetTester);
+            Long targetInternalId = getCurrentUserId(targetTester);
             setTargetProfilePrivate(targetTester);
 
             targetTester
@@ -202,11 +192,11 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                                 id
                               }
                             }
-                            """.formatted(TARGET_USER_ID))
+                            """.formatted(targetInternalId))
                     .execute()
                     .path("user.id")
                     .entity(String.class)
-                    .isEqualTo(TARGET_USER_ID);
+                    .isEqualTo(String.valueOf(targetInternalId));
         }
 
         @Test
@@ -214,25 +204,13 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester targetTester =
                     authenticatedTester(TARGET_USER_ID + "-follower", TARGET_USERNAME + "-follower");
             provisionUser(targetTester);
+            Long targetInternalId = getCurrentUserId(targetTester);
 
             HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID + "-follower");
             provisionUser(viewerTester);
 
             // Viewer follows target while still PUBLIC (instant follow)
-            viewerTester
-                    .document("""
-                            mutation {
-                              followUser(input: { userId: "%s" }) {
-                                ... on FollowUserResponse {
-                                  user { id }
-                                }
-                              }
-                            }
-                            """.formatted(TARGET_USER_ID + "-follower"))
-                    .execute()
-                    .path("followUser.user.id")
-                    .entity(String.class)
-                    .isEqualTo(TARGET_USER_ID + "-follower");
+            followUser(viewerTester, targetInternalId);
 
             // Target sets profile PRIVATE after viewer already follows
             setTargetProfilePrivate(targetTester);
@@ -247,7 +225,7 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                                 lastName
                               }
                             }
-                            """.formatted(TARGET_USER_ID + "-follower"))
+                            """.formatted(targetInternalId))
                     .execute()
                     .path("user.profileVisibility")
                     .entity(String.class)
@@ -300,12 +278,13 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void batchResolver_privateProfile_returnsPartialUser() {
-            String privateUserId = VIEWER_USER_ID + "-batch";
+            String privateKeycloakSub = VIEWER_USER_ID + "-batch";
             HttpGraphQlTester ownerTester = authenticatedTester(TARGET_USER_ID + "-batch");
             provisionUser(ownerTester);
 
-            HttpGraphQlTester privateTester = authenticatedTester(privateUserId, privateUserId);
+            HttpGraphQlTester privateTester = authenticatedTester(privateKeycloakSub, privateKeycloakSub);
             provisionUser(privateTester);
+            Long privateInternalId = getCurrentUserId(privateTester);
 
             // Set the editor's profile to PRIVATE
             privateTester
@@ -328,13 +307,13 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
             ownerTester
                     .document("""
                             mutation {
-                              addGameEditor(input: { gameId: %s, userId: "%s" }) {
+                              addGameEditor(input: { gameId: %s, userId: %d }) {
                                 ... on AddGameEditorResponse {
                                   gameMember { id }
                                 }
                               }
                             }
-                            """.formatted(gameId, privateUserId))
+                            """.formatted(gameId, privateInternalId))
                     .execute()
                     .path("addGameEditor.gameMember.id")
                     .hasValue();
@@ -362,10 +341,10 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .execute()
                     .path("game.members.edges[1].node.user.id")
                     .entity(String.class)
-                    .isEqualTo(privateUserId)
+                    .isEqualTo(String.valueOf(privateInternalId))
                     .path("game.members.edges[1].node.user.displayName")
                     .entity(String.class)
-                    .isEqualTo(privateUserId)
+                    .isEqualTo(privateKeycloakSub)
                     .path("game.members.edges[1].node.user.firstName")
                     .valueIsNull();
         }
@@ -374,28 +353,17 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
         void followFollowerFollowing_privateProfile_returnsPartialUser() {
             HttpGraphQlTester userATester = authenticatedTester(TARGET_USER_ID + "-fol", TARGET_USERNAME + "-fol");
             provisionUser(userATester);
+            Long userAInternalId = getCurrentUserId(userATester);
 
             HttpGraphQlTester userBTester = authenticatedTester(VIEWER_USER_ID + "-fol");
             provisionUser(userBTester);
+            Long userBInternalId = getCurrentUserId(userBTester);
 
             HttpGraphQlTester userCTester = authenticatedTester("vis-third-fol");
             provisionUser(userCTester);
 
             // User B follows user A while still PUBLIC (instant follow)
-            userBTester
-                    .document("""
-                            mutation {
-                              followUser(input: { userId: "%s" }) {
-                                ... on FollowUserResponse {
-                                  user { id }
-                                }
-                              }
-                            }
-                            """.formatted(TARGET_USER_ID + "-fol"))
-                    .execute()
-                    .path("followUser.user.id")
-                    .entity(String.class)
-                    .isEqualTo(TARGET_USER_ID + "-fol");
+            followUser(userBTester, userAInternalId);
 
             // User A sets profile PRIVATE after user B is already a follower
             setTargetProfilePrivate(userATester);
@@ -424,17 +392,17 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(TARGET_USER_ID + "-fol"))
+                            """.formatted(userAInternalId))
                     .execute()
                     .path("user.followers.edges")
                     .entityList(Object.class)
                     .hasSize(1)
                     .path("user.followers.edges[0].node.follower.id")
                     .entity(String.class)
-                    .isEqualTo(VIEWER_USER_ID + "-fol")
+                    .isEqualTo(String.valueOf(userBInternalId))
                     .path("user.followers.edges[0].node.following.id")
                     .entity(String.class)
-                    .isEqualTo(TARGET_USER_ID + "-fol")
+                    .isEqualTo(String.valueOf(userAInternalId))
                     .path("user.followers.edges[0].node.following.displayName")
                     .entity(String.class)
                     .isEqualTo(TARGET_USERNAME + "-fol")

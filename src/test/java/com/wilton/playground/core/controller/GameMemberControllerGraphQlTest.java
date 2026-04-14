@@ -11,6 +11,7 @@ import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
@@ -62,7 +63,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void members_returnsPaginatedMembers() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -82,7 +83,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("user-2");
+        user.setId(2L);
 
         GameMember member = new GameMember();
         member.setId(10L);
@@ -94,7 +95,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameMemberService.getMembers(eq(1L), any(Scrollable.class))).thenReturn(membersWindow);
-        when(gameMemberService.getMembersByGameIds(any(), eq("user-1"))).thenReturn(Map.of());
+        when(gameMemberService.getMembersByGameIds(any(), eq(1L))).thenReturn(Map.of());
 
         graphQlTester
                 .document("""
@@ -126,7 +127,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void viewerGameRole_returnsRole() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -147,7 +148,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
-        when(gameMemberService.getMembersByGameIds(any(), eq("user-1"))).thenReturn(Map.of(1L, GameRole.OWNER));
+        when(gameMemberService.getMembersByGameIds(any(), eq(1L))).thenReturn(Map.of(1L, GameRole.OWNER));
 
         graphQlTester
                 .document("""
@@ -169,23 +170,23 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void addGameEditor_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("user-2");
+        user.setId(2L);
 
         GameMember member = new GameMember();
         member.setId(20L);
         member.setUser(user);
         member.setRole(GameRole.EDITOR);
 
-        when(gameMemberService.addEditor(eq(1L), eq("user-2"), eq(principal))).thenReturn(member);
+        when(gameMemberService.addEditor(eq(1L), eq(2L), eq(principal))).thenReturn(member);
 
         graphQlTester
                 .document("""
                         mutation {
-                          addGameEditor(input: { gameId: 1, userId: "user-2" }) {
+                          addGameEditor(input: { gameId: 1, userId: 2 }) {
                             ... on AddGameEditorResponse {
                               gameMember {
                                 id
@@ -206,16 +207,16 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void addGameEditor_returnsError_gameNotFound() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
-        when(gameMemberService.addEditor(eq(99L), eq("user-2"), eq(principal)))
+        when(gameMemberService.addEditor(eq(99L), eq(2L), eq(principal)))
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
                 .document("""
                         mutation {
-                          addGameEditor(input: { gameId: 99, userId: "user-2" }) {
+                          addGameEditor(input: { gameId: 99, userId: 2 }) {
                             ... on GameNotFoundError {
                               message
                               gameId
@@ -238,24 +239,23 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void removeGameEditor_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("user-2");
+        user.setId(2L);
 
         GameMember member = new GameMember();
         member.setId(30L);
         member.setUser(user);
         member.setRole(GameRole.EDITOR);
 
-        when(gameMemberService.removeEditor(eq(1L), eq("user-2"), eq(principal)))
-                .thenReturn(member);
+        when(gameMemberService.removeEditor(eq(1L), eq(2L), eq(principal))).thenReturn(member);
 
         graphQlTester
                 .document("""
                         mutation {
-                          removeGameEditor(input: { gameId: 1, userId: "user-2" }) {
+                          removeGameEditor(input: { gameId: 1, userId: 2 }) {
                             ... on RemoveGameEditorResponse {
                               id
                             }
@@ -274,24 +274,23 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void transferGameOwnership_returnsResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         PlaygroundUser user = new PlaygroundUser();
-        user.setId("user-2");
+        user.setId(2L);
 
         GameMember member = new GameMember();
         member.setId(40L);
         member.setUser(user);
         member.setRole(GameRole.OWNER);
 
-        when(gameMemberService.transferOwnership(eq(1L), eq("user-2"), eq(principal)))
-                .thenReturn(member);
+        when(gameMemberService.transferOwnership(eq(1L), eq(2L), eq(principal))).thenReturn(member);
 
         graphQlTester
                 .document("""
                         mutation {
-                          transferGameOwnership(input: { gameId: 1, userId: "user-2" }) {
+                          transferGameOwnership(input: { gameId: 1, userId: 2 }) {
                             ... on TransferGameOwnershipResponse {
                               gameMember {
                                 id

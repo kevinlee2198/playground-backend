@@ -11,6 +11,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -84,7 +85,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsResolveUrlResponse() {
-            PlaygroundPrincipal principal = createPrincipal("user-1");
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
             setAuthentication(principal);
 
             UrlResolutionResult result = new UrlResolutionResult(
@@ -145,7 +146,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void duplicateUrl_returnsDuplicateMediaError() {
-            PlaygroundPrincipal principal = createPrincipal("user-2");
+            PlaygroundPrincipal principal = TestConstants.principal(2L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
@@ -173,7 +174,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void rateLimited_returnsRateLimitedError() {
-            PlaygroundPrincipal principal = createPrincipal("user-3");
+            PlaygroundPrincipal principal = TestConstants.principal(3L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
@@ -201,7 +202,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void ssrfBlocked_returnsUrlResolutionError() {
-            PlaygroundPrincipal principal = createPrincipal("user-4");
+            PlaygroundPrincipal principal = TestConstants.principal(4L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://192.168.1.1/resource"), eq(1L), eq(principal)))
@@ -230,7 +231,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void gameNotInProgress_returnsGameNotInProgressError() {
-            PlaygroundPrincipal principal = createPrincipal("user-5");
+            PlaygroundPrincipal principal = TestConstants.principal(5L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
@@ -254,7 +255,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void gameNotFound_returnsGameNotFoundError() {
-            PlaygroundPrincipal principal = createPrincipal("user-6");
+            PlaygroundPrincipal principal = TestConstants.principal(6L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(99L), eq(principal)))
@@ -301,7 +302,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsAddGameMediaLinkResponse() {
-            PlaygroundPrincipal principal = createPrincipal("user-10");
+            PlaygroundPrincipal principal = TestConstants.principal(10L);
             setAuthentication(principal);
 
             GameMedia gameMedia = buildGameMedia(100L, MediaType.VIDEO);
@@ -342,7 +343,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void duplicateUrl_returnsDuplicateMediaError() {
-            PlaygroundPrincipal principal = createPrincipal("user-11");
+            PlaygroundPrincipal principal = TestConstants.principal(11L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
@@ -370,7 +371,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void rateLimited_returnsRateLimitedError() {
-            PlaygroundPrincipal principal = createPrincipal("user-12");
+            PlaygroundPrincipal principal = TestConstants.principal(12L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
@@ -398,7 +399,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void gameNotInProgress_returnsGameNotInProgressError() {
-            PlaygroundPrincipal principal = createPrincipal("user-13");
+            PlaygroundPrincipal principal = TestConstants.principal(13L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
@@ -422,7 +423,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void gameNotFound_returnsGameNotFoundError() {
-            PlaygroundPrincipal principal = createPrincipal("user-14");
+            PlaygroundPrincipal principal = TestConstants.principal(14L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(99L), eq(principal)))
@@ -450,7 +451,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void urlResolutionFailed_returnsUrlResolutionError() {
-            PlaygroundPrincipal principal = createPrincipal("user-15");
+            PlaygroundPrincipal principal = TestConstants.principal(15L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://192.168.1.1/resource"), eq(1L), eq(principal)))
@@ -479,7 +480,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void phase2DuplicateUrl_returnsDuplicateMediaError() {
-            PlaygroundPrincipal principal = createPrincipal("user-16");
+            PlaygroundPrincipal principal = TestConstants.principal(16L);
             setAuthentication(principal);
 
             when(gameMediaService.resolveUrl(eq("https://www.youtube.com/watch?v=abc123"), eq(1L), eq(principal)))
@@ -517,7 +518,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsDeleteGameMediaResponse() {
-            PlaygroundPrincipal principal = createPrincipal("user-20");
+            PlaygroundPrincipal principal = TestConstants.principal(20L);
             setAuthentication(principal);
 
             graphQlTester
@@ -538,7 +539,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void notFound_returnsGameMediaNotFoundError() {
-            PlaygroundPrincipal principal = createPrincipal("user-21");
+            PlaygroundPrincipal principal = TestConstants.principal(21L);
             setAuthentication(principal);
 
             doThrow(new ResourceNotFoundException("gameMedia", "id", 999L))
@@ -571,7 +572,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsStartLivestreamResponse() {
-            PlaygroundPrincipal principal = createPrincipal("user-30");
+            PlaygroundPrincipal principal = TestConstants.principal(30L);
             setAuthentication(principal);
 
             GameMedia gameMedia = buildGameMedia(300L, MediaType.LIVESTREAM);
@@ -626,7 +627,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void gameNotInProgress_returnsGameNotInProgressError() {
-            PlaygroundPrincipal principal = createPrincipal("user-31");
+            PlaygroundPrincipal principal = TestConstants.principal(31L);
             setAuthentication(principal);
 
             when(conversionService.convert(any(), eq(StartLivestreamRequest.class)))
@@ -664,7 +665,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void gameNotFound_returnsGameNotFoundError() {
-            PlaygroundPrincipal principal = createPrincipal("user-32");
+            PlaygroundPrincipal principal = TestConstants.principal(32L);
             setAuthentication(principal);
 
             when(conversionService.convert(any(), eq(StartLivestreamRequest.class)))
@@ -714,7 +715,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsEndLivestreamResponse() {
-            PlaygroundPrincipal principal = createPrincipal("user-40");
+            PlaygroundPrincipal principal = TestConstants.principal(40L);
             setAuthentication(principal);
 
             GameMedia gameMedia = buildGameMedia(300L, MediaType.VIDEO);
@@ -749,7 +750,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void notFound_returnsGameMediaNotFoundError() {
-            PlaygroundPrincipal principal = createPrincipal("user-41");
+            PlaygroundPrincipal principal = TestConstants.principal(41L);
             setAuthentication(principal);
 
             when(gameMediaService.endLivestream(eq(999L), eq(principal)))
@@ -781,7 +782,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsUpdateLivestreamResponse() {
-            PlaygroundPrincipal principal = createPrincipal("user-50");
+            PlaygroundPrincipal principal = TestConstants.principal(50L);
             setAuthentication(principal);
 
             GameMedia gameMedia = buildGameMedia(300L, MediaType.LIVESTREAM);
@@ -823,7 +824,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void notFound_returnsGameMediaNotFoundError() {
-            PlaygroundPrincipal principal = createPrincipal("user-51");
+            PlaygroundPrincipal principal = TestConstants.principal(51L);
             setAuthentication(principal);
 
             when(conversionService.convert(any(), eq(UpdateLivestreamRequest.class)))
@@ -857,7 +858,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsLivestreamHeartbeatResponse() {
-            PlaygroundPrincipal principal = createPrincipal("user-60");
+            PlaygroundPrincipal principal = TestConstants.principal(60L);
             setAuthentication(principal);
 
             GameMedia gameMedia = buildGameMedia(300L, MediaType.LIVESTREAM);
@@ -893,7 +894,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void notFound_returnsGameMediaNotFoundError() {
-            PlaygroundPrincipal principal = createPrincipal("user-61");
+            PlaygroundPrincipal principal = TestConstants.principal(61L);
             setAuthentication(principal);
 
             when(gameMediaService.livestreamHeartbeat(eq(999L), eq(principal)))
@@ -925,9 +926,9 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void gameMediaConnection_returnsEdgesWithCorrectTypenames() {
-            PlaygroundPrincipal principal = createPrincipal("user-70");
+            PlaygroundPrincipal principal = TestConstants.principal(70L);
             setAuthentication(principal);
-            stubNoBlockedUsers("user-70");
+            stubNoBlockedUsers(70L);
 
             // Set up the Game returned by the game query
             Game game = new Game();
@@ -1029,7 +1030,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void imageMedia_typenameIsImageMedia() {
-            PlaygroundPrincipal principal = createPrincipal("user-80");
+            PlaygroundPrincipal principal = TestConstants.principal(80L);
             setAuthentication(principal);
 
             GameMedia gameMedia = buildGameMedia(501L, MediaType.IMAGE);
@@ -1072,7 +1073,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void videoMedia_typenameIsVideoMedia() {
-            PlaygroundPrincipal principal = createPrincipal("user-81");
+            PlaygroundPrincipal principal = TestConstants.principal(81L);
             setAuthentication(principal);
 
             GameMedia gameMedia = buildGameMedia(502L, MediaType.VIDEO);
@@ -1115,7 +1116,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void livestreamMedia_typenameIsLivestreamMedia() {
-            PlaygroundPrincipal principal = createPrincipal("user-82");
+            PlaygroundPrincipal principal = TestConstants.principal(82L);
             setAuthentication(principal);
 
             GameMedia gameMedia = buildGameMedia(503L, MediaType.LIVESTREAM);
@@ -1161,7 +1162,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void linkMedia_typenameIsLinkMedia() {
-            PlaygroundPrincipal principal = createPrincipal("user-83");
+            PlaygroundPrincipal principal = TestConstants.principal(83L);
             setAuthentication(principal);
 
             GameMedia gameMedia = buildGameMedia(504L, MediaType.LINK);

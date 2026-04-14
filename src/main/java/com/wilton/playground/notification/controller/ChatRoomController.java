@@ -100,7 +100,7 @@ public class ChatRoomController {
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public ChatRoomGraphQLDto directMessageChatRoom(
-            @Argument String userId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument Long userId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return chatRoomService
                 .getDirectMessageChatRoom(userId, principal)
                 .map(chatRoom -> conversionService.convert(chatRoom, ChatRoomGraphQLDto.class))
@@ -246,7 +246,7 @@ public class ChatRoomController {
                 return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
             if ("chat-room-member".equals(e.getResourceName())) {
-                return new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+                return new UserNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
             throw e;
         } catch (DirectMessageNotAllowedException e) {
@@ -284,7 +284,7 @@ public class ChatRoomController {
                 return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
             if ("chat-room-member".equals(e.getResourceName())) {
-                return new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+                return new UserNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
             throw e;
         } catch (DirectMessageNotAllowedException e) {
@@ -312,7 +312,7 @@ public class ChatRoomController {
                 return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
             if ("chat-room-member".equals(e.getResourceName())) {
-                return new UserNotFoundError(e.getMessage(), (String) e.getFieldValue());
+                return new UserNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
             throw e;
         } catch (DirectMessageNotAllowedException e) {
@@ -328,13 +328,13 @@ public class ChatRoomController {
     public Map<DirectMessageChatRoomGraphQLDto, Boolean> canMessage(
             List<DirectMessageChatRoomGraphQLDto> chatRooms, @ContextValue PlaygroundPrincipal principal) {
         // Phase 1: Resolve the "other user" for each DM room
-        Map<DirectMessageChatRoomGraphQLDto, String> roomToOtherUser = new HashMap<>();
+        Map<DirectMessageChatRoomGraphQLDto, Long> roomToOtherUser = new HashMap<>();
         Set<Long> roomIdsNeedingMembers = new HashSet<>();
 
         for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
-            Set<String> memberIds = room.getMemberUserIds();
+            Set<Long> memberIds = room.getMemberUserIds();
             if (memberIds != null && !memberIds.isEmpty()) {
-                String otherUserId = memberIds.stream()
+                Long otherUserId = memberIds.stream()
                         .filter(id -> !id.equals(principal.id()))
                         .findFirst()
                         .orElse(null);
@@ -351,7 +351,7 @@ public class ChatRoomController {
                             .collect(Collectors.groupingBy(m -> m.getChatRoom().getId()));
             for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
                 if (roomIdsNeedingMembers.contains(room.getId())) {
-                    String otherUserId = membersByRoom.getOrDefault(room.getId(), List.of()).stream()
+                    Long otherUserId = membersByRoom.getOrDefault(room.getId(), List.of()).stream()
                             .map(m -> m.getUser().getId())
                             .filter(id -> !id.equals(principal.id()))
                             .findFirst()
@@ -362,14 +362,14 @@ public class ChatRoomController {
         }
 
         // Phase 3: Batch-check mutual follow status
-        Set<String> otherUserIds =
+        Set<Long> otherUserIds =
                 roomToOtherUser.values().stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<String> viewerFollows = followService.filterFollowing(principal.id(), otherUserIds);
-        Set<String> followViewer = followService.filterFollowers(principal.id(), otherUserIds);
+        Set<Long> viewerFollows = followService.filterFollowing(principal.id(), otherUserIds);
+        Set<Long> followViewer = followService.filterFollowers(principal.id(), otherUserIds);
 
         Map<DirectMessageChatRoomGraphQLDto, Boolean> result = new HashMap<>();
         for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
-            String otherUserId = roomToOtherUser.get(room);
+            Long otherUserId = roomToOtherUser.get(room);
             boolean canMsg =
                     otherUserId != null && viewerFollows.contains(otherUserId) && followViewer.contains(otherUserId);
             result.put(room, canMsg);

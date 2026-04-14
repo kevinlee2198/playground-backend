@@ -14,18 +14,18 @@ import org.springframework.data.domain.Window;
 public class BlockedUserContextImpl implements BlockedUserContext {
     private static final int PAGE_SIZE = 100;
 
-    private final String principalId;
+    private final Long principalId;
     private final UserBlockRepository userBlockRepository;
-    private volatile Set<String> blockedUserIds;
+    private volatile Set<Long> blockedUserIds;
 
-    public BlockedUserContextImpl(String principalId, UserBlockRepository userBlockRepository) {
+    public BlockedUserContextImpl(Long principalId, UserBlockRepository userBlockRepository) {
         this.principalId = principalId;
         this.userBlockRepository = userBlockRepository;
     }
 
     @Override
-    public Set<String> getBlockedUserIds() {
-        Set<String> ids = blockedUserIds;
+    public Set<Long> getBlockedUserIds() {
+        Set<Long> ids = blockedUserIds;
         if (ids != null) {
             return ids;
         }
@@ -38,12 +38,12 @@ public class BlockedUserContextImpl implements BlockedUserContext {
     }
 
     @Override
-    public boolean isBlocked(String userId) {
+    public boolean isBlocked(Long userId) {
         return getBlockedUserIds().contains(userId);
     }
 
-    private Set<String> loadBlockedUserIds() {
-        Set<String> ids = new HashSet<>();
+    private Set<Long> loadBlockedUserIds() {
+        Set<Long> ids = new HashSet<>();
         ScrollPosition position = ScrollPosition.keyset();
         boolean hasMore = true;
 
@@ -52,7 +52,7 @@ public class BlockedUserContextImpl implements BlockedUserContext {
                     principalId, principalId, position, Limit.of(PAGE_SIZE), Sort.by("id"));
 
             window.forEach(block -> {
-                String otherUserId = block.getBlocker().getId().equals(principalId)
+                Long otherUserId = block.getBlocker().getId().equals(principalId)
                         ? block.getBlocked().getId()
                         : block.getBlocker().getId();
                 ids.add(otherUserId);

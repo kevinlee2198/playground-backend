@@ -39,7 +39,7 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
 
     @NotNull
     @Column(name = "owner_entity_id")
-    private String ownerEntityId;
+    private Long ownerEntityId;
 
     @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
@@ -87,11 +87,11 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
         this.ownerType = ownerType;
     }
 
-    public String getOwnerEntityId() {
+    public Long getOwnerEntityId() {
         return ownerEntityId;
     }
 
-    public void setOwnerEntityId(String ownerEntityId) {
+    public void setOwnerEntityId(Long ownerEntityId) {
         this.ownerEntityId = ownerEntityId;
     }
 

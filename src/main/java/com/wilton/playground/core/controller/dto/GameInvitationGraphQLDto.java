@@ -6,8 +6,8 @@ import java.time.Instant;
 public record GameInvitationGraphQLDto(
         Long id,
         Long gameId,
-        String inviterId,
-        String inviteeId,
+        Long inviterId,
+        Long inviteeId,
         GameInvitationStatus status,
         Instant acceptedDate,
         Instant createdDate) {}

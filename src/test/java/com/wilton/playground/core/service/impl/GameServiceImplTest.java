@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
-import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -23,6 +22,7 @@ import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -45,7 +45,6 @@ import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -59,7 +58,6 @@ import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class GameServiceImplTest {
     private GameService gameService;
@@ -136,7 +134,7 @@ class GameServiceImplTest {
             QueryGameRequest request = new QueryGameRequest();
 
             Window<GameSearchResult> result =
-                    gameService.getGames(request, List.of(), subrange, createPrincipal("user1"), blockedUserContext);
+                    gameService.getGames(request, List.of(), subrange, TestConstants.principal(1L), blockedUserContext);
 
             assertTrue(result.getContent().isEmpty());
         }
@@ -152,7 +150,7 @@ class GameServiceImplTest {
             ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
             QueryGameRequest request = new QueryGameRequest();
 
-            gameService.getGames(request, List.of(), subrange, createPrincipal("user1"), blockedUserContext);
+            gameService.getGames(request, List.of(), subrange, TestConstants.principal(1L), blockedUserContext);
 
             verify(blockedUserContext, atLeastOnce()).getBlockedUserIds();
         }
@@ -169,9 +167,9 @@ class GameServiceImplTest {
             QueryGameRequest request = new QueryGameRequest();
             request.setMyGames(true);
 
-            gameService.getGames(request, List.of(), subrange, createPrincipal("user1"), blockedUserContext);
+            gameService.getGames(request, List.of(), subrange, TestConstants.principal(1L), blockedUserContext);
 
-            assertEquals("user1", request.getViewerUserId());
+            assertEquals(1L, request.getViewerUserId());
         }
 
         @Test
@@ -207,10 +205,10 @@ class GameServiceImplTest {
                 return g;
             });
             PlaygroundUser userRef = new PlaygroundUser();
-            userRef.setId("user1");
-            when(playgroundUserRepository.getReferenceById("user1")).thenReturn(userRef);
+            userRef.setId(1L);
+            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
 
-            Game result = gameService.createGame(request, createPrincipal("user1"));
+            Game result = gameService.createGame(request, TestConstants.principal(1L));
 
             assertEquals(GameVisibility.PROTECTED, result.getVisibility());
             assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
@@ -236,10 +234,10 @@ class GameServiceImplTest {
                 return g;
             });
             PlaygroundUser userRef = new PlaygroundUser();
-            userRef.setId("user1");
-            when(playgroundUserRepository.getReferenceById("user1")).thenReturn(userRef);
+            userRef.setId(1L);
+            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
 
-            Game result = gameService.createGame(request, createPrincipal("user1"));
+            Game result = gameService.createGame(request, TestConstants.principal(1L));
 
             assertEquals(savedLocation, result.getLocation());
             verify(locationService).saveLocation(location);
@@ -261,10 +259,10 @@ class GameServiceImplTest {
                 return g;
             });
             PlaygroundUser userRef = new PlaygroundUser();
-            userRef.setId("user1");
-            when(playgroundUserRepository.getReferenceById("user1")).thenReturn(userRef);
+            userRef.setId(1L);
+            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
 
-            gameService.createGame(request, createPrincipal("user1"));
+            gameService.createGame(request, TestConstants.principal(1L));
 
             verify(locationService, never()).saveLocation(any());
             ArgumentCaptor<GameMember> memberCaptor = ArgumentCaptor.forClass(GameMember.class);
@@ -279,7 +277,8 @@ class GameServiceImplTest {
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
             CreateGameRequest request = createGameRequest();
 
-            assertThrows(AccessDeniedException.class, () -> gameService.createGame(request, createPrincipal("user1")));
+            assertThrows(
+                    AccessDeniedException.class, () -> gameService.createGame(request, TestConstants.principal(1L)));
         }
     }
 
@@ -288,9 +287,9 @@ class GameServiceImplTest {
 
         @Test
         void updatesVisibility() {
-            Game game = createGame(1L, "organizer1");
+            Game game = createGame(1L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, "organizer1");
+            stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -303,16 +302,16 @@ class GameServiceImplTest {
             request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PROTECTED));
             request.setStatEntryMode(ArgumentValue.omitted());
 
-            Game result = gameService.updateGame(request, createPrincipal("organizer1"));
+            Game result = gameService.updateGame(request, TestConstants.principal(1L));
 
             assertEquals(GameVisibility.PROTECTED, result.getVisibility());
         }
 
         @Test
         void updatesStatEntryMode() {
-            Game game = createGame(1L, "organizer1");
+            Game game = createGame(1L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, "organizer1");
+            stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -325,16 +324,16 @@ class GameServiceImplTest {
             request.setVisibility(ArgumentValue.omitted());
             request.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.SELF_REPORT));
 
-            Game result = gameService.updateGame(request, createPrincipal("organizer1"));
+            Game result = gameService.updateGame(request, TestConstants.principal(1L));
 
             assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
         }
 
         @Test
         void authorizationCheck_passesGameOwnershipEnricher() {
-            Game game = createGame(1L, "organizer1");
+            Game game = createGame(1L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, "organizer1");
+            stubOwnershipResolve(1L, 1L);
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -349,7 +348,7 @@ class GameServiceImplTest {
 
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
 
-            gameService.updateGame(request, createPrincipal("user1"));
+            gameService.updateGame(request, TestConstants.principal(1L));
 
             // captor.getValue() returns the last captured call (the UPDATE check)
             assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_owner_id"));
@@ -358,14 +357,15 @@ class GameServiceImplTest {
 
         @Test
         void denied_throwsAccessDeniedException() {
-            Game game = createGame(1L, "organizer1");
+            Game game = createGame(1L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, "organizer1");
+            stubOwnershipResolve(1L, 1L);
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
 
-            assertThrows(AccessDeniedException.class, () -> gameService.updateGame(request, createPrincipal("user1")));
+            assertThrows(
+                    AccessDeniedException.class, () -> gameService.updateGame(request, TestConstants.principal(1L)));
         }
 
         @Test
@@ -375,15 +375,16 @@ class GameServiceImplTest {
             UpdateGameRequest request = createOmittedUpdateRequest(999L);
 
             assertThrows(
-                    ResourceNotFoundException.class, () -> gameService.updateGame(request, createPrincipal("user1")));
+                    ResourceNotFoundException.class,
+                    () -> gameService.updateGame(request, TestConstants.principal(1L)));
         }
 
         @Test
         void startDateAfterEndDate_throwsIllegalState() {
-            Game game = createGame(1L, "organizer1");
+            Game game = createGame(1L, 1L);
             game.setEndDate(Instant.parse("2025-01-01T00:00:00Z"));
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, "organizer1");
+            stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             UpdateGameRequest request = new UpdateGameRequest();
@@ -396,15 +397,15 @@ class GameServiceImplTest {
             request.setStatEntryMode(ArgumentValue.omitted());
 
             assertThrows(
-                    IllegalStateException.class, () -> gameService.updateGame(request, createPrincipal("organizer1")));
+                    IllegalStateException.class, () -> gameService.updateGame(request, TestConstants.principal(1L)));
         }
 
         @Test
         void endDateBeforeStartDate_throwsIllegalState() {
-            Game game = createGame(1L, "organizer1");
+            Game game = createGame(1L, 1L);
             game.setStartDate(Instant.parse("2025-06-01T00:00:00Z"));
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, "organizer1");
+            stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             UpdateGameRequest request = new UpdateGameRequest();
@@ -417,21 +418,21 @@ class GameServiceImplTest {
             request.setStatEntryMode(ArgumentValue.omitted());
 
             assertThrows(
-                    IllegalStateException.class, () -> gameService.updateGame(request, createPrincipal("organizer1")));
+                    IllegalStateException.class, () -> gameService.updateGame(request, TestConstants.principal(1L)));
         }
 
         @Test
         void visibilityOmitted_doesNotChangeVisibility() {
-            Game game = createGame(1L, "organizer1");
+            Game game = createGame(1L, 1L);
             game.setVisibility(GameVisibility.PUBLIC);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, "organizer1");
+            stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
 
-            Game result = gameService.updateGame(request, createPrincipal("organizer1"));
+            Game result = gameService.updateGame(request, TestConstants.principal(1L));
 
             assertEquals(GameVisibility.PUBLIC, result.getVisibility());
         }
@@ -442,12 +443,12 @@ class GameServiceImplTest {
 
         @Test
         void deletesGame() {
-            Game game = createGame(1L, "organizer1");
+            Game game = createGame(1L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, "organizer1");
+            stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
-            Optional<Game> result = gameService.deleteGame(1L, createPrincipal("organizer1"));
+            Optional<Game> result = gameService.deleteGame(1L, TestConstants.principal(1L));
 
             assertTrue(result.isPresent());
             verify(gameRepository).deleteById(1L);
@@ -455,9 +456,9 @@ class GameServiceImplTest {
 
         @Test
         void authorizationCheck_passesGameOwnershipEnricher() {
-            Game game = createGame(1L, "organizer1");
+            Game game = createGame(1L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, "organizer1");
+            stubOwnershipResolve(1L, 1L);
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -469,7 +470,7 @@ class GameServiceImplTest {
                         return Map.of(requested, true);
                     });
 
-            gameService.deleteGame(1L, createPrincipal("user1"));
+            gameService.deleteGame(1L, TestConstants.principal(1L));
 
             // captor.getValue() returns the last captured call (the DELETE check)
             assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_owner_id"));
@@ -478,38 +479,26 @@ class GameServiceImplTest {
 
         @Test
         void denied_throwsAccessDeniedException() {
-            Game game = createGame(1L, "organizer1");
+            Game game = createGame(1L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, "organizer1");
+            stubOwnershipResolve(1L, 1L);
             stubPermissionDenied(PlaygroundResourceAction.DELETE);
 
-            assertThrows(AccessDeniedException.class, () -> gameService.deleteGame(1L, createPrincipal("user1")));
+            assertThrows(AccessDeniedException.class, () -> gameService.deleteGame(1L, TestConstants.principal(1L)));
         }
 
         @Test
         void notFound_returnsEmptyOptional() {
             when(gameRepository.findById(999L)).thenReturn(Optional.empty());
 
-            Optional<Game> result = gameService.deleteGame(999L, createPrincipal("user1"));
+            Optional<Game> result = gameService.deleteGame(999L, TestConstants.principal(1L));
 
             assertTrue(result.isEmpty());
             verify(gameRepository, never()).deleteById(any());
         }
     }
 
-    private PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-user")),
-                Locale.US);
-    }
-
-    private Game createGame(Long id, String createdBy) {
+    private Game createGame(Long id, Long createdBy) {
         Game game = new Game();
         game.setId(id);
         game.setSportType(SportType.BASKETBALL);
@@ -543,7 +532,7 @@ class GameServiceImplTest {
         return request;
     }
 
-    private void stubOwnershipResolve(Long gameId, String ownerId) {
+    private void stubOwnershipResolve(Long gameId, Long ownerId) {
         when(gameOwnershipResolver.resolve(gameId))
                 .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of()));
     }

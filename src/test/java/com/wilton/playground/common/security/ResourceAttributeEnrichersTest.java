@@ -16,8 +16,7 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void gameOwnership_returnsMapWithGameOwnerIdAndEditorIdsKeys() {
-        ResourceAttributeEnricher enricher =
-                ResourceAttributeEnrichers.gameOwnership("owner-123", List.of("editor-1", "editor-2"));
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameOwnership(1L, List.of(2L, 3L));
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -30,7 +29,7 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void gameOwnership_emptyEditorIds_stillReturnsEditorIdsKey() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameOwnership("owner-123", List.of());
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameOwnership(1L, List.of());
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -41,7 +40,7 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void gameOwnership_enrichIsIdempotent() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameOwnership("owner-123", List.of("editor-1"));
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameOwnership(1L, List.of(2L));
 
         Map<String, PermissionAttribute> first = enricher.enrich();
         Map<String, PermissionAttribute> second = enricher.enrich();
@@ -52,7 +51,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void participantGameContext_returnsOwnerEditorVisibilityAndInviteeKeys() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.participantGameContext(
-                "owner-id", List.of("editor-1"), GameVisibility.PUBLIC, List.of("invitee-1"), List.of("invitee-2"));
+                1L, List.of(2L), GameVisibility.PUBLIC, List.of(3L), List.of(4L));
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -67,7 +66,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void individualParticipantContext_returnsAllKeysWhenUserIdPresent() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.individualParticipantContext(
-                "owner-id", List.of(), GameVisibility.PROTECTED, "user-p", List.of(), List.of(), "IN_PROGRESS");
+                1L, List.of(), GameVisibility.PROTECTED, 5L, List.of(), List.of(), "IN_PROGRESS");
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -84,7 +83,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void individualParticipantContext_omitsParticipantUserIdWhenNull() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.individualParticipantContext(
-                "owner-id", List.of(), GameVisibility.PUBLIC, null, List.of(), List.of(), "SCHEDULED");
+                1L, List.of(), GameVisibility.PUBLIC, null, List.of(), List.of(), "SCHEDULED");
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -100,13 +99,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void teamInstanceContext_returnsAllKeysWhenMemberIdsPresent() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamInstanceContext(
-                "owner-id",
-                List.of("editor-1"),
-                GameVisibility.PUBLIC,
-                List.of("user-a", "user-b"),
-                List.of(),
-                List.of(),
-                "COMPLETE");
+                1L, List.of(2L), GameVisibility.PUBLIC, List.of(10L, 11L), List.of(), List.of(), "COMPLETE");
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -123,7 +116,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void teamInstanceContext_omitsTeamMemberIdsWhenNull() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamInstanceContext(
-                "owner-id", List.of(), GameVisibility.PROTECTED, null, List.of(), List.of(), "FINALIZED");
+                1L, List.of(), GameVisibility.PROTECTED, null, List.of(), List.of(), "FINALIZED");
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -138,7 +131,7 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void gameParticipants_returnsMapWithGameParticipantIdsKey() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameParticipants(List.of("user-a", "user-b"));
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameParticipants(List.of(10L, 11L));
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -159,8 +152,7 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void gameContext_returnsOwnerEditorAndParticipantKeys() {
-        ResourceAttributeEnricher enricher =
-                ResourceAttributeEnrichers.gameContext("owner-id", List.of("editor-1"), List.of("user-a", "user-b"));
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameContext(1L, List.of(2L), List.of(10L, 11L));
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -172,8 +164,7 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void gameContext_enrichIsIdempotent() {
-        ResourceAttributeEnricher enricher =
-                ResourceAttributeEnrichers.gameContext("owner-id", List.of("editor-1"), List.of("user-a", "user-b"));
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameContext(1L, List.of(2L), List.of(10L, 11L));
 
         Map<String, PermissionAttribute> first = enricher.enrich();
         Map<String, PermissionAttribute> second = enricher.enrich();
@@ -183,7 +174,7 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void teamMembers_returnsMapWithTeamMemberIdsKey() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamMembers(List.of("user-x"));
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamMembers(List.of(10L));
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -204,8 +195,8 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void chatRoomMembership_returnsAllThreeChatRoomKeys() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.chatRoomMembership(
-                List.of("owner"), List.of("admin"), List.of("owner", "admin", "member"));
+        ResourceAttributeEnricher enricher =
+                ResourceAttributeEnrichers.chatRoomMembership(List.of(1L), List.of(2L), List.of(1L, 2L, 3L));
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -217,8 +208,8 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void chatRoomMembership_enrichIsIdempotent() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.chatRoomMembership(
-                List.of("owner"), List.of("admin"), List.of("owner", "admin", "member"));
+        ResourceAttributeEnricher enricher =
+                ResourceAttributeEnrichers.chatRoomMembership(List.of(1L), List.of(2L), List.of(1L, 2L, 3L));
 
         Map<String, PermissionAttribute> first = enricher.enrich();
         Map<String, PermissionAttribute> second = enricher.enrich();
@@ -228,11 +219,11 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void gameMemberList_ownerAndEditors_setsCorrectAttributes() {
-        record TestMember(String userId, GameRole role) {}
+        record TestMember(Long userId, GameRole role) {}
         List<TestMember> members = List.of(
-                new TestMember("owner-1", GameRole.OWNER),
-                new TestMember("editor-1", GameRole.EDITOR),
-                new TestMember("editor-2", GameRole.EDITOR));
+                new TestMember(1L, GameRole.OWNER),
+                new TestMember(2L, GameRole.EDITOR),
+                new TestMember(3L, GameRole.EDITOR));
 
         ResourceAttributeEnricher enricher =
                 ResourceAttributeEnrichers.gameMemberList(members, TestMember::userId, TestMember::role);
@@ -248,8 +239,8 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void gameMemberList_ownerOnly_returnsEmptyEditorIds() {
-        record TestMember(String userId, GameRole role) {}
-        List<TestMember> members = List.of(new TestMember("owner-1", GameRole.OWNER));
+        record TestMember(Long userId, GameRole role) {}
+        List<TestMember> members = List.of(new TestMember(1L, GameRole.OWNER));
 
         ResourceAttributeEnricher enricher =
                 ResourceAttributeEnrichers.gameMemberList(members, TestMember::userId, TestMember::role);
@@ -263,8 +254,8 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void gameMemberList_enrichIsIdempotent() {
-        record TestMember(String userId, GameRole role) {}
-        List<TestMember> members = List.of(new TestMember("owner-1", GameRole.OWNER));
+        record TestMember(Long userId, GameRole role) {}
+        List<TestMember> members = List.of(new TestMember(1L, GameRole.OWNER));
 
         ResourceAttributeEnricher enricher =
                 ResourceAttributeEnrichers.gameMemberList(members, TestMember::userId, TestMember::role);
@@ -277,9 +268,8 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void gameMemberList_noOwner_throwsIllegalStateException() {
-        record TestMember(String userId, GameRole role) {}
-        List<TestMember> members =
-                List.of(new TestMember("editor-1", GameRole.EDITOR), new TestMember("editor-2", GameRole.EDITOR));
+        record TestMember(Long userId, GameRole role) {}
+        List<TestMember> members = List.of(new TestMember(2L, GameRole.EDITOR), new TestMember(3L, GameRole.EDITOR));
 
         assertThrows(
                 IllegalStateException.class,
@@ -288,7 +278,7 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void subjectUser_returnsMapWithSubjectUserIdKey() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.subjectUser("user-456");
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.subjectUser(456L);
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -299,7 +289,7 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void messageAuthor_returnsMapWithMessageAuthorIdKey() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.messageAuthor("user-789");
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.messageAuthor(789L);
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -310,7 +300,7 @@ class ResourceAttributeEnrichersTest {
 
     @Test
     void messageAuthor_enrichIsIdempotent() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.messageAuthor("user-789");
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.messageAuthor(789L);
 
         Map<String, PermissionAttribute> first = enricher.enrich();
         Map<String, PermissionAttribute> second = enricher.enrich();

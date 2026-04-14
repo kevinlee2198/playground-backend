@@ -30,10 +30,10 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String sendInvitation(HttpGraphQlTester tester, String gameId, String userId) {
+    private String sendInvitation(HttpGraphQlTester tester, String gameId, Long userId) {
         return tester.document("""
                         mutation {
-                          sendGameInvitation(input: { gameId: %s, userId: "%s" }) {
+                          sendGameInvitation(input: { gameId: %s, userId: %d }) {
                             ... on SendGameInvitationResponse {
                               invitation { id }
                             }
@@ -135,21 +135,22 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class SendInvitation {
 
-        private static final String OWNER_ID = "inv-send-owner";
-        private static final String INVITEE_ID = "inv-send-invitee";
+        private static final String OWNER_SUB = "inv-send-owner";
+        private static final String INVITEE_SUB = "inv-send-invitee";
 
         @Test
         void ownerSendsInvitation_returnsPendingInvitation() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
 
             ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: "%s" }) {
+                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
                                 __typename
                                 ... on SendGameInvitationResponse {
                                   invitation {
@@ -160,7 +161,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId, INVITEE_ID))
+                            """.formatted(gameId, inviteeId))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)
@@ -170,19 +171,19 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("PENDING")
                     .path("sendGameInvitation.invitation.invitee.id")
                     .entity(String.class)
-                    .isEqualTo(INVITEE_ID);
+                    .isEqualTo(String.valueOf(inviteeId));
         }
 
         @Test
         void sendInvitationToNonExistentUser_returnsUserNotFoundError() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-nf");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-nf");
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
 
             ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: "user-does-not-exist" }) {
+                              sendGameInvitation(input: { gameId: %s, userId: 999999 }) {
                                 __typename
                                 ... on UserNotFoundError {
                                   message
@@ -198,9 +199,10 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void sendInvitationToCompleteGame_returnsGameCompleteError() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-cmp");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-cmp");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-cmp");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-cmp");
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
             completeGame(ownerTester, gameId);
@@ -208,14 +210,14 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
             ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: "%s" }) {
+                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
                                 __typename
                                 ... on GameCompleteError {
                                   message
                                 }
                               }
                             }
-                            """.formatted(gameId, INVITEE_ID + "-cmp"))
+                            """.formatted(gameId, inviteeId))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)
@@ -224,9 +226,10 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void sendInvitationToFinalizedGame_returnsGameCompleteError() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-fin");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-fin");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-fin");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-fin");
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
             completeGame(ownerTester, gameId);
@@ -235,14 +238,14 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
             ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: "%s" }) {
+                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
                                 __typename
                                 ... on GameCompleteError {
                                   message
                                 }
                               }
                             }
-                            """.formatted(gameId, INVITEE_ID + "-fin"))
+                            """.formatted(gameId, inviteeId))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)
@@ -251,24 +254,25 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void sendDuplicateInvitation_returnsAlreadyInvitedError() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-dup");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-dup");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-dup");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-dup");
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            sendInvitation(ownerTester, gameId, INVITEE_ID + "-dup");
+            sendInvitation(ownerTester, gameId, inviteeId);
 
             ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: "%s" }) {
+                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
                                 __typename
                                 ... on AlreadyInvitedError {
                                   message
                                 }
                               }
                             }
-                            """.formatted(gameId, INVITEE_ID + "-dup"))
+                            """.formatted(gameId, inviteeId))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)
@@ -283,17 +287,18 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class AcceptInvitation {
 
-        private static final String OWNER_ID = "inv-accept-owner";
-        private static final String INVITEE_ID = "inv-accept-invitee";
+        private static final String OWNER_SUB = "inv-accept-owner";
+        private static final String INVITEE_SUB = "inv-accept-invitee";
 
         @Test
         void inviteeAcceptsInvitation_statusChangesToAccepted() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, INVITEE_ID);
+            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
 
             inviteeTester
                     .document("""
@@ -320,12 +325,13 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void acceptNonPendingInvitation_returnsInvalidInvitationStatusError() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-np");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-np");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-np");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-np");
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, INVITEE_ID + "-np");
+            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
 
             // Cancel the invitation so it is no longer PENDING
             cancelInvitation(ownerTester, invitationId);
@@ -355,17 +361,18 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class DeclineInvitation {
 
-        private static final String OWNER_ID = "inv-decline-owner";
-        private static final String INVITEE_ID = "inv-decline-invitee";
+        private static final String OWNER_SUB = "inv-decline-owner";
+        private static final String INVITEE_SUB = "inv-decline-invitee";
 
         @Test
         void inviteeDeclines_invitationIsDeleted() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, INVITEE_ID);
+            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
 
             declineInvitation(inviteeTester, invitationId);
 
@@ -389,12 +396,13 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void canReInviteAfterDecline_newInvitationCreated() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-ri");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-ri");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-ri");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-ri");
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String firstInvitationId = sendInvitation(ownerTester, gameId, INVITEE_ID + "-ri");
+            String firstInvitationId = sendInvitation(ownerTester, gameId, inviteeId);
 
             declineInvitation(inviteeTester, firstInvitationId);
 
@@ -402,7 +410,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
             ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: "%s" }) {
+                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
                                 __typename
                                 ... on SendGameInvitationResponse {
                                   invitation {
@@ -412,7 +420,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId, INVITEE_ID + "-ri"))
+                            """.formatted(gameId, inviteeId))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)
@@ -430,17 +438,18 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class CancelInvitation {
 
-        private static final String OWNER_ID = "inv-cancel-owner";
-        private static final String INVITEE_ID = "inv-cancel-invitee";
+        private static final String OWNER_SUB = "inv-cancel-owner";
+        private static final String INVITEE_SUB = "inv-cancel-invitee";
 
         @Test
         void ownerCancels_statusChangesToCancelled() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, INVITEE_ID);
+            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
 
             ownerTester
                     .document("""
@@ -467,25 +476,26 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void canReInviteAfterCancel_existingRecordReusedWithPendingStatus() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-ri");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-ri");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-ri");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-ri");
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String firstInvitationId = sendInvitation(ownerTester, gameId, INVITEE_ID + "-ri");
+            String firstInvitationId = sendInvitation(ownerTester, gameId, inviteeId);
             cancelInvitation(ownerTester, firstInvitationId);
 
             // Re-invite — must succeed and return PENDING
             String secondInvitationId = ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: "%s" }) {
+                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
                                 ... on SendGameInvitationResponse {
                                   invitation { id status }
                                 }
                               }
                             }
-                            """.formatted(gameId, INVITEE_ID + "-ri"))
+                            """.formatted(gameId, inviteeId))
                     .execute()
                     .path("sendGameInvitation.invitation.id")
                     .entity(String.class)
@@ -520,14 +530,14 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class PrivateGameVisibility {
 
-        private static final String OWNER_ID = "inv-priv-owner";
-        private static final String UNINVITED_ID = "inv-priv-uninvited";
-        private static final String INVITEE_ID = "inv-priv-invitee";
+        private static final String OWNER_SUB = "inv-priv-owner";
+        private static final String UNINVITED_SUB = "inv-priv-uninvited";
+        private static final String INVITEE_SUB = "inv-priv-invitee";
 
         @Test
         void uninvitedUserCannotSeePrivateGame() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester uninvitedTester = authenticatedTester(UNINVITED_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester uninvitedTester = authenticatedTester(UNINVITED_SUB);
             provisionUser(uninvitedTester);
 
             String gameId = createPrivateGame(ownerTester);
@@ -550,12 +560,13 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void invitedUserWithPendingInvitationCanSeePrivateGame() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-p");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-p");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-p");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-p");
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createPrivateGame(ownerTester);
-            sendInvitation(ownerTester, gameId, INVITEE_ID + "-p");
+            sendInvitation(ownerTester, gameId, inviteeId);
 
             inviteeTester
                     .document("""
@@ -577,12 +588,13 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void invitedUserWithAcceptedInvitationCanSelfJoinPrivateGame() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-a");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-a");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-a");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-a");
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createPrivateGame(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, INVITEE_ID + "-a");
+            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
             acceptInvitation(inviteeTester, invitationId);
 
             // Get the invitee's player ID
@@ -619,17 +631,18 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class SearchFilters {
 
-        private static final String OWNER_ID = "inv-filter-owner";
-        private static final String INVITEE_ID = "inv-filter-invitee";
+        private static final String OWNER_SUB = "inv-filter-owner";
+        private static final String INVITEE_SUB = "inv-filter-invitee";
 
         @Test
         void invitedToMe_returnsOnlyGamesWithPendingInvitations() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            sendInvitation(ownerTester, gameId, INVITEE_ID);
+            sendInvitation(ownerTester, gameId, inviteeId);
 
             inviteeTester
                     .document("""
@@ -652,13 +665,14 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void myGames_returnsGamesWhereViewerIsParticipantManagerOrInvitee() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-mg");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-mg");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-mg");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-mg");
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             // Create a game and invite the invitee
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            sendInvitation(ownerTester, gameId, INVITEE_ID + "-mg");
+            sendInvitation(ownerTester, gameId, inviteeId);
 
             // Invitee sees the game via myGames filter (pending invitation)
             inviteeTester
@@ -707,17 +721,19 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class InvitationNotification {
 
-        private static final String OWNER_ID = "inv-notif-owner";
-        private static final String INVITEE_ID = "inv-notif-invitee";
+        private static final String OWNER_SUB = "inv-notif-owner";
+        private static final String INVITEE_SUB = "inv-notif-invitee";
 
         @Test
         void sendingInvitation_createsGameInvitationReceivedNotificationForInvitee() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
             provisionUser(inviteeTester);
+            Long ownerId = getCurrentUserId(ownerTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            sendInvitation(ownerTester, gameId, INVITEE_ID);
+            sendInvitation(ownerTester, gameId, inviteeId);
 
             awaitNotificationCount(inviteeTester, 1);
 
@@ -750,7 +766,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(false)
                     .path("notifications.edges[0].node.inviter.id")
                     .entity(String.class)
-                    .isEqualTo(OWNER_ID)
+                    .isEqualTo(String.valueOf(ownerId))
                     .path("notifications.edges[0].node.game.id")
                     .entity(String.class)
                     .isEqualTo(gameId);
@@ -764,17 +780,18 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class ViewerInvitation {
 
-        private static final String OWNER_ID = "inv-viewer-inv-owner";
-        private static final String INVITEE_ID = "inv-viewer-inv-invitee";
+        private static final String OWNER_SUB = "inv-viewer-inv-owner";
+        private static final String INVITEE_SUB = "inv-viewer-inv-invitee";
 
         @Test
         void viewerInvitation_returnsViewersInvitationWhenQueryingGame() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
             provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, INVITEE_ID);
+            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
 
             inviteeTester
                     .document("""
@@ -797,13 +814,13 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("PENDING")
                     .path("game.viewerInvitation.invitee.id")
                     .entity(String.class)
-                    .isEqualTo(INVITEE_ID);
+                    .isEqualTo(String.valueOf(inviteeId));
         }
 
         @Test
         void viewerInvitation_returnsNullWhenNoInvitation() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-n");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_ID + "-n");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-n");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-n");
             provisionUser(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
@@ -831,14 +848,15 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class BlockedUser {
 
-        private static final String OWNER_ID = "inv-blocked-owner";
-        private static final String BLOCKED_ID = "inv-blocked-user";
+        private static final String OWNER_SUB = "inv-blocked-owner";
+        private static final String BLOCKED_SUB = "inv-blocked-user";
 
         @Test
         void cannotInviteBlockedUser_returnsUserBlockedError() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester blockedTester = authenticatedTester(BLOCKED_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester blockedTester = authenticatedTester(BLOCKED_SUB);
             provisionUser(blockedTester);
+            Long blockedId = getCurrentUserId(blockedTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
 
@@ -846,30 +864,30 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
             ownerTester
                     .document("""
                             mutation {
-                              blockUser(input: { userId: "%s" }) {
+                              blockUser(input: { userId: %d }) {
                                 ... on BlockUserResponse {
                                   userId
                                 }
                               }
                             }
-                            """.formatted(BLOCKED_ID))
+                            """.formatted(blockedId))
                     .execute()
                     .path("blockUser.userId")
                     .entity(String.class)
-                    .isEqualTo(BLOCKED_ID);
+                    .isEqualTo(String.valueOf(blockedId));
 
             // Attempt to invite the blocked user
             ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: "%s" }) {
+                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
                                 __typename
                                 ... on UserBlockedError {
                                   message
                                 }
                               }
                             }
-                            """.formatted(gameId, BLOCKED_ID))
+                            """.formatted(gameId, blockedId))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)

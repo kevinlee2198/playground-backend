@@ -16,7 +16,7 @@ public class BulkFollowPublisherImpl implements BulkFollowPublisher {
     }
 
     @Override
-    public void acceptAllFollowRequests(String userId) {
+    public void acceptAllFollowRequests(Long userId) {
         applicationEventPublisher.publishEvent(new AcceptAllFollowRequestsEvent(userId));
     }
 }

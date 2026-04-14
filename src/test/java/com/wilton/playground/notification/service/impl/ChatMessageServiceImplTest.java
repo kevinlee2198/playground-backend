@@ -12,12 +12,12 @@ import static org.mockito.Mockito.when;
 import com.google.protobuf.Value;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
-import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.ChatRoomRole;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
@@ -39,7 +39,6 @@ import dev.cerbos.sdk.PlanResourcesResult;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -54,7 +53,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class ChatMessageServiceImplTest {
 
@@ -114,16 +112,16 @@ class ChatMessageServiceImplTest {
         @Test
         void memberSendsMessage_succeeds() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
-            ChatRoomMember senderMember = createMember(30L, "sender-user", ChatRoomRole.MEMBER);
-            TextChatMessage savedMsg = createTextMessage(100L, "sender-user", chatRoom);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            TextChatMessage savedMsg = createTextMessage(100L, 30L, chatRoom);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, senderMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(chatMessageRepository.save(any(TextChatMessage.class))).thenReturn(savedMsg);
-            when(playgroundUserRepository.getReferenceById("sender-user")).thenReturn(createUser("sender-user"));
+            when(playgroundUserRepository.getReferenceById(30L)).thenReturn(createUser(30L));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
             when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
@@ -131,13 +129,13 @@ class ChatMessageServiceImplTest {
             request.setChatRoomId(1L);
             request.setMessage("Hello!");
 
-            assertNotNull(chatMessageService.sendChatMessage(request, createPrincipal("sender-user")));
+            assertNotNull(chatMessageService.sendChatMessage(request, TestConstants.principal(30L)));
         }
 
         @Test
         void nonMemberTriesToSend_throwsAccessDeniedException() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
@@ -150,7 +148,7 @@ class ChatMessageServiceImplTest {
 
             assertThrows(
                     AccessDeniedException.class,
-                    () -> chatMessageService.sendChatMessage(request, createPrincipal("non-member")));
+                    () -> chatMessageService.sendChatMessage(request, TestConstants.principal(99L)));
 
             verify(chatMessageRepository, never()).save(any());
         }
@@ -166,9 +164,9 @@ class ChatMessageServiceImplTest {
         @Test
         void senderUpdatesOwnMessage_succeeds() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
-            ChatRoomMember senderMember = createMember(30L, "sender-user", ChatRoomRole.MEMBER);
-            TextChatMessage msg = createTextMessage(100L, "sender-user", chatRoom);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
             when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
@@ -181,16 +179,16 @@ class ChatMessageServiceImplTest {
             request.setId(100L);
             request.setMessage("Updated content");
 
-            assertNotNull(chatMessageService.updateChatMessage(request, createPrincipal("sender-user")));
+            assertNotNull(chatMessageService.updateChatMessage(request, TestConstants.principal(30L)));
         }
 
         @Test
         void otherMemberTriesToUpdateMessage_throwsAccessDeniedException() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
-            ChatRoomMember senderMember = createMember(30L, "sender-user", ChatRoomRole.MEMBER);
-            ChatRoomMember otherMember = createMember(31L, "other-user", ChatRoomRole.MEMBER);
-            TextChatMessage msg = createTextMessage(100L, "sender-user", chatRoom);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            ChatRoomMember otherMember = createMember(31L, 31L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
             when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
@@ -204,7 +202,7 @@ class ChatMessageServiceImplTest {
 
             assertThrows(
                     AccessDeniedException.class,
-                    () -> chatMessageService.updateChatMessage(request, createPrincipal("other-user")));
+                    () -> chatMessageService.updateChatMessage(request, TestConstants.principal(31L)));
 
             verify(chatMessageRepository, never()).save(any());
         }
@@ -220,9 +218,9 @@ class ChatMessageServiceImplTest {
         @Test
         void senderDeletesOwnMessage_succeeds() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
-            ChatRoomMember senderMember = createMember(30L, "sender-user", ChatRoomRole.MEMBER);
-            TextChatMessage msg = createTextMessage(100L, "sender-user", chatRoom);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
             when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
@@ -231,15 +229,15 @@ class ChatMessageServiceImplTest {
             when(chatMessageRepository.save(msg)).thenReturn(msg);
             when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
-            assertNotNull(chatMessageService.deleteMessage(100L, createPrincipal("sender-user")));
+            assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(30L)));
         }
 
         @Test
         void ownerDeletesMemberMessage_succeeds() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
-            ChatRoomMember senderMember = createMember(30L, "sender-user", ChatRoomRole.MEMBER);
-            TextChatMessage msg = createTextMessage(100L, "sender-user", chatRoom);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
             when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
@@ -248,16 +246,16 @@ class ChatMessageServiceImplTest {
             when(chatMessageRepository.save(msg)).thenReturn(msg);
             when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
-            assertNotNull(chatMessageService.deleteMessage(100L, createPrincipal("owner-user")));
+            assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(10L)));
         }
 
         @Test
         void adminDeletesMemberMessage_succeeds() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
-            ChatRoomMember adminMember = createMember(20L, "admin-user", ChatRoomRole.ADMIN);
-            ChatRoomMember senderMember = createMember(30L, "sender-user", ChatRoomRole.MEMBER);
-            TextChatMessage msg = createTextMessage(100L, "sender-user", chatRoom);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
+            ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
             when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
@@ -267,16 +265,16 @@ class ChatMessageServiceImplTest {
             when(chatMessageRepository.save(msg)).thenReturn(msg);
             when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
-            assertNotNull(chatMessageService.deleteMessage(100L, createPrincipal("admin-user")));
+            assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(20L)));
         }
 
         @Test
         void memberTriesToDeleteAnotherMembersMessage_throwsAccessDeniedException() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
-            ChatRoomMember senderMember = createMember(30L, "sender-user", ChatRoomRole.MEMBER);
-            ChatRoomMember otherMember = createMember(31L, "other-user", ChatRoomRole.MEMBER);
-            TextChatMessage msg = createTextMessage(100L, "sender-user", chatRoom);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            ChatRoomMember otherMember = createMember(31L, 31L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
             when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
@@ -286,7 +284,7 @@ class ChatMessageServiceImplTest {
 
             assertThrows(
                     AccessDeniedException.class,
-                    () -> chatMessageService.deleteMessage(100L, createPrincipal("other-user")));
+                    () -> chatMessageService.deleteMessage(100L, TestConstants.principal(31L)));
 
             verify(chatMessageRepository, never()).save(any());
         }
@@ -294,9 +292,9 @@ class ChatMessageServiceImplTest {
         @Test
         void adminDeletesOwnerMessage_succeeds() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
-            ChatRoomMember adminMember = createMember(20L, "admin-user", ChatRoomRole.ADMIN);
-            TextChatMessage msg = createTextMessage(100L, "owner-user", chatRoom);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
+            ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
+            TextChatMessage msg = createTextMessage(100L, 10L, chatRoom);
 
             when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
@@ -305,7 +303,7 @@ class ChatMessageServiceImplTest {
             when(chatMessageRepository.save(msg)).thenReturn(msg);
             when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
-            assertNotNull(chatMessageService.deleteMessage(100L, createPrincipal("admin-user")));
+            assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(20L)));
         }
     }
 
@@ -319,8 +317,8 @@ class ChatMessageServiceImplTest {
         @Test
         void roomMemberReadsMessages_succeeds() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
-            ChatRoomMember readerMember = createMember(30L, "reader-user", ChatRoomRole.MEMBER);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
+            ChatRoomMember readerMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
             Window<com.wilton.playground.notification.domain.ChatMessage> window =
                     Window.from(List.of(), i -> ScrollPosition.offset(), false);
 
@@ -335,13 +333,13 @@ class ChatMessageServiceImplTest {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
 
-            assertNotNull(chatMessageService.getMessages(1L, scrollable, createPrincipal("reader-user")));
+            assertNotNull(chatMessageService.getMessages(1L, scrollable, TestConstants.principal(30L)));
         }
 
         @Test
         void nonMemberTriesToRead_throwsAccessDeniedException() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, "owner-user", ChatRoomRole.OWNER);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
@@ -353,7 +351,7 @@ class ChatMessageServiceImplTest {
 
             assertThrows(
                     AccessDeniedException.class,
-                    () -> chatMessageService.getMessages(1L, scrollable, createPrincipal("non-member")));
+                    () -> chatMessageService.getMessages(1L, scrollable, TestConstants.principal(99L)));
         }
     }
 
@@ -373,7 +371,7 @@ class ChatMessageServiceImplTest {
             when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            TextChatMessage msg = createTextMessage(100L, "sender-user", chatRoom);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
             Window<ChatMessage> expectedWindow = Window.from(List.of(msg), i -> ScrollPosition.offset(), false);
             when(chatMessageRepository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
 
@@ -381,7 +379,7 @@ class ChatMessageServiceImplTest {
                     new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
 
             Window<ChatMessage> result = chatMessageService.getChatMessages(
-                    Set.of(100L), scrollable, createPrincipal("user1"), blockedUserContext);
+                    Set.of(100L), scrollable, TestConstants.principal(1L), blockedUserContext);
 
             assertNotNull(result);
             assertTrue(result.getContent().size() == 1);
@@ -401,7 +399,7 @@ class ChatMessageServiceImplTest {
                     new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
 
             Window<ChatMessage> result = chatMessageService.getChatMessages(
-                    Set.of(100L), scrollable, createPrincipal("user1"), blockedUserContext);
+                    Set.of(100L), scrollable, TestConstants.principal(1L), blockedUserContext);
 
             assertTrue(result.getContent().isEmpty());
             verify(chatMessageRepository, never()).findBy(any(Specification.class), any());
@@ -440,7 +438,8 @@ class ChatMessageServiceImplTest {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
 
-            chatMessageService.getChatMessages(Set.of(100L), scrollable, createPrincipal("user1"), blockedUserContext);
+            chatMessageService.getChatMessages(
+                    Set.of(100L), scrollable, TestConstants.principal(1L), blockedUserContext);
 
             verify(chatMessageRepository).findBy(any(Specification.class), any());
         }
@@ -450,18 +449,6 @@ class ChatMessageServiceImplTest {
     // Helper methods
     // -------------------------------------------------------------------------
 
-    private PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-user")),
-                Locale.US);
-    }
-
     private GroupChatRoom createGroupChatRoom(Long id) {
         GroupChatRoom chatRoom = new GroupChatRoom();
         chatRoom.setId(id);
@@ -469,7 +456,7 @@ class ChatMessageServiceImplTest {
         return chatRoom;
     }
 
-    private ChatRoomMember createMember(Long id, String userId, ChatRoomRole role) {
+    private ChatRoomMember createMember(Long id, Long userId, ChatRoomRole role) {
         PlaygroundUser user = createUser(userId);
         ChatRoomMember member = new ChatRoomMember();
         member.setId(id);
@@ -478,13 +465,13 @@ class ChatMessageServiceImplTest {
         return member;
     }
 
-    private PlaygroundUser createUser(String userId) {
+    private PlaygroundUser createUser(Long userId) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(userId);
         return user;
     }
 
-    private TextChatMessage createTextMessage(Long id, String createdBy, ChatRoom chatRoom) {
+    private TextChatMessage createTextMessage(Long id, Long createdBy, ChatRoom chatRoom) {
         TextChatMessage msg = new TextChatMessage();
         msg.setId(id);
         msg.setCreatedBy(createdBy);

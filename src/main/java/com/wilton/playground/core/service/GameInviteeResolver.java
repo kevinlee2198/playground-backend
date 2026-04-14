@@ -12,7 +12,7 @@ public class GameInviteeResolver {
 
     private final GameInvitationRepository gameInvitationRepository;
 
-    public record GameInvitees(List<String> pendingInviteeIds, List<String> acceptedInviteeIds) {}
+    public record GameInvitees(List<Long> pendingInviteeIds, List<Long> acceptedInviteeIds) {}
 
     @Autowired
     public GameInviteeResolver(GameInvitationRepository gameInvitationRepository) {
@@ -21,9 +21,9 @@ public class GameInviteeResolver {
 
     @Transactional(readOnly = true)
     public GameInvitees resolve(Long gameId) {
-        List<String> pending =
+        List<Long> pending =
                 gameInvitationRepository.findInviteeIdsByGameIdAndStatus(gameId, GameInvitationStatus.PENDING);
-        List<String> accepted =
+        List<Long> accepted =
                 gameInvitationRepository.findInviteeIdsByGameIdAndStatus(gameId, GameInvitationStatus.ACCEPTED);
         return new GameInvitees(pending, accepted);
     }

@@ -3,13 +3,13 @@ package com.wilton.playground.notification.controller.dto;
 import java.util.Set;
 
 public class DirectMessageChatRoomGraphQLDto extends ChatRoomGraphQLDto {
-    private Set<String> memberUserIds;
+    private Set<Long> memberUserIds;
 
-    public Set<String> getMemberUserIds() {
+    public Set<Long> getMemberUserIds() {
         return memberUserIds;
     }
 
-    public void setMemberUserIds(Set<String> memberUserIds) {
+    public void setMemberUserIds(Set<Long> memberUserIds) {
         this.memberUserIds = memberUserIds;
     }
 }

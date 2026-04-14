@@ -184,7 +184,7 @@ public class GameMediaServiceImpl implements GameMediaService {
         Game game = findGameOrThrow(request.gameId());
         validateGameStatusForLivestream(game);
 
-        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
         var ownership = gameOwnershipResolver.resolve(game.getId());
 
         canUserPerformActionStrict(
@@ -272,7 +272,7 @@ public class GameMediaServiceImpl implements GameMediaService {
 
     @Override
     @Transactional
-    public void endLivestreamByUserAndGame(String userId, Long gameId) {
+    public void endLivestreamByUserAndGame(Long userId, Long gameId) {
         gameMediaRepository
                 .findByAddedBy_IdAndGame_IdAndType(userId, gameId, MediaType.LIVESTREAM)
                 .ifPresent(gameMedia -> {
@@ -324,7 +324,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     private void authorizeGameMediaAction(
             GameMedia gameMedia, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
         Game game = gameMedia.getGame();
-        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
         var ownership = gameOwnershipResolver.resolve(game.getId());
 
         canUserPerformActionStrict(
@@ -363,7 +363,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     }
 
     private void authorizeCreateAction(Game game, PlaygroundPrincipal principal) {
-        Set<String> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
         var ownership = gameOwnershipResolver.resolve(game.getId());
 
         canUserPerformActionStrict(

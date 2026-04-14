@@ -35,7 +35,7 @@ class NotificationPublisherImplTest {
         void publishesSingleRequestAsEvent() {
             CreateNotificationRequest request = CreateNotificationRequest.builder()
                     .template(NotificationTemplate.GAME_STARTED)
-                    .recipientId("user-1")
+                    .recipientId(1L)
                     .tokenMap(Map.of("gameId", 42L))
                     .build();
 
@@ -46,7 +46,7 @@ class NotificationPublisherImplTest {
             verify(applicationEventPublisher).publishEvent(captor.capture());
             CreateNotificationApplicationEvent event = captor.getValue();
             assertThat(event.requests()).hasSize(1);
-            assertThat(event.requests().get(0).getRecipientId()).isEqualTo("user-1");
+            assertThat(event.requests().get(0).getRecipientId()).isEqualTo(1L);
         }
     }
 
@@ -57,12 +57,12 @@ class NotificationPublisherImplTest {
             List<CreateNotificationRequest> requests = List.of(
                     CreateNotificationRequest.builder()
                             .template(NotificationTemplate.GAME_STARTED)
-                            .recipientId("user-1")
+                            .recipientId(1L)
                             .tokenMap(Map.of("gameId", 1L))
                             .build(),
                     CreateNotificationRequest.builder()
                             .template(NotificationTemplate.GAME_STARTED)
-                            .recipientId("user-2")
+                            .recipientId(2L)
                             .tokenMap(Map.of("gameId", 1L))
                             .build());
 

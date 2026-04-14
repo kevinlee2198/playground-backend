@@ -5,7 +5,7 @@ import java.util.Map;
 
 public class CreateNotificationRequest {
     private NotificationTemplate template;
-    private String recipientId;
+    private Long recipientId;
     private Map<String, Object> tokenMap;
 
     private CreateNotificationRequest(Builder builder) {
@@ -18,7 +18,7 @@ public class CreateNotificationRequest {
         return template;
     }
 
-    public String getRecipientId() {
+    public Long getRecipientId() {
         return recipientId;
     }
 
@@ -32,7 +32,7 @@ public class CreateNotificationRequest {
 
     public static class Builder {
         private NotificationTemplate template;
-        private String recipientId;
+        private Long recipientId;
         private Map<String, Object> tokenMap;
 
         public Builder template(NotificationTemplate template) {
@@ -40,7 +40,7 @@ public class CreateNotificationRequest {
             return this;
         }
 
-        public Builder recipientId(String recipientId) {
+        public Builder recipientId(Long recipientId) {
             this.recipientId = recipientId;
             return this;
         }

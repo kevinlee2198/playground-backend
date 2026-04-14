@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlayerService;
@@ -45,7 +46,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void basketballStats_returnsPaginatedResults() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         BasketballStats stats = new BasketballStats();
@@ -112,7 +113,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void saveBasketballStats_returnsResponse() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
 
         BasketballStats stats = new BasketballStats();
@@ -174,7 +175,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void saveBasketballStats_returnsGameNotFoundError() {
-        var principal = createPrincipal("user-3");
+        var principal = TestConstants.principal(3L);
         setAuthentication(principal);
 
         when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
@@ -211,7 +212,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void saveBasketballStatsBulk_returnsResponse() {
-        var principal = createPrincipal("user-4");
+        var principal = TestConstants.principal(4L);
         setAuthentication(principal);
 
         BasketballStats stats1 = new BasketballStats();
@@ -280,7 +281,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void saveBasketballStatsBulk_returnsGameNotFoundError() {
-        var principal = createPrincipal("user-5");
+        var principal = TestConstants.principal(5L);
         setAuthentication(principal);
 
         BasketballStatsSaveRequest saveRequest =

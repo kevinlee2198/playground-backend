@@ -11,6 +11,7 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
@@ -77,7 +78,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void participants_returnsTeamInstances() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -147,7 +148,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void participants_returnsIndividualParticipants() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -213,7 +214,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void addGameParticipant_team_returnsResponse() {
-        var principal = createPrincipal("user-3");
+        var principal = TestConstants.principal(3L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -271,7 +272,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void addGameParticipant_individual_returnsResponse() {
-        var principal = createPrincipal("user-4");
+        var principal = TestConstants.principal(4L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -325,7 +326,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void addGameParticipant_returnsGameNotFoundError() {
-        var principal = createPrincipal("user-5");
+        var principal = TestConstants.principal(5L);
         setAuthentication(principal);
 
         when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
@@ -359,7 +360,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void addGameParticipants_returnsResponse() {
-        var principal = createPrincipal("user-6");
+        var principal = TestConstants.principal(6L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -440,7 +441,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void updateGameParticipant_returnsResponse() {
-        var principal = createPrincipal("user-7");
+        var principal = TestConstants.principal(7L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -498,7 +499,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void removeGameParticipant_returnsResponse() {
-        var principal = createPrincipal("user-8");
+        var principal = TestConstants.principal(8L);
         setAuthentication(principal);
 
         TeamInstance teamInstance = new TeamInstance();
@@ -528,7 +529,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void addPlayerToTeamInstance_returnsResponse() {
-        var principal = createPrincipal("user-9");
+        var principal = TestConstants.principal(9L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -582,7 +583,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void addPlayerToTeamInstance_returnsTeamInstanceNotFoundError() {
-        var principal = createPrincipal("user-10");
+        var principal = TestConstants.principal(10L);
         setAuthentication(principal);
 
         when(gameParticipantService.addPlayerToTeamInstance(eq(99L), anyLong(), eq(principal)))
@@ -614,7 +615,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void removePlayerFromTeamInstance_returnsResponse() {
-        var principal = createPrincipal("user-11");
+        var principal = TestConstants.principal(11L);
         setAuthentication(principal);
 
         Game game = new Game();

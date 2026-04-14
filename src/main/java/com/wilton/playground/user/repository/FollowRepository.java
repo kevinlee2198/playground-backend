@@ -15,37 +15,37 @@ import org.springframework.data.repository.query.Param;
 
 public interface FollowRepository extends JpaRepository<Follow, Long> {
 
-    Optional<Follow> findByFollowerIdAndFollowingId(String followerId, String followingId);
+    Optional<Follow> findByFollowerIdAndFollowingId(Long followerId, Long followingId);
 
-    boolean existsByFollowerIdAndFollowingId(String followerId, String followingId);
+    boolean existsByFollowerIdAndFollowingId(Long followerId, Long followingId);
 
     // Followers of a user (paginated)
-    Window<Follow> findByFollowingId(String followingId, ScrollPosition position, Limit limit, Sort sort);
+    Window<Follow> findByFollowingId(Long followingId, ScrollPosition position, Limit limit, Sort sort);
 
     // Users that a user follows (paginated)
-    Window<Follow> findByFollowerId(String followerId, ScrollPosition position, Limit limit, Sort sort);
+    Window<Follow> findByFollowerId(Long followerId, ScrollPosition position, Limit limit, Sort sort);
 
-    long countByFollowingId(String followingId);
+    long countByFollowingId(Long followingId);
 
-    long countByFollowerId(String followerId);
+    long countByFollowerId(Long followerId);
 
     // Batch count followers for multiple users — aggregation requires @Query
     @Query("SELECT f.following.id, COUNT(f) FROM Follow f WHERE f.following.id IN :userIds GROUP BY f.following.id")
-    List<Object[]> countFollowersByFollowingIdIn(@Param("userIds") Set<String> userIds);
+    List<Object[]> countFollowersByFollowingIdIn(@Param("userIds") Set<Long> userIds);
 
     // Batch count following for multiple users — aggregation requires @Query
     @Query("SELECT f.follower.id, COUNT(f) FROM Follow f WHERE f.follower.id IN :userIds GROUP BY f.follower.id")
-    List<Object[]> countFollowingByFollowerIdIn(@Param("userIds") Set<String> userIds);
+    List<Object[]> countFollowingByFollowerIdIn(@Param("userIds") Set<Long> userIds);
 
     // Delete all follows involving a user pair (for block cleanup — both directions)
     void deleteByFollowerIdAndFollowingIdOrFollowerIdAndFollowingId(
-            String followerId1, String followingId1, String followerId2, String followingId2);
+            Long followerId1, Long followingId1, Long followerId2, Long followingId2);
 
     // Batch check: does the viewer follow these users?
-    List<Follow> findByFollowerIdAndFollowingIdIn(String followerId, Set<String> followingIds);
+    List<Follow> findByFollowerIdAndFollowingIdIn(Long followerId, Set<Long> followingIds);
 
     // Batch check: do these users follow the viewer?
-    List<Follow> findByFollowingIdAndFollowerIdIn(String followingId, Set<String> followerIds);
+    List<Follow> findByFollowingIdAndFollowerIdIn(Long followingId, Set<Long> followerIds);
 
     /**
      * Insert a follow row, ignoring duplicates. Used by bulk-approve for concurrent-approve safety.
@@ -58,5 +58,5 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
                     + "VALUES (nextval('follow_seq'), :followerId, :followingId, now(), now()) "
                     + "ON CONFLICT (follower_id, following_id) DO NOTHING",
             nativeQuery = true)
-    int insertIgnoreDuplicate(@Param("followerId") String followerId, @Param("followingId") String followingId);
+    int insertIgnoreDuplicate(@Param("followerId") Long followerId, @Param("followingId") Long followingId);
 }

@@ -32,7 +32,7 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
             JOIN ip.player p
             WHERE ip.game.id = :gameId
             """)
-    Set<String> findUserIdsByGameId(@Param("gameId") Long gameId);
+    Set<Long> findUserIdsByGameId(@Param("gameId") Long gameId);
 
     @Query("""
             SELECT DISTINCT ip.player.id

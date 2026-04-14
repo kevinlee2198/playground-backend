@@ -28,10 +28,10 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String addGameEditorAndGetId(HttpGraphQlTester tester, String gameId, String userId) {
+    private String addGameEditorAndGetId(HttpGraphQlTester tester, String gameId, Long userId) {
         return tester.document("""
                         mutation {
-                          addGameEditor(input: { gameId: %s, userId: "%s" }) {
+                          addGameEditor(input: { gameId: %s, userId: %d }) {
                             ... on AddGameEditorResponse {
                               gameMember {
                                 id
@@ -55,23 +55,24 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class AddEditor {
 
-        private static final String OWNER_ID = "owner-add-editor-test";
-        private static final String EDITOR_ID = "editor-add-editor-test";
-        private static final String USER3_ID = "user3-add-editor-test";
-        private static final String NON_MEMBER_ID = "non-member-add-editor-test";
+        private static final String OWNER_SUB = "owner-add-editor-test";
+        private static final String EDITOR_SUB = "editor-add-editor-test";
+        private static final String USER3_SUB = "user3-add-editor-test";
+        private static final String NON_MEMBER_SUB = "non-member-add-editor-test";
 
         @Test
         void owner_canAddEditor() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_SUB);
 
             String gameId = createBasketballGameAndGetId(ownerTester);
             provisionUser(editorTester);
+            Long editorId = getCurrentUserId(editorTester);
 
             ownerTester
                     .document("""
                             mutation {
-                              addGameEditor(input: { gameId: %s, userId: "%s" }) {
+                              addGameEditor(input: { gameId: %s, userId: %d }) {
                                 __typename
                                 ... on AddGameEditorResponse {
                                   gameMember {
@@ -84,7 +85,7 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId, EDITOR_ID))
+                            """.formatted(gameId, editorId))
                     .execute()
                     .path("addGameEditor.__typename")
                     .entity(String.class)
@@ -94,26 +95,28 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("EDITOR")
                     .path("addGameEditor.gameMember.user.id")
                     .entity(String.class)
-                    .isEqualTo(EDITOR_ID);
+                    .isEqualTo(String.valueOf(editorId));
         }
 
         @Test
         void editor_cannotAddEditor() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-e");
-            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_ID + "-e");
-            HttpGraphQlTester user3Tester = authenticatedTester(USER3_ID + "-e");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-e");
+            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_SUB + "-e");
+            HttpGraphQlTester user3Tester = authenticatedTester(USER3_SUB + "-e");
 
             String gameId = createBasketballGameAndGetId(ownerTester);
             provisionUser(editorTester);
             provisionUser(user3Tester);
+            Long editorId = getCurrentUserId(editorTester);
+            Long user3Id = getCurrentUserId(user3Tester);
 
-            addGameEditorAndGetId(ownerTester, gameId, EDITOR_ID + "-e");
+            addGameEditorAndGetId(ownerTester, gameId, editorId);
 
             // Editor tries to add user3 -- Cerbos denies add_editor for game_editor role
-            expectForbidden(editorTester
-                    .document("""
+            expectForbidden(
+                    editorTester.document("""
                             mutation {
-                              addGameEditor(input: { gameId: %s, userId: "%s" }) {
+                              addGameEditor(input: { gameId: %s, userId: %d }) {
                                 ... on AddGameEditorResponse {
                                   gameMember {
                                     id
@@ -121,25 +124,25 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId, USER3_ID + "-e"))
-                    .execute());
+                            """.formatted(gameId, user3Id)).execute());
         }
 
         @Test
         void nonMember_cannotAddEditor() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-nm");
-            HttpGraphQlTester nonMemberTester = authenticatedTester(NON_MEMBER_ID + "-nm");
-            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_ID + "-nm");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-nm");
+            HttpGraphQlTester nonMemberTester = authenticatedTester(NON_MEMBER_SUB + "-nm");
+            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_SUB + "-nm");
 
             String gameId = createBasketballGameAndGetId(ownerTester);
             provisionUser(nonMemberTester);
             provisionUser(editorTester);
+            Long editorId = getCurrentUserId(editorTester);
 
             // Non-member tries to add an editor -- Cerbos denies
-            expectForbidden(nonMemberTester
-                    .document("""
+            expectForbidden(
+                    nonMemberTester.document("""
                             mutation {
-                              addGameEditor(input: { gameId: %s, userId: "%s" }) {
+                              addGameEditor(input: { gameId: %s, userId: %d }) {
                                 ... on AddGameEditorResponse {
                                   gameMember {
                                     id
@@ -147,39 +150,39 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId, EDITOR_ID + "-nm"))
-                    .execute());
+                            """.formatted(gameId, editorId)).execute());
         }
     }
 
     @Nested
     class RemoveEditor {
 
-        private static final String OWNER_ID = "owner-remove-editor-test";
-        private static final String EDITOR_ID = "editor-remove-editor-test";
-        private static final String EDITOR2_ID = "editor2-remove-editor-test";
+        private static final String OWNER_SUB = "owner-remove-editor-test";
+        private static final String EDITOR_SUB = "editor-remove-editor-test";
+        private static final String EDITOR2_SUB = "editor2-remove-editor-test";
 
         @Test
         void owner_canRemoveEditor() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_SUB);
 
             String gameId = createBasketballGameAndGetId(ownerTester);
             provisionUser(editorTester);
+            Long editorId = getCurrentUserId(editorTester);
 
-            String gameMemberId = addGameEditorAndGetId(ownerTester, gameId, EDITOR_ID);
+            String gameMemberId = addGameEditorAndGetId(ownerTester, gameId, editorId);
 
             ownerTester
                     .document("""
                             mutation {
-                              removeGameEditor(input: { gameId: %s, userId: "%s" }) {
+                              removeGameEditor(input: { gameId: %s, userId: %d }) {
                                 __typename
                                 ... on RemoveGameEditorResponse {
                                   id
                                 }
                               }
                             }
-                            """.formatted(gameId, EDITOR_ID))
+                            """.formatted(gameId, editorId))
                     .execute()
                     .path("removeGameEditor.__typename")
                     .entity(String.class)
@@ -191,51 +194,53 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void editor_cannotRemoveEditor() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-e");
-            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_ID + "-e");
-            HttpGraphQlTester editor2Tester = authenticatedTester(EDITOR2_ID + "-e");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-e");
+            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_SUB + "-e");
+            HttpGraphQlTester editor2Tester = authenticatedTester(EDITOR2_SUB + "-e");
 
             String gameId = createBasketballGameAndGetId(ownerTester);
             provisionUser(editorTester);
             provisionUser(editor2Tester);
+            Long editorId = getCurrentUserId(editorTester);
+            Long editor2Id = getCurrentUserId(editor2Tester);
 
-            addGameEditorAndGetId(ownerTester, gameId, EDITOR_ID + "-e");
-            addGameEditorAndGetId(ownerTester, gameId, EDITOR2_ID + "-e");
+            addGameEditorAndGetId(ownerTester, gameId, editorId);
+            addGameEditorAndGetId(ownerTester, gameId, editor2Id);
 
             // Editor tries to remove another editor -- Cerbos denies remove_editor for game_editor role
-            expectForbidden(editorTester
-                    .document("""
+            expectForbidden(
+                    editorTester.document("""
                             mutation {
-                              removeGameEditor(input: { gameId: %s, userId: "%s" }) {
+                              removeGameEditor(input: { gameId: %s, userId: %d }) {
                                 ... on RemoveGameEditorResponse {
                                   id
                                 }
                               }
                             }
-                            """.formatted(gameId, EDITOR2_ID + "-e"))
-                    .execute());
+                            """.formatted(gameId, editor2Id)).execute());
         }
     }
 
     @Nested
     class TransferOwnership {
 
-        private static final String OWNER_ID = "owner-transfer-test";
-        private static final String NEW_OWNER_ID = "new-owner-transfer-test";
-        private static final String EDITOR_ID = "editor-transfer-test";
+        private static final String OWNER_SUB = "owner-transfer-test";
+        private static final String NEW_OWNER_SUB = "new-owner-transfer-test";
+        private static final String EDITOR_SUB = "editor-transfer-test";
 
         @Test
         void owner_canTransferOwnership() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
-            HttpGraphQlTester newOwnerTester = authenticatedTester(NEW_OWNER_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
+            HttpGraphQlTester newOwnerTester = authenticatedTester(NEW_OWNER_SUB);
 
             String gameId = createBasketballGameAndGetId(ownerTester);
             provisionUser(newOwnerTester);
+            Long newOwnerId = getCurrentUserId(newOwnerTester);
 
             ownerTester
                     .document("""
                             mutation {
-                              transferGameOwnership(input: { gameId: %s, userId: "%s" }) {
+                              transferGameOwnership(input: { gameId: %s, userId: %d }) {
                                 __typename
                                 ... on TransferGameOwnershipResponse {
                                   gameMember {
@@ -248,7 +253,7 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId, NEW_OWNER_ID))
+                            """.formatted(gameId, newOwnerId))
                     .execute()
                     .path("transferGameOwnership.__typename")
                     .entity(String.class)
@@ -258,26 +263,28 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("OWNER")
                     .path("transferGameOwnership.gameMember.user.id")
                     .entity(String.class)
-                    .isEqualTo(NEW_OWNER_ID);
+                    .isEqualTo(String.valueOf(newOwnerId));
         }
 
         @Test
         void editor_cannotTransferOwnership() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-e");
-            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_ID + "-e");
-            HttpGraphQlTester newOwnerTester = authenticatedTester(NEW_OWNER_ID + "-e");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-e");
+            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_SUB + "-e");
+            HttpGraphQlTester newOwnerTester = authenticatedTester(NEW_OWNER_SUB + "-e");
 
             String gameId = createBasketballGameAndGetId(ownerTester);
             provisionUser(editorTester);
             provisionUser(newOwnerTester);
+            Long editorId = getCurrentUserId(editorTester);
+            Long newOwnerId = getCurrentUserId(newOwnerTester);
 
-            addGameEditorAndGetId(ownerTester, gameId, EDITOR_ID + "-e");
+            addGameEditorAndGetId(ownerTester, gameId, editorId);
 
             // Editor tries to transfer ownership -- Cerbos denies transfer_ownership for game_editor role
-            expectForbidden(editorTester
-                    .document("""
+            expectForbidden(
+                    editorTester.document("""
                             mutation {
-                              transferGameOwnership(input: { gameId: %s, userId: "%s" }) {
+                              transferGameOwnership(input: { gameId: %s, userId: %d }) {
                                 ... on TransferGameOwnershipResponse {
                                   gameMember {
                                     id
@@ -285,21 +292,20 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId, NEW_OWNER_ID + "-e"))
-                    .execute());
+                            """.formatted(gameId, newOwnerId)).execute());
         }
     }
 
     @Nested
     class ViewerGameRole {
 
-        private static final String OWNER_ID = "owner-viewer-role-test";
-        private static final String EDITOR_ID = "editor-viewer-role-test";
-        private static final String NON_MEMBER_ID = "non-member-viewer-role-test";
+        private static final String OWNER_SUB = "owner-viewer-role-test";
+        private static final String EDITOR_SUB = "editor-viewer-role-test";
+        private static final String NON_MEMBER_SUB = "non-member-viewer-role-test";
 
         @Test
         void viewerGameRole_returnsOwnerForCreator() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID);
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
 
             String gameId = createBasketballGameAndGetId(ownerTester);
 
@@ -319,13 +325,14 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void viewerGameRole_returnsEditorForEditor() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-e");
-            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_ID + "-e");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-e");
+            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_SUB + "-e");
 
             String gameId = createBasketballGameAndGetId(ownerTester);
             provisionUser(editorTester);
+            Long editorId = getCurrentUserId(editorTester);
 
-            addGameEditorAndGetId(ownerTester, gameId, EDITOR_ID + "-e");
+            addGameEditorAndGetId(ownerTester, gameId, editorId);
 
             editorTester
                     .document("""
@@ -343,8 +350,8 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void viewerGameRole_returnsNullForNonMember() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-nm");
-            HttpGraphQlTester nonMemberTester = authenticatedTester(NON_MEMBER_ID + "-nm");
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-nm");
+            HttpGraphQlTester nonMemberTester = authenticatedTester(NON_MEMBER_SUB + "-nm");
 
             String gameId = createBasketballGameAndGetId(ownerTester);
 

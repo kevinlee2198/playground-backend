@@ -14,6 +14,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
 
+    private static final Long TEST_USER_ID = 1L;
+
     @Autowired
     private UserPreferencesRepository userPreferencesRepository;
 
@@ -25,13 +27,15 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
     @BeforeEach
     void setUp() {
         entityManager
-                .createNativeQuery("INSERT INTO playground_user (id, username, first_name, last_name, locale) "
-                        + "VALUES ('user-prefs-test', 'prefstestuser', 'Prefs', 'User', 'en')")
+                .createNativeQuery(
+                        "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale) "
+                                + "VALUES (:id, 'prefs-test-sub', 'prefstestuser', 'Prefs', 'User', 'en')")
+                .setParameter("id", TEST_USER_ID)
                 .executeUpdate();
 
         preferencesId = ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO user_preferences (user_id) VALUES ('user-prefs-test') RETURNING id")
+                        .createNativeQuery("INSERT INTO user_preferences (user_id) VALUES (:userId) RETURNING id")
+                        .setParameter("userId", TEST_USER_ID)
                         .getSingleResult())
                 .longValue();
 
@@ -44,7 +48,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withExistingUser_returnsPreferences() {
-            Optional<UserPreferences> result = userPreferencesRepository.findByPlaygroundUserId("user-prefs-test");
+            Optional<UserPreferences> result = userPreferencesRepository.findByPlaygroundUserId(TEST_USER_ID);
 
             assertThat(result).isPresent();
             assertThat(result.get().getId()).isEqualTo(preferencesId);
@@ -52,7 +56,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withNonExistentUser_returnsEmpty() {
-            Optional<UserPreferences> result = userPreferencesRepository.findByPlaygroundUserId("user-does-not-exist");
+            Optional<UserPreferences> result = userPreferencesRepository.findByPlaygroundUserId(999L);
 
             assertThat(result).isEmpty();
         }
@@ -64,7 +68,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
         @Test
         void withSavedSports_persistsAndReloadsCorrectly() {
             UserPreferences prefs = userPreferencesRepository
-                    .findByPlaygroundUserId("user-prefs-test")
+                    .findByPlaygroundUserId(TEST_USER_ID)
                     .orElseThrow();
             prefs.getPreferredSports().add(SportType.BASKETBALL);
             prefs.getPreferredSports().add(SportType.TENNIS);
@@ -74,7 +78,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
             entityManager.clear();
 
             UserPreferences reloaded = userPreferencesRepository
-                    .findByPlaygroundUserId("user-prefs-test")
+                    .findByPlaygroundUserId(TEST_USER_ID)
                     .orElseThrow();
 
             assertThat(reloaded.getPreferredSports()).containsExactlyInAnyOrder(SportType.BASKETBALL, SportType.TENNIS);
@@ -83,7 +87,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
         @Test
         void withNoSports_returnsEmptySet() {
             UserPreferences prefs = userPreferencesRepository
-                    .findByPlaygroundUserId("user-prefs-test")
+                    .findByPlaygroundUserId(TEST_USER_ID)
                     .orElseThrow();
 
             assertThat(prefs.getPreferredSports()).isEmpty();

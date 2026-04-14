@@ -18,6 +18,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
@@ -39,7 +40,6 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -51,7 +51,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class GameInvitationServiceImplTest {
 
@@ -101,9 +100,9 @@ class GameInvitationServiceImplTest {
         @Test
         void success_createsNewInvitationAndSendsNotification() {
             Long gameId = 1L;
-            String ownerId = "owner1";
-            String inviteeId = "invitee1";
-            PlaygroundPrincipal principal = createPrincipal(ownerId);
+            Long ownerId = 1L;
+            Long inviteeId = 2L;
+            PlaygroundPrincipal principal = TestConstants.principal(ownerId);
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -140,7 +139,7 @@ class GameInvitationServiceImplTest {
         void gameNotFound_throwsResourceNotFoundException() {
             when(gameRepository.findById(999L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> gameInvitationService.sendInvitation(999L, "invitee1", createPrincipal("owner1")))
+            assertThatThrownBy(() -> gameInvitationService.sendInvitation(999L, 2L, TestConstants.principal(1L)))
                     .isInstanceOf(ResourceNotFoundException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -149,7 +148,7 @@ class GameInvitationServiceImplTest {
         @Test
         void gameIsComplete_throwsGameCompleteException() {
             Long gameId = 1L;
-            String ownerId = "owner1";
+            Long ownerId = 1L;
             Game game = createGame(gameId);
             game.setGameStatus(GameStatus.COMPLETE);
 
@@ -157,7 +156,7 @@ class GameInvitationServiceImplTest {
             stubOwnershipResolve(gameId, ownerId);
             stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
 
-            assertThatThrownBy(() -> gameInvitationService.sendInvitation(gameId, "invitee1", createPrincipal(ownerId)))
+            assertThatThrownBy(() -> gameInvitationService.sendInvitation(gameId, 2L, TestConstants.principal(ownerId)))
                     .isInstanceOf(GameCompleteException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -166,7 +165,7 @@ class GameInvitationServiceImplTest {
         @Test
         void selfInvitation_returnsNull() {
             Long gameId = 1L;
-            String ownerId = "owner1";
+            Long ownerId = 1L;
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -178,7 +177,8 @@ class GameInvitationServiceImplTest {
             PlaygroundUser selfUser = createUser(ownerId);
             when(playgroundUserRepository.findById(ownerId)).thenReturn(Optional.of(selfUser));
 
-            GameInvitation result = gameInvitationService.sendInvitation(gameId, ownerId, createPrincipal(ownerId));
+            GameInvitation result =
+                    gameInvitationService.sendInvitation(gameId, ownerId, TestConstants.principal(ownerId));
 
             assertThat(result).isNull();
             verify(gameInvitationRepository, never()).save(any());
@@ -187,8 +187,8 @@ class GameInvitationServiceImplTest {
         @Test
         void inviteeIsGameOwner_returnsNull() {
             Long gameId = 1L;
-            String principalId = "user1";
-            String gameOwnerId = "owner1";
+            Long principalId = 1L;
+            Long gameOwnerId = 2L;
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -201,7 +201,7 @@ class GameInvitationServiceImplTest {
             when(playgroundUserRepository.findById(gameOwnerId)).thenReturn(Optional.of(ownerUser));
 
             GameInvitation result =
-                    gameInvitationService.sendInvitation(gameId, gameOwnerId, createPrincipal(principalId));
+                    gameInvitationService.sendInvitation(gameId, gameOwnerId, TestConstants.principal(principalId));
 
             assertThat(result).isNull();
             verify(gameInvitationRepository, never()).save(any());
@@ -210,9 +210,9 @@ class GameInvitationServiceImplTest {
         @Test
         void inviteeIsGameEditor_returnsNull() {
             Long gameId = 1L;
-            String principalId = "user1";
-            String editorId = "editor1";
-            String ownerId = "owner1";
+            Long principalId = 1L;
+            Long editorId = 3L;
+            Long ownerId = 2L;
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -226,7 +226,7 @@ class GameInvitationServiceImplTest {
             when(playgroundUserRepository.findById(editorId)).thenReturn(Optional.of(editorUser));
 
             GameInvitation result =
-                    gameInvitationService.sendInvitation(gameId, editorId, createPrincipal(principalId));
+                    gameInvitationService.sendInvitation(gameId, editorId, TestConstants.principal(principalId));
 
             assertThat(result).isNull();
             verify(gameInvitationRepository, never()).save(any());
@@ -235,7 +235,7 @@ class GameInvitationServiceImplTest {
         @Test
         void userNotFound_throwsResourceNotFoundException() {
             Long gameId = 1L;
-            String ownerId = "owner1";
+            Long ownerId = 1L;
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -243,10 +243,10 @@ class GameInvitationServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
-            when(playgroundUserRepository.findById("nonexistent")).thenReturn(Optional.empty());
+            when(playgroundUserRepository.findById(99L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(
-                            () -> gameInvitationService.sendInvitation(gameId, "nonexistent", createPrincipal(ownerId)))
+                            () -> gameInvitationService.sendInvitation(gameId, 99L, TestConstants.principal(ownerId)))
                     .isInstanceOf(ResourceNotFoundException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -255,8 +255,8 @@ class GameInvitationServiceImplTest {
         @Test
         void blockedByPrincipal_throwsUserBlockedException() {
             Long gameId = 1L;
-            String ownerId = "owner1";
-            String inviteeId = "invitee1";
+            Long ownerId = 1L;
+            Long inviteeId = 2L;
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -268,7 +268,8 @@ class GameInvitationServiceImplTest {
 
             when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(true);
 
-            assertThatThrownBy(() -> gameInvitationService.sendInvitation(gameId, inviteeId, createPrincipal(ownerId)))
+            assertThatThrownBy(() ->
+                            gameInvitationService.sendInvitation(gameId, inviteeId, TestConstants.principal(ownerId)))
                     .isInstanceOf(UserBlockedException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -277,8 +278,8 @@ class GameInvitationServiceImplTest {
         @Test
         void blockedByInvitee_throwsUserBlockedException() {
             Long gameId = 1L;
-            String ownerId = "owner1";
-            String inviteeId = "invitee1";
+            Long ownerId = 1L;
+            Long inviteeId = 2L;
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -289,7 +290,8 @@ class GameInvitationServiceImplTest {
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
             when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(true);
 
-            assertThatThrownBy(() -> gameInvitationService.sendInvitation(gameId, inviteeId, createPrincipal(ownerId)))
+            assertThatThrownBy(() ->
+                            gameInvitationService.sendInvitation(gameId, inviteeId, TestConstants.principal(ownerId)))
                     .isInstanceOf(UserBlockedException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -298,8 +300,8 @@ class GameInvitationServiceImplTest {
         @Test
         void alreadyParticipant_throwsAlreadyParticipantException() {
             Long gameId = 1L;
-            String ownerId = "owner1";
-            String inviteeId = "invitee1";
+            Long ownerId = 1L;
+            Long inviteeId = 2L;
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -310,7 +312,8 @@ class GameInvitationServiceImplTest {
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
             when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
 
-            assertThatThrownBy(() -> gameInvitationService.sendInvitation(gameId, inviteeId, createPrincipal(ownerId)))
+            assertThatThrownBy(() ->
+                            gameInvitationService.sendInvitation(gameId, inviteeId, TestConstants.principal(ownerId)))
                     .isInstanceOf(AlreadyParticipantException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -319,8 +322,8 @@ class GameInvitationServiceImplTest {
         @Test
         void alreadyHasPendingInvitation_throwsAlreadyInvitedException() {
             Long gameId = 1L;
-            String ownerId = "owner1";
-            String inviteeId = "invitee1";
+            Long ownerId = 1L;
+            Long inviteeId = 2L;
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -335,7 +338,8 @@ class GameInvitationServiceImplTest {
             when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, inviteeId))
                     .thenReturn(Optional.of(existingPending));
 
-            assertThatThrownBy(() -> gameInvitationService.sendInvitation(gameId, inviteeId, createPrincipal(ownerId)))
+            assertThatThrownBy(() ->
+                            gameInvitationService.sendInvitation(gameId, inviteeId, TestConstants.principal(ownerId)))
                     .isInstanceOf(AlreadyInvitedException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -344,9 +348,9 @@ class GameInvitationServiceImplTest {
         @Test
         void reInviteAfterCancelled_reusesExistingRecordResetsToPendingClearsAcceptedDate() {
             Long gameId = 1L;
-            String ownerId = "owner1";
-            String inviteeId = "invitee1";
-            PlaygroundPrincipal principal = createPrincipal(ownerId);
+            Long ownerId = 1L;
+            Long inviteeId = 2L;
+            PlaygroundPrincipal principal = TestConstants.principal(ownerId);
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -378,9 +382,9 @@ class GameInvitationServiceImplTest {
         @Test
         void reInviteAfterAccepted_reusesExistingRecordResetsToPending() {
             Long gameId = 1L;
-            String ownerId = "owner1";
-            String inviteeId = "invitee1";
-            PlaygroundPrincipal principal = createPrincipal(ownerId);
+            Long ownerId = 1L;
+            Long inviteeId = 2L;
+            PlaygroundPrincipal principal = TestConstants.principal(ownerId);
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -416,10 +420,10 @@ class GameInvitationServiceImplTest {
         @Test
         void bulkWithPartialFailures_someSucceedSomeFailReturnsPerItemResults() {
             Long gameId = 1L;
-            String ownerId = "owner1";
-            String successInviteeId = "invitee1";
-            String failInviteeId = "nonexistent";
-            PlaygroundPrincipal principal = createPrincipal(ownerId);
+            Long ownerId = 1L;
+            Long successInviteeId = 2L;
+            Long failInviteeId = 99L;
+            PlaygroundPrincipal principal = TestConstants.principal(ownerId);
             Game game = createGame(gameId);
 
             when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
@@ -467,8 +471,8 @@ class GameInvitationServiceImplTest {
         void gameNotFound_throwsResourceNotFoundException() {
             when(gameRepository.findById(999L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() ->
-                            gameInvitationService.sendInvitations(999L, List.of("invitee1"), createPrincipal("owner1")))
+            assertThatThrownBy(
+                            () -> gameInvitationService.sendInvitations(999L, List.of(2L), TestConstants.principal(1L)))
                     .isInstanceOf(ResourceNotFoundException.class);
         }
     }
@@ -479,8 +483,8 @@ class GameInvitationServiceImplTest {
         @Test
         void success_setsStatusToAcceptedAndSetsAcceptedDate() {
             Long invitationId = 10L;
-            String inviteeId = "invitee1";
-            PlaygroundPrincipal principal = createPrincipal(inviteeId);
+            Long inviteeId = 2L;
+            PlaygroundPrincipal principal = TestConstants.principal(inviteeId);
             Game game = createGame(1L);
 
             GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.PENDING);
@@ -498,22 +502,23 @@ class GameInvitationServiceImplTest {
         void notFound_throwsResourceNotFoundException() {
             when(gameInvitationRepository.findById(999L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> gameInvitationService.acceptInvitation(999L, createPrincipal("invitee1")))
+            assertThatThrownBy(() -> gameInvitationService.acceptInvitation(999L, TestConstants.principal(2L)))
                     .isInstanceOf(ResourceNotFoundException.class);
         }
 
         @Test
         void wrongInvitee_throwsResourceNotFoundException() {
             Long invitationId = 10L;
-            String actualInviteeId = "invitee1";
-            String wrongUserId = "wronguser";
+            Long actualInviteeId = 2L;
+            Long wrongUserId = 99L;
             Game game = createGame(1L);
 
             GameInvitation invitation =
                     createInvitation(invitationId, game, actualInviteeId, GameInvitationStatus.PENDING);
             when(gameInvitationRepository.findById(invitationId)).thenReturn(Optional.of(invitation));
 
-            assertThatThrownBy(() -> gameInvitationService.acceptInvitation(invitationId, createPrincipal(wrongUserId)))
+            assertThatThrownBy(() ->
+                            gameInvitationService.acceptInvitation(invitationId, TestConstants.principal(wrongUserId)))
                     .isInstanceOf(ResourceNotFoundException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -522,13 +527,14 @@ class GameInvitationServiceImplTest {
         @Test
         void notPendingAccepted_throwsInvalidInvitationStatusException() {
             Long invitationId = 10L;
-            String inviteeId = "invitee1";
+            Long inviteeId = 2L;
             Game game = createGame(1L);
 
             GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.ACCEPTED);
             when(gameInvitationRepository.findById(invitationId)).thenReturn(Optional.of(invitation));
 
-            assertThatThrownBy(() -> gameInvitationService.acceptInvitation(invitationId, createPrincipal(inviteeId)))
+            assertThatThrownBy(() ->
+                            gameInvitationService.acceptInvitation(invitationId, TestConstants.principal(inviteeId)))
                     .isInstanceOf(InvalidInvitationStatusException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -537,13 +543,14 @@ class GameInvitationServiceImplTest {
         @Test
         void notPendingCancelled_throwsInvalidInvitationStatusException() {
             Long invitationId = 10L;
-            String inviteeId = "invitee1";
+            Long inviteeId = 2L;
             Game game = createGame(1L);
 
             GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.CANCELLED);
             when(gameInvitationRepository.findById(invitationId)).thenReturn(Optional.of(invitation));
 
-            assertThatThrownBy(() -> gameInvitationService.acceptInvitation(invitationId, createPrincipal(inviteeId)))
+            assertThatThrownBy(() ->
+                            gameInvitationService.acceptInvitation(invitationId, TestConstants.principal(inviteeId)))
                     .isInstanceOf(InvalidInvitationStatusException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -556,9 +563,9 @@ class GameInvitationServiceImplTest {
         @Test
         void success_deletesTheInvitationRecord() {
             Long invitationId = 10L;
-            String inviteeId = "invitee1";
+            Long inviteeId = 2L;
             Game game = createGame(1L);
-            PlaygroundPrincipal principal = createPrincipal(inviteeId);
+            PlaygroundPrincipal principal = TestConstants.principal(inviteeId);
 
             GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.PENDING);
             when(gameInvitationRepository.findById(invitationId)).thenReturn(Optional.of(invitation));
@@ -572,23 +579,23 @@ class GameInvitationServiceImplTest {
         void notFound_throwsResourceNotFoundException() {
             when(gameInvitationRepository.findById(999L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> gameInvitationService.declineInvitation(999L, createPrincipal("invitee1")))
+            assertThatThrownBy(() -> gameInvitationService.declineInvitation(999L, TestConstants.principal(2L)))
                     .isInstanceOf(ResourceNotFoundException.class);
         }
 
         @Test
         void wrongInvitee_throwsResourceNotFoundException() {
             Long invitationId = 10L;
-            String actualInviteeId = "invitee1";
-            String wrongUserId = "wronguser";
+            Long actualInviteeId = 2L;
+            Long wrongUserId = 99L;
             Game game = createGame(1L);
 
             GameInvitation invitation =
                     createInvitation(invitationId, game, actualInviteeId, GameInvitationStatus.PENDING);
             when(gameInvitationRepository.findById(invitationId)).thenReturn(Optional.of(invitation));
 
-            assertThatThrownBy(
-                            () -> gameInvitationService.declineInvitation(invitationId, createPrincipal(wrongUserId)))
+            assertThatThrownBy(() ->
+                            gameInvitationService.declineInvitation(invitationId, TestConstants.principal(wrongUserId)))
                     .isInstanceOf(ResourceNotFoundException.class);
 
             verify(gameInvitationRepository, never()).delete(any());
@@ -597,13 +604,14 @@ class GameInvitationServiceImplTest {
         @Test
         void notPending_throwsInvalidInvitationStatusException() {
             Long invitationId = 10L;
-            String inviteeId = "invitee1";
+            Long inviteeId = 2L;
             Game game = createGame(1L);
 
             GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.ACCEPTED);
             when(gameInvitationRepository.findById(invitationId)).thenReturn(Optional.of(invitation));
 
-            assertThatThrownBy(() -> gameInvitationService.declineInvitation(invitationId, createPrincipal(inviteeId)))
+            assertThatThrownBy(() ->
+                            gameInvitationService.declineInvitation(invitationId, TestConstants.principal(inviteeId)))
                     .isInstanceOf(InvalidInvitationStatusException.class);
 
             verify(gameInvitationRepository, never()).delete(any());
@@ -616,11 +624,11 @@ class GameInvitationServiceImplTest {
         @Test
         void success_setsStatusToCancelled() {
             Long invitationId = 10L;
-            String ownerId = "owner1";
+            Long ownerId = 1L;
             Long gameId = 1L;
-            PlaygroundPrincipal principal = createPrincipal(ownerId);
+            PlaygroundPrincipal principal = TestConstants.principal(ownerId);
             Game game = createGame(gameId);
-            String inviteeId = "invitee1";
+            Long inviteeId = 2L;
 
             GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.PENDING);
             when(gameInvitationRepository.findById(invitationId)).thenReturn(Optional.of(invitation));
@@ -638,24 +646,25 @@ class GameInvitationServiceImplTest {
         void notFound_throwsResourceNotFoundException() {
             when(gameInvitationRepository.findById(999L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> gameInvitationService.cancelInvitation(999L, createPrincipal("owner1")))
+            assertThatThrownBy(() -> gameInvitationService.cancelInvitation(999L, TestConstants.principal(1L)))
                     .isInstanceOf(ResourceNotFoundException.class);
         }
 
         @Test
         void notPending_throwsInvalidInvitationStatusException() {
             Long invitationId = 10L;
-            String ownerId = "owner1";
+            Long ownerId = 1L;
             Long gameId = 1L;
             Game game = createGame(gameId);
-            String inviteeId = "invitee1";
+            Long inviteeId = 2L;
 
             GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.ACCEPTED);
             when(gameInvitationRepository.findById(invitationId)).thenReturn(Optional.of(invitation));
             stubOwnershipResolve(gameId, ownerId);
             stubPermissionAllowed(PlaygroundResourceAction.CANCEL_INVITATION);
 
-            assertThatThrownBy(() -> gameInvitationService.cancelInvitation(invitationId, createPrincipal(ownerId)))
+            assertThatThrownBy(() ->
+                            gameInvitationService.cancelInvitation(invitationId, TestConstants.principal(ownerId)))
                     .isInstanceOf(InvalidInvitationStatusException.class);
 
             verify(gameInvitationRepository, never()).save(any());
@@ -719,7 +728,7 @@ class GameInvitationServiceImplTest {
 
         @Test
         void emptyGameIds_returnsEmptyMap() {
-            Map<Long, GameInvitation> result = gameInvitationService.getViewerInvitationsByGameIds(Set.of(), "user1");
+            Map<Long, GameInvitation> result = gameInvitationService.getViewerInvitationsByGameIds(Set.of(), 1L);
 
             assertThat(result).isEmpty();
             verify(gameInvitationRepository, never())
@@ -729,7 +738,7 @@ class GameInvitationServiceImplTest {
         @Test
         void prioritizesPendingOverAcceptedWhenBothExistForSameGame() {
             Long gameId = 1L;
-            String userId = "user1";
+            Long userId = 1L;
             Game game = createGame(gameId);
 
             GameInvitation pendingInvitation = createInvitation(10L, game, userId, GameInvitationStatus.PENDING);
@@ -773,8 +782,8 @@ class GameInvitationServiceImplTest {
             Set<Long> ids = Set.of(1L, 2L, 3L);
             Game game = createGame(1L);
             List<GameInvitation> expectedInvitations = List.of(
-                    createInvitation(1L, game, "user1", GameInvitationStatus.PENDING),
-                    createInvitation(2L, game, "user2", GameInvitationStatus.ACCEPTED));
+                    createInvitation(1L, game, 1L, GameInvitationStatus.PENDING),
+                    createInvitation(2L, game, 2L, GameInvitationStatus.ACCEPTED));
 
             when(gameInvitationRepository.findAllById(ids)).thenReturn(expectedInvitations);
 
@@ -783,18 +792,6 @@ class GameInvitationServiceImplTest {
             assertThat(result).isEqualTo(expectedInvitations);
             verify(gameInvitationRepository).findAllById(ids);
         }
-    }
-
-    private PlaygroundPrincipal createPrincipal(String userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "testuser",
-                "test@example.com",
-                "Test",
-                "User",
-                "Test User",
-                Set.of(new SimpleGrantedAuthority("ROLE-user")),
-                Locale.US);
     }
 
     private Game createGame(Long id) {
@@ -808,7 +805,7 @@ class GameInvitationServiceImplTest {
         return game;
     }
 
-    private GameInvitation createInvitation(Long id, Game game, String inviteeId, GameInvitationStatus status) {
+    private GameInvitation createInvitation(Long id, Game game, Long inviteeId, GameInvitationStatus status) {
         PlaygroundUser invitee = createUser(inviteeId);
         GameInvitation invitation = new GameInvitation();
         invitation.setId(id);
@@ -818,13 +815,13 @@ class GameInvitationServiceImplTest {
         return invitation;
     }
 
-    private PlaygroundUser createUser(String userId) {
+    private PlaygroundUser createUser(Long userId) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(userId);
         return user;
     }
 
-    private void stubOwnershipResolve(Long gameId, String ownerId) {
+    private void stubOwnershipResolve(Long gameId, Long ownerId) {
         when(gameOwnershipResolver.resolve(gameId))
                 .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of()));
     }

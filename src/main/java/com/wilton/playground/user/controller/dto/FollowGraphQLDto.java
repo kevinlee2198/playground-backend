@@ -4,8 +4,8 @@ import java.time.Instant;
 
 public class FollowGraphQLDto {
     private Long id;
-    private String followerId;
-    private String followingId;
+    private Long followerId;
+    private Long followingId;
     private Instant createdDate;
 
     public Long getId() {
@@ -16,19 +16,19 @@ public class FollowGraphQLDto {
         this.id = id;
     }
 
-    public String getFollowerId() {
+    public Long getFollowerId() {
         return followerId;
     }
 
-    public void setFollowerId(String followerId) {
+    public void setFollowerId(Long followerId) {
         this.followerId = followerId;
     }
 
-    public String getFollowingId() {
+    public Long getFollowingId() {
         return followingId;
     }
 
-    public void setFollowingId(String followingId) {
+    public void setFollowingId(Long followingId) {
         this.followingId = followingId;
     }
 

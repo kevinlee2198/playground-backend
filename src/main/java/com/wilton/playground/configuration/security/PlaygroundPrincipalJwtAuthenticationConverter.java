@@ -30,7 +30,7 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
     @Override
     public AbstractAuthenticationToken convert(Jwt source) {
         PlaygroundUser playgroundUser = playgroundUserService
-                .getUser(source.getSubject(), SecurityUtil.getSystemUser())
+                .getByKeycloakSub(source.getSubject())
                 .orElseGet(() ->
                         // Not found → First login → Provision user
                         playgroundUserService.createUser(source));
@@ -42,7 +42,7 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
         authorities.add(new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + USER_AUTHORITY));
 
         PlaygroundPrincipal principal = new PlaygroundPrincipal(
-                source.getSubject(), // ID is just the sub!
+                playgroundUser.getId(),
                 playgroundUser.getUsername(),
                 playgroundUser.getEmail(),
                 playgroundUser.getFirstName(),
@@ -52,7 +52,8 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
                 playgroundUser.getLocale());
 
         // Create Authentication with the User as the principal
-        return new JwtAuthenticationToken(source, authorities, playgroundUser.getId()) {
+        return new JwtAuthenticationToken(
+                source, authorities, playgroundUser.getId().toString()) {
             @Override
             public Object getPrincipal() {
                 return principal;

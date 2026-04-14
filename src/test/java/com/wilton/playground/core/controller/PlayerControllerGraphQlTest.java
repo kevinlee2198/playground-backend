@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.PlayerService;
@@ -37,17 +38,17 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void player_returnsPlayer() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         Player player = new Player();
         player.setId(1L);
 
-        PlayerGraphQLDto dto = new PlayerGraphQLDto(1L, 25, null, null, "some-user");
+        PlayerGraphQLDto dto = new PlayerGraphQLDto(1L, 25, null, null, 1L);
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
-        stubNoBlockedUsers("user-1");
+        stubNoBlockedUsers(1L);
 
         graphQlTester
                 .document("""
@@ -69,17 +70,17 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void player_returnsNull_whenBlocked() {
-        var principal = createPrincipal("viewer-1");
+        var principal = TestConstants.principal(10L);
         setAuthentication(principal);
 
         Player player = new Player();
         player.setId(1L);
 
-        PlayerGraphQLDto dto = new PlayerGraphQLDto(1L, null, null, null, "blocked-user");
+        PlayerGraphQLDto dto = new PlayerGraphQLDto(1L, null, null, null, 20L);
 
         when(playerService.getPlayerStrict(1L, principal)).thenReturn(player);
         when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(dto);
-        stubBlockedUser("viewer-1", "blocked-user");
+        stubBlockedUser(10L, 20L);
 
         graphQlTester.document("""
                         query {
@@ -96,7 +97,7 @@ class PlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void updatePlayer_returnsResponse() {
-        var principal = createPrincipal("user-5");
+        var principal = TestConstants.principal(5L);
         setAuthentication(principal);
 
         Player player = new Player();

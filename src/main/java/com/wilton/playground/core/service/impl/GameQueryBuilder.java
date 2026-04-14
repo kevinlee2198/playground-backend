@@ -16,7 +16,7 @@ public final class GameQueryBuilder {
     private GameQueryBuilder() {}
 
     public static Optional<Result> build(
-            QueryGameRequest request, SqlQueryPlanResult cerbosResult, Set<String> blockedUserIds) {
+            QueryGameRequest request, SqlQueryPlanResult cerbosResult, Set<Long> blockedUserIds) {
 
         if (cerbosResult instanceof SqlQueryPlanResult.AlwaysDenied) {
             return Optional.empty();

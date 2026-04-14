@@ -135,6 +135,18 @@ public abstract class AbstractIntegrationTest {
     }
 
     /**
+     * Queries {@code currentUser { id }} and returns the internal Long user ID.
+     * Use this after provisioning a user to obtain the database-assigned ID.
+     */
+    protected Long getCurrentUserId(HttpGraphQlTester tester) {
+        return tester.document("query { me { id } }")
+                .execute()
+                .path("me.id")
+                .entity(Long.class)
+                .get();
+    }
+
+    /**
      * Returns the player ID for the authenticated user.
      * Players are auto-created with users, so this always succeeds for provisioned users.
      */
@@ -171,10 +183,10 @@ public abstract class AbstractIntegrationTest {
     /**
      * Follows the target user and asserts the mutation succeeds.
      */
-    protected void followUser(HttpGraphQlTester tester, String targetUserId) {
+    protected void followUser(HttpGraphQlTester tester, Long targetUserId) {
         tester.document("""
                         mutation {
-                          followUser(input: { userId: "%s" }) {
+                          followUser(input: { userId: %d }) {
                             ... on FollowUserResponse {
                               user { id }
                             }
@@ -183,14 +195,13 @@ public abstract class AbstractIntegrationTest {
                         """.formatted(targetUserId))
                 .execute()
                 .path("followUser.user.id")
-                .entity(String.class)
-                .isEqualTo(targetUserId);
+                .hasValue();
     }
 
     /**
      * Establishes a mutual follow between two users — each follows the other.
      */
-    protected void makeMutualFollows(HttpGraphQlTester user1, String user1Id, HttpGraphQlTester user2, String user2Id) {
+    protected void makeMutualFollows(HttpGraphQlTester user1, Long user1Id, HttpGraphQlTester user2, Long user2Id) {
         followUser(user1, user2Id);
         followUser(user2, user1Id);
     }

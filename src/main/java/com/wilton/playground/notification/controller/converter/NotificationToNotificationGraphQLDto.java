@@ -17,7 +17,7 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 NewFollowerNotificationGraphQLDto dto = new NewFollowerNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 Object followerId = source.getTokenMap().get("followerId");
-                dto.setFollowerId(followerId != null ? followerId.toString() : null);
+                dto.setFollowerId(followerId != null ? ((Number) followerId).longValue() : null);
                 yield dto;
             }
             case GAME_STARTED -> {
@@ -31,7 +31,7 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 setCommonFields(dto, source);
                 dto.setGameId(((Number) source.getTokenMap().get("gameId")).longValue());
                 Object inviterId = source.getTokenMap().get("inviterId");
-                dto.setInviterId(inviterId != null ? inviterId.toString() : null);
+                dto.setInviterId(inviterId != null ? ((Number) inviterId).longValue() : null);
                 dto.setInvitationId(((Number) source.getTokenMap().get("invitationId")).longValue());
                 yield dto;
             }
@@ -39,7 +39,7 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 FollowRequestReceivedNotificationGraphQLDto dto = new FollowRequestReceivedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 Object requesterId = source.getTokenMap().get("requesterId");
-                dto.setRequesterId(requesterId != null ? requesterId.toString() : null);
+                dto.setRequesterId(requesterId != null ? ((Number) requesterId).longValue() : null);
                 Object requestId = source.getTokenMap().get("requestId");
                 dto.setRequestId(requestId != null ? ((Number) requestId).longValue() : null);
                 yield dto;
@@ -48,7 +48,7 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 FollowRequestApprovedNotificationGraphQLDto dto = new FollowRequestApprovedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 Object approverId = source.getTokenMap().get("approverId");
-                dto.setApproverId(approverId != null ? approverId.toString() : null);
+                dto.setApproverId(approverId != null ? ((Number) approverId).longValue() : null);
                 yield dto;
             }
         };

@@ -245,14 +245,14 @@ public class FollowController {
     private Map<UserGraphQLDto, Boolean> resolveFollowState(
             List<UserGraphQLDto> users,
             PlaygroundPrincipal principal,
-            BiFunction<String, Set<String>, Set<String>> filterFn) {
+            BiFunction<Long, Set<Long>, Set<Long>> filterFn) {
         if (principal == null) {
             Map<UserGraphQLDto, Boolean> result = new HashMap<>();
             users.forEach(u -> result.put(u, null));
             return result;
         }
-        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-        Set<String> matchedIds = filterFn.apply(principal.id(), userIds);
+        Set<Long> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        Set<Long> matchedIds = filterFn.apply(principal.id(), userIds);
         Map<UserGraphQLDto, Boolean> result = new HashMap<>();
         users.forEach(u -> result.put(u, matchedIds.contains(u.getId())));
         return result;
@@ -279,9 +279,9 @@ public class FollowController {
     }
 
     private <T extends UserGraphQLDto> Map<T, Integer> resolveCount(
-            List<T> users, Function<Set<String>, Map<String, Long>> countFn) {
-        Set<String> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-        Map<String, Long> counts = countFn.apply(userIds);
+            List<T> users, Function<Set<Long>, Map<Long, Long>> countFn) {
+        Set<Long> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        Map<Long, Long> counts = countFn.apply(userIds);
         Map<T, Integer> result = new HashMap<>();
         users.forEach(u -> result.put(u, counts.getOrDefault(u.getId(), 0L).intValue()));
         return result;
@@ -301,9 +301,9 @@ public class FollowController {
 
     private Map<FollowGraphQLDto, UserGraphQLDto> resolveUsersForFollows(
             List<FollowGraphQLDto> follows,
-            Function<FollowGraphQLDto, String> idExtractor,
+            Function<FollowGraphQLDto, Long> idExtractor,
             PlaygroundPrincipal principal) {
-        Set<String> userIds =
+        Set<Long> userIds =
                 follows.stream().map(idExtractor).filter(Objects::nonNull).collect(Collectors.toSet());
 
         Map<FollowGraphQLDto, UserGraphQLDto> response = new HashMap<>();
@@ -315,9 +315,9 @@ public class FollowController {
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<String, List<FollowGraphQLDto>> followsByUserId = new HashMap<>();
+        Map<Long, List<FollowGraphQLDto>> followsByUserId = new HashMap<>();
         for (FollowGraphQLDto follow : follows) {
-            String userId = idExtractor.apply(follow);
+            Long userId = idExtractor.apply(follow);
             if (userId != null) {
                 followsByUserId.computeIfAbsent(userId, _ -> new ArrayList<>()).add(follow);
             } else {

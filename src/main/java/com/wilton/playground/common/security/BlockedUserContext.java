@@ -8,9 +8,9 @@ import java.util.Set;
  */
 public interface BlockedUserContext {
 
-    Set<String> getBlockedUserIds();
+    Set<Long> getBlockedUserIds();
 
-    boolean isBlocked(String userId);
+    boolean isBlocked(Long userId);
 
     /**
      * Returns an empty context that reports no blocked users. Used for anonymous requests
@@ -29,6 +29,6 @@ public interface BlockedUserContext {
      * concrete implementation class.
      */
     interface Factory {
-        BlockedUserContext create(String principalId);
+        BlockedUserContext create(Long principalId);
     }
 }

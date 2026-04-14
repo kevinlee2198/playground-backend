@@ -12,6 +12,7 @@ import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameInvitationGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -84,7 +85,7 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
         return game;
     }
 
-    private GameInvitation buildInvitation(Long id, Long gameId, String inviterId, String inviteeId) {
+    private GameInvitation buildInvitation(Long id, Long gameId, Long inviterId, Long inviteeId) {
         PlaygroundUser inviter = new PlaygroundUser();
         inviter.setId(inviterId);
 
@@ -141,19 +142,19 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void sendGameInvitation_success_returnsSendGameInvitationResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
         stubConversionService();
 
-        GameInvitation invitation = buildInvitation(10L, 1L, "user-1", "user-2");
-        when(gameInvitationService.sendInvitation(eq(1L), eq("user-2"), eq(principal)))
+        GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
+        when(gameInvitationService.sendInvitation(eq(1L), eq(2L), eq(principal)))
                 .thenReturn(invitation);
 
         graphQlTester
                 .document("""
                         mutation {
-                          sendGameInvitation(input: { gameId: 1, userId: "user-2" }) {
+                          sendGameInvitation(input: { gameId: 1, userId: 2 }) {
                             __typename
                             ... on SendGameInvitationResponse {
                               invitation {
@@ -182,17 +183,17 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void sendGameInvitation_gameNotFound_returnsGameNotFoundError() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
 
-        when(gameInvitationService.sendInvitation(eq(99L), eq("user-2"), eq(principal)))
+        when(gameInvitationService.sendInvitation(eq(99L), eq(2L), eq(principal)))
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
                 .document("""
                         mutation {
-                          sendGameInvitation(input: { gameId: 99, userId: "user-2" }) {
+                          sendGameInvitation(input: { gameId: 99, userId: 2 }) {
                             __typename
                             ... on GameNotFoundError {
                               message
@@ -216,17 +217,17 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void sendGameInvitation_alreadyInvited_returnsAlreadyInvitedError() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
 
-        when(gameInvitationService.sendInvitation(eq(1L), eq("user-2"), eq(principal)))
-                .thenThrow(new AlreadyInvitedException("user-2", 1L));
+        when(gameInvitationService.sendInvitation(eq(1L), eq(2L), eq(principal)))
+                .thenThrow(new AlreadyInvitedException(2L, 1L));
 
         graphQlTester
                 .document("""
                         mutation {
-                          sendGameInvitation(input: { gameId: 1, userId: "user-2" }) {
+                          sendGameInvitation(input: { gameId: 1, userId: 2 }) {
                             __typename
                             ... on AlreadyInvitedError {
                               message
@@ -246,12 +247,12 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void acceptGameInvitation_success_returnsAcceptGameInvitationResponse() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
         stubConversionService();
 
-        GameInvitation invitation = buildInvitation(10L, 1L, "user-1", "user-2");
+        GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
         invitation.setStatus(GameInvitationStatus.ACCEPTED);
         invitation.setAcceptedDate(Instant.parse("2026-03-05T12:00:00Z"));
         when(gameInvitationService.acceptInvitation(eq(10L), eq(principal))).thenReturn(invitation);
@@ -288,7 +289,7 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void acceptGameInvitation_notFound_returnsInvitationNotFoundError() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
 
@@ -318,7 +319,7 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void declineGameInvitation_success_returnsDeclineGameInvitationResponse() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
 
@@ -348,12 +349,12 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void cancelGameInvitation_success_returnsCancelGameInvitationResponse() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
         stubConversionService();
 
-        GameInvitation invitation = buildInvitation(10L, 1L, "user-1", "user-2");
+        GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
         invitation.setStatus(GameInvitationStatus.CANCELLED);
         when(gameInvitationService.cancelInvitation(eq(10L), eq(principal))).thenReturn(invitation);
 
@@ -389,7 +390,7 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void cancelGameInvitation_invalidStatus_returnsInvalidInvitationStatusError() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
 
@@ -419,7 +420,7 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void invitations_viewerIsManager_returnsPaginatedInvitations() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
         stubConversionService();
@@ -427,10 +428,10 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
         GameGraphQLDto gameDto = buildGameDto(1L);
         stubGameQuery(1L, principal, gameDto);
 
-        GameInvitation invitation = buildInvitation(10L, 1L, "user-1", "user-2");
+        GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
         Window<GameInvitation> invitationsWindow = Window.from(List.of(invitation), ScrollPosition::offset, false);
 
-        when(gameMemberService.getViewerRole(eq(1L), eq("user-1"))).thenReturn(GameRole.OWNER);
+        when(gameMemberService.getViewerRole(eq(1L), eq(1L))).thenReturn(GameRole.OWNER);
         when(gameInvitationService.getGameInvitations(eq(1L), eq(null), any(Scrollable.class)))
                 .thenReturn(invitationsWindow);
 
@@ -464,14 +465,14 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void invitations_viewerIsNotManager_returnsEmpty() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
 
         GameGraphQLDto gameDto = buildGameDto(1L);
         stubGameQuery(1L, principal, gameDto);
 
-        when(gameMemberService.getViewerRole(eq(1L), eq("user-1"))).thenReturn(null);
+        when(gameMemberService.getViewerRole(eq(1L), eq(1L))).thenReturn(null);
 
         graphQlTester
                 .document("""
@@ -499,7 +500,7 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void viewerInvitation_present_returnsInvitation() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
         stubConversionService();
@@ -507,9 +508,8 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
         GameGraphQLDto gameDto = buildGameDto(1L);
         stubGameQuery(1L, principal, gameDto);
 
-        GameInvitation invitation = buildInvitation(10L, 1L, "user-1", "user-2");
-        when(gameInvitationService.getViewerInvitationsByGameIds(any(), eq("user-2")))
-                .thenReturn(Map.of(1L, invitation));
+        GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
+        when(gameInvitationService.getViewerInvitationsByGameIds(any(), eq(2L))).thenReturn(Map.of(1L, invitation));
 
         graphQlTester
                 .document("""
@@ -537,15 +537,14 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void viewerInvitation_absent_returnsNull() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
 
         GameGraphQLDto gameDto = buildGameDto(1L);
         stubGameQuery(1L, principal, gameDto);
 
-        when(gameInvitationService.getViewerInvitationsByGameIds(any(), eq("user-2")))
-                .thenReturn(Map.of());
+        when(gameInvitationService.getViewerInvitationsByGameIds(any(), eq(2L))).thenReturn(Map.of());
 
         graphQlTester.document("""
                         query {

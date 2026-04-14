@@ -62,8 +62,7 @@ public class PlayerServiceImpl implements PlayerService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Player> getPlayersForUsers(
-            Set<String> userIds, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<Player> getPlayersForUsers(Set<Long> userIds, Scrollable scrollable, PlaygroundPrincipal principal) {
         return playerRepository.findByPlaygroundUserIdIn(
                 userIds, scrollable.position(), scrollable.limit(), scrollable.sort());
     }

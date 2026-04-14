@@ -49,7 +49,7 @@ public class GameMemberServiceImpl implements GameMemberService {
 
     @Override
     @Transactional
-    public GameMember addEditor(Long gameId, String userId, PlaygroundPrincipal principal) {
+    public GameMember addEditor(Long gameId, Long userId, PlaygroundPrincipal principal) {
         Game game = gameRepository
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
@@ -77,7 +77,7 @@ public class GameMemberServiceImpl implements GameMemberService {
 
     @Override
     @Transactional
-    public GameMember removeEditor(Long gameId, String userId, PlaygroundPrincipal principal) {
+    public GameMember removeEditor(Long gameId, Long userId, PlaygroundPrincipal principal) {
         Game game = gameRepository
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
@@ -104,7 +104,7 @@ public class GameMemberServiceImpl implements GameMemberService {
 
     @Override
     @Transactional
-    public GameMember transferOwnership(Long gameId, String userId, PlaygroundPrincipal principal) {
+    public GameMember transferOwnership(Long gameId, Long userId, PlaygroundPrincipal principal) {
         Game game = gameRepository
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
@@ -145,7 +145,7 @@ public class GameMemberServiceImpl implements GameMemberService {
 
     @Override
     @Transactional(readOnly = true)
-    public GameRole getViewerRole(Long gameId, String userId) {
+    public GameRole getViewerRole(Long gameId, Long userId) {
         if (userId == null) {
             return null;
         }
@@ -157,7 +157,7 @@ public class GameMemberServiceImpl implements GameMemberService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, GameRole> getMembersByGameIds(Set<Long> gameIds, String userId) {
+    public Map<Long, GameRole> getMembersByGameIds(Set<Long> gameIds, Long userId) {
         var s = Scrollable.ofSize(gameIds.size());
         return gameMemberRepository.findByGameIdInAndUserId(gameIds, userId, s.position(), s.limit(), s.sort()).stream()
                 .collect(Collectors.toMap(m -> m.getGame().getId(), GameMember::getRole));

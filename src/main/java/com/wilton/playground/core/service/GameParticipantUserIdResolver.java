@@ -9,8 +9,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Resolves the set of PlaygroundUser IDs (JWT sub) of all players
- * participating in a game (across all teams or as individuals).
+ * Resolves the set of PlaygroundUser IDs of all players participating in a game
+ * (across all teams or as individuals).
  * Used to populate the game_participant_ids Cerbos resource attribute.
  */
 @Service
@@ -32,11 +32,11 @@ public class GameParticipantUserIdResolver {
      * regardless of whether the game uses team or individual participation.
      *
      * @param gameId the game to resolve participants for
-     * @return set of PlaygroundUser IDs (Keycloak sub claims)
+     * @return set of PlaygroundUser IDs
      */
     @Transactional(readOnly = true)
-    public Set<String> resolveParticipantUserIds(Long gameId) {
-        Set<String> userIds = new HashSet<>();
+    public Set<Long> resolveParticipantUserIds(Long gameId) {
+        Set<Long> userIds = new HashSet<>();
         userIds.addAll(teamInstanceRepository.findUserIdsByGameId(gameId));
         userIds.addAll(individualParticipantRepository.findUserIdsByGameId(gameId));
         return userIds;

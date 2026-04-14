@@ -32,11 +32,11 @@ class PlayerAutoCreationListenerTest {
     @Test
     void onUserCreated_createsPlayerForUser() {
         PlaygroundUser userRef = new PlaygroundUser();
-        userRef.setId("user-1");
-        when(playgroundUserRepository.getReferenceById("user-1")).thenReturn(userRef);
+        userRef.setId(1L);
+        when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
         when(playerRepository.save(any(Player.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        listener.onUserCreated(new UserCreatedApplicationEvent("user-1"));
+        listener.onUserCreated(new UserCreatedApplicationEvent(1L));
 
         ArgumentCaptor<Player> captor = ArgumentCaptor.forClass(Player.class);
         verify(playerRepository).save(captor.capture());

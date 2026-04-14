@@ -84,12 +84,12 @@ public interface ResourceService {
      * Return PERMANENT resources belonging to the given owner with pagination.
      *
      * @param ownerType     the type of owner (USER, GAME, CHAT_MESSAGE)
-     * @param ownerEntityId the owner's ID (user sub or entity ID as string)
+     * @param ownerEntityId the owner's entity ID
      * @param scrollable    pagination parameters
      * @return window of confirmed resources
      */
     Window<ResourceMetadata> getResourcesByOwner(
-            ResourceOwnerType ownerType, String ownerEntityId, Scrollable scrollable);
+            ResourceOwnerType ownerType, Long ownerEntityId, Scrollable scrollable);
 
     /**
      * Return PERMANENT resources belonging to the given owners.
@@ -100,7 +100,7 @@ public interface ResourceService {
      * @return window of confirmed resources
      */
     Window<ResourceMetadata> getResourcesByOwners(
-            ResourceOwnerType ownerType, Collection<String> ownerEntityIds, Scrollable scrollable);
+            ResourceOwnerType ownerType, Collection<Long> ownerEntityIds, Scrollable scrollable);
 
     /**
      * Confirm a resource and update its owner entity ID in a single operation.
@@ -114,7 +114,7 @@ public interface ResourceService {
      * @param principal     the authenticated user confirming the upload
      * @return the updated resource metadata
      */
-    ResourceMetadata confirmAndLinkResource(Long resourceId, String ownerEntityId, PlaygroundPrincipal principal);
+    ResourceMetadata confirmAndLinkResource(Long resourceId, Long ownerEntityId, PlaygroundPrincipal principal);
 
     /**
      * Delete REQUESTED resources whose {@code createdDate} is before the given threshold.

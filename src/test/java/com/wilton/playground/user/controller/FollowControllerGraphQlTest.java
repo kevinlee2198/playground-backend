@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.controller.dto.FollowGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowRequestGraphQLDto;
@@ -74,7 +75,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
     // Helpers
     // =========================================================================
 
-    private PlaygroundUser buildUser(String id, String username) {
+    private PlaygroundUser buildUser(Long id, String username) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(id);
         user.setUsername(username);
@@ -84,7 +85,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         return user;
     }
 
-    private UserGraphQLDto buildUserDto(String id, String username) {
+    private UserGraphQLDto buildUserDto(Long id, String username) {
         UserGraphQLDto dto = new UserGraphQLDto();
         dto.setId(id);
         dto.setUsername(username);
@@ -102,7 +103,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         return follow;
     }
 
-    private FollowGraphQLDto buildFollowDto(Long id, String followerId, String followingId) {
+    private FollowGraphQLDto buildFollowDto(Long id, Long followerId, Long followingId) {
         FollowGraphQLDto dto = new FollowGraphQLDto();
         dto.setId(id);
         dto.setFollowerId(followerId);
@@ -111,7 +112,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         return dto;
     }
 
-    private void stubPublicVisibility(String userId) {
+    private void stubPublicVisibility(Long userId) {
         UserPreferences prefs = new UserPreferences();
         prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
         when(userPreferencesService.getByUserId(userId)).thenReturn(prefs);
@@ -128,22 +129,22 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsFollowUserResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser("user-2", "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
-            Follow follow = buildFollow(10L, buildUser("user-1", "viewer"), targetUser);
+            PlaygroundUser targetUser = buildUser(2L, "targetuser");
+            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
+            Follow follow = buildFollow(10L, buildUser(1L, "viewer"), targetUser);
 
-            when(followService.followUser(eq("user-2"), eq(principal)))
+            when(followService.followUser(eq(2L), eq(principal)))
                     .thenReturn(new FollowUserResult.InstantFollow(follow));
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
 
             graphQlTester
                     .document("""
                             mutation {
-                              followUser(input: { userId: "user-2" }) {
+                              followUser(input: { userId: 2 }) {
                                 __typename
                                 ... on FollowUserResponse {
                                   user {
@@ -160,7 +161,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("FollowUserResponse")
                     .path("followUser.user.id")
                     .entity(String.class)
-                    .isEqualTo("user-2")
+                    .isEqualTo("2")
                     .path("followUser.user.username")
                     .entity(String.class)
                     .isEqualTo("targetuser");
@@ -168,17 +169,17 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void selfFollow_returnsSelfActionError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            when(followService.followUser(eq("user-1"), eq(principal)))
+            when(followService.followUser(eq(1L), eq(principal)))
                     .thenThrow(new SelfActionException("Cannot follow yourself"));
 
             graphQlTester
                     .document("""
                             mutation {
-                              followUser(input: { userId: "user-1" }) {
+                              followUser(input: { userId: 1 }) {
                                 __typename
                                 ... on SelfActionError {
                                   message
@@ -197,17 +198,17 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void userNotFound_returnsUserNotFoundError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            when(followService.followUser(eq("unknown-user"), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("user", "id", "unknown-user"));
+            when(followService.followUser(eq(999L), eq(principal)))
+                    .thenThrow(new ResourceNotFoundException("user", "id", 999L));
 
             graphQlTester
                     .document("""
                             mutation {
-                              followUser(input: { userId: "unknown-user" }) {
+                              followUser(input: { userId: 999 }) {
                                 __typename
                                 ... on UserNotFoundError {
                                   message
@@ -222,22 +223,22 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("UserNotFoundError")
                     .path("followUser.userId")
                     .entity(String.class)
-                    .isEqualTo("unknown-user");
+                    .isEqualTo("999");
         }
 
         @Test
         void blockedUser_returnsUserBlockedError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
-            stubBlockedUser(principal.id(), "user-2");
+            stubBlockedUser(principal.id(), 2L);
 
-            when(followService.followUser(eq("user-2"), eq(principal)))
+            when(followService.followUser(eq(2L), eq(principal)))
                     .thenThrow(new AccessDeniedException("User is blocked"));
 
             graphQlTester
                     .document("""
                             mutation {
-                              followUser(input: { userId: "user-2" }) {
+                              followUser(input: { userId: 2 }) {
                                 __typename
                                 ... on UserBlockedError {
                                   message
@@ -253,22 +254,22 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void privateTarget_returnsFollowRequestSentResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser requester = buildUser("user-1", "viewer");
-            PlaygroundUser target = buildUser("user-2", "targetuser");
+            PlaygroundUser requester = buildUser(1L, "viewer");
+            PlaygroundUser target = buildUser(2L, "targetuser");
             FollowRequest followRequest = new FollowRequest();
             followRequest.setId(1L);
             followRequest.setRequester(requester);
             followRequest.setTarget(target);
             FollowRequestGraphQLDto requestDto = new FollowRequestGraphQLDto();
             requestDto.setId(1L);
-            requestDto.setRequesterId("user-1");
-            requestDto.setTargetId("user-2");
+            requestDto.setRequesterId(1L);
+            requestDto.setTargetId(2L);
 
-            when(followService.followUser(eq("user-2"), eq(principal)))
+            when(followService.followUser(eq(2L), eq(principal)))
                     .thenReturn(new FollowUserResult.RequestSent(followRequest));
             when(conversionService.convert(followRequest, FollowRequestGraphQLDto.class))
                     .thenReturn(requestDto);
@@ -276,7 +277,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
             graphQlTester
                     .document("""
                             mutation {
-                              followUser(input: { userId: "user-2" }) {
+                              followUser(input: { userId: 2 }) {
                                 __typename
                                 ... on FollowRequestSentResponse {
                                   followRequest {
@@ -297,22 +298,22 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void alreadyRequested_returnsFollowRequestAlreadyExistsError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
             FollowRequest existingRequest = new FollowRequest();
             existingRequest.setId(5L);
-            existingRequest.setRequester(buildUser("user-1", "viewer"));
-            existingRequest.setTarget(buildUser("user-2", "target"));
+            existingRequest.setRequester(buildUser(1L, "viewer"));
+            existingRequest.setTarget(buildUser(2L, "target"));
 
-            when(followService.followUser(eq("user-2"), eq(principal)))
+            when(followService.followUser(eq(2L), eq(principal)))
                     .thenReturn(new FollowUserResult.RequestAlreadyExists(existingRequest));
 
             graphQlTester
                     .document("""
                             mutation {
-                              followUser(input: { userId: "user-2" }) {
+                              followUser(input: { userId: 2 }) {
                                 __typename
                                 ... on FollowRequestAlreadyExistsError {
                                   message
@@ -340,22 +341,22 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_wasMutualFollow_true_returnsUnfollowUserResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser("user-2", "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
-            Follow follow = buildFollow(10L, buildUser("user-1", "viewer"), targetUser);
+            PlaygroundUser targetUser = buildUser(2L, "targetuser");
+            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
+            Follow follow = buildFollow(10L, buildUser(1L, "viewer"), targetUser);
             UnfollowResult unfollowResult = new UnfollowResult(follow, true);
 
-            when(followService.unfollowUser(eq("user-2"), eq(principal))).thenReturn(Optional.of(unfollowResult));
+            when(followService.unfollowUser(eq(2L), eq(principal))).thenReturn(Optional.of(unfollowResult));
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
 
             graphQlTester
                     .document("""
                             mutation {
-                              unfollowUser(input: { userId: "user-2" }) {
+                              unfollowUser(input: { userId: 2 }) {
                                 __typename
                                 ... on UnfollowUserResponse {
                                   user {
@@ -372,7 +373,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("UnfollowUserResponse")
                     .path("unfollowUser.user.id")
                     .entity(String.class)
-                    .isEqualTo("user-2")
+                    .isEqualTo("2")
                     .path("unfollowUser.wasMutualFollow")
                     .entity(Boolean.class)
                     .isEqualTo(true);
@@ -380,22 +381,22 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_wasMutualFollow_false_returnsUnfollowUserResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser("user-2", "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
-            Follow follow = buildFollow(10L, buildUser("user-1", "viewer"), targetUser);
+            PlaygroundUser targetUser = buildUser(2L, "targetuser");
+            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
+            Follow follow = buildFollow(10L, buildUser(1L, "viewer"), targetUser);
             UnfollowResult unfollowResult = new UnfollowResult(follow, false);
 
-            when(followService.unfollowUser(eq("user-2"), eq(principal))).thenReturn(Optional.of(unfollowResult));
+            when(followService.unfollowUser(eq(2L), eq(principal))).thenReturn(Optional.of(unfollowResult));
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
 
             graphQlTester
                     .document("""
                             mutation {
-                              unfollowUser(input: { userId: "user-2" }) {
+                              unfollowUser(input: { userId: 2 }) {
                                 __typename
                                 ... on UnfollowUserResponse {
                                   user {
@@ -412,7 +413,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("UnfollowUserResponse")
                     .path("unfollowUser.user.id")
                     .entity(String.class)
-                    .isEqualTo("user-2")
+                    .isEqualTo("2")
                     .path("unfollowUser.wasMutualFollow")
                     .entity(Boolean.class)
                     .isEqualTo(false);
@@ -420,22 +421,21 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void notFollowing_idempotent_returnsUnfollowUserResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser("user-2", "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
+            PlaygroundUser targetUser = buildUser(2L, "targetuser");
+            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
 
-            when(followService.unfollowUser(eq("user-2"), eq(principal))).thenReturn(Optional.empty());
-            when(playgroundUserService.getUserStrict(eq("user-2"), eq(principal)))
-                    .thenReturn(targetUser);
+            when(followService.unfollowUser(eq(2L), eq(principal))).thenReturn(Optional.empty());
+            when(playgroundUserService.getUserStrict(eq(2L), eq(principal))).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
 
             graphQlTester
                     .document("""
                             mutation {
-                              unfollowUser(input: { userId: "user-2" }) {
+                              unfollowUser(input: { userId: 2 }) {
                                 __typename
                                 ... on UnfollowUserResponse {
                                   user {
@@ -452,7 +452,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("UnfollowUserResponse")
                     .path("unfollowUser.user.id")
                     .entity(String.class)
-                    .isEqualTo("user-2")
+                    .isEqualTo("2")
                     .path("unfollowUser.wasMutualFollow")
                     .entity(Boolean.class)
                     .isEqualTo(false);
@@ -460,17 +460,17 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void selfUnfollow_returnsSelfActionError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            when(followService.unfollowUser(eq("user-1"), eq(principal)))
+            when(followService.unfollowUser(eq(1L), eq(principal)))
                     .thenThrow(new SelfActionException("Cannot unfollow yourself"));
 
             graphQlTester
                     .document("""
                             mutation {
-                              unfollowUser(input: { userId: "user-1" }) {
+                              unfollowUser(input: { userId: 1 }) {
                                 __typename
                                 ... on SelfActionError {
                                   message
@@ -497,14 +497,14 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsRemoveFollowerResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
             graphQlTester
                     .document("""
                             mutation {
-                              removeFollower(input: { userId: "user-2" }) {
+                              removeFollower(input: { userId: 2 }) {
                                 __typename
                                 ... on RemoveFollowerResponse {
                                   userId
@@ -518,22 +518,22 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("RemoveFollowerResponse")
                     .path("removeFollower.userId")
                     .entity(String.class)
-                    .isEqualTo("user-2");
+                    .isEqualTo("2");
         }
 
         @Test
         void selfRemove_returnsSelfActionError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            when(followService.removeFollower(eq("user-1"), eq(principal)))
+            when(followService.removeFollower(eq(1L), eq(principal)))
                     .thenThrow(new SelfActionException("Cannot remove yourself as a follower"));
 
             graphQlTester
                     .document("""
                             mutation {
-                              removeFollower(input: { userId: "user-1" }) {
+                              removeFollower(input: { userId: 1 }) {
                                 __typename
                                 ... on SelfActionError {
                                   message
@@ -560,14 +560,14 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsBlockUserResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
             graphQlTester
                     .document("""
                             mutation {
-                              blockUser(input: { userId: "user-2" }) {
+                              blockUser(input: { userId: 2 }) {
                                 __typename
                                 ... on BlockUserResponse {
                                   userId
@@ -581,22 +581,22 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("BlockUserResponse")
                     .path("blockUser.userId")
                     .entity(String.class)
-                    .isEqualTo("user-2");
+                    .isEqualTo("2");
         }
 
         @Test
         void selfBlock_returnsSelfActionError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            when(followService.blockUser(eq("user-1"), eq(principal)))
+            when(followService.blockUser(eq(1L), eq(principal)))
                     .thenThrow(new SelfActionException("Cannot block yourself"));
 
             graphQlTester
                     .document("""
                             mutation {
-                              blockUser(input: { userId: "user-1" }) {
+                              blockUser(input: { userId: 1 }) {
                                 __typename
                                 ... on SelfActionError {
                                   message
@@ -615,17 +615,17 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void userNotFound_returnsUserNotFoundError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            when(followService.blockUser(eq("unknown-user"), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("user", "id", "unknown-user"));
+            when(followService.blockUser(eq(999L), eq(principal)))
+                    .thenThrow(new ResourceNotFoundException("user", "id", 999L));
 
             graphQlTester
                     .document("""
                             mutation {
-                              blockUser(input: { userId: "unknown-user" }) {
+                              blockUser(input: { userId: 999 }) {
                                 __typename
                                 ... on UserNotFoundError {
                                   message
@@ -640,7 +640,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("UserNotFoundError")
                     .path("blockUser.userId")
                     .entity(String.class)
-                    .isEqualTo("unknown-user");
+                    .isEqualTo("999");
         }
     }
 
@@ -653,14 +653,14 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void success_returnsUnblockUserResponse() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
             graphQlTester
                     .document("""
                             mutation {
-                              unblockUser(input: { userId: "user-2" }) {
+                              unblockUser(input: { userId: 2 }) {
                                 __typename
                                 ... on UnblockUserResponse {
                                   userId
@@ -674,23 +674,23 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("UnblockUserResponse")
                     .path("unblockUser.userId")
                     .entity(String.class)
-                    .isEqualTo("user-2");
+                    .isEqualTo("2");
         }
 
         @Test
         void blockNotFound_returnsBlockNotFoundError() {
-            var principal = createPrincipal("user-1");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            doThrow(new ResourceNotFoundException("block", "userId", "user-2"))
+            doThrow(new ResourceNotFoundException("block", "userId", 2L))
                     .when(followService)
-                    .unblockUser(eq("user-2"), eq(principal));
+                    .unblockUser(eq(2L), eq(principal));
 
             graphQlTester
                     .document("""
                             mutation {
-                              unblockUser(input: { userId: "user-2" }) {
+                              unblockUser(input: { userId: 2 }) {
                                 __typename
                                 ... on BlockNotFoundError {
                                   message
@@ -714,29 +714,29 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void followers_returnsFollowConnection() {
-            var principal = createPrincipal("viewer-1");
+            var principal = TestConstants.principal(10L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser("user-2", "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
+            PlaygroundUser targetUser = buildUser(2L, "targetuser");
+            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
 
-            when(playgroundUserService.getUserStrict(eq("user-2"), any())).thenReturn(targetUser);
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-            stubPublicVisibility("user-2");
+            stubPublicVisibility(2L);
 
-            PlaygroundUser followerUser = buildUser("user-follower", "follower");
+            PlaygroundUser followerUser = buildUser(5L, "follower");
             Follow follow = buildFollow(1L, followerUser, targetUser);
-            FollowGraphQLDto followDto = buildFollowDto(1L, "user-follower", "user-2");
+            FollowGraphQLDto followDto = buildFollowDto(1L, 5L, 2L);
 
             Window<Follow> window = Window.from(List.of(follow), ScrollPosition::offset, false);
-            when(followService.getFollowers(eq("user-2"), any(), any())).thenReturn(window);
+            when(followService.getFollowers(eq(2L), any(), any())).thenReturn(window);
             when(conversionService.convert(follow, FollowGraphQLDto.class)).thenReturn(followDto);
 
             graphQlTester
                     .document("""
                             query {
-                              user(input: { id: "user-2" }) {
+                              user(input: { id: "2" }) {
                                 followers(first: 10) {
                                   edges {
                                     cursor
@@ -775,29 +775,29 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void following_returnsFollowConnection() {
-            var principal = createPrincipal("viewer-1");
+            var principal = TestConstants.principal(10L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser sourceUser = buildUser("user-1", "viewer");
-            UserGraphQLDto sourceUserDto = buildUserDto("user-1", "viewer");
+            PlaygroundUser sourceUser = buildUser(1L, "viewer");
+            UserGraphQLDto sourceUserDto = buildUserDto(1L, "viewer");
 
-            when(playgroundUserService.getUserStrict(eq("user-1"), any())).thenReturn(sourceUser);
+            when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(sourceUser);
             when(conversionService.convert(sourceUser, UserGraphQLDto.class)).thenReturn(sourceUserDto);
-            stubPublicVisibility("user-1");
+            stubPublicVisibility(1L);
 
-            PlaygroundUser followingUser = buildUser("user-2", "targetuser");
+            PlaygroundUser followingUser = buildUser(2L, "targetuser");
             Follow follow = buildFollow(2L, sourceUser, followingUser);
-            FollowGraphQLDto followDto = buildFollowDto(2L, "user-1", "user-2");
+            FollowGraphQLDto followDto = buildFollowDto(2L, 1L, 2L);
 
             Window<Follow> window = Window.from(List.of(follow), ScrollPosition::offset, false);
-            when(followService.getFollowing(eq("user-1"), any(), any())).thenReturn(window);
+            when(followService.getFollowing(eq(1L), any(), any())).thenReturn(window);
             when(conversionService.convert(follow, FollowGraphQLDto.class)).thenReturn(followDto);
 
             graphQlTester
                     .document("""
                             query {
-                              user(input: { id: "user-1" }) {
+                              user(input: { id: "1" }) {
                                 following(first: 10) {
                                   edges {
                                     cursor
@@ -836,25 +836,25 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void viewerFollowsUser_authenticated_returnsTrueForFollowedUsers() {
-            var principal = createPrincipal("viewer-1");
+            var principal = TestConstants.principal(10L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser("user-2", "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
+            PlaygroundUser targetUser = buildUser(2L, "targetuser");
+            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
 
-            when(playgroundUserService.getUserStrict(eq("user-2"), any())).thenReturn(targetUser);
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-            stubPublicVisibility("user-2");
-            when(followService.filterFollowing(eq("viewer-1"), any())).thenReturn(Set.of("user-2"));
-            when(followService.filterFollowers(eq("viewer-1"), any())).thenReturn(Set.of());
-            when(followService.batchCountFollowers(any())).thenReturn(Map.of("user-2", 1L));
-            when(followService.batchCountFollowing(any())).thenReturn(Map.of("user-2", 0L));
+            stubPublicVisibility(2L);
+            when(followService.filterFollowing(eq(10L), any())).thenReturn(Set.of(2L));
+            when(followService.filterFollowers(eq(10L), any())).thenReturn(Set.of());
+            when(followService.batchCountFollowers(any())).thenReturn(Map.of(2L, 1L));
+            when(followService.batchCountFollowing(any())).thenReturn(Map.of(2L, 0L));
 
             graphQlTester
                     .document("""
                             query {
-                              user(input: { id: "user-2" }) {
+                              user(input: { id: "2" }) {
                                 id
                                 viewerFollowsUser
                               }
@@ -863,7 +863,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .execute()
                     .path("user.id")
                     .entity(String.class)
-                    .isEqualTo("user-2")
+                    .isEqualTo("2")
                     .path("user.viewerFollowsUser")
                     .entity(Boolean.class)
                     .isEqualTo(true);
@@ -879,25 +879,25 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void userFollowsViewer_authenticated_returnsTrueForFollowers() {
-            var principal = createPrincipal("viewer-1");
+            var principal = TestConstants.principal(10L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser("user-2", "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
+            PlaygroundUser targetUser = buildUser(2L, "targetuser");
+            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
 
-            when(playgroundUserService.getUserStrict(eq("user-2"), any())).thenReturn(targetUser);
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-            stubPublicVisibility("user-2");
-            when(followService.filterFollowing(eq("viewer-1"), any())).thenReturn(Set.of());
-            when(followService.filterFollowers(eq("viewer-1"), any())).thenReturn(Set.of("user-2"));
-            when(followService.batchCountFollowers(any())).thenReturn(Map.of("user-2", 5L));
-            when(followService.batchCountFollowing(any())).thenReturn(Map.of("user-2", 3L));
+            stubPublicVisibility(2L);
+            when(followService.filterFollowing(eq(10L), any())).thenReturn(Set.of());
+            when(followService.filterFollowers(eq(10L), any())).thenReturn(Set.of(2L));
+            when(followService.batchCountFollowers(any())).thenReturn(Map.of(2L, 5L));
+            when(followService.batchCountFollowing(any())).thenReturn(Map.of(2L, 3L));
 
             graphQlTester
                     .document("""
                             query {
-                              user(input: { id: "user-2" }) {
+                              user(input: { id: "2" }) {
                                 id
                                 userFollowsViewer
                               }
@@ -906,7 +906,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .execute()
                     .path("user.id")
                     .entity(String.class)
-                    .isEqualTo("user-2")
+                    .isEqualTo("2")
                     .path("user.userFollowsViewer")
                     .entity(Boolean.class)
                     .isEqualTo(true);
@@ -922,25 +922,25 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void followerCount_returnsCountForUser() {
-            var principal = createPrincipal("viewer-1");
+            var principal = TestConstants.principal(10L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser("user-2", "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
+            PlaygroundUser targetUser = buildUser(2L, "targetuser");
+            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
 
-            when(playgroundUserService.getUserStrict(eq("user-2"), any())).thenReturn(targetUser);
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-            stubPublicVisibility("user-2");
-            when(followService.filterFollowing(eq("viewer-1"), any())).thenReturn(Set.of());
-            when(followService.filterFollowers(eq("viewer-1"), any())).thenReturn(Set.of());
-            when(followService.batchCountFollowers(any())).thenReturn(Map.of("user-2", 42L));
-            when(followService.batchCountFollowing(any())).thenReturn(Map.of("user-2", 7L));
+            stubPublicVisibility(2L);
+            when(followService.filterFollowing(eq(10L), any())).thenReturn(Set.of());
+            when(followService.filterFollowers(eq(10L), any())).thenReturn(Set.of());
+            when(followService.batchCountFollowers(any())).thenReturn(Map.of(2L, 42L));
+            when(followService.batchCountFollowing(any())).thenReturn(Map.of(2L, 7L));
 
             graphQlTester
                     .document("""
                             query {
-                              user(input: { id: "user-2" }) {
+                              user(input: { id: "2" }) {
                                 id
                                 followerCount
                               }
@@ -949,7 +949,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .execute()
                     .path("user.id")
                     .entity(String.class)
-                    .isEqualTo("user-2")
+                    .isEqualTo("2")
                     .path("user.followerCount")
                     .entity(Integer.class)
                     .isEqualTo(42);
@@ -965,25 +965,25 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void followingCount_returnsCountForUser() {
-            var principal = createPrincipal("viewer-1");
+            var principal = TestConstants.principal(10L);
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser("user-2", "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto("user-2", "targetuser");
+            PlaygroundUser targetUser = buildUser(2L, "targetuser");
+            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
 
-            when(playgroundUserService.getUserStrict(eq("user-2"), any())).thenReturn(targetUser);
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-            stubPublicVisibility("user-2");
-            when(followService.filterFollowing(eq("viewer-1"), any())).thenReturn(Set.of());
-            when(followService.filterFollowers(eq("viewer-1"), any())).thenReturn(Set.of());
-            when(followService.batchCountFollowers(any())).thenReturn(Map.of("user-2", 0L));
-            when(followService.batchCountFollowing(any())).thenReturn(Map.of("user-2", 15L));
+            stubPublicVisibility(2L);
+            when(followService.filterFollowing(eq(10L), any())).thenReturn(Set.of());
+            when(followService.filterFollowers(eq(10L), any())).thenReturn(Set.of());
+            when(followService.batchCountFollowers(any())).thenReturn(Map.of(2L, 0L));
+            when(followService.batchCountFollowing(any())).thenReturn(Map.of(2L, 15L));
 
             graphQlTester
                     .document("""
                             query {
-                              user(input: { id: "user-2" }) {
+                              user(input: { id: "2" }) {
                                 id
                                 followingCount
                               }
@@ -992,7 +992,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .execute()
                     .path("user.id")
                     .entity(String.class)
-                    .isEqualTo("user-2")
+                    .isEqualTo("2")
                     .path("user.followingCount")
                     .entity(Integer.class)
                     .isEqualTo(15);
@@ -1008,14 +1008,13 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void returnsCountsForCurrentUser() {
-            var principal = createPrincipal("current-user-id");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
 
-            PlaygroundUser user = buildUser("current-user-id", "testuser");
-            when(playgroundUserService.getUserStrict(eq("current-user-id"), eq(principal)))
-                    .thenReturn(user);
-            when(followService.batchCountFollowers(any())).thenReturn(Map.of("current-user-id", 25L));
-            when(followService.batchCountFollowing(any())).thenReturn(Map.of("current-user-id", 10L));
+            PlaygroundUser user = buildUser(1L, "testuser");
+            when(playgroundUserService.getUserStrict(eq(1L), eq(principal))).thenReturn(user);
+            when(followService.batchCountFollowers(any())).thenReturn(Map.of(1L, 25L));
+            when(followService.batchCountFollowing(any())).thenReturn(Map.of(1L, 10L));
 
             graphQlTester
                     .document("""
@@ -1030,7 +1029,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .execute()
                     .path("me.id")
                     .entity(String.class)
-                    .isEqualTo("current-user-id")
+                    .isEqualTo("1")
                     .path("me.followerCount")
                     .entity(Integer.class)
                     .isEqualTo(25)
@@ -1041,12 +1040,11 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void returnsZeroWhenNoCounts() {
-            var principal = createPrincipal("current-user-id");
+            var principal = TestConstants.principal(1L);
             setAuthentication(principal);
 
-            PlaygroundUser user = buildUser("current-user-id", "testuser");
-            when(playgroundUserService.getUserStrict(eq("current-user-id"), eq(principal)))
-                    .thenReturn(user);
+            PlaygroundUser user = buildUser(1L, "testuser");
+            when(playgroundUserService.getUserStrict(eq(1L), eq(principal))).thenReturn(user);
             when(followService.batchCountFollowers(any())).thenReturn(Map.of());
             when(followService.batchCountFollowing(any())).thenReturn(Map.of());
 

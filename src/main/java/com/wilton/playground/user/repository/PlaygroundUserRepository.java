@@ -12,10 +12,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface PlaygroundUserRepository extends JpaRepository<PlaygroundUser, String> {
+public interface PlaygroundUserRepository extends JpaRepository<PlaygroundUser, Long> {
     Optional<PlaygroundUser> findByUsername(String username);
 
-    Window<PlaygroundUser> findByIdIn(Collection<String> ids, ScrollPosition position, Limit limit, Sort sort);
+    Optional<PlaygroundUser> findByKeycloakSub(String keycloakSub);
+
+    Window<PlaygroundUser> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     /**
      * Returns the user IDs associated with the given player IDs by joining the player table.
@@ -26,5 +28,5 @@ public interface PlaygroundUserRepository extends JpaRepository<PlaygroundUser, 
             value =
                     "SELECT u.id FROM playground_user u INNER JOIN player p ON p.user_id = u.id WHERE p.id IN :playerIds",
             nativeQuery = true)
-    List<String> findUserIdsByPlayerIds(@Param("playerIds") Collection<Long> playerIds);
+    List<Long> findUserIdsByPlayerIds(@Param("playerIds") Collection<Long> playerIds);
 }

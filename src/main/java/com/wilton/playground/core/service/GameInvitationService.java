@@ -12,10 +12,10 @@ import org.springframework.data.domain.Window;
 
 public interface GameInvitationService {
 
-    GameInvitation sendInvitation(Long gameId, String inviteeUserId, PlaygroundPrincipal principal);
+    GameInvitation sendInvitation(Long gameId, Long inviteeUserId, PlaygroundPrincipal principal);
 
     SendGameInvitationsServiceResult sendInvitations(
-            Long gameId, List<String> inviteeUserIds, PlaygroundPrincipal principal);
+            Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal);
 
     GameInvitation acceptInvitation(Long invitationId, PlaygroundPrincipal principal);
 
@@ -25,7 +25,7 @@ public interface GameInvitationService {
 
     Window<GameInvitation> getGameInvitations(Long gameId, GameInvitationStatus status, Scrollable scrollable);
 
-    Map<Long, GameInvitation> getViewerInvitationsByGameIds(Set<Long> gameIds, String userId);
+    Map<Long, GameInvitation> getViewerInvitationsByGameIds(Set<Long> gameIds, Long userId);
 
     List<GameInvitation> getInvitationsByIds(Set<Long> ids);
 }

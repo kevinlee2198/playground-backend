@@ -14,6 +14,7 @@ import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.GameController;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -63,7 +64,7 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void location_resolvesFromGame() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -150,7 +151,7 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void location_returnsNullForOptionalAddressFields() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         Game game = new Game();

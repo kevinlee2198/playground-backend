@@ -35,21 +35,10 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
             HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
             provisionUser(user2);
+            Long user2InternalId = getCurrentUserId(user2);
 
             // user1 follows user2 — only need one-way follow for feed
-            user1.document("""
-                            mutation {
-                              followUser(input: { userId: "%s" }) {
-                                ... on FollowUserResponse {
-                                  user { id }
-                                }
-                              }
-                            }
-                            """.formatted(USER2_ID))
-                    .execute()
-                    .path("followUser.user.id")
-                    .entity(String.class)
-                    .isEqualTo(USER2_ID);
+            followUser(user1, user2InternalId);
 
             String playerId = getPlayerIdForUser(user2);
             String gameId = createTennisSinglesGameAndGetId(user2);

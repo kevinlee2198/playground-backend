@@ -106,7 +106,7 @@ public class NotificationController {
     public Map<NewFollowerNotificationGraphQLDto, UserGraphQLDto> follower(
             List<NewFollowerNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<String> followerIds = notifications.stream()
+        Set<Long> followerIds = notifications.stream()
                 .map(NewFollowerNotificationGraphQLDto::getFollowerId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -114,7 +114,7 @@ public class NotificationController {
         Scrollable scrollable = Scrollable.unbounded();
 
         Map<NewFollowerNotificationGraphQLDto, UserGraphQLDto> response = new HashMap<>();
-        Map<String, List<NewFollowerNotificationGraphQLDto>> notificationByFollowerId = new HashMap<>();
+        Map<Long, List<NewFollowerNotificationGraphQLDto>> notificationByFollowerId = new HashMap<>();
         for (NewFollowerNotificationGraphQLDto notification : notifications) {
             if (notification.getFollowerId() != null) {
                 notificationByFollowerId
@@ -280,13 +280,13 @@ public class NotificationController {
     }
 
     private <T extends NotificationGraphQLDto> Map<T, UserGraphQLDto> resolveUsersForNotifications(
-            List<T> notifications, Function<T, String> userIdExtractor, PlaygroundPrincipal principal) {
-        Set<String> userIds = notifications.stream()
+            List<T> notifications, Function<T, Long> userIdExtractor, PlaygroundPrincipal principal) {
+        Set<Long> userIds = notifications.stream()
                 .map(userIdExtractor)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, UserGraphQLDto> userCache = new HashMap<>();
+        Map<Long, UserGraphQLDto> userCache = new HashMap<>();
         if (!userIds.isEmpty()) {
             Scrollable scrollable = Scrollable.ofSize(userIds.size());
             Window<PlaygroundUser> users = playgroundUserService.getUsers(userIds, scrollable, principal);

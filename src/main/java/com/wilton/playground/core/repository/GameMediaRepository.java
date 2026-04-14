@@ -26,7 +26,7 @@ public interface GameMediaRepository extends JpaRepository<GameMedia, Long>, Jpa
 
     List<GameMedia> findByTypeAndCreatedDateBefore(MediaType type, Instant threshold);
 
-    Optional<GameMedia> findByAddedBy_IdAndGame_IdAndType(String userId, Long gameId, MediaType type);
+    Optional<GameMedia> findByAddedBy_IdAndGame_IdAndType(Long userId, Long gameId, MediaType type);
 
     Optional<GameMedia> findByResource_Id(Long resourceId);
 
@@ -58,9 +58,9 @@ public interface GameMediaRepository extends JpaRepository<GameMedia, Long>, Jpa
     @Query("SELECT COUNT(gm) FROM GameMedia gm WHERE gm.addedBy.id = :userId AND gm.game.id = :gameId "
             + "AND gm.source <> com.wilton.playground.core.domain.MediaSource.UPLOAD AND gm.createdDate > :since")
     long countLinksPerGamePerUserSince(
-            @Param("userId") String userId, @Param("gameId") Long gameId, @Param("since") Instant since);
+            @Param("userId") Long userId, @Param("gameId") Long gameId, @Param("since") Instant since);
 
     @Query("SELECT COUNT(gm) FROM GameMedia gm WHERE gm.addedBy.id = :userId "
             + "AND gm.source <> com.wilton.playground.core.domain.MediaSource.UPLOAD AND gm.createdDate > :since")
-    long countLinksPerUserSince(@Param("userId") String userId, @Param("since") Instant since);
+    long countLinksPerUserSince(@Param("userId") Long userId, @Param("since") Instant since);
 }

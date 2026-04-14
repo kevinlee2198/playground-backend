@@ -1,3 +1,3 @@
 package com.wilton.playground.core.controller.dto;
 
-public record SendGameInvitationInputGraphQLDto(Long gameId, String userId) {}
+public record SendGameInvitationInputGraphQLDto(Long gameId, Long userId) {}

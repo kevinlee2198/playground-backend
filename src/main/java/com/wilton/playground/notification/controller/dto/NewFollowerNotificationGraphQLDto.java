@@ -1,13 +1,13 @@
 package com.wilton.playground.notification.controller.dto;
 
 public class NewFollowerNotificationGraphQLDto extends NotificationGraphQLDto {
-    private String followerId;
+    private Long followerId;
 
-    public String getFollowerId() {
+    public Long getFollowerId() {
         return followerId;
     }
 
-    public void setFollowerId(String followerId) {
+    public void setFollowerId(Long followerId) {
         this.followerId = followerId;
     }
 }

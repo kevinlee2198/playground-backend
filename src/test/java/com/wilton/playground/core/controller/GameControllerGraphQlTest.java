@@ -12,6 +12,7 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
@@ -63,7 +64,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void game_returnsGame() {
-        var principal = createPrincipal("user-1");
+        var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -115,7 +116,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void games_returnsPaginatedResults() {
-        var principal = createPrincipal("user-2");
+        var principal = TestConstants.principal(2L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -177,7 +178,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void games_withNearLocation_edgeHasDistance() {
-        var principal = createPrincipal("user-near-1");
+        var principal = TestConstants.principal(100L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -237,7 +238,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void games_withoutNearLocation_edgeDistanceIsNull() {
-        var principal = createPrincipal("user-near-2");
+        var principal = TestConstants.principal(101L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -295,7 +296,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void games_distanceSortWithoutNearLocation_returnsError() {
-            var principal = createPrincipal("user-val-1");
+            var principal = TestConstants.principal(102L);
             setAuthentication(principal);
 
             graphQlTester.document("""
@@ -318,7 +319,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void games_nearLocationInvalidLatitude_returnsError() {
-            var principal = createPrincipal("user-val-2");
+            var principal = TestConstants.principal(103L);
             setAuthentication(principal);
 
             graphQlTester.document("""
@@ -340,7 +341,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
         @Test
         void games_nearLocationInvalidRadius_returnsError() {
-            var principal = createPrincipal("user-val-3");
+            var principal = TestConstants.principal(104L);
             setAuthentication(principal);
 
             graphQlTester.document("""
@@ -368,7 +369,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void createGame_returnsResponse() {
-        var principal = createPrincipal("user-3");
+        var principal = TestConstants.principal(3L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -425,7 +426,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void createGame_returnsError_invalidSportConfig() {
-        var principal = createPrincipal("user-4");
+        var principal = TestConstants.principal(4L);
         setAuthentication(principal);
 
         when(conversionService.convert(any(), eq(CreateGameRequest.class))).thenReturn(new CreateGameRequest());
@@ -459,7 +460,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void updateGame_returnsResponse() {
-        var principal = createPrincipal("user-5");
+        var principal = TestConstants.principal(5L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -508,7 +509,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void updateGame_returnsError_gameNotFound() {
-        var principal = createPrincipal("user-6");
+        var principal = TestConstants.principal(6L);
         setAuthentication(principal);
 
         when(conversionService.convert(any(), eq(UpdateGameRequest.class))).thenReturn(new UpdateGameRequest());
@@ -541,7 +542,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void deleteGame_returnsResponse() {
-        var principal = createPrincipal("user-7");
+        var principal = TestConstants.principal(7L);
         setAuthentication(principal);
 
         graphQlTester
@@ -562,7 +563,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void deleteGame_returnsError_gameNotFound() {
-        var principal = createPrincipal("user-8");
+        var principal = TestConstants.principal(8L);
         setAuthentication(principal);
 
         when(gameService.deleteGame(eq(99L), eq(principal)))
@@ -594,7 +595,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void startGame_returnsResponse() {
-        var principal = createPrincipal("user-9");
+        var principal = TestConstants.principal(9L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -641,7 +642,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void startGame_returnsError_invalidTransition() {
-        var principal = createPrincipal("user-10");
+        var principal = TestConstants.principal(10L);
         setAuthentication(principal);
 
         when(gameLifecycleService.startGame(eq(60L), any(Instant.class), eq(principal)))
@@ -673,7 +674,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void endGame_returnsResponse() {
-        var principal = createPrincipal("user-11");
+        var principal = TestConstants.principal(11L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -726,7 +727,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void finalizeGameResults_returnsResponse() {
-        var principal = createPrincipal("user-12");
+        var principal = TestConstants.principal(12L);
         setAuthentication(principal);
 
         Game game = new Game();
@@ -776,7 +777,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void unfinalizeGameResults_returnsResponse() {
-        var principal = createPrincipal("user-13");
+        var principal = TestConstants.principal(13L);
         setAuthentication(principal);
 
         Game game = new Game();

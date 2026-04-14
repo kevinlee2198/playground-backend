@@ -167,8 +167,7 @@ public class ResourceServiceImpl implements ResourceService {
 
     @Override
     @Transactional
-    public ResourceMetadata confirmAndLinkResource(
-            Long resourceId, String ownerEntityId, PlaygroundPrincipal principal) {
+    public ResourceMetadata confirmAndLinkResource(Long resourceId, Long ownerEntityId, PlaygroundPrincipal principal) {
         ResourceMetadata resourceMetadata = resourceMetadataRepository
                 .findByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
@@ -198,7 +197,7 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional(readOnly = true)
     public Window<ResourceMetadata> getResourcesByOwner(
-            ResourceOwnerType ownerType, String ownerEntityId, Scrollable scrollable) {
+            ResourceOwnerType ownerType, Long ownerEntityId, Scrollable scrollable) {
         return resourceMetadataRepository.findByOwnerTypeAndOwnerEntityIdAndResourceStatus(
                 ownerType,
                 ownerEntityId,
@@ -211,7 +210,7 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional(readOnly = true)
     public Window<ResourceMetadata> getResourcesByOwners(
-            ResourceOwnerType ownerType, Collection<String> ownerEntityIds, Scrollable scrollable) {
+            ResourceOwnerType ownerType, Collection<Long> ownerEntityIds, Scrollable scrollable) {
         return resourceMetadataRepository.findByOwnerTypeAndOwnerEntityIdInAndResourceStatus(
                 ownerType,
                 ownerEntityIds,
@@ -258,7 +257,7 @@ public class ResourceServiceImpl implements ResourceService {
 
         Specification<ResourceMetadata> baseSpec = (root, _, cb) -> cb.and(
                 cb.equal(root.get("ownerType"), ResourceOwnerType.GAME),
-                cb.equal(root.get("ownerEntityId"), gameId.toString()),
+                cb.equal(root.get("ownerEntityId"), gameId),
                 cb.equal(root.get("resourceStatus"), ResourceStatus.PERMANENT));
 
         PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
@@ -282,7 +281,9 @@ public class ResourceServiceImpl implements ResourceService {
     }
 
     private static ResourceAttributeEnricher resourceOwnerEnricher(ResourceMetadata resourceMetadata) {
-        return () -> Map.of("owner", PermissionAttribute.stringValue(resourceMetadata.getCreatedBy()));
+        return () -> Map.of(
+                "owner",
+                PermissionAttribute.stringValue(resourceMetadata.getCreatedBy().toString()));
     }
 
     private void deleteBackingFiles(Iterable<ResourceMetadata> resources) {

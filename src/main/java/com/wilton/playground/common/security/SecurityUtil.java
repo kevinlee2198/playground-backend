@@ -88,7 +88,7 @@ public final class SecurityUtil {
         return extractAuthenticationResult(token, jwtDecoder, converter).map(AuthenticationResult::principal);
     }
 
-    public static Optional<String> getPrincipalSubject() {
+    public static Optional<Long> getPrincipalUserId() {
         return getPrincipal().map(PlaygroundPrincipal::id);
     }
 
@@ -127,7 +127,7 @@ public final class SecurityUtil {
 
     public static PlaygroundPrincipal getAnonymousUser() {
         return new PlaygroundPrincipal(
-                "anonymous",
+                SecurityConstants.ANONYMOUS_USER_ID,
                 "",
                 "",
                 "",
@@ -139,7 +139,7 @@ public final class SecurityUtil {
 
     public static PlaygroundPrincipal getSystemUser() {
         return new PlaygroundPrincipal(
-                "SYSTEM",
+                SecurityConstants.SYSTEM_USER_ID,
                 "",
                 "system@playground.com",
                 "SYSTEM",
@@ -273,7 +273,7 @@ public final class SecurityUtil {
                     .build();
         }
         return PermissionPrincipal.builder()
-                .id(Objects.requireNonNullElse(playgroundPrincipal.id(), ""))
+                .id(Objects.toString(playgroundPrincipal.id(), ""))
                 .roles(playgroundPrincipal.authorities().stream()
                         .map(GrantedAuthority::getAuthority)
                         .map(authority -> authority.replaceFirst(ROLE_PREFIX, ""))
@@ -307,7 +307,7 @@ public final class SecurityUtil {
      * @return a {@link PermissionPrincipal} with optional {@code blocked_user_ids} attribute
      */
     public static PermissionPrincipal buildPrincipalWithBlockedIds(
-            PlaygroundPrincipal principal, Set<String> blockedUserIds) {
+            PlaygroundPrincipal principal, Set<Long> blockedUserIds) {
         PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
         if (!blockedUserIds.isEmpty()) {
             return PermissionPrincipal.builder()
@@ -316,7 +316,7 @@ public final class SecurityUtil {
                     .attributes(Map.of(
                             "blocked_user_ids",
                             PermissionAttribute.listValue(blockedUserIds.stream()
-                                    .map(PermissionAttribute::stringValue)
+                                    .map(id -> PermissionAttribute.stringValue(id.toString()))
                                     .toList())))
                     .build();
         }

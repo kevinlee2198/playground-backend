@@ -1,18 +1,18 @@
 package com.wilton.playground.user.controller.dto;
 
 public class UserGraphQLDto {
-    private String id;
+    private Long id;
     private String username;
     private String firstName;
     private String lastName;
     private String displayName;
     private String biography;
 
-    public String getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(String id) {
+    public void setId(Long id) {
         this.id = id;
     }
 

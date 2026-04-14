@@ -27,13 +27,13 @@ class BasketballStatsRepositoryTest extends AbstractDataJpaTest {
 
     @BeforeEach
     void setUp() {
-        insertUser("user-1", "alice", "Alice", "Smith");
-        insertUser("user-2", "bob", "Bob", "Jones");
-        insertUser("user-3", "carol", "Carol", "White");
+        insertUser(1L, "alice", "Alice", "Smith");
+        insertUser(2L, "bob", "Bob", "Jones");
+        insertUser(3L, "carol", "Carol", "White");
 
-        player1Id = insertPlayer("user-1");
-        player2Id = insertPlayer("user-2");
-        player3Id = insertPlayer("user-3");
+        player1Id = insertPlayer(1L);
+        player2Id = insertPlayer(2L);
+        player3Id = insertPlayer(3L);
 
         gameId = insertGame();
 
@@ -132,18 +132,20 @@ class BasketballStatsRepositoryTest extends AbstractDataJpaTest {
         assertThat(game2TeamB.totalPoints()).isEqualTo(10L);
     }
 
-    private void insertUser(String id, String username, String firstName, String lastName) {
+    private void insertUser(Long id, String username, String firstName, String lastName) {
         entityManager
-                .createNativeQuery("INSERT INTO playground_user (id, username, first_name, last_name, locale) "
-                        + "VALUES (:id, :username, :firstName, :lastName, 'en')")
+                .createNativeQuery(
+                        "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale) "
+                                + "VALUES (:id, :keycloakSub, :username, :firstName, :lastName, 'en')")
                 .setParameter("id", id)
+                .setParameter("keycloakSub", "test-sub-" + id)
                 .setParameter("username", username)
                 .setParameter("firstName", firstName)
                 .setParameter("lastName", lastName)
                 .executeUpdate();
     }
 
-    private long insertPlayer(String userId) {
+    private long insertPlayer(Long userId) {
         return ((Number) entityManager
                         .createNativeQuery("INSERT INTO player (user_id) VALUES (:userId) RETURNING id")
                         .setParameter("userId", userId)
