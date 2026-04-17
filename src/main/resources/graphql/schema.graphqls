@@ -5,6 +5,10 @@ A 64-bit signed integer. Represents values from -(2^63) to 2^63-1.
 Serialized as a JSON number when within safe integer range, otherwise as a string.
 """
 scalar Long
+"""
+An ISO-8601 calendar date (e.g. 2026-04-17).
+"""
+scalar Date
 
 """
 The direction to sort results

@@ -36,10 +36,20 @@ Load detailed guidance based on context:
 
 ### Custom Scalars
 
-- `DateTime` — `java.time.Instant` serialization (ISO 8601)
+All scalars live in `com.wilton.playground.configuration.graphql` as custom `Coercing<JavaType, String>` classes and are registered in `GraphQLConfig.runtimeWiringConfigurer()`:
+
+- `DateTime` — `java.time.Instant` (ISO 8601 via `DateTimeFormatter.ISO_INSTANT`)
 - `JSON` — Generic JSON values (maps, arrays)
 - `Long` — 64-bit integers (safe in JSON range, string fallback)
-- New scalars should follow [graphql-java-extended-scalars](https://github.com/graphql-java/graphql-java-extended-scalars) when available
+- `Date` — `java.time.LocalDate` (ISO 8601 via `DateTimeFormatter.ISO_LOCAL_DATE`)
+
+**Adding a new scalar:**
+
+1. Create `XxxScalar.java` in `configuration/graphql/` mirroring `DateTimeScalar.java` — three override methods (`serialize`, `parseValue`, `parseLiteral`) using pattern-switch on `Object` / `Value<?>`.
+2. Add `scalar Xxx` to `schema.graphqls` with a `"""doc"""` block comment matching the existing style.
+3. Register in `GraphQLConfig.runtimeWiringConfigurer()` with `GraphQLScalarType.newScalar().name("Xxx").description("...").coercing(new XxxScalar()).build()`.
+
+**Do NOT** add `graphql-java-extended-scalars` as a dependency. Reference its conventions for format choices (ISO 8601, etc.) but keep the `Coercing` class in this repo for consistency with the existing three scalars.
 
 ### Pagination Patterns
 
