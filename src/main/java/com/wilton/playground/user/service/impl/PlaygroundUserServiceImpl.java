@@ -15,6 +15,7 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.dto.UpdateAthleticProfileRequest;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import com.wilton.playground.user.service.dto.UserSearchResult;
 import com.wilton.playground.user.service.dto.event.UserCreatedApplicationEvent;
@@ -29,7 +30,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -136,21 +136,6 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
         return playgroundUserRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
-    @Transactional(readOnly = true)
-    @Override
-    public Window<PlaygroundUser> getUsersFromPlayerIds(
-            Collection<Long> playerIds, Scrollable scrollable, PlaygroundPrincipal principal) {
-        if (playerIds.isEmpty()) {
-            return Window.from(List.of(), ignored -> ScrollPosition.keyset(), false);
-        }
-        List<Long> userIds = playgroundUserRepository.findUserIdsByPlayerIds(playerIds);
-        if (userIds.isEmpty()) {
-            return Window.from(List.of(), ignored -> ScrollPosition.keyset(), false);
-        }
-        return playgroundUserRepository.findByIdIn(
-                userIds, scrollable.position(), scrollable.limit(), scrollable.sort());
-    }
-
     @Override
     @Transactional(readOnly = true)
     public Window<PlaygroundUser> searchUsers(
@@ -207,6 +192,22 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", principal.id()));
         callIfNotOmitted(request.getBiography(), user::setBiography);
         callIfNotOmittedRejectNull(request.getDisplayName(), user::setDisplayName, "displayName");
+        return playgroundUserRepository.save(user);
+    }
+
+    @Override
+    @Transactional
+    public PlaygroundUser updateAthleticProfile(UpdateAthleticProfileRequest request, PlaygroundPrincipal principal) {
+        PlaygroundUser user = playgroundUserRepository
+                .findById(principal.id())
+                .orElseThrow(() -> new ResourceNotFoundException("user", "id", principal.id()));
+        callIfNotOmitted(request.getBirthDate(), user::setBirthDate);
+        callIfNotOmitted(request.getHeight(), user::setHeight);
+        callIfNotOmitted(request.getWeight(), user::setWeight);
+        callIfNotOmittedRejectNull(
+                request.getAthleticProfileVisibility(),
+                user::setAthleticProfileVisibility,
+                "athleticProfileVisibility");
         return playgroundUserRepository.save(user);
     }
 }

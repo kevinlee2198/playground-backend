@@ -1,3 +1,3 @@
 package com.wilton.playground.statistic.service.dto;
 
-public record StatisticEntityId(Long playerId, Long gameId) {}
+public record StatisticEntityId(Long userId, Long gameId) {}

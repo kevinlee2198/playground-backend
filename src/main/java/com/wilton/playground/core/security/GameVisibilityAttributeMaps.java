@@ -7,8 +7,8 @@ import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.IndividualParticipant;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Path;
@@ -32,7 +32,7 @@ public final class GameVisibilityAttributeMaps {
      *   <li>{@code game_visibility} — path to the {@code visibility} column on the game.</li>
      *   <li>{@code game_owner_id} — subquery on {@code game_member} where role = OWNER.</li>
      *   <li>{@code game_editor_ids} — subquery on {@code game_member} where role = EDITOR.</li>
-     *   <li>{@code game_participant_ids} — subqueries checking both team_player (via team_instance)
+     *   <li>{@code game_participant_ids} — subqueries checking both team_instance_members (via team_instance)
      *       and individual_participant paths.</li>
      *   <li>{@code game_pending_invitee_ids} — subquery on {@code game_invitation} with PENDING status.</li>
      *   <li>{@code game_accepted_invitee_ids} — subquery on {@code game_invitation} with ACCEPTED status.</li>
@@ -62,18 +62,16 @@ public final class GameVisibilityAttributeMaps {
 
                     Subquery<Long> teamSq = cb.createQuery().subquery(Long.class);
                     var ti = teamSq.from(TeamInstance.class);
-                    Join<TeamInstance, Player> tp = ti.join("players", JoinType.INNER);
+                    Join<TeamInstance, PlaygroundUser> rosterJoin = ti.join("roster", JoinType.INNER);
                     teamSq.select(cb.literal(1L));
                     teamSq.where(
                             cb.equal(ti.get("game").get("id"), gamePath.get("id")),
-                            cb.equal(tp.get("playgroundUser").get("id"), val));
+                            cb.equal(rosterJoin.get("id"), val));
 
                     Subquery<Long> ipSq = cb.createQuery().subquery(Long.class);
                     var ip = ipSq.from(IndividualParticipant.class);
                     ipSq.select(cb.literal(1L));
-                    ipSq.where(
-                            cb.equal(ip.get("game").get("id"), gamePath.get("id")),
-                            cb.equal(ip.get("player").get("playgroundUser").get("id"), val));
+                    ipSq.where(cb.equal(ip.get("game").get("id"), gamePath.get("id")), cb.equal(ip.get("userId"), val));
 
                     return cb.or(cb.exists(teamSq), cb.exists(ipSq));
                 }));

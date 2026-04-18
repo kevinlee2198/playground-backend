@@ -18,8 +18,6 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -29,6 +27,8 @@ import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.exception.InvalidSportTypeException;
 import com.wilton.playground.statistic.service.dto.AbstractStatisticSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
@@ -54,7 +54,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected final SportType sportType;
     protected final PermissionService permissionService;
     protected final GameService gameService;
-    protected final PlayerRepository playerRepository;
+    protected final PlaygroundUserRepository playgroundUserRepository;
     protected final GameParticipantService gameParticipantService;
     protected final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     protected final GameOwnershipResolver gameOwnershipResolver;
@@ -64,14 +64,14 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             SportType sportType,
             GameService gameService,
             GameParticipantService gameParticipantService,
-            PlayerRepository playerRepository,
+            PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver) {
         this.resourceName = resourceName;
         this.sportType = sportType;
         this.gameService = gameService;
-        this.playerRepository = playerRepository;
+        this.playgroundUserRepository = playgroundUserRepository;
         this.gameParticipantService = gameParticipantService;
         this.permissionService = permissionService;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
@@ -80,11 +80,11 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
     protected Window<T> getStatistics(
             Set<Long> gameIds,
-            Set<Long> playerIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) {
+        if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(userIds)) {
             return Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset());
         }
 
@@ -98,7 +98,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             case QueryPlanResult.AlwaysDenied<?> _ ->
                 Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset(), false);
             case QueryPlanResult.AlwaysAllowed<?> _ ->
-                executeWithGameVisibility(gameIds, playerIds, scrollable, permPrincipal);
+                executeWithGameVisibility(gameIds, userIds, scrollable, permPrincipal);
             case QueryPlanResult.Conditional<?> _ ->
                 throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + resourceName + " READ. "
                         + "Statistic policies should produce ALWAYS_ALLOWED for read.");
@@ -106,13 +106,13 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     private Window<T> executeWithGameVisibility(
-            Set<Long> gameIds, Set<Long> playerIds, Scrollable scrollable, PermissionPrincipal permPrincipal) {
+            Set<Long> gameIds, Set<Long> userIds, Scrollable scrollable, PermissionPrincipal permPrincipal) {
         PlanResourcesResult gamePlan =
                 permissionService.planResources(permPrincipal, GameVisibilityAttributeMaps.GAME_RESOURCE_NAME, "read");
         Map<String, AttributeMapping<T>> gameAttrMap = GameVisibilityAttributeMaps.forJpa(root -> root.get("game"));
         QueryPlanResult<T> gameResult = JpaQueryPlanAdapter.toSpecification(gamePlan, gameAttrMap);
 
-        Specification<T> spec = buildBaseSpec(gameIds, playerIds);
+        Specification<T> spec = buildBaseSpec(gameIds, userIds);
 
         switch (gameResult) {
             case QueryPlanResult.AlwaysDenied<?> _ -> {
@@ -130,16 +130,16 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                                 .scroll(scrollable.position()));
     }
 
-    private Specification<T> buildBaseSpec(Set<Long> gameIds, Set<Long> playerIds) {
+    private Specification<T> buildBaseSpec(Set<Long> gameIds, Set<Long> userIds) {
         boolean hasGameIds = !CollectionUtils.isEmpty(gameIds);
-        boolean hasPlayerIds = !CollectionUtils.isEmpty(playerIds);
+        boolean hasUserIds = !CollectionUtils.isEmpty(userIds);
 
-        if (hasGameIds && hasPlayerIds) {
+        if (hasGameIds && hasUserIds) {
             return (root, _, cb) -> cb.and(
                     root.get("game").get("id").in(gameIds),
-                    root.get("player").get("id").in(playerIds));
-        } else if (hasPlayerIds) {
-            return (root, _, _) -> root.get("player").get("id").in(playerIds);
+                    root.get("user").get("id").in(userIds));
+        } else if (hasUserIds) {
+            return (root, _, _) -> root.get("user").get("id").in(userIds);
         } else {
             return (root, _, _) -> root.get("game").get("id").in(gameIds);
         }
@@ -148,24 +148,25 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected List<T> convertSaveRequestsToEntities(
             Set<S> saveRequests, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> gameIds = new HashSet<>();
-        Map<Long, Player> playerProxyMap = new HashMap<>();
+        Map<Long, PlaygroundUser> userProxyMap = new HashMap<>();
         Set<StatisticEntityId> idsToFind = new HashSet<>();
-        Map<Long, Set<Long>> gameIdToPlayerIds = new HashMap<>();
+        Map<Long, Set<Long>> gameIdToUserIds = new HashMap<>();
 
         for (S saveRequest : saveRequests) {
             gameIds.add(saveRequest.getGameId());
-            playerProxyMap.put(saveRequest.getPlayerId(), playerRepository.getReferenceById(saveRequest.getPlayerId()));
-            idsToFind.add(new StatisticEntityId(saveRequest.getPlayerId(), saveRequest.getGameId()));
-            gameIdToPlayerIds
+            userProxyMap.put(
+                    saveRequest.getUserId(), playgroundUserRepository.getReferenceById(saveRequest.getUserId()));
+            idsToFind.add(new StatisticEntityId(saveRequest.getUserId(), saveRequest.getGameId()));
+            gameIdToUserIds
                     .computeIfAbsent(saveRequest.getGameId(), _ -> new HashSet<>())
-                    .add(saveRequest.getPlayerId());
+                    .add(saveRequest.getUserId());
         }
         Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal, blockedUserContext);
 
-        Map<StatisticEntityId, T> existingEntities = findAllByGameAndPlayerIdPairs(idsToFind).stream()
+        Map<StatisticEntityId, T> existingEntities = findAllByGameAndUserIdPairs(idsToFind).stream()
                 .collect(Collectors.toMap(
                         entity -> new StatisticEntityId(
-                                entity.getPlayer().getId(), entity.getGame().getId()),
+                                entity.getUser().getId(), entity.getGame().getId()),
                         Function.identity()));
 
         Map<Long, Set<Long>> gameIdToParticipantUserIds = new HashMap<>();
@@ -178,21 +179,13 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             gameIdToOwnership.put(gameId, gameOwnershipResolver.resolve(gameId));
         }
 
-        Set<Long> allPlayerIds = saveRequests.stream().map(S::getPlayerId).collect(Collectors.toSet());
-        var s = Scrollable.ofSize(allPlayerIds.size());
-        Map<Long, Long> playerIdToUserId =
-                playerRepository.findWithUserByIdIn(allPlayerIds, s.position(), s.limit(), s.sort()).stream()
-                        .filter(p -> p.getPlaygroundUser() != null)
-                        .collect(Collectors.toMap(
-                                Player::getId, p -> p.getPlaygroundUser().getId()));
-
-        for (Map.Entry<Long, Set<Long>> entry : gameIdToPlayerIds.entrySet()) {
-            Map<Long, Boolean> arePlayersInGame =
+        for (Map.Entry<Long, Set<Long>> entry : gameIdToUserIds.entrySet()) {
+            Map<Long, Boolean> areUsersInGame =
                     gameParticipantService.arePlayersInGame(entry.getValue(), entry.getKey(), principal);
-            for (Map.Entry<Long, Boolean> isPlayerPresent : arePlayersInGame.entrySet()) {
-                if (!isPlayerPresent.getValue()) {
+            for (Map.Entry<Long, Boolean> isUserPresent : areUsersInGame.entrySet()) {
+                if (!isUserPresent.getValue()) {
                     throw new IllegalArgumentException(
-                            "Player " + isPlayerPresent.getKey() + " is not in Game " + entry.getKey());
+                            "User " + isUserPresent.getKey() + " is not in Game " + entry.getKey());
                 }
             }
         }
@@ -200,7 +193,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         List<T> toSave = new ArrayList<>();
 
         for (S req : saveRequests) {
-            StatisticEntityId id = new StatisticEntityId(req.getPlayerId(), req.getGameId());
+            StatisticEntityId id = new StatisticEntityId(req.getUserId(), req.getGameId());
             T existingEntity = existingEntities.get(id);
             boolean isUpdate = existingEntity != null;
             PlaygroundResourceAction requiredAction =
@@ -209,35 +202,33 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             Game game = gameMap.get(req.getGameId());
             Set<Long> participantUserIds = gameIdToParticipantUserIds.get(req.getGameId());
             var ownership = gameIdToOwnership.get(req.getGameId());
-            Long targetPlayerUserId = playerIdToUserId.get(req.getPlayerId());
+            Long targetUserId = req.getUserId();
 
-            ResourceAttributeEnricher enricher =
-                    statisticEnricher(game, ownership, participantUserIds, targetPlayerUserId);
+            ResourceAttributeEnricher enricher = statisticEnricher(game, ownership, participantUserIds, targetUserId);
 
             canUserPerformActionStrict(
                     permissionService, principal, resourceName, existingEntity, requiredAction, enricher);
 
             T entity = isUpdate
                     ? updateStatisticEntity(existingEntity, req)
-                    : createNewStatisticEntity(
-                            req, gameMap.get(req.getGameId()), playerProxyMap.get(req.getPlayerId()));
+                    : createNewStatisticEntity(req, gameMap.get(req.getGameId()), userProxyMap.get(req.getUserId()));
             toSave.add(entity);
         }
         return toSave;
     }
 
-    protected List<T> deleteStatistics(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal) {
-        if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(playerIds)) {
+    protected List<T> deleteStatistics(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal) {
+        if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(userIds)) {
             return List.of();
         }
 
         Limit batchLimit = Limit.of(100);
-        Sort stableSort = Sort.by("game.id", "player.id");
+        Sort stableSort = Sort.by("game.id", "user.id");
         Scrollable scrollable = new Scrollable(ScrollPosition.keyset(), batchLimit, stableSort);
 
         List<T> deletedEntities = new ArrayList<>();
 
-        Specification<T> baseSpec = buildBaseSpec(gameIds, playerIds);
+        Specification<T> baseSpec = buildBaseSpec(gameIds, userIds);
 
         while (true) {
             Window<T> window = getSpecificationExecutor()
@@ -269,11 +260,9 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                         Game game = entity.getGame();
                         var ownership = ownershipMap.get(game.getId());
                         Set<Long> participantUserIds = participantMap.get(game.getId());
-                        Player player = entity.getPlayer();
-                        Long targetPlayerUserId = (player != null && player.getPlaygroundUser() != null)
-                                ? player.getPlaygroundUser().getId()
-                                : null;
-                        return statisticEnricher(game, ownership, participantUserIds, targetPlayerUserId);
+                        Long targetUserId =
+                                entity.getUser() != null ? entity.getUser().getId() : null;
+                        return statisticEnricher(game, ownership, participantUserIds, targetUserId);
                     },
                     "User is not authorized to delete one or more statistics");
 
@@ -286,17 +275,14 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     private ResourceAttributeEnricher statisticEnricher(
-            Game game,
-            GameOwnershipResolver.GameOwnership ownership,
-            Set<Long> participantUserIds,
-            Long targetPlayerUserId) {
+            Game game, GameOwnershipResolver.GameOwnership ownership, Set<Long> participantUserIds, Long targetUserId) {
         return ResourceAttributeEnrichers.statisticContext(
                 ownership.ownerId(),
                 ownership.editorIds(),
                 List.copyOf(participantUserIds),
                 game.getGameStatus().name(),
                 game.getStatEntryMode().name(),
-                targetPlayerUserId);
+                targetUserId);
     }
 
     private Map<Long, Game> getGamesAndValidateType(
@@ -330,7 +316,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         return gameMap;
     }
 
-    protected Specification<T> gameAndPlayerPairSpec(Set<StatisticEntityId> pairs) {
+    protected Specification<T> gameAndUserPairSpec(Set<StatisticEntityId> pairs) {
         return (root, _, cb) -> {
             if (CollectionUtils.isEmpty(pairs)) {
                 return cb.conjunction();
@@ -339,18 +325,18 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             Predicate[] predicates = pairs.stream()
                     .map(pair -> cb.and(
                             cb.equal(root.get("game").get("id"), pair.gameId()),
-                            cb.equal(root.get("player").get("id"), pair.playerId())))
+                            cb.equal(root.get("user").get("id"), pair.userId())))
                     .toArray(Predicate[]::new);
 
             return cb.or(predicates);
         };
     }
 
-    protected abstract T createNewStatisticEntity(S req, Game game, Player player);
+    protected abstract T createNewStatisticEntity(S req, Game game, PlaygroundUser user);
 
     protected abstract T updateStatisticEntity(T entity, S req);
 
-    protected abstract List<T> findAllByGameAndPlayerIdPairs(Set<StatisticEntityId> idsToFind);
+    protected abstract List<T> findAllByGameAndUserIdPairs(Set<StatisticEntityId> idsToFind);
 
     protected abstract void deleteEntities(List<Long> ids);
 

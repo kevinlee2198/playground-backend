@@ -8,7 +8,7 @@ public class BaseballFieldingStatsSaveRequest extends AbstractStatisticSaveReque
     private final ArgumentValue<Integer> errors;
 
     private BaseballFieldingStatsSaveRequest(Builder builder) {
-        super(builder.playerId, builder.gameId);
+        super(builder.userId, builder.gameId);
         this.putouts = builder.putouts;
         this.assists = builder.assists;
         this.errors = builder.errors;
@@ -31,7 +31,7 @@ public class BaseballFieldingStatsSaveRequest extends AbstractStatisticSaveReque
     }
 
     public static class Builder {
-        private Long playerId;
+        private Long userId;
         private Long gameId;
         private ArgumentValue<Integer> putouts = ArgumentValue.omitted();
         private ArgumentValue<Integer> assists = ArgumentValue.omitted();
@@ -39,8 +39,8 @@ public class BaseballFieldingStatsSaveRequest extends AbstractStatisticSaveReque
 
         private Builder() {}
 
-        public Builder playerId(Long playerId) {
-            this.playerId = playerId;
+        public Builder userId(Long userId) {
+            this.userId = userId;
             return this;
         }
 

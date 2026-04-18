@@ -10,7 +10,7 @@ public class SaveVolleyballStatsDataGraphQLDtoToVolleyballStatsSaveRequest
     @Override
     public @Nullable VolleyballStatsSaveRequest convert(SaveVolleyballStatsDataGraphQLDto source) {
         return VolleyballStatsSaveRequest.builder()
-                .playerId(source.playerId())
+                .userId(source.userId())
                 .kills(source.kills())
                 .attackErrors(source.attackErrors())
                 .attackAttempts(source.attackAttempts())

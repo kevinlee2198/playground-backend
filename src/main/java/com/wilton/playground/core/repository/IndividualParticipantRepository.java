@@ -13,32 +13,28 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface IndividualParticipantRepository extends JpaRepository<IndividualParticipant, Long> {
-    Optional<IndividualParticipant> findByGame_IdAndPlayer_Id(Long gameId, Long playerId);
+    Optional<IndividualParticipant> findByGame_IdAndUserId(Long gameId, Long userId);
 
-    @EntityGraph(attributePaths = {"player", "player.playgroundUser", "game"})
-    Optional<IndividualParticipant> findWithPlayerAndGameByGame_IdAndPlayer_Id(Long gameId, Long playerId);
+    @EntityGraph(attributePaths = "game")
+    Optional<IndividualParticipant> findWithGameById(Long id);
 
-    @EntityGraph(attributePaths = {"player", "player.playgroundUser", "game"})
-    Optional<IndividualParticipant> findWithPlayerAndGameById(Long id);
-
-    @EntityGraph(attributePaths = {"player", "player.playgroundUser", "game"})
-    Window<IndividualParticipant> findWithPlayerAndGameByIdIn(
-            Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
+    @EntityGraph(attributePaths = "game")
+    Window<IndividualParticipant> findWithGameByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     Window<IndividualParticipant> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
     @Query("""
-            SELECT p.playgroundUser.id FROM IndividualParticipant ip
-            JOIN ip.player p
+            SELECT ip.userId FROM IndividualParticipant ip
             WHERE ip.game.id = :gameId
+              AND ip.userId IS NOT NULL
             """)
     Set<Long> findUserIdsByGameId(@Param("gameId") Long gameId);
 
     @Query("""
-            SELECT DISTINCT ip.player.id
+            SELECT DISTINCT ip.userId
             FROM IndividualParticipant ip
             WHERE ip.game.id = :gameId
-              AND ip.player.id IN :playerIds
+              AND ip.userId IN :userIds
             """)
-    Set<Long> findPlayerIdsInGame(@Param("gameId") Long gameId, @Param("playerIds") Set<Long> playerIds);
+    Set<Long> findUserIdsInGame(@Param("gameId") Long gameId, @Param("userIds") Set<Long> userIds);
 }

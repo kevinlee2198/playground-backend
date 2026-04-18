@@ -10,7 +10,7 @@ public class SaveBaseballFieldingStatsInputGraphQLDtoToBaseballFieldingStatsSave
     @Override
     public @Nullable BaseballFieldingStatsSaveRequest convert(SaveBaseballFieldingStatsInputGraphQLDto source) {
         return BaseballFieldingStatsSaveRequest.builder()
-                .playerId(source.playerId())
+                .userId(source.userId())
                 .gameId(source.gameId())
                 .putouts(source.putouts())
                 .assists(source.assists())

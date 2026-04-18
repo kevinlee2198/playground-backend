@@ -7,6 +7,8 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.QueryUserInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.UpdateAthleticProfileInputGraphQLDto;
+import com.wilton.playground.user.controller.dto.UpdateAthleticProfileResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -15,6 +17,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
+import com.wilton.playground.user.service.dto.UpdateAthleticProfileRequest;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -89,6 +92,16 @@ public class UserController {
         return new UpdateUserResponseGraphQLDto(toCurrentUserDto(user, principal.email()));
     }
 
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public UpdateAthleticProfileResponseGraphQLDto updateAthleticProfile(
+            @Argument UpdateAthleticProfileInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        UpdateAthleticProfileRequest request = conversionService.convert(input, UpdateAthleticProfileRequest.class);
+        PlaygroundUser user = playgroundUserService.updateAthleticProfile(request, principal);
+        return new UpdateAthleticProfileResponseGraphQLDto(toCurrentUserDto(user, principal.email()));
+    }
+
     private CurrentUserGraphQLDto toCurrentUserDto(PlaygroundUser user, String email) {
         CurrentUserGraphQLDto dto = new CurrentUserGraphQLDto();
         dto.setId(user.getId());
@@ -98,6 +111,10 @@ public class UserController {
         dto.setDisplayName(user.getDisplayName());
         dto.setBiography(user.getBiography());
         dto.setEmail(email);
+        dto.setBirthDate(user.getBirthDate().orElse(null));
+        dto.setHeight(user.getHeight().orElse(null));
+        dto.setWeight(user.getWeight().orElse(null));
+        dto.setAthleticProfileVisibility(user.getAthleticProfileVisibility());
         return dto;
     }
 

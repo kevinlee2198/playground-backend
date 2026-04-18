@@ -21,7 +21,7 @@ public class FootballOffensiveStatsSaveRequest extends AbstractStatisticSaveRequ
     private final ArgumentValue<Integer> receivingTouchdowns;
 
     private FootballOffensiveStatsSaveRequest(Builder builder) {
-        super(builder.playerId, builder.gameId);
+        super(builder.userId, builder.gameId);
         this.completions = builder.completions;
         this.passAttempts = builder.passAttempts;
         this.passingYards = builder.passingYards;
@@ -109,7 +109,7 @@ public class FootballOffensiveStatsSaveRequest extends AbstractStatisticSaveRequ
     }
 
     public static class Builder {
-        private Long playerId;
+        private Long userId;
         private Long gameId;
         private ArgumentValue<Integer> completions = ArgumentValue.omitted();
         private ArgumentValue<Integer> passAttempts = ArgumentValue.omitted();
@@ -130,8 +130,8 @@ public class FootballOffensiveStatsSaveRequest extends AbstractStatisticSaveRequ
 
         private Builder() {}
 
-        public Builder playerId(Long playerId) {
-            this.playerId = playerId;
+        public Builder userId(Long userId) {
+            this.userId = userId;
             return this;
         }
 

@@ -9,5 +9,5 @@ public record UpdateTeamInstanceInputGraphQLDto(
         @NotNull Long id,
         ArgumentValue<String> name,
         ArgumentValue<String> description,
-        ArgumentValue<Set<Long>> playerIds,
+        ArgumentValue<Set<Long>> userIds,
         ArgumentValue<ParticipantMetadataInputGraphQLDto> metadata) {}

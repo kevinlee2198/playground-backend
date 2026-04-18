@@ -10,7 +10,7 @@ public class BasketballStatsToBasketballStatsGraphQLDto
     public BasketballStatsGraphQLDto convert(BasketballStats source) {
         BasketballStatsGraphQLDto destination = new BasketballStatsGraphQLDto();
         destination.setId(source.getId());
-        destination.setPlayerId(source.getPlayer().getId());
+        destination.setUserId(source.getUser().getId());
         destination.setGameId(source.getGame().getId());
         destination.setDefensiveRebounds(source.getDefensiveRebounds());
         destination.setOffensiveRebounds(source.getOffensiveRebounds());

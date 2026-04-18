@@ -8,10 +8,8 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.BaseballBattingStatsFilterInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.BaseballBattingStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.BaseballBattingStatsSortInputGraphQLDto;
@@ -23,6 +21,8 @@ import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
 import com.wilton.playground.statistic.exception.InvalidSportTypeException;
 import com.wilton.playground.statistic.service.BaseballBattingStatsService;
 import com.wilton.playground.statistic.service.dto.BaseballBattingStatsSaveRequest;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,11 +50,11 @@ public class BaseballBattingStatsController extends AbstractStatisticController 
     @Autowired
     public BaseballBattingStatsController(
             BaseballBattingStatsService baseballBattingStatsService,
-            PlayerService playerService,
+            PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             ConversionService conversionService) {
-        super(playerService, gameService, gameGraphQLDtoFactory, conversionService);
+        super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService);
         this.baseballBattingStatsService = baseballBattingStatsService;
     }
 
@@ -66,8 +66,8 @@ public class BaseballBattingStatsController extends AbstractStatisticController 
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         if ((input.gameIds() == null || input.gameIds().isEmpty())
-                && (input.playerIds() == null || input.playerIds().isEmpty())) {
-            throw new IllegalArgumentException("At least one of gameIds or playerIds must be provided");
+                && (input.userIds() == null || input.userIds().isEmpty())) {
+            throw new IllegalArgumentException("At least one of gameIds or userIds must be provided");
         }
 
         Sort sortObj = buildSort(sort);
@@ -76,19 +76,19 @@ public class BaseballBattingStatsController extends AbstractStatisticController 
 
         Window<BaseballBattingStats> stats = baseballBattingStatsService.getStats(
                 input.gameIds(),
-                input.playerIds(),
+                input.userIds(),
                 new Scrollable(position, limit, sortObj),
                 principal,
                 blockedUserContext);
         return stats.map(s -> conversionService.convert(s, BaseballBattingStatsGraphQLDto.class));
     }
 
-    @BatchMapping(typeName = "BaseballBattingStats", field = "player")
-    public Map<BaseballBattingStatsGraphQLDto, PlayerGraphQLDto> player(
+    @BatchMapping(typeName = "BaseballBattingStats", field = "user")
+    public Map<BaseballBattingStatsGraphQLDto, UserGraphQLDto> user(
             List<BaseballBattingStatsGraphQLDto> statDtos,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return super.batchMapPlayer(statDtos, principal, blockedUserContext);
+        return super.batchMapUser(statDtos, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "BaseballBattingStats", field = "game")

@@ -10,7 +10,7 @@ public class SaveBasketballStatsDataGraphQLDtoToBasketballStatsSaveRequest
     @Override
     public @Nullable BasketballStatsSaveRequest convert(SaveBasketballStatsDataGraphQLDto source) {
         return BasketballStatsSaveRequest.builder()
-                .playerId(source.playerId())
+                .userId(source.userId())
                 .threePointersMade(source.threePointersMade())
                 .threePointersAttempted(source.threePointersAttempted())
                 .twoPointersMade(source.twoPointersMade())

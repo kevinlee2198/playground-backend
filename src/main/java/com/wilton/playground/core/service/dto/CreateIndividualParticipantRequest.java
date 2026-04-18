@@ -2,7 +2,7 @@ package com.wilton.playground.core.service.dto;
 
 public class CreateIndividualParticipantRequest {
     private Long gameId;
-    private Long playerId;
+    private Long userId;
 
     public Long getGameId() {
         return gameId;
@@ -12,11 +12,11 @@ public class CreateIndividualParticipantRequest {
         this.gameId = gameId;
     }
 
-    public Long getPlayerId() {
-        return playerId;
+    public Long getUserId() {
+        return userId;
     }
 
-    public void setPlayerId(Long playerId) {
-        this.playerId = playerId;
+    public void setUserId(Long userId) {
+        this.userId = userId;
     }
 }

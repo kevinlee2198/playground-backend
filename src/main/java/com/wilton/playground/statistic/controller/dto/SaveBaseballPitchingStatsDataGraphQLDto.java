@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.graphql.data.ArgumentValue;
 
 public record SaveBaseballPitchingStatsDataGraphQLDto(
-        @NotNull Long playerId,
+        @NotNull Long userId,
         ArgumentValue<Float> inningsPitched,
         ArgumentValue<Integer> hitsAllowed,
         ArgumentValue<Integer> runsAllowed,

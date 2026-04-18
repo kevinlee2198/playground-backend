@@ -8,8 +8,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -19,6 +17,8 @@ import com.wilton.playground.statistic.repository.PickleballStatsRepository;
 import com.wilton.playground.statistic.service.PickleballStatsService;
 import com.wilton.playground.statistic.service.dto.PickleballStatsSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.List;
@@ -45,7 +45,7 @@ public class PickleballStatsServiceImpl extends AbstractStatisticService<Pickleb
             PickleballStatsRepository pickleballStatsRepository,
             GameService gameService,
             GameParticipantService gameParticipantService,
-            PlayerRepository playerRepository,
+            PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver) {
@@ -54,7 +54,7 @@ public class PickleballStatsServiceImpl extends AbstractStatisticService<Pickleb
                 SportType.PICKLEBALL,
                 gameService,
                 gameParticipantService,
-                playerRepository,
+                playgroundUserRepository,
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver);
@@ -65,11 +65,11 @@ public class PickleballStatsServiceImpl extends AbstractStatisticService<Pickleb
     @Transactional(readOnly = true)
     public Window<PickleballStats> getStats(
             Set<Long> gameIds,
-            Set<Long> playerIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        return super.getStatistics(gameIds, playerIds, scrollable, principal, blockedUserContext);
+        return super.getStatistics(gameIds, userIds, scrollable, principal, blockedUserContext);
     }
 
     @Override
@@ -93,20 +93,20 @@ public class PickleballStatsServiceImpl extends AbstractStatisticService<Pickleb
 
     @Override
     @Transactional
-    public List<PickleballStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal) {
-        return super.deleteStatistics(gameIds, playerIds, principal);
+    public List<PickleballStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal) {
+        return super.deleteStatistics(gameIds, userIds, principal);
     }
 
     @Override
-    protected List<PickleballStats> findAllByGameAndPlayerIdPairs(Set<StatisticEntityId> idsToFind) {
-        Specification<PickleballStats> spec = gameAndPlayerPairSpec(idsToFind);
+    protected List<PickleballStats> findAllByGameAndUserIdPairs(Set<StatisticEntityId> idsToFind) {
+        Specification<PickleballStats> spec = gameAndUserPairSpec(idsToFind);
         return pickleballStatsRepository.findAll(spec);
     }
 
     @Override
-    protected PickleballStats createNewStatisticEntity(PickleballStatsSaveRequest req, Game game, Player player) {
+    protected PickleballStats createNewStatisticEntity(PickleballStatsSaveRequest req, Game game, PlaygroundUser user) {
         PickleballStats stats = new PickleballStats();
-        stats.setPlayer(player);
+        stats.setUser(user);
         stats.setGame(game);
         stats.setAces(req.getAces().value());
         stats.setFaults(req.getFaults().value());

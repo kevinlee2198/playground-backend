@@ -10,7 +10,7 @@ public class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequest
     @Override
     public @Nullable TennisStatsSaveRequest convert(SaveTennisStatsInputGraphQLDto source) {
         return TennisStatsSaveRequest.builder()
-                .playerId(source.playerId())
+                .userId(source.userId())
                 .gameId(source.gameId())
                 .aces(source.aces())
                 .doubleFaults(source.doubleFaults())

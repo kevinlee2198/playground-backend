@@ -12,7 +12,7 @@ import org.springframework.data.domain.Window;
 public interface BasketballStatsService {
     Window<BasketballStats> getStats(
             Set<Long> gameIds,
-            Set<Long> playerIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
@@ -25,5 +25,5 @@ public interface BasketballStatsService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
 
-    List<BasketballStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
+    List<BasketballStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal);
 }

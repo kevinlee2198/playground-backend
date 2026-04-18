@@ -1,10 +1,10 @@
 """
 Filter for basketball stats by game and/or player.
-At least one of gameIds or playerIds must be provided.
+At least one of gameIds or userIds must be provided.
 """
 input BasketballStatsFilterInput {
     gameIds: [ID!]
-    playerIds: [ID!]
+    userIds: [ID!]
 }
 
 """
@@ -12,7 +12,7 @@ Stats for basketball
 """
 type BasketballStats implements Node {
     id: ID!
-    player: Player!
+    user: User!
     game: Game!
     defensiveRebounds: Int
     offensiveRebounds: Int
@@ -69,7 +69,7 @@ input SaveBasketballStatsBulkInput {
 Stats data for a single player within a bulk save (gameId is at parent level).
 """
 input SaveBasketballStatsData {
-    playerId: ID!
+    userId: ID!
     defensiveRebounds: Int
     offensiveRebounds: Int
     assists: Int
@@ -86,7 +86,7 @@ input SaveBasketballStatsData {
 }
 
 input SaveBasketballStatsInput {
-    playerId: ID!
+    userId: ID!
     gameId: ID!
     defensiveRebounds: Int
     offensiveRebounds: Int
@@ -124,11 +124,11 @@ union SaveBasketballStatsBulkResult = SaveBasketballStatsBulkResponse | GameNotF
 
 """
 Filter for football offensive stats by game and/or player.
-At least one of gameIds or playerIds must be provided.
+At least one of gameIds or userIds must be provided.
 """
 input FootballOffensiveStatsFilterInput {
     gameIds: [ID!]
-    playerIds: [ID!]
+    userIds: [ID!]
 }
 
 """
@@ -137,7 +137,7 @@ Covers passing, rushing, and receiving.
 """
 type FootballOffensiveStats implements Node {
     id: ID!
-    player: Player!
+    user: User!
     game: Game!
     completions: Int
     passAttempts: Int
@@ -183,7 +183,7 @@ input FootballOffensiveStatsSortInput {
 }
 
 input SaveFootballOffensiveStatsInput {
-    playerId: ID!
+    userId: ID!
     gameId: ID!
     completions: Int
     passAttempts: Int
@@ -207,7 +207,7 @@ input SaveFootballOffensiveStatsInput {
 Offensive stats data for a single player within a bulk save (gameId is at parent level).
 """
 input SaveFootballOffensiveStatsData {
-    playerId: ID!
+    userId: ID!
     completions: Int
     passAttempts: Int
     passingYards: Int
@@ -248,11 +248,11 @@ union SaveFootballOffensiveStatsBulkResult = SaveFootballOffensiveStatsBulkRespo
 
 """
 Filter for football defensive stats by game and/or player.
-At least one of gameIds or playerIds must be provided.
+At least one of gameIds or userIds must be provided.
 """
 input FootballDefensiveStatsFilterInput {
     gameIds: [ID!]
-    playerIds: [ID!]
+    userIds: [ID!]
 }
 
 """
@@ -260,7 +260,7 @@ Football defensive statistics for a single player in a game.
 """
 type FootballDefensiveStats implements Node {
     id: ID!
-    player: Player!
+    user: User!
     game: Game!
     soloTackles: Int
     assistedTackles: Int
@@ -302,7 +302,7 @@ input FootballDefensiveStatsSortInput {
 }
 
 input SaveFootballDefensiveStatsInput {
-    playerId: ID!
+    userId: ID!
     gameId: ID!
     soloTackles: Int
     assistedTackles: Int
@@ -323,7 +323,7 @@ input SaveFootballDefensiveStatsInput {
 Defensive stats data for a single player within a bulk save (gameId is at parent level).
 """
 input SaveFootballDefensiveStatsData {
-    playerId: ID!
+    userId: ID!
     soloTackles: Int
     assistedTackles: Int
     sacks: Int
@@ -361,11 +361,11 @@ union SaveFootballDefensiveStatsBulkResult = SaveFootballDefensiveStatsBulkRespo
 
 """
 Filter for football special teams stats by game and/or player.
-At least one of gameIds or playerIds must be provided.
+At least one of gameIds or userIds must be provided.
 """
 input FootballSpecialTeamsStatsFilterInput {
     gameIds: [ID!]
-    playerIds: [ID!]
+    userIds: [ID!]
 }
 
 """
@@ -374,7 +374,7 @@ Covers kicking, punting, and return stats.
 """
 type FootballSpecialTeamsStats implements Node {
     id: ID!
-    player: Player!
+    user: User!
     game: Game!
     fieldGoalsMade: Int
     fieldGoalsAttempted: Int
@@ -417,7 +417,7 @@ input FootballSpecialTeamsStatsSortInput {
 }
 
 input SaveFootballSpecialTeamsStatsInput {
-    playerId: ID!
+    userId: ID!
     gameId: ID!
     fieldGoalsMade: Int
     fieldGoalsAttempted: Int
@@ -439,7 +439,7 @@ input SaveFootballSpecialTeamsStatsInput {
 Special teams stats data for a single player within a bulk save (gameId is at parent level).
 """
 input SaveFootballSpecialTeamsStatsData {
-    playerId: ID!
+    userId: ID!
     fieldGoalsMade: Int
     fieldGoalsAttempted: Int
     longestFieldGoal: Int
@@ -478,11 +478,11 @@ union SaveFootballSpecialTeamsStatsBulkResult = SaveFootballSpecialTeamsStatsBul
 
 """
 Filter for pickleball stats by game and/or player.
-At least one of gameIds or playerIds must be provided.
+At least one of gameIds or userIds must be provided.
 """
 input PickleballStatsFilterInput {
     gameIds: [ID!]
-    playerIds: [ID!]
+    userIds: [ID!]
 }
 
 """
@@ -490,7 +490,7 @@ Pickleball stats for a single player in a game.
 """
 type PickleballStats implements Node {
     id: ID!
-    player: Player!
+    user: User!
     game: Game!
     aces: Int
     faults: Int
@@ -531,7 +531,7 @@ input PickleballStatsSortInput {
 }
 
 input SavePickleballStatsInput {
-    playerId: ID!
+    userId: ID!
     gameId: ID!
     aces: Int
     faults: Int
@@ -552,7 +552,7 @@ input SavePickleballStatsInput {
 Pickleball stats data for a single player within a bulk save (gameId is at parent level).
 """
 input SavePickleballStatsData {
-    playerId: ID!
+    userId: ID!
     aces: Int
     faults: Int
     doubleFaults: Int
@@ -590,11 +590,11 @@ union SavePickleballStatsBulkResult = SavePickleballStatsBulkResponse | GameNotF
 
 """
 Filter for tennis stats by game and/or player.
-At least one of gameIds or playerIds must be provided.
+At least one of gameIds or userIds must be provided.
 """
 input TennisStatsFilterInput {
     gameIds: [ID!]
-    playerIds: [ID!]
+    userIds: [ID!]
 }
 
 """
@@ -603,7 +603,7 @@ Covers serving, returning, and general point play.
 """
 type TennisStats implements Node {
     id: ID!
-    player: Player!
+    user: User!
     game: Game!
     """Number of aces served"""
     aces: Int
@@ -661,7 +661,7 @@ input TennisStatsSortInput {
 }
 
 input SaveTennisStatsInput {
-    playerId: ID!
+    userId: ID!
     gameId: ID!
     aces: Int
     doubleFaults: Int
@@ -684,7 +684,7 @@ input SaveTennisStatsInput {
 Tennis stats data for a single player within a bulk save (gameId is at parent level).
 """
 input SaveTennisStatsData {
-    playerId: ID!
+    userId: ID!
     aces: Int
     doubleFaults: Int
     firstServesIn: Int
@@ -724,11 +724,11 @@ union SaveTennisStatsBulkResult = SaveTennisStatsBulkResponse | GameNotFoundErro
 
 """
 Filter for baseball batting stats by game and/or player.
-At least one of gameIds or playerIds must be provided.
+At least one of gameIds or userIds must be provided.
 """
 input BaseballBattingStatsFilterInput {
     gameIds: [ID!]
-    playerIds: [ID!]
+    userIds: [ID!]
 }
 
 """
@@ -736,7 +736,7 @@ Baseball batting statistics for a single player in a game.
 """
 type BaseballBattingStats implements Node {
     id: ID!
-    player: Player!
+    user: User!
     game: Game!
     atBats: Int
     runs: Int
@@ -778,7 +778,7 @@ input BaseballBattingStatsSortInput {
 }
 
 input SaveBaseballBattingStatsInput {
-    playerId: ID!
+    userId: ID!
     gameId: ID!
     atBats: Int
     runs: Int
@@ -799,7 +799,7 @@ input SaveBaseballBattingStatsInput {
 Batting stats data for a single player within a bulk save (gameId is at parent level).
 """
 input SaveBaseballBattingStatsData {
-    playerId: ID!
+    userId: ID!
     atBats: Int
     runs: Int
     hits: Int
@@ -837,11 +837,11 @@ union SaveBaseballBattingStatsBulkResult = SaveBaseballBattingStatsBulkResponse 
 
 """
 Filter for baseball pitching stats by game and/or player.
-At least one of gameIds or playerIds must be provided.
+At least one of gameIds or userIds must be provided.
 """
 input BaseballPitchingStatsFilterInput {
     gameIds: [ID!]
-    playerIds: [ID!]
+    userIds: [ID!]
 }
 
 """
@@ -850,7 +850,7 @@ inningsPitched uses standard baseball notation: 6.1 = 6⅓ innings, 6.2 = 6⅔ i
 """
 type BaseballPitchingStats implements Node {
     id: ID!
-    player: Player!
+    user: User!
     game: Game!
     inningsPitched: Float
     hitsAllowed: Int
@@ -891,7 +891,7 @@ input BaseballPitchingStatsSortInput {
 }
 
 input SaveBaseballPitchingStatsInput {
-    playerId: ID!
+    userId: ID!
     gameId: ID!
     inningsPitched: Float
     hitsAllowed: Int
@@ -912,7 +912,7 @@ input SaveBaseballPitchingStatsInput {
 Pitching stats data for a single player within a bulk save (gameId is at parent level).
 """
 input SaveBaseballPitchingStatsData {
-    playerId: ID!
+    userId: ID!
     inningsPitched: Float
     hitsAllowed: Int
     runsAllowed: Int
@@ -950,11 +950,11 @@ union SaveBaseballPitchingStatsBulkResult = SaveBaseballPitchingStatsBulkRespons
 
 """
 Filter for baseball fielding stats by game and/or player.
-At least one of gameIds or playerIds must be provided.
+At least one of gameIds or userIds must be provided.
 """
 input BaseballFieldingStatsFilterInput {
     gameIds: [ID!]
-    playerIds: [ID!]
+    userIds: [ID!]
 }
 
 """
@@ -962,7 +962,7 @@ Baseball fielding statistics for a single player in a game.
 """
 type BaseballFieldingStats implements Node {
     id: ID!
-    player: Player!
+    user: User!
     game: Game!
     putouts: Int
     assists: Int
@@ -993,7 +993,7 @@ input BaseballFieldingStatsSortInput {
 }
 
 input SaveBaseballFieldingStatsInput {
-    playerId: ID!
+    userId: ID!
     gameId: ID!
     putouts: Int
     assists: Int
@@ -1004,7 +1004,7 @@ input SaveBaseballFieldingStatsInput {
 Fielding stats data for a single player within a bulk save (gameId is at parent level).
 """
 input SaveBaseballFieldingStatsData {
-    playerId: ID!
+    userId: ID!
     putouts: Int
     assists: Int
     errors: Int
@@ -1032,11 +1032,11 @@ union SaveBaseballFieldingStatsBulkResult = SaveBaseballFieldingStatsBulkRespons
 
 """
 Filter for volleyball stats by game and/or player.
-At least one of gameIds or playerIds must be provided.
+At least one of gameIds or userIds must be provided.
 """
 input VolleyballStatsFilterInput {
     gameIds: [ID!]
-    playerIds: [ID!]
+    userIds: [ID!]
 }
 
 """
@@ -1044,7 +1044,7 @@ Volleyball stats for a single player in a game.
 """
 type VolleyballStats implements Node {
     id: ID!
-    player: Player!
+    user: User!
     game: Game!
     kills: Int
     attackErrors: Int
@@ -1085,7 +1085,7 @@ input VolleyballStatsSortInput {
 }
 
 input SaveVolleyballStatsInput {
-    playerId: ID!
+    userId: ID!
     gameId: ID!
     kills: Int
     attackErrors: Int
@@ -1103,7 +1103,7 @@ input SaveVolleyballStatsInput {
 Volleyball stats data for a single player within a bulk save (gameId is at parent level).
 """
 input SaveVolleyballStatsData {
-    playerId: ID!
+    userId: ID!
     kills: Int
     attackErrors: Int
     attackAttempts: Int

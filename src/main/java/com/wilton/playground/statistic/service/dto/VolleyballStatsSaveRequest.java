@@ -15,7 +15,7 @@ public class VolleyballStatsSaveRequest extends AbstractStatisticSaveRequest {
     private final ArgumentValue<Integer> assists;
 
     private VolleyballStatsSaveRequest(Builder builder) {
-        super(builder.playerId, builder.gameId);
+        super(builder.userId, builder.gameId);
         this.kills = builder.kills;
         this.attackErrors = builder.attackErrors;
         this.attackAttempts = builder.attackAttempts;
@@ -73,7 +73,7 @@ public class VolleyballStatsSaveRequest extends AbstractStatisticSaveRequest {
     }
 
     public static class Builder {
-        private Long playerId;
+        private Long userId;
         private Long gameId;
         private ArgumentValue<Integer> kills = ArgumentValue.omitted();
         private ArgumentValue<Integer> attackErrors = ArgumentValue.omitted();
@@ -88,8 +88,8 @@ public class VolleyballStatsSaveRequest extends AbstractStatisticSaveRequest {
 
         private Builder() {}
 
-        public Builder playerId(Long playerId) {
-            this.playerId = playerId;
+        public Builder userId(Long userId) {
+            this.userId = userId;
             return this;
         }
 

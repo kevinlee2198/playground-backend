@@ -2,4 +2,4 @@ package com.wilton.playground.statistic.controller.dto;
 
 import java.util.Set;
 
-public record BaseballPitchingStatsFilterInputGraphQLDto(Set<Long> gameIds, Set<Long> playerIds) {}
+public record BaseballPitchingStatsFilterInputGraphQLDto(Set<Long> gameIds, Set<Long> userIds) {}

@@ -217,21 +217,41 @@ type VolleyballSetScore {
 }
 
 """
-A grouping of players in a game. Is game-specific
+A named guest participant (non-registered user) added to a game by a manager.
+"""
+type GuestParticipant implements Node {
+  id: ID!
+  displayName: String!
+  addedBy: User!
+}
+
+"""
+A grouping of users in a game. Is game-specific.
 """
 type TeamInstance implements Node & GameParticipant {
   id: ID!
-  name: String!
+  name: String
   description: String
-  players: [Player!]!
+  roster: [User!]!
+  guests: [GuestParticipant!]!
   metadata: ParticipantMetadata
 }
 
 type IndividualParticipant implements Node & GameParticipant {
   id: ID!
-  player: Player!
+  """
+  The participant — either a registered user or a named guest.
+  Use __typename to distinguish; IDs are not globally unique across User and GuestParticipant.
+  """
+  participant: IndividualParticipantWho!
   metadata: ParticipantMetadata
 }
+
+"""
+The participant — either a registered user or a named guest.
+Use __typename to distinguish; IDs are not globally unique across User and GuestParticipant.
+"""
+union IndividualParticipantWho = User | GuestParticipant
 
 interface GameParticipant implements Node {
   id: ID!
@@ -290,12 +310,11 @@ type Game implements Node & HasLocation {
     before: String
   ): GameMediaConnection!
   """
-  The current user's followed users who are players in this game.
+  The current user's followed users who are participants in this game.
   Returns an empty wrapper if the viewer is unauthenticated or has no followed users in the game.
-  Nodes are server-capped at 10 players; totalCount reflects the true number
-  so the UI can render "Sarah, Kevin, and 3 others played basketball".
+  Nodes are server-capped at 10 users.
   """
-  viewerFollowingPlayers: ViewerFollowingPlayers!
+  viewerFollowingUsers: ViewerFollowingUsers!
   """
   The current viewer's management role in this game, if any. Null if the viewer
   has no management role (or is unauthenticated). Independent from being a
@@ -330,11 +349,9 @@ type Game implements Node & HasLocation {
   viewerInvitation: GameInvitation
 }
 
-type ViewerFollowingPlayers {
-  """First up to 10 following players in this game."""
-  nodes: [Player!]!
-  """Total number of the viewer's followed users who are players in this game."""
-  totalCount: Int!
+type ViewerFollowingUsers {
+  """First up to 10 followed users who are participants in this game."""
+  nodes: [User!]!
 }
 
 type GameEdge implements Edge {
@@ -382,9 +399,9 @@ input GameFilterInput {
   """
   sportType: SportType
   """
-  Equals - player is present in the game
+  Equals - user is a participant in the game
   """
-  playerId: ID
+  userId: ID
   """
   Equals
   """
@@ -400,7 +417,7 @@ input GameFilterInput {
   invitedToMe: Boolean
   """
   When true, returns games where the current viewer is a participant, organizer, or has a PENDING/ACCEPTED invitation.
-  Combines the effects of organizedByMe, playerId (for own player), and invitedToMe into a single unified filter.
+  Combines the effects of organizedByMe, userId (for own participation), and invitedToMe into a single unified filter.
   """
   myGames: Boolean
   """
@@ -444,7 +461,7 @@ input AddTeamInstanceInput {
   gameId: ID!
   name: String!
   description: String
-  playerIds: [ID!]
+  userIds: [ID!]
 }
 
 """
@@ -453,7 +470,7 @@ Use for individual sports (singles tennis, 3v3 basketball).
 """
 input AddIndividualParticipantInput {
   gameId: ID!
-  playerId: ID!
+  userId: ID!
 }
 
 """
@@ -481,7 +498,7 @@ Team instance data for bulk add (gameId is at parent level).
 input AddTeamInstanceData {
   name: String!
   description: String
-  playerIds: [ID!]
+  userIds: [ID!]
 }
 
 """
@@ -497,7 +514,7 @@ Add multiple individual participants to a game.
 """
 input AddIndividualParticipantsInput {
   gameId: ID!
-  playerIds: [ID!]!
+  userIds: [ID!]!
 }
 
 """
@@ -529,7 +546,7 @@ input UpdateTeamInstanceInput {
   """
   name: String
   description: String
-  playerIds: [ID!]
+  userIds: [ID!]
   """
   Sport-specific participant metadata (e.g. score).
   If null will not be updated.
@@ -655,66 +672,66 @@ type RemoveGameParticipantsResponse {
 }
 
 # ============================================================================
-# Add Player to Team Instance (Singular)
+# Add User to Team Instance (Singular)
 # ============================================================================
 
 """
-Add a player to an existing team instance.
+Add a user to an existing team instance.
 """
-input AddPlayerToTeamInstanceInput {
+input AddUserToTeamInstanceInput {
   teamInstanceId: ID!
-  playerId: ID!
+  userId: ID!
 }
 
-type AddPlayerToTeamInstanceResponse {
+type AddUserToTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
 # ============================================================================
-# Add Players to Team Instance (Bulk)
+# Add Users to Team Instance (Bulk)
 # ============================================================================
 
 """
-Add multiple players to an existing team instance.
+Add multiple users to an existing team instance.
 """
-input AddPlayersToTeamInstanceInput {
+input AddUsersToTeamInstanceInput {
   teamInstanceId: ID!
-  playerIds: [ID!]!
+  userIds: [ID!]!
 }
 
-type AddPlayersToTeamInstanceResponse {
+type AddUsersToTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
 # ============================================================================
-# Remove Player from Team Instance (Singular)
+# Remove User from Team Instance (Singular)
 # ============================================================================
 
 """
-Remove a player from a team instance.
+Remove a user from a team instance.
 """
-input RemovePlayerFromTeamInstanceInput {
+input RemoveUserFromTeamInstanceInput {
   teamInstanceId: ID!
-  playerId: ID!
+  userId: ID!
 }
 
-type RemovePlayerFromTeamInstanceResponse {
+type RemoveUserFromTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
 # ============================================================================
-# Remove Players from Team Instance (Bulk)
+# Remove Users from Team Instance (Bulk)
 # ============================================================================
 
 """
-Remove multiple players from a team instance.
+Remove multiple users from a team instance.
 """
-input RemovePlayersFromTeamInstanceInput {
+input RemoveUsersFromTeamInstanceInput {
   teamInstanceId: ID!
-  playerIds: [ID!]!
+  userIds: [ID!]!
 }
 
-type RemovePlayersFromTeamInstanceResponse {
+type RemoveUsersFromTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
@@ -1080,16 +1097,16 @@ union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatu
 union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTransitionError
 union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError
-union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | PlayerNotFoundError | InvalidParticipantTypeError
-union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | PlayerNotFoundError | InvalidParticipantTypeError
+union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError
+union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError
 union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError
 union UpdateGameParticipantsResult = UpdateGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError
 union RemoveGameParticipantResult = RemoveGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError
 union RemoveGameParticipantsResult = RemoveGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError
-union AddPlayerToTeamInstanceResult = AddPlayerToTeamInstanceResponse | TeamInstanceNotFoundError | PlayerNotFoundError
-union AddPlayersToTeamInstanceResult = AddPlayersToTeamInstanceResponse | TeamInstanceNotFoundError | PlayerNotFoundError
-union RemovePlayerFromTeamInstanceResult = RemovePlayerFromTeamInstanceResponse | TeamInstanceNotFoundError | PlayerNotFoundError
-union RemovePlayersFromTeamInstanceResult = RemovePlayersFromTeamInstanceResponse | TeamInstanceNotFoundError | PlayerNotFoundError
+union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
+union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
+union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
+union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
 
 # ============================================================================
 # Game Editor Management

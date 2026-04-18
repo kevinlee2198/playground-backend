@@ -64,13 +64,14 @@ public final class GameQueryBuilder {
                     "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)");
         }
 
-        // 5. Player ID filter — both team and individual paths
-        if (request.getPlayerId() != null) {
-            whereClauses.add("(EXISTS (SELECT 1 FROM team_player tp JOIN team_instance ti ON ti.id = tp.team_id"
-                    + " WHERE ti.game_id = g.id AND tp.player_id = :playerId)"
-                    + " OR EXISTS (SELECT 1 FROM individual_participant ip"
-                    + " WHERE ip.game_id = g.id AND ip.player_id = :playerId))");
-            parameters.put("playerId", request.getPlayerId());
+        // 5. User ID filter — both team and individual paths
+        if (request.getUserId() != null) {
+            whereClauses.add(
+                    "(EXISTS (SELECT 1 FROM team_instance_members tim JOIN team_instance ti ON ti.id = tim.team_instance_id"
+                            + " WHERE ti.game_id = g.id AND tim.user_id = :userId)"
+                            + " OR EXISTS (SELECT 1 FROM individual_participant ip"
+                            + " WHERE ip.game_id = g.id AND ip.user_id = :userId))");
+            parameters.put("userId", request.getUserId());
         }
 
         // 6. Invited to me filter — PENDING only

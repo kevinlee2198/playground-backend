@@ -12,11 +12,11 @@ import org.springframework.data.domain.Window;
 public interface FootballDefensiveStatsService {
     /**
      * Get football defensive stats by games and/or players.
-     * At least one of gameIds and playerIds must be non-null/non-empty.
+     * At least one of gameIds and userIds must be non-null/non-empty.
      */
     Window<FootballDefensiveStats> getStats(
             Set<Long> gameIds,
-            Set<Long> playerIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
@@ -31,5 +31,5 @@ public interface FootballDefensiveStatsService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
 
-    List<FootballDefensiveStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
+    List<FootballDefensiveStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal);
 }

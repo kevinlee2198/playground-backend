@@ -4,12 +4,12 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.IndividualParticipant;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,9 +31,9 @@ public interface GameParticipantService {
     IndividualParticipant getIndividualParticipantStrict(Long id, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 
-    boolean isPlayerInGame(Long playerId, Long gameId, PlaygroundPrincipal principal);
+    boolean isPlayerInGame(Long userId, Long gameId, PlaygroundPrincipal principal);
 
-    Map<Long, Boolean> arePlayersInGame(Set<Long> playerIds, Long gameId, PlaygroundPrincipal principal);
+    Map<Long, Boolean> arePlayersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal);
 
     IndividualParticipant createIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal);
@@ -104,66 +104,66 @@ public interface GameParticipantService {
             Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
-     * Get players in team instances
+     * Get users in team instances (the roster)
      * @param teamIds team instance ids
      * @param principal the user making the request
-     * @return map of team instance id to players in the team instance
+     * @return map of team instance id to users in the team instance roster
      */
-    Map<Long, List<Player>> getPlayersInTeamInstances(Set<Long> teamIds, PlaygroundPrincipal principal);
+    Map<Long, List<PlaygroundUser>> getRosterInTeamInstances(Set<Long> teamIds, PlaygroundPrincipal principal);
 
     /**
-     * Add a player to a team instance. Operates directly on the join table to avoid
-     * concurrency issues with loading the players collection. Idempotent — adding a
-     * player already on the team is a no-op.
+     * Add a user to a team instance. Operates directly on the join table to avoid
+     * concurrency issues with loading the roster collection. Idempotent — adding a
+     * user already on the team is a no-op.
      *
-     * @param teamInstanceId the team instance to add the player to
-     * @param playerId the player to add
+     * @param teamInstanceId the team instance to add the user to
+     * @param userId the user to add
      * @param principal the authenticated user
-     * @return the updated team instance with players eagerly loaded
+     * @return the updated team instance with roster eagerly loaded
      * @throws ResourceNotFoundException if the team instance does not exist
      */
-    TeamInstance addPlayerToTeamInstance(Long teamInstanceId, Long playerId, PlaygroundPrincipal principal)
+    TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 
     /**
-     * Add multiple players to a team instance. Operates directly on the join table to avoid
-     * concurrency issues with loading the players collection. Idempotent — players already
+     * Add multiple users to a team instance. Operates directly on the join table to avoid
+     * concurrency issues with loading the roster collection. Idempotent — users already
      * on the team are silently skipped.
      *
-     * @param teamInstanceId the team instance to add players to
-     * @param playerIds the players to add
+     * @param teamInstanceId the team instance to add users to
+     * @param userIds the users to add
      * @param principal the authenticated user
-     * @return the updated team instance with players eagerly loaded
+     * @return the updated team instance with roster eagerly loaded
      * @throws ResourceNotFoundException if the team instance does not exist
      */
-    TeamInstance addPlayersToTeamInstance(Long teamInstanceId, Set<Long> playerIds, PlaygroundPrincipal principal)
+    TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 
     /**
-     * Remove a player from a team instance. Operates directly on the join table to avoid
-     * concurrency issues with loading the players collection. Removing a player not on the
+     * Remove a user from a team instance. Operates directly on the join table to avoid
+     * concurrency issues with loading the roster collection. Removing a user not on the
      * team is a no-op.
      *
-     * @param teamInstanceId the team instance to remove the player from
-     * @param playerId the player to remove
+     * @param teamInstanceId the team instance to remove the user from
+     * @param userId the user to remove
      * @param principal the authenticated user
-     * @return the updated team instance with players eagerly loaded
+     * @return the updated team instance with roster eagerly loaded
      * @throws ResourceNotFoundException if the team instance does not exist
      */
-    TeamInstance removePlayerFromTeamInstance(Long teamInstanceId, Long playerId, PlaygroundPrincipal principal)
+    TeamInstance removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 
     /**
-     * Remove multiple players from a team instance. Operates directly on the join table to avoid
-     * concurrency issues with loading the players collection. Players not on the team are
+     * Remove multiple users from a team instance. Operates directly on the join table to avoid
+     * concurrency issues with loading the roster collection. Users not on the team are
      * silently skipped.
      *
-     * @param teamInstanceId the team instance to remove players from
-     * @param playerIds the players to remove
+     * @param teamInstanceId the team instance to remove users from
+     * @param userIds the users to remove
      * @param principal the authenticated user
-     * @return the updated team instance with players eagerly loaded
+     * @return the updated team instance with roster eagerly loaded
      * @throws ResourceNotFoundException if the team instance does not exist
      */
-    TeamInstance removePlayersFromTeamInstance(Long teamInstanceId, Set<Long> playerIds, PlaygroundPrincipal principal)
+    TeamInstance removeUsersFromTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 }

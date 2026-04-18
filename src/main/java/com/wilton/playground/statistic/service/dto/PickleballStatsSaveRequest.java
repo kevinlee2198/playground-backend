@@ -18,7 +18,7 @@ public class PickleballStatsSaveRequest extends AbstractStatisticSaveRequest {
     private final ArgumentValue<Integer> overheads;
 
     private PickleballStatsSaveRequest(Builder builder) {
-        super(builder.playerId, builder.gameId);
+        super(builder.userId, builder.gameId);
         this.aces = builder.aces;
         this.faults = builder.faults;
         this.doubleFaults = builder.doubleFaults;
@@ -91,7 +91,7 @@ public class PickleballStatsSaveRequest extends AbstractStatisticSaveRequest {
     }
 
     public static class Builder {
-        private Long playerId;
+        private Long userId;
         private Long gameId;
         private ArgumentValue<Integer> aces = ArgumentValue.omitted();
         private ArgumentValue<Integer> faults = ArgumentValue.omitted();
@@ -109,8 +109,8 @@ public class PickleballStatsSaveRequest extends AbstractStatisticSaveRequest {
 
         private Builder() {}
 
-        public Builder playerId(Long playerId) {
-            this.playerId = playerId;
+        public Builder userId(Long userId) {
+            this.userId = userId;
             return this;
         }
 

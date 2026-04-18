@@ -12,7 +12,7 @@ public class AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest
         CreateTeamInstanceRequest destination = new CreateTeamInstanceRequest();
         destination.setName(source.name());
         destination.setDescription(source.description());
-        destination.setPlayerIds(source.playerIds());
+        destination.setUserIds(source.userIds());
         return destination;
     }
 }

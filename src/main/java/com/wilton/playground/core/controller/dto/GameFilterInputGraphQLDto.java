@@ -6,7 +6,7 @@ import jakarta.validation.Valid;
 import java.time.Instant;
 
 public record GameFilterInputGraphQLDto(
-        Long playerId,
+        Long userId,
         Instant startAfter,
         Instant startBefore,
         SportType sportType,

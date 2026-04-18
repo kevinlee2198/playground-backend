@@ -10,7 +10,7 @@ public class SavePickleballStatsDataGraphQLDtoToPickleballStatsSaveRequest
     @Override
     public @Nullable PickleballStatsSaveRequest convert(SavePickleballStatsDataGraphQLDto source) {
         return PickleballStatsSaveRequest.builder()
-                .playerId(source.playerId())
+                .userId(source.userId())
                 .aces(source.aces())
                 .faults(source.faults())
                 .doubleFaults(source.doubleFaults())

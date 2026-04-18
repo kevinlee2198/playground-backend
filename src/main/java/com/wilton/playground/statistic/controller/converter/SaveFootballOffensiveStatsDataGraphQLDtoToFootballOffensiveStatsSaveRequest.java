@@ -10,7 +10,7 @@ public class SaveFootballOffensiveStatsDataGraphQLDtoToFootballOffensiveStatsSav
     @Override
     public @Nullable FootballOffensiveStatsSaveRequest convert(SaveFootballOffensiveStatsDataGraphQLDto source) {
         return FootballOffensiveStatsSaveRequest.builder()
-                .playerId(source.playerId())
+                .userId(source.userId())
                 .completions(source.completions())
                 .passAttempts(source.passAttempts())
                 .passingYards(source.passingYards())

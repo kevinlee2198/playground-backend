@@ -2,7 +2,7 @@ package com.wilton.playground.statistic.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -22,8 +22,8 @@ public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @NotNull
-    @JoinColumn(name = "player_id")
-    private Player player;
+    @JoinColumn(name = "user_id")
+    private PlaygroundUser user;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @NotNull
@@ -38,12 +38,12 @@ public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> {
         this.id = id;
     }
 
-    public Player getPlayer() {
-        return player;
+    public PlaygroundUser getUser() {
+        return user;
     }
 
-    public void setPlayer(Player player) {
-        this.player = player;
+    public void setUser(PlaygroundUser user) {
+        this.user = user;
     }
 
     public Game getGame() {

@@ -10,7 +10,7 @@ public class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDto
     public BaseballPitchingStatsGraphQLDto convert(BaseballPitchingStats source) {
         BaseballPitchingStatsGraphQLDto dto = new BaseballPitchingStatsGraphQLDto();
         dto.setId(source.getId());
-        dto.setPlayerId(source.getPlayer().getId());
+        dto.setUserId(source.getUser().getId());
         dto.setGameId(source.getGame().getId());
         if (source.getInningsPitchedThirds() != null) {
             dto.setInningsPitched(BaseballPitchingStats.thirdsToInningsPitched(source.getInningsPitchedThirds()));

@@ -13,7 +13,7 @@ public class AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest
         destination.setGameId(source.gameId());
         destination.setName(source.name());
         destination.setDescription(source.description());
-        destination.setPlayerIds(source.playerIds());
+        destination.setUserIds(source.userIds());
         return destination;
     }
 }

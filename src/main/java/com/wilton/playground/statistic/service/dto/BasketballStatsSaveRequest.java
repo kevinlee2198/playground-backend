@@ -18,7 +18,7 @@ public class BasketballStatsSaveRequest extends AbstractStatisticSaveRequest {
     private final ArgumentValue<Integer> personalFouls;
 
     private BasketballStatsSaveRequest(Builder builder) {
-        super(builder.playerId, builder.gameId);
+        super(builder.userId, builder.gameId);
         this.threePointersMade = builder.threePointersMade;
         this.threePointersAttempted = builder.threePointersAttempted;
         this.twoPointersMade = builder.twoPointersMade;
@@ -91,7 +91,7 @@ public class BasketballStatsSaveRequest extends AbstractStatisticSaveRequest {
     }
 
     public static class Builder {
-        private Long playerId;
+        private Long userId;
         private Long gameId;
         private ArgumentValue<Integer> threePointersMade = ArgumentValue.omitted();
         private ArgumentValue<Integer> threePointersAttempted = ArgumentValue.omitted();
@@ -109,8 +109,8 @@ public class BasketballStatsSaveRequest extends AbstractStatisticSaveRequest {
 
         private Builder() {}
 
-        public Builder playerId(Long playerId) {
-            this.playerId = playerId;
+        public Builder userId(Long userId) {
+            this.userId = userId;
             return this;
         }
 

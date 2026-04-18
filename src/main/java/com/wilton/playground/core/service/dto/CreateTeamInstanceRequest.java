@@ -7,7 +7,7 @@ public class CreateTeamInstanceRequest {
     private String name;
     private String description;
     private Long gameId;
-    private Set<Long> playerIds = new HashSet<>();
+    private Set<Long> userIds = new HashSet<>();
 
     public String getName() {
         return name;
@@ -33,11 +33,11 @@ public class CreateTeamInstanceRequest {
         this.gameId = gameId;
     }
 
-    public Set<Long> getPlayerIds() {
-        return playerIds;
+    public Set<Long> getUserIds() {
+        return userIds;
     }
 
-    public void setPlayerIds(Set<Long> playerIds) {
-        this.playerIds = playerIds;
+    public void setUserIds(Set<Long> userIds) {
+        this.userIds = userIds;
     }
 }

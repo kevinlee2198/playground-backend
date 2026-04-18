@@ -29,12 +29,6 @@ type InvalidGameStatusTransitionError implements Error {
   currentStatus: GameStatus!
 }
 
-type PlayerNotFoundError implements Error {
-  message: String!
-  playerId: ID
-  playerIds: [ID!]
-}
-
 type ParticipantNotFoundError implements Error {
   message: String!
   participantId: ID!
