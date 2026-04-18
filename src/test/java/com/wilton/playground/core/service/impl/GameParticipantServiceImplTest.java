@@ -129,27 +129,27 @@ class GameParticipantServiceImplTest {
     }
 
     @Nested
-    class ArePlayersInGame {
+    class AreUsersInGame {
 
         @Test
-        void teamSport_returnsPlayersFoundInTeamTable() {
+        void teamSport_returnsUsersFoundInTeamTable() {
             when(teamInstanceRepository.findUserIdsInGame(1L, Set.of(10L, 11L))).thenReturn(Set.of(10L));
             when(individualParticipantRepository.findUserIdsInGame(1L, Set.of(10L, 11L)))
                     .thenReturn(Set.of());
 
-            Map<Long, Boolean> result = service.arePlayersInGame(Set.of(10L, 11L), 1L, TestConstants.principal(1L));
+            Map<Long, Boolean> result = service.areUsersInGame(Set.of(10L, 11L), 1L, TestConstants.principal(1L));
 
             assertTrue(result.get(10L));
             org.junit.jupiter.api.Assertions.assertFalse(result.get(11L));
         }
 
         @Test
-        void individualSport_returnsPlayersFoundInIndividualTable() {
+        void individualSport_returnsUsersFoundInIndividualTable() {
             when(teamInstanceRepository.findUserIdsInGame(1L, Set.of(10L, 11L))).thenReturn(Set.of());
             when(individualParticipantRepository.findUserIdsInGame(1L, Set.of(10L, 11L)))
                     .thenReturn(Set.of(11L));
 
-            Map<Long, Boolean> result = service.arePlayersInGame(Set.of(10L, 11L), 1L, TestConstants.principal(1L));
+            Map<Long, Boolean> result = service.areUsersInGame(Set.of(10L, 11L), 1L, TestConstants.principal(1L));
 
             org.junit.jupiter.api.Assertions.assertFalse(result.get(10L));
             assertTrue(result.get(11L));
@@ -162,8 +162,7 @@ class GameParticipantServiceImplTest {
             when(individualParticipantRepository.findUserIdsInGame(1L, Set.of(10L, 11L, 12L)))
                     .thenReturn(Set.of(11L));
 
-            Map<Long, Boolean> result =
-                    service.arePlayersInGame(Set.of(10L, 11L, 12L), 1L, TestConstants.principal(1L));
+            Map<Long, Boolean> result = service.areUsersInGame(Set.of(10L, 11L, 12L), 1L, TestConstants.principal(1L));
 
             assertTrue(result.get(10L));
             assertTrue(result.get(11L));
@@ -854,7 +853,7 @@ class GameParticipantServiceImplTest {
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_PLAYER);
+            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
             when(playgroundUserRepository.existsById(20L)).thenReturn(true);
             BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
             basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
@@ -869,7 +868,7 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void authorizationCheck_passesAddPlayerAction() {
+        void authorizationCheck_passesAddUserAction() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
@@ -878,7 +877,7 @@ class GameParticipantServiceImplTest {
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
             when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
-                    .thenReturn(Map.of(PlaygroundResourceAction.ADD_PLAYER, true));
+                    .thenReturn(Map.of(PlaygroundResourceAction.ADD_USER, true));
             when(playgroundUserRepository.existsById(20L)).thenReturn(true);
             BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
             basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
@@ -889,7 +888,7 @@ class GameParticipantServiceImplTest {
 
             service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L));
 
-            assertTrue(captor.getValue().getResourceActions().contains(PlaygroundResourceAction.ADD_PLAYER));
+            assertTrue(captor.getValue().getResourceActions().contains(PlaygroundResourceAction.ADD_USER));
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
             assertTrue(attrs.containsKey("game_owner_id"));
             assertTrue(attrs.containsKey("game_editor_ids"));
@@ -901,7 +900,7 @@ class GameParticipantServiceImplTest {
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionDenied(PlaygroundResourceAction.ADD_PLAYER);
+            stubPermissionDenied(PlaygroundResourceAction.ADD_USER);
 
             assertThrows(
                     AccessDeniedException.class,
@@ -914,7 +913,7 @@ class GameParticipantServiceImplTest {
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_PLAYER);
+            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
             when(playgroundUserRepository.existsById(20L)).thenReturn(true);
             TennisGameMetadata tennisMetadata = new TennisGameMetadata();
             tennisMetadata.setFormat(TennisFormat.DOUBLES);
@@ -938,7 +937,7 @@ class GameParticipantServiceImplTest {
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_PLAYER);
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
             when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
 
             TeamInstance result = service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(1L));
@@ -953,7 +952,7 @@ class GameParticipantServiceImplTest {
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionDenied(PlaygroundResourceAction.REMOVE_PLAYER);
+            stubPermissionDenied(PlaygroundResourceAction.REMOVE_USER);
 
             assertThrows(
                     AccessDeniedException.class,

@@ -14,7 +14,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 /**
  * Centralized test constants and entity factories. All test files should import from here rather
- * than defining their own user/game/player ID constants or entity construction helpers.
+ * than defining their own user/game ID constants or entity construction helpers.
  */
 public final class TestConstants {
     private TestConstants() {}

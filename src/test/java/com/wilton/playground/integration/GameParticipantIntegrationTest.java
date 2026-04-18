@@ -276,7 +276,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void addIndividualParticipant_duplicatePlayer_returnsError() {
+        void addIndividualParticipant_duplicateUser_returnsError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-dup");
 
             String userId = getCurrentUserId(tester).toString();

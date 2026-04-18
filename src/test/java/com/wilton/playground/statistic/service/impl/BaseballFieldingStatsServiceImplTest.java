@@ -174,7 +174,7 @@ class BaseballFieldingStatsServiceImplTest {
         }
 
         @Test
-        void emptyGameAndPlayerIds_returnsEmptyWindow() {
+        void emptyGameAndUserIds_returnsEmptyWindow() {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
 
@@ -192,10 +192,10 @@ class BaseballFieldingStatsServiceImplTest {
         @Test
         void participant_canSaveStats_openMode_notFinalized() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            PlaygroundUser player = createUser(10L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L, 98L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L, 98L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, player);
+            mockSave(game, user);
 
             BaseballFieldingStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
@@ -208,10 +208,10 @@ class BaseballFieldingStatsServiceImplTest {
         @Test
         void organizer_canSaveStats() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            PlaygroundUser player = createUser(10L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, player);
+            mockSave(game, user);
 
             BaseballFieldingStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
@@ -224,8 +224,8 @@ class BaseballFieldingStatsServiceImplTest {
         @Test
         void unrelatedUser_cannotSaveStats() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            PlaygroundUser player = createUser(10L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
 
             BaseballFieldingStatsSaveRequest request = buildSaveRequest(10L, 1L);
@@ -239,8 +239,8 @@ class BaseballFieldingStatsServiceImplTest {
         @Test
         void participant_cannotSaveStats_whenFinalized() {
             Game game = createGame(1L, StatEntryMode.OPEN, true);
-            PlaygroundUser player = createUser(10L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
 
             BaseballFieldingStatsSaveRequest request = buildSaveRequest(10L, 1L);
@@ -254,10 +254,10 @@ class BaseballFieldingStatsServiceImplTest {
         @Test
         void organizer_canSaveStats_whenFinalized() {
             Game game = createGame(1L, StatEntryMode.OPEN, true);
-            PlaygroundUser player = createUser(10L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, player);
+            mockSave(game, user);
 
             BaseballFieldingStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
@@ -273,8 +273,8 @@ class BaseballFieldingStatsServiceImplTest {
         @Test
         void organizer_canDeleteStats() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            PlaygroundUser player = createUser(10L);
-            BaseballFieldingStats stats = createStats(100L, game, player);
+            PlaygroundUser user = createUser(10L);
+            BaseballFieldingStats stats = createStats(100L, game, user);
             Window<BaseballFieldingStats> firstWindow =
                     Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
             Window<BaseballFieldingStats> emptyWindow = Window.from(List.of(), i -> ScrollPosition.offset(), false);
@@ -293,8 +293,8 @@ class BaseballFieldingStatsServiceImplTest {
         @Test
         void participant_cannotDeleteStats() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            PlaygroundUser player = createUser(10L);
-            BaseballFieldingStats stats = createStats(100L, game, player);
+            PlaygroundUser user = createUser(10L);
+            BaseballFieldingStats stats = createStats(100L, game, user);
             Window<BaseballFieldingStats> firstWindow =
                     Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
             when(repository.findBy(any(Specification.class), any())).thenReturn(firstWindow);
@@ -310,7 +310,7 @@ class BaseballFieldingStatsServiceImplTest {
         }
 
         @Test
-        void emptyGameAndPlayerIds_returnsEmptyList() {
+        void emptyGameAndUserIds_returnsEmptyList() {
             List<BaseballFieldingStats> result = service.deleteStats(Set.of(), Set.of(), TestConstants.principal(1L));
 
             assertTrue(result.isEmpty());
@@ -318,12 +318,12 @@ class BaseballFieldingStatsServiceImplTest {
         }
     }
 
-    private void setupGameAndPlayerMocks(Game game, PlaygroundUser user, Set<Long> participantUserIds) {
+    private void setupGameAndUserMocks(Game game, PlaygroundUser user, Set<Long> participantUserIds) {
         Window<Game> gameWindow = Window.from(List.of(game), i -> ScrollPosition.offset(), false);
         when(gameService.getGames(
                         eq(Set.of(game.getId())), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
                 .thenReturn(gameWindow);
-        when(gameParticipantService.arePlayersInGame(any(), eq(game.getId()), any(PlaygroundPrincipal.class)))
+        when(gameParticipantService.areUsersInGame(any(), eq(game.getId()), any(PlaygroundPrincipal.class)))
                 .thenReturn(Map.of(user.getId(), true));
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId()))
                 .thenReturn(participantUserIds);

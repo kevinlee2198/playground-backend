@@ -305,7 +305,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
         private static final String USER_ID = "integ-vb-stats-save";
 
         @Test
-        void owner_canSaveStats_whenPlayerIsParticipant() {
+        void owner_canSaveStats_whenUserIsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
             String userId = getCurrentUserId(tester).toString();
@@ -432,18 +432,18 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
         private static final String USER_ID = "integ-vb-stats-bulk";
 
         @Test
-        void owner_canSaveBulkStats_forMultiplePlayers() {
+        void owner_canSaveBulkStats_forMultipleUsers() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
-            HttpGraphQlTester tester2 = authenticatedTester(USER_ID + "-player2");
+            HttpGraphQlTester tester2 = authenticatedTester(USER_ID + "-user2");
             provisionUser(tester2);
 
-            String player1Id = getCurrentUserId(tester).toString();
-            String player2Id = getCurrentUserId(tester2).toString();
+            String user1Id = getCurrentUserId(tester).toString();
+            String user2Id = getCurrentUserId(tester2).toString();
             String gameId = createVolleyballIndoorGameAndGetId(tester);
 
             String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
-            addUserToTeamInstance(tester, teamId, player1Id);
-            addUserToTeamInstance(tester, teamId, player2Id);
+            addUserToTeamInstance(tester, teamId, user1Id);
+            addUserToTeamInstance(tester, teamId, user2Id);
             startGame(tester, gameId);
 
             tester.document("""
@@ -477,7 +477,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId, player1Id, player2Id))
+                            """.formatted(gameId, user1Id, user2Id))
                     .execute()
                     .path("saveVolleyballStatsBulk.__typename")
                     .entity(String.class)

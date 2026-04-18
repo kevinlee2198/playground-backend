@@ -536,18 +536,18 @@ Every sport needs a statistics model. Before implementing, research the sport's 
 **Service:**
 - `statistic/service/{Sport}StatisticsService.java` - interface with methods: `getStatistics`, `saveStatistics`, `saveStatisticsBulk`, `deleteStatistics`
 - `statistic/service/impl/{Sport}StatisticsServiceImpl.java` - extends `AbstractStatisticService<{Sport}Statistics, {Sport}StatisticsSaveRequest>`, implements `{Sport}StatisticsService`
-  - Constructor takes: `{Sport}StatisticsRepository`, `GameService`, `GameParticipantService`, `PlayerRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`
+  - Constructor takes: `{Sport}StatisticsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`
   - Calls `super(RESOURCE_NAME, SportType.{SPORT}, ...)` with the Cerbos resource name (e.g., `"{sport}-statistics"`)
   - Needs `@PersistenceContext EntityManager entityManager` for the `deleteEntities` method (flush + clear)
-  - Implements abstract methods: `createNewStatisticEntity`, `updateStatisticEntity`, `findAllByGameAndPlayerIdPairs`, `deleteEntities`, `getSpecificationExecutor`
+  - Implements abstract methods: `createNewStatisticEntity`, `updateStatisticEntity`, `findAllByGameAndUserIdPairs`, `deleteEntities`, `getSpecificationExecutor`
   - Game visibility filtering is handled automatically by `AbstractStatisticService.getStatistics()` using `GameVisibilityAttributeMaps`
 - `statistic/service/dto/{Sport}StatisticsSaveRequest.java` - extends `AbstractStatisticSaveRequest`, uses Builder pattern with `ArgumentValue<>` fields for partial updates
 
 **Controller:**
 - `statistic/controller/{Sport}StatisticsController.java` - extends `AbstractStatisticController`
-  - Constructor takes: `{Sport}StatisticsService`, `PlayerService`, `GameService`, `GameGraphQLDtoFactory`, `ConversionService`
+  - Constructor takes: `{Sport}StatisticsService`, `PlaygroundUserService`, `GameService`, `GameGraphQLDtoFactory`, `ConversionService`
   - `@QueryMapping` for `{sport}Statistics()` with filter, sort, `ScrollSubrange`, `@AuthenticationPrincipal`, `@ContextValue BlockedUserContext`
-  - `@BatchMapping` for `player` and `game` fields (delegates to `super.batchMapPlayer`/`super.batchMapGame`)
+  - `@BatchMapping` for `user` and `game` fields (delegates to `super.batchMapUser`/`super.batchMapGame`)
   - `@MutationMapping` for `save{Sport}Statistics()` and `save{Sport}StatisticsBulk()` with try/catch returning `GameNotFoundError` or `InvalidSportTypeError`
 
 **GraphQL DTOs** (flat in `statistic/controller/dto/`, NOT nested by sport):
@@ -555,7 +555,7 @@ Every sport needs a statistics model. Before implementing, research the sport's 
 - `{Sport}StatisticsFilterInputGraphQLDto.java`
 - `{Sport}StatisticsSortInputGraphQLDto.java`
 - `{Sport}StatisticsSortFieldInputGraphQLDto.java` (enum)
-- `Save{Sport}StatisticsInputGraphQLDto.java` (single save - has gameId + playerId + data fields)
+- `Save{Sport}StatisticsInputGraphQLDto.java` (single save - has gameId + userId + data fields)
 - `Save{Sport}StatisticsDataGraphQLDto.java` (data-only, used in bulk save)
 - `Save{Sport}StatisticsResponseGraphQLDto.java`
 - `Save{Sport}StatisticsBulkInputGraphQLDto.java` (has gameId + list of data)
@@ -607,10 +607,10 @@ Tests are a hard requirement - do not skip this step or defer it. Write tests as
 
 Follow `VolleyballStatsServiceImplTest` pattern (preferred — uses the current architecture). For each statistics entity, test:
 - Save (create new + update existing)
-- Get with filters (by game, by player, by both)
+- Get with filters (by game, by user, by both)
 - Delete
 - Sport type validation (rejects wrong sport type)
-- Mocks needed: `{Sport}StatisticsRepository`, `GameService`, `GameParticipantService`, `PlayerRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`, `EntityManager`
+- Mocks needed: `{Sport}StatisticsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`, `EntityManager`
 
 **Files to create:**
 - `src/test/java/com/wilton/playground/statistic/service/impl/{Sport}StatisticsServiceImplTest.java`

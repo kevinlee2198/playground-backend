@@ -11,7 +11,7 @@ import org.springframework.data.domain.Window;
 
 public interface BaseballPitchingStatsService {
     /**
-     * Get baseball pitching stats by games and/or players.
+     * Get baseball pitching stats by games and/or users.
      * At least one of gameIds and userIds must be non-null/non-empty.
      */
     Window<BaseballPitchingStats> getStats(

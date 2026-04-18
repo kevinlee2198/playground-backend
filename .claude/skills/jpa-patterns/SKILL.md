@@ -35,7 +35,7 @@ public class GameEntity extends AbstractAuditingEntity<Long> {
 
 ```java
 @OneToMany(mappedBy = "game", cascade = CascadeType.ALL, orphanRemoval = true)
-private List<PlayerEntity> players = new ArrayList<>();
+private List<ParticipantEntity> participants = new ArrayList<>();
 ```
 
 - Default to lazy loading; use `JOIN FETCH` in queries when needed
@@ -54,8 +54,8 @@ public interface GameRepository extends JpaRepository<GameEntity, Long> {
     Window<GameEntity> findByStatus(GameStatus status, ScrollPosition position, Limit limit, Sort sort);
 
     // ✅ @Query — only when derived cannot express it
-    @Query("SELECT g FROM GameEntity g JOIN FETCH g.players WHERE g.id = :id")
-    Optional<GameEntity> findWithPlayers(@Param("id") Long id);
+    @Query("SELECT g FROM GameEntity g JOIN FETCH g.participants WHERE g.id = :id")
+    Optional<GameEntity> findWithParticipants(@Param("id") Long id);
 }
 ```
 

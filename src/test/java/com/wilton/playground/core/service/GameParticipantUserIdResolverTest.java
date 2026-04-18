@@ -33,7 +33,7 @@ class GameParticipantUserIdResolverTest {
     class ResolveParticipantUserIds {
 
         @Test
-        void teamOnly_returnsTeamPlayerUserIds() {
+        void teamOnly_returnsTeamUserIds() {
             when(teamInstanceRepository.findUserIdsByGameId(1L)).thenReturn(Set.of(1L, 2L));
             when(individualParticipantRepository.findUserIdsByGameId(1L)).thenReturn(Set.of());
 

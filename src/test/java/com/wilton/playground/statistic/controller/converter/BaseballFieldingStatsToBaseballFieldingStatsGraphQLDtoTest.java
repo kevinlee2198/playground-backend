@@ -20,9 +20,9 @@ class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDtoTest {
         BaseballFieldingStats entity = new BaseballFieldingStats();
         entity.setId(77L);
 
-        PlaygroundUser player = new PlaygroundUser();
-        player.setId(15L);
-        entity.setUser(player);
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(15L);
+        entity.setUser(user);
 
         Game game = new Game();
         game.setId(3L);
@@ -50,9 +50,9 @@ class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDtoTest {
         BaseballFieldingStats entity = new BaseballFieldingStats();
         entity.setId(1L);
 
-        PlaygroundUser player = new PlaygroundUser();
-        player.setId(1L);
-        entity.setUser(player);
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(1L);
+        entity.setUser(user);
 
         Game game = new Game();
         game.setId(1L);

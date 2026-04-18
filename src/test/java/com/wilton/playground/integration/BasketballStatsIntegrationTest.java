@@ -87,7 +87,7 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
         private static final String USER_ID = "integ-bb-stats-save";
 
         @Test
-        void owner_canSaveStats_whenPlayerIsParticipant() {
+        void owner_canSaveStats_whenUserIsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
             // 1. Get user ID
@@ -96,7 +96,7 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
             // 2. Create basketball 5v5 game
             String gameId = createBasketball5v5GameAndGetId(tester);
 
-            // 3. Add team instance and add player to it (making them a game participant)
+            // 3. Add team instance and add user to it (making them a game participant)
             String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
             addUserToTeamInstance(tester, teamId, userId);
 
@@ -154,7 +154,7 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketball5v5GameAndGetId(tester);
             startGame(tester, gameId);
 
-            // Player is NOT a participant -- should fail
+            // User is NOT a participant -- should fail
             tester.document("""
                             mutation {
                               saveBasketballStats(input: {

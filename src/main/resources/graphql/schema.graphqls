@@ -530,7 +530,7 @@ type Mutation {
     input: SaveBasketballStatsInput!
   ): SaveBasketballStatsResult!
   """
-  Save stats for multiple players in a basketball game.
+  Save stats for multiple users in a basketball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveBasketballStatsBulk(
@@ -544,7 +544,7 @@ type Mutation {
     input: SaveFootballOffensiveStatsInput!
   ): SaveFootballOffensiveStatsResult!
   """
-  Save offensive stats for multiple players in a football game.
+  Save offensive stats for multiple users in a football game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveFootballOffensiveStatsBulk(
@@ -558,7 +558,7 @@ type Mutation {
     input: SaveFootballDefensiveStatsInput!
   ): SaveFootballDefensiveStatsResult!
   """
-  Save defensive stats for multiple players in a football game.
+  Save defensive stats for multiple users in a football game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveFootballDefensiveStatsBulk(
@@ -572,7 +572,7 @@ type Mutation {
     input: SaveFootballSpecialTeamsStatsInput!
   ): SaveFootballSpecialTeamsStatsResult!
   """
-  Save special teams stats for multiple players in a football game.
+  Save special teams stats for multiple users in a football game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveFootballSpecialTeamsStatsBulk(
@@ -586,7 +586,7 @@ type Mutation {
     input: SavePickleballStatsInput!
   ): SavePickleballStatsResult!
   """
-  Save stats for multiple players in a pickleball game.
+  Save stats for multiple users in a pickleball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   savePickleballStatsBulk(
@@ -600,7 +600,7 @@ type Mutation {
     input: SaveTennisStatsInput!
   ): SaveTennisStatsResult!
   """
-  Save stats for multiple players in a tennis match.
+  Save stats for multiple users in a tennis match.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveTennisStatsBulk(
@@ -614,7 +614,7 @@ type Mutation {
     input: SaveBaseballBattingStatsInput!
   ): SaveBaseballBattingStatsResult!
   """
-  Save batting stats for multiple players in a baseball game.
+  Save batting stats for multiple users in a baseball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveBaseballBattingStatsBulk(
@@ -628,7 +628,7 @@ type Mutation {
     input: SaveBaseballPitchingStatsInput!
   ): SaveBaseballPitchingStatsResult!
   """
-  Save pitching stats for multiple players in a baseball game.
+  Save pitching stats for multiple users in a baseball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveBaseballPitchingStatsBulk(
@@ -642,7 +642,7 @@ type Mutation {
     input: SaveBaseballFieldingStatsInput!
   ): SaveBaseballFieldingStatsResult!
   """
-  Save fielding stats for multiple players in a baseball game.
+  Save fielding stats for multiple users in a baseball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveBaseballFieldingStatsBulk(
@@ -656,7 +656,7 @@ type Mutation {
     input: SaveVolleyballStatsInput!
   ): SaveVolleyballStatsResult!
   """
-  Save stats for multiple players in a volleyball game.
+  Save stats for multiple users in a volleyball game.
   Only available for games that are IN_PROGRESS or COMPLETE
   """
   saveVolleyballStatsBulk(

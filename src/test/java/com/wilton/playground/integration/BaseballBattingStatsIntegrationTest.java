@@ -87,7 +87,7 @@ class BaseballBattingStatsIntegrationTest extends AbstractIntegrationTest {
         private static final String USER_ID = "integ-bb-batting-save";
 
         @Test
-        void owner_canSaveBattingStats_whenPlayerIsParticipant() {
+        void owner_canSaveBattingStats_whenUserIsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
             String userId = getCurrentUserId(tester).toString();

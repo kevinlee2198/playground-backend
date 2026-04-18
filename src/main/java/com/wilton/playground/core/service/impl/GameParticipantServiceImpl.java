@@ -129,7 +129,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean isPlayerInGame(Long userId, Long gameId, PlaygroundPrincipal principal) {
+    public boolean isUserInGame(Long userId, Long gameId, PlaygroundPrincipal principal) {
         Game game =
                 gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
@@ -144,7 +144,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, Boolean> arePlayersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal) {
+    public Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal) {
         Set<Long> teamUserIds = teamInstanceRepository.findUserIdsInGame(gameId, userIds);
         Set<Long> individualUserIds = individualParticipantRepository.findUserIdsInGame(gameId, userIds);
 
@@ -639,7 +639,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamInstance teamInstance =
-                lockTeamInstanceForRosterAction(teamInstanceId, principal, PlaygroundResourceAction.ADD_PLAYER);
+                lockTeamInstanceForRosterAction(teamInstanceId, principal, PlaygroundResourceAction.ADD_USER);
         validateUserExists(userId);
 
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
@@ -663,7 +663,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamInstance teamInstance =
-                lockTeamInstanceForRosterAction(teamInstanceId, principal, PlaygroundResourceAction.ADD_PLAYER);
+                lockTeamInstanceForRosterAction(teamInstanceId, principal, PlaygroundResourceAction.ADD_USER);
         validateUsersExist(userIds);
 
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
@@ -692,7 +692,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public TeamInstance removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamInstance teamInstance =
-                lockTeamInstanceForRosterAction(teamInstanceId, principal, PlaygroundResourceAction.REMOVE_PLAYER);
+                lockTeamInstanceForRosterAction(teamInstanceId, principal, PlaygroundResourceAction.REMOVE_USER);
         Long gameId = teamInstance.getGame().getId();
 
         teamInstanceRepository.removeUserFromTeamInstance(teamInstanceId, userId);
@@ -711,7 +711,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         }
 
         TeamInstance teamInstance =
-                lockTeamInstanceForRosterAction(teamInstanceId, principal, PlaygroundResourceAction.REMOVE_PLAYER);
+                lockTeamInstanceForRosterAction(teamInstanceId, principal, PlaygroundResourceAction.REMOVE_USER);
         Long gameId = teamInstance.getGame().getId();
 
         teamInstanceRepository.removeUsersFromTeamInstance(teamInstanceId, userIds);

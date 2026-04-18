@@ -19,9 +19,9 @@ class FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDtoTest {
         FootballSpecialTeamsStats entity = new FootballSpecialTeamsStats();
         entity.setId(77L);
 
-        PlaygroundUser player = new PlaygroundUser();
-        player.setId(30L);
-        entity.setUser(player);
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(30L);
+        entity.setUser(user);
 
         Game game = new Game();
         game.setId(9L);
@@ -69,9 +69,9 @@ class FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDtoTest {
         FootballSpecialTeamsStats entity = new FootballSpecialTeamsStats();
         entity.setId(1L);
 
-        PlaygroundUser player = new PlaygroundUser();
-        player.setId(1L);
-        entity.setUser(player);
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(1L);
+        entity.setUser(user);
 
         Game game = new Game();
         game.setId(1L);

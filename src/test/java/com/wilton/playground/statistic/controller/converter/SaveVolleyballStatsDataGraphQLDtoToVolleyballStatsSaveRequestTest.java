@@ -16,7 +16,7 @@ class SaveVolleyballStatsDataGraphQLDtoToVolleyballStatsSaveRequestTest {
             new SaveVolleyballStatsDataGraphQLDtoToVolleyballStatsSaveRequest();
 
     @Test
-    void convert_mapsPlayerIdAndStatFields() {
+    void convert_mapsUserIdAndStatFields() {
         SaveVolleyballStatsDataGraphQLDto input = new SaveVolleyballStatsDataGraphQLDto(
                 10L,
                 ArgumentValue.ofNullable(8),

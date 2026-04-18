@@ -181,7 +181,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
         for (Map.Entry<Long, Set<Long>> entry : gameIdToUserIds.entrySet()) {
             Map<Long, Boolean> areUsersInGame =
-                    gameParticipantService.arePlayersInGame(entry.getValue(), entry.getKey(), principal);
+                    gameParticipantService.areUsersInGame(entry.getValue(), entry.getKey(), principal);
             for (Map.Entry<Long, Boolean> isUserPresent : areUsersInGame.entrySet()) {
                 if (!isUserPresent.getValue()) {
                     throw new IllegalArgumentException(

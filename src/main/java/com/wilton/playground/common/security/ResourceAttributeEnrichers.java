@@ -38,7 +38,6 @@ public final class ResourceAttributeEnrichers {
                 .toList());
     }
 
-    static final String PLAYER_USER_ID = "player_user_id";
     static final String GAME_OWNER_ID = "game_owner_id";
     static final String GAME_EDITOR_IDS = "game_editor_ids";
     static final String GAME_VISIBILITY = "game_visibility";
@@ -49,18 +48,7 @@ public final class ResourceAttributeEnrichers {
     static final String TEAM_MEMBER_IDS = "team_member_ids";
     static final String GAME_STATUS = "game_status";
     static final String STAT_ENTRY_MODE = "stat_entry_mode";
-    static final String TARGET_PLAYER_USER_ID = "target_player_user_id";
-
-    /**
-     * Enricher that sets the player_user_id attribute.
-     * Used for the player resource to tell Cerbos which user owns the player,
-     * enabling blocking-condition evaluation on READ checks.
-     *
-     * @param playerUserId the PlaygroundUser ID that owns this player
-     */
-    public static ResourceAttributeEnricher playerUser(Long playerUserId) {
-        return singleUserId(PLAYER_USER_ID, playerUserId);
-    }
+    static final String TARGET_USER_ID = "target_user_id";
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_participant_ids,
@@ -185,7 +173,7 @@ public final class ResourceAttributeEnrichers {
      * @param ownerUserId            user ID of the game owner
      * @param editorUserIds          user IDs of game editors
      * @param visibility             the game's visibility setting
-     * @param memberUserIds          user IDs of all players on the team, or null
+     * @param memberUserIds          user IDs of all members on the team, or null
      * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
      * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
@@ -248,7 +236,7 @@ public final class ResourceAttributeEnrichers {
      * Enricher that sets the team_member_ids attribute.
      * userIds must be PlaygroundUser IDs (Long).
      *
-     * @param userIds user IDs of players on a specific TeamInstance
+     * @param userIds user IDs of members on a specific TeamInstance
      */
     public static ResourceAttributeEnricher teamMembers(List<Long> userIds) {
         return singleList(TEAM_MEMBER_IDS, userIds);
@@ -332,7 +320,7 @@ public final class ResourceAttributeEnrichers {
 
     /**
      * Enricher that sets the subject_user_id attribute.
-     * Used for resources that are owned by a specific user (e.g., Player profile).
+     * Used for resources that are owned by a specific user (e.g., user profile).
      *
      * @param subjectUserId the user ID of the resource's primary user
      */
@@ -378,14 +366,14 @@ public final class ResourceAttributeEnrichers {
     /**
      * Enricher for statistic resources (box scores, etc.) that sets all attributes needed
      * by Cerbos to evaluate create/update/delete policies: game ownership, participant list,
-     * game status, stat-entry-mode, and target player identity.
+     * game status, stat-entry-mode, and target user identity.
      *
      * @param ownerUserId        user ID of the game owner
      * @param editorUserIds      user IDs of game editors
      * @param participantUserIds user IDs of all participants in the game
      * @param gameStatus         the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
      * @param statEntryMode      the game's stat entry mode name (e.g. "OPEN", "SELF_REPORT", "MANAGER_ONLY")
-     * @param targetPlayerUserId the user ID of the player whose stats are being acted on, or null if unknown
+     * @param targetUserId       the user ID of the user whose stats are being acted on, or null if unknown
      */
     public static ResourceAttributeEnricher statisticContext(
             Long ownerUserId,
@@ -393,7 +381,7 @@ public final class ResourceAttributeEnrichers {
             List<Long> participantUserIds,
             String gameStatus,
             String statEntryMode,
-            Long targetPlayerUserId) {
+            Long targetUserId) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute participants = toUserIdList(participantUserIds);
         return () -> {
@@ -403,8 +391,8 @@ public final class ResourceAttributeEnrichers {
             attrs.put(GAME_PARTICIPANT_IDS, participants);
             attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
             attrs.put(STAT_ENTRY_MODE, PermissionAttribute.stringValue(statEntryMode));
-            if (targetPlayerUserId != null) {
-                attrs.put(TARGET_PLAYER_USER_ID, toUserIdAttribute(targetPlayerUserId));
+            if (targetUserId != null) {
+                attrs.put(TARGET_USER_ID, toUserIdAttribute(targetUserId));
             }
             return attrs;
         };

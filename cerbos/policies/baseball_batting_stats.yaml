@@ -49,7 +49,7 @@ resourcePolicy:
             of:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.resource.attr.stat_entry_mode == "SELF_REPORT"
-              - expr: request.resource.attr.target_player_user_id == request.principal.id
+              - expr: request.resource.attr.target_user_id == request.principal.id
 
     # Only the game owner can delete stats
     - actions:

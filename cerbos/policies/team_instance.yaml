@@ -23,7 +23,7 @@ resourcePolicy:
         - game_editor
 
     - actions:
-        - add_player
+        - add_user
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_owner
@@ -31,7 +31,7 @@ resourcePolicy:
 
     # Any user can self-join PUBLIC games when not finalized
     - actions:
-        - add_player
+        - add_user
       effect: EFFECT_ALLOW
       roles:
         - user
@@ -44,7 +44,7 @@ resourcePolicy:
 
     # Accepted invitees can self-join PROTECTED and PRIVATE games when not finalized
     - actions:
-        - add_player
+        - add_user
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_accepted_invitee
@@ -56,7 +56,7 @@ resourcePolicy:
               - expr: request.resource.attr.game_visibility in ["PROTECTED", "PRIVATE"]
 
     - actions:
-        - remove_player
+        - remove_user
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_owner
@@ -64,7 +64,7 @@ resourcePolicy:
 
     # Team members can self-remove when not finalized
     - actions:
-        - remove_player
+        - remove_user
       effect: EFFECT_ALLOW
       roles:
         - user

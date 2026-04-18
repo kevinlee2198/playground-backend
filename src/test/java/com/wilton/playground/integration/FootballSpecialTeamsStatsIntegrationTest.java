@@ -87,7 +87,7 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractIntegrationTest {
         private static final String USER_ID = "integ-fb-st-save";
 
         @Test
-        void owner_canSaveSpecialTeamsStats_whenPlayerIsParticipant() {
+        void owner_canSaveSpecialTeamsStats_whenUserIsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
             String userId = getCurrentUserId(tester).toString();

@@ -682,7 +682,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
         /**
          * Creates a MANAGER_ONLY basketball game, adds a team with the participant on it,
-         * and starts the game. Returns the game ID and participant's player ID.
+         * and starts the game. Returns the game ID and participant's user ID.
          */
         private ManagerOnlyGameSetup setupManagerOnlyGameWithParticipant(String testSuffix) {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-" + testSuffix);

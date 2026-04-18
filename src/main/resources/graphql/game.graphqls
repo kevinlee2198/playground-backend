@@ -284,7 +284,7 @@ type Game implements Node & HasLocation {
   metadata: GameMetadata!
   location: Location
   """
-  Whether this game is open for anyone with a player profile to join, or invite-only.
+  Whether this game is open for anyone with a user account to join, or invite-only.
   """
   visibility: GameVisibility!
   """

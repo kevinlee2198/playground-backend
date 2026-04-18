@@ -50,7 +50,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private void addPlayerToTeam(HttpGraphQlTester tester, String teamId, String userId) {
+    private void addUserToTeam(HttpGraphQlTester tester, String teamId, String userId) {
         tester.document("""
                         mutation {
                           addUserToTeamInstance(input: {
@@ -106,12 +106,12 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String setupPrivateGameWithStats(HttpGraphQlTester ownerTester) {
-        String playerId = getCurrentUserId(ownerTester).toString();
+        String userId = getCurrentUserId(ownerTester).toString();
         String gameId = createBasketballGame(ownerTester, "PRIVATE");
         String teamId = addTeamAndGetId(ownerTester, gameId, "Team A");
-        addPlayerToTeam(ownerTester, teamId, playerId);
+        addUserToTeam(ownerTester, teamId, userId);
         startGame(ownerTester, gameId);
-        saveStats(ownerTester, gameId, playerId);
+        saveStats(ownerTester, gameId, userId);
         return gameId;
     }
 
@@ -174,34 +174,34 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    class QueryByPlayerIds {
+    class QueryByUserIds {
 
         /**
-         * Creates one public game and one private game, each with stats for the owner's player.
-         * Returns the owner's player ID.
+         * Creates one public game and one private game, each with stats for the owner.
+         * Returns the owner's user ID.
          */
         private String setupPublicAndPrivateGamesWithStats(HttpGraphQlTester ownerTester) {
-            String playerId = getCurrentUserId(ownerTester).toString();
+            String userId = getCurrentUserId(ownerTester).toString();
 
             String publicGameId = createBasketballGame(ownerTester, null);
             String publicTeamId = addTeamAndGetId(ownerTester, publicGameId, "Public Team");
-            addPlayerToTeam(ownerTester, publicTeamId, playerId);
+            addUserToTeam(ownerTester, publicTeamId, userId);
             startGame(ownerTester, publicGameId);
-            saveStats(ownerTester, publicGameId, playerId);
+            saveStats(ownerTester, publicGameId, userId);
 
             setupPrivateGameWithStats(ownerTester);
 
-            return playerId;
+            return userId;
         }
 
         @Test
-        void outsider_cannotSeePrivateGameStats_whenQueryingByPlayerId() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-player-filter");
-            HttpGraphQlTester outsiderTester = authenticatedTester(OUTSIDER_ID + "-player-filter");
+        void outsider_cannotSeePrivateGameStats_whenQueryingByUserId() {
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-user-filter");
+            HttpGraphQlTester outsiderTester = authenticatedTester(OUTSIDER_ID + "-user-filter");
             provisionUser(ownerTester);
             provisionUser(outsiderTester);
 
-            String playerId = setupPublicAndPrivateGamesWithStats(ownerTester);
+            String userId = setupPublicAndPrivateGamesWithStats(ownerTester);
 
             outsiderTester
                     .document("""
@@ -215,7 +215,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(playerId))
+                            """.formatted(userId))
                     .execute()
                     .path("basketballStats.edges")
                     .entityList(Object.class)
@@ -223,11 +223,11 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void owner_seesBothPublicAndPrivateStats_whenQueryingByPlayerId() {
+        void owner_seesBothPublicAndPrivateStats_whenQueryingByUserId() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-both");
             provisionUser(ownerTester);
 
-            String playerId = setupPublicAndPrivateGamesWithStats(ownerTester);
+            String userId = setupPublicAndPrivateGamesWithStats(ownerTester);
 
             ownerTester
                     .document("""
@@ -241,7 +241,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(playerId))
+                            """.formatted(userId))
                     .execute()
                     .path("basketballStats.edges")
                     .entityList(Object.class)

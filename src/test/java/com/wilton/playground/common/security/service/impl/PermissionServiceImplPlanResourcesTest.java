@@ -86,7 +86,7 @@ class PermissionServiceImplPlanResourcesTest {
                     .roles(Set.of("user"))
                     .build();
 
-            permissionService.planResources(principal, "player", "read");
+            permissionService.planResources(principal, "team-instance", "read");
 
             // The resource kind is baked into the Resource builder; verifying plan() was called
             // with a Resource argument is sufficient — kind is set via Resource.newInstance(kind)
@@ -126,7 +126,7 @@ class PermissionServiceImplPlanResourcesTest {
                                     PermissionAttribute.stringValue("user-blocked-2"))))
                     .build();
 
-            permissionService.planResources(principal, "player", "read");
+            permissionService.planResources(principal, "team-instance", "read");
 
             verify(cerbosBlockingClient).plan(any(Principal.class), any(Resource.class), eq("read"));
 

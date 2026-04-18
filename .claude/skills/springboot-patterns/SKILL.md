@@ -13,7 +13,7 @@ Feature-based modules, each following `controller → service → repository →
 
 ```
 src/main/java/com/wilton/playground/
-  core/         # Game management, players, team instances, livestreams
+  core/         # Game management, participants, team instances, livestreams
   user/         # User management, follows, authentication
   notification/ # Chat messaging, WebSocket subscriptions
   statistic/    # Sport-specific statistics
