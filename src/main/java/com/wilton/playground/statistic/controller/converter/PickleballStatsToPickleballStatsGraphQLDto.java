@@ -10,7 +10,7 @@ public class PickleballStatsToPickleballStatsGraphQLDto
     public PickleballStatsGraphQLDto convert(PickleballStats source) {
         PickleballStatsGraphQLDto destination = new PickleballStatsGraphQLDto();
         destination.setId(source.getId());
-        destination.setPlayerId(source.getPlayer().getId());
+        destination.setUserId(source.getUser().getId());
         destination.setGameId(source.getGame().getId());
         destination.setAces(source.getAces());
         destination.setFaults(source.getFaults());

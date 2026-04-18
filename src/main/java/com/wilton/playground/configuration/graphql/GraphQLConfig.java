@@ -66,6 +66,11 @@ public class GraphQLConfig {
                         .description("Custom Long scalar type for 64-bit integers")
                         .coercing(new LongScalar())
                         .build())
+                .scalar(GraphQLScalarType.newScalar()
+                        .name("Date")
+                        .description("Custom Date scalar type (ISO-8601 LocalDate)")
+                        .coercing(new DateScalar())
+                        .build())
                 .type(
                         "GameParticipant",
                         typeWiring -> typeWiring.typeResolver(env -> {

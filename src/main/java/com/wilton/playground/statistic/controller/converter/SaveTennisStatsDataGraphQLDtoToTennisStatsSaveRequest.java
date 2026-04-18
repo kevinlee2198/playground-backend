@@ -10,7 +10,7 @@ public class SaveTennisStatsDataGraphQLDtoToTennisStatsSaveRequest
     @Override
     public @Nullable TennisStatsSaveRequest convert(SaveTennisStatsDataGraphQLDto source) {
         return TennisStatsSaveRequest.builder()
-                .playerId(source.playerId())
+                .userId(source.userId())
                 .aces(source.aces())
                 .doubleFaults(source.doubleFaults())
                 .firstServesIn(source.firstServesIn())

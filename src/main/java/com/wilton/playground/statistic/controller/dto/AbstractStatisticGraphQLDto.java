@@ -2,7 +2,7 @@ package com.wilton.playground.statistic.controller.dto;
 
 public abstract class AbstractStatisticGraphQLDto {
     private Long id;
-    private Long playerId;
+    private Long userId;
     private Long gameId;
 
     public Long getId() {
@@ -13,12 +13,12 @@ public abstract class AbstractStatisticGraphQLDto {
         this.id = id;
     }
 
-    public Long getPlayerId() {
-        return playerId;
+    public Long getUserId() {
+        return userId;
     }
 
-    public void setPlayerId(Long playerId) {
-        this.playerId = playerId;
+    public void setUserId(Long userId) {
+        this.userId = userId;
     }
 
     public Long getGameId() {

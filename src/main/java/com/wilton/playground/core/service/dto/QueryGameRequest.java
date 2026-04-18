@@ -8,7 +8,7 @@ public class QueryGameRequest {
 
     public record NearLocation(double latitude, double longitude, double radiusMeters) {}
 
-    private Long playerId;
+    private Long userId;
     private Instant startAfter;
     private Instant startBefore;
     private SportType sportType;
@@ -19,12 +19,12 @@ public class QueryGameRequest {
     private Long viewerUserId;
     private NearLocation nearLocation;
 
-    public Long getPlayerId() {
-        return playerId;
+    public Long getUserId() {
+        return userId;
     }
 
-    public void setPlayerId(Long playerId) {
-        this.playerId = playerId;
+    public void setUserId(Long userId) {
+        this.userId = userId;
     }
 
     public Instant getStartAfter() {

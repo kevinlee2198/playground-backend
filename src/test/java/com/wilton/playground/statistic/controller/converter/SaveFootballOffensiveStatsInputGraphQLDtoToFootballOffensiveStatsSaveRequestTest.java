@@ -39,7 +39,7 @@ class SaveFootballOffensiveStatsInputGraphQLDtoToFootballOffensiveStatsSaveReque
         FootballOffensiveStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertEquals(22, result.getCompletions().value());
         assertEquals(35, result.getPassAttempts().value());
@@ -84,7 +84,7 @@ class SaveFootballOffensiveStatsInputGraphQLDtoToFootballOffensiveStatsSaveReque
         FootballOffensiveStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertTrue(result.getCompletions().isOmitted());
         assertTrue(result.getPassAttempts().isOmitted());

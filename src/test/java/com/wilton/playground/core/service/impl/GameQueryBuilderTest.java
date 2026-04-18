@@ -197,9 +197,9 @@ class GameQueryBuilderTest {
         }
 
         @Test
-        void playerId_addsBothPathSubqueries() {
+        void userId_addsBothPathSubqueries() {
             QueryGameRequest request = emptyRequest();
-            request.setPlayerId(42L);
+            request.setUserId(42L);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
             GameQueryBuilder.Result result =
@@ -207,11 +207,12 @@ class GameQueryBuilderTest {
 
             assertThat(result.sql())
                     .contains(
-                            "EXISTS (SELECT 1 FROM team_player tp JOIN team_instance ti ON ti.id = tp.team_id WHERE ti.game_id = g.id AND tp.player_id = :playerId)");
+                            "EXISTS (SELECT 1 FROM team_instance_members tim JOIN team_instance ti ON ti.id = tim.team_instance_id"
+                                    + " WHERE ti.game_id = g.id AND tim.user_id = :userId)");
             assertThat(result.sql())
-                    .contains(
-                            "EXISTS (SELECT 1 FROM individual_participant ip WHERE ip.game_id = g.id AND ip.player_id = :playerId)");
-            assertThat(result.parameters()).containsEntry("playerId", 42L);
+                    .contains("EXISTS (SELECT 1 FROM individual_participant ip"
+                            + " WHERE ip.game_id = g.id AND ip.user_id = :userId)");
+            assertThat(result.parameters()).containsEntry("userId", 42L);
         }
 
         @Test
@@ -240,14 +241,14 @@ class GameQueryBuilderTest {
             GameQueryBuilder.Result result =
                     GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
-            // Subquery A: team player via user_id
+            // Subquery A: viewer is on a team roster
             assertThat(result.sql())
                     .contains(
-                            "EXISTS (SELECT 1 FROM team_instance ti JOIN team_player tp ON tp.team_id = ti.id JOIN player p ON p.id = tp.player_id WHERE ti.game_id = g.id AND p.user_id = :viewerUserId)");
-            // Subquery B: individual participant via user_id
+                            "EXISTS (SELECT 1 FROM team_instance_members tim JOIN team_instance ti ON ti.id = tim.team_instance_id WHERE ti.game_id = g.id AND tim.user_id = :viewerUserId)");
+            // Subquery B: viewer is an individual participant
             assertThat(result.sql())
                     .contains(
-                            "EXISTS (SELECT 1 FROM individual_participant ip JOIN player p2 ON p2.id = ip.player_id WHERE ip.game_id = g.id AND p2.user_id = :viewerUserId)");
+                            "EXISTS (SELECT 1 FROM individual_participant ip WHERE ip.game_id = g.id AND ip.user_id = :viewerUserId)");
             // Subquery C: game member
             assertThat(result.sql())
                     .contains(

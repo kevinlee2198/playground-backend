@@ -19,14 +19,13 @@ import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameResponseGraphQLDto;
-import com.wilton.playground.core.controller.dto.ViewerFollowingPlayersGraphQLDto;
+import com.wilton.playground.core.controller.dto.ViewerFollowingUsersGraphQLDto;
 import com.wilton.playground.core.controller.dto.error.InvalidDateRangeError;
 import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransitionError;
 import com.wilton.playground.core.controller.dto.error.InvalidSportConfigError;
@@ -53,7 +52,8 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
-import com.wilton.playground.core.service.dto.ViewerFollowingPlayersResult;
+import com.wilton.playground.core.service.dto.ViewerFollowingUsersResult;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import graphql.relay.Edge;
 import graphql.schema.DataFetchingEnvironment;
 import jakarta.validation.Valid;
@@ -238,29 +238,29 @@ public class GameController {
         return result;
     }
 
-    @BatchMapping(typeName = "Game", field = "viewerFollowingPlayers")
-    public Map<GameGraphQLDto, ViewerFollowingPlayersGraphQLDto> viewerFollowingPlayers(
+    @BatchMapping(typeName = "Game", field = "viewerFollowingUsers")
+    public Map<GameGraphQLDto, ViewerFollowingUsersGraphQLDto> viewerFollowingUsers(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         if (principal == null) {
-            ViewerFollowingPlayersGraphQLDto empty = new ViewerFollowingPlayersGraphQLDto(List.of(), 0);
+            ViewerFollowingUsersGraphQLDto empty = new ViewerFollowingUsersGraphQLDto(List.of());
             return games.stream().collect(Collectors.toMap(Function.identity(), _ -> empty));
         }
 
         List<Long> gameIds = games.stream().map(GameGraphQLDto::getId).toList();
 
-        Map<Long, ViewerFollowingPlayersResult> followingPlayersByGame =
-                followingActivityFeedService.findViewerFollowingPlayersForGames(gameIds, principal);
+        Map<Long, ViewerFollowingUsersResult> followingUsersByGame =
+                followingActivityFeedService.findViewerFollowingUsersForGames(gameIds, principal);
 
-        ViewerFollowingPlayersGraphQLDto empty = new ViewerFollowingPlayersGraphQLDto(List.of(), 0);
+        ViewerFollowingUsersGraphQLDto empty = new ViewerFollowingUsersGraphQLDto(List.of());
         return games.stream().collect(Collectors.toMap(Function.identity(), game -> {
-            ViewerFollowingPlayersResult result = followingPlayersByGame.get(game.getId());
+            ViewerFollowingUsersResult result = followingUsersByGame.get(game.getId());
             if (result == null) {
                 return empty;
             }
-            List<PlayerGraphQLDto> nodes = result.players().stream()
-                    .map(p -> conversionService.convert(p, PlayerGraphQLDto.class))
+            List<UserGraphQLDto> nodes = result.users().stream()
+                    .map(u -> conversionService.convert(u, UserGraphQLDto.class))
                     .toList();
-            return new ViewerFollowingPlayersGraphQLDto(nodes, result.totalCount());
+            return new ViewerFollowingUsersGraphQLDto(nodes);
         }));
     }
 

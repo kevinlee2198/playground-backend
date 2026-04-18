@@ -9,14 +9,16 @@ Schemas live in `src/main/resources/graphql/` and are auto-discovered by Spring 
 
 ```
 src/main/resources/graphql/
-  schema.graphqls     # Root Query, Mutation, Subscription types
-  chat.graphqls       # Chat types, rooms, messages, events
-  user.graphqls       # User types, follows, notifications
-  game.graphqls       # Game types, participants, metadata
-  player.graphqls     # Player types
-  livestream.graphqls # Livestream types
-  statistics.graphqls # Box score types
-  resource.graphqls   # Resource types (images, files)
+  schema.graphqls          # Root Query, Mutation, Subscription types
+  chat.graphqls            # Chat types, rooms, messages, events
+  user.graphqls            # User types, follows, notifications
+  user-preferences.graphqls# User preferences types
+  follow-request.graphqls  # Follow request types
+  game.graphqls            # Game types, participants, metadata
+  game-media.graphqls      # Game media types (images, livestreams)
+  statistics.graphqls      # Box score types
+  resource.graphqls        # Resource types (images, files)
+  errors.graphqls          # Shared error types
 ```
 
 Organize by domain module — one `.graphqls` file per Spring Modulith module.

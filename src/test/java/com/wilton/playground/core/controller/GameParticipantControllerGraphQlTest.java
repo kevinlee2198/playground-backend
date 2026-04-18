@@ -27,10 +27,10 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
-import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
+import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -64,13 +64,13 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     private FollowingActivityFeedService followingActivityFeedService;
 
     @MockitoBean
-    private PlayerService playerService;
-
-    @MockitoBean
     private ParticipantMetadataService participantMetadataService;
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    private PlaygroundUserService playgroundUserService;
 
     // =========================================================================
     // SchemaMapping: Game.participants (team sport)
@@ -173,7 +173,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
         IndividualParticipantGraphQLDto individualDto = new IndividualParticipantGraphQLDto();
         individualDto.setId(20L);
-        individualDto.setPlayerId(100L);
+        individualDto.setUserId(100L);
         individualDto.setSportType(SportType.TENNIS);
 
         Window<IndividualParticipant> individualWindow =
@@ -285,7 +285,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
         IndividualParticipantGraphQLDto individualDto = new IndividualParticipantGraphQLDto();
         individualDto.setId(20L);
-        individualDto.setPlayerId(100L);
+        individualDto.setUserId(100L);
         individualDto.setSportType(SportType.TENNIS);
 
         Window<Game> gameWindow = Window.from(List.of(game), ScrollPosition::offset, false);
@@ -303,7 +303,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          addGameParticipant(input: { individual: { gameId: 2, playerId: 100 } }) {
+                          addGameParticipant(input: { individual: { gameId: 2, userId: 100 } }) {
                             ... on AddGameParticipantResponse {
                               participant {
                                 ... on IndividualParticipant {
@@ -524,11 +524,11 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     // =========================================================================
-    // Mutation: addPlayerToTeamInstance
+    // Mutation: addUserToTeamInstance
     // =========================================================================
 
     @Test
-    void addPlayerToTeamInstance_returnsResponse() {
+    void addUserToTeamInstance_returnsResponse() {
         var principal = TestConstants.principal(9L);
         setAuthentication(principal);
 
@@ -548,7 +548,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<Game> gameWindow = Window.from(List.of(game), ScrollPosition::offset, false);
 
-        when(gameParticipantService.addPlayerToTeamInstance(eq(10L), eq(1L), eq(principal)))
+        when(gameParticipantService.addUserToTeamInstance(eq(10L), eq(1L), eq(principal)))
                 .thenReturn(teamInstance);
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
@@ -558,8 +558,8 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          addPlayerToTeamInstance(input: { teamInstanceId: 10, playerId: 1 }) {
-                            ... on AddPlayerToTeamInstanceResponse {
+                          addUserToTeamInstance(input: { teamInstanceId: 10, userId: 1 }) {
+                            ... on AddUserToTeamInstanceResponse {
                               teamInstance {
                                 id
                                 name
@@ -569,30 +569,30 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                         }
                         """)
                 .execute()
-                .path("addPlayerToTeamInstance.teamInstance.id")
+                .path("addUserToTeamInstance.teamInstance.id")
                 .entity(String.class)
                 .isEqualTo("10")
-                .path("addPlayerToTeamInstance.teamInstance.name")
+                .path("addUserToTeamInstance.teamInstance.name")
                 .entity(String.class)
                 .isEqualTo("Team A");
     }
 
     // =========================================================================
-    // Mutation: addPlayerToTeamInstance returns TeamInstanceNotFoundError
+    // Mutation: addUserToTeamInstance returns TeamInstanceNotFoundError
     // =========================================================================
 
     @Test
-    void addPlayerToTeamInstance_returnsTeamInstanceNotFoundError() {
+    void addUserToTeamInstance_returnsTeamInstanceNotFoundError() {
         var principal = TestConstants.principal(10L);
         setAuthentication(principal);
 
-        when(gameParticipantService.addPlayerToTeamInstance(eq(99L), anyLong(), eq(principal)))
+        when(gameParticipantService.addUserToTeamInstance(eq(99L), anyLong(), eq(principal)))
                 .thenThrow(new ResourceNotFoundException("team-instance", "id", 99L));
 
         graphQlTester
                 .document("""
                         mutation {
-                          addPlayerToTeamInstance(input: { teamInstanceId: 99, playerId: 1 }) {
+                          addUserToTeamInstance(input: { teamInstanceId: 99, userId: 1 }) {
                             ... on TeamInstanceNotFoundError {
                               message
                               teamInstanceId
@@ -601,20 +601,20 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                         }
                         """)
                 .execute()
-                .path("addPlayerToTeamInstance.message")
+                .path("addUserToTeamInstance.message")
                 .entity(String.class)
                 .matches(msg -> msg.contains("team-instance"))
-                .path("addPlayerToTeamInstance.teamInstanceId")
+                .path("addUserToTeamInstance.teamInstanceId")
                 .entity(String.class)
                 .isEqualTo("99");
     }
 
     // =========================================================================
-    // Mutation: removePlayerFromTeamInstance
+    // Mutation: removeUserFromTeamInstance
     // =========================================================================
 
     @Test
-    void removePlayerFromTeamInstance_returnsResponse() {
+    void removeUserFromTeamInstance_returnsResponse() {
         var principal = TestConstants.principal(11L);
         setAuthentication(principal);
 
@@ -634,7 +634,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<Game> gameWindow = Window.from(List.of(game), ScrollPosition::offset, false);
 
-        when(gameParticipantService.removePlayerFromTeamInstance(eq(10L), eq(1L), eq(principal)))
+        when(gameParticipantService.removeUserFromTeamInstance(eq(10L), eq(1L), eq(principal)))
                 .thenReturn(teamInstance);
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
@@ -644,8 +644,8 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          removePlayerFromTeamInstance(input: { teamInstanceId: 10, playerId: 1 }) {
-                            ... on RemovePlayerFromTeamInstanceResponse {
+                          removeUserFromTeamInstance(input: { teamInstanceId: 10, userId: 1 }) {
+                            ... on RemoveUserFromTeamInstanceResponse {
                               teamInstance {
                                 id
                                 name
@@ -655,10 +655,10 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                         }
                         """)
                 .execute()
-                .path("removePlayerFromTeamInstance.teamInstance.id")
+                .path("removeUserFromTeamInstance.teamInstance.id")
                 .entity(String.class)
                 .isEqualTo("10")
-                .path("removePlayerFromTeamInstance.teamInstance.name")
+                .path("removeUserFromTeamInstance.teamInstance.name")
                 .entity(String.class)
                 .isEqualTo("Team A");
     }

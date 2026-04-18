@@ -11,7 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface BasketballStatsRepository
         extends JpaRepository<BasketballStats, Long>, JpaSpecificationExecutor<BasketballStats> {
-    Optional<BasketballStats> findByGameIdAndPlayerId(Long gameId, Long playerId);
+    Optional<BasketballStats> findByGameIdAndUserId(Long gameId, Long userId);
 
     @Query("""
         SELECT new com.wilton.playground.statistic.domain.InternalPointBasedGameTeamScore(
@@ -21,8 +21,8 @@ public interface BasketballStatsRepository
         )
         FROM Game g
         JOIN g.teamInstances t
-        JOIN t.players p
-        JOIN BasketballStats bs ON bs.game.id = g.id AND bs.player.id = p.id
+        JOIN t.roster u
+        JOIN BasketballStats bs ON bs.game.id = g.id AND bs.user.id = u.id
         WHERE g.id IN :gameIds
         GROUP BY g.id, t.id
     """)

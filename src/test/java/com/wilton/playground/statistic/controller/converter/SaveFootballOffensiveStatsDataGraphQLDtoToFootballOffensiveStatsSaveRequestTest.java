@@ -39,7 +39,7 @@ class SaveFootballOffensiveStatsDataGraphQLDtoToFootballOffensiveStatsSaveReques
         FootballOffensiveStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         // gameId is not set by data converter (bulk use-case sets it separately)
         assertNull(result.getGameId());
         assertEquals(22, result.getCompletions().value());
@@ -84,7 +84,7 @@ class SaveFootballOffensiveStatsDataGraphQLDtoToFootballOffensiveStatsSaveReques
         FootballOffensiveStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertTrue(result.getCompletions().isOmitted());
         assertTrue(result.getPassAttempts().isOmitted());
         assertTrue(result.getPassingYards().isOmitted());

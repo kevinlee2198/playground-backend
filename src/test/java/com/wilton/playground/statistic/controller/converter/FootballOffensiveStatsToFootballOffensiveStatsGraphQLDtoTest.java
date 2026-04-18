@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.statistic.controller.dto.FootballOffensiveStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDtoTest {
@@ -19,9 +19,9 @@ class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDtoTest {
         FootballOffensiveStats entity = new FootballOffensiveStats();
         entity.setId(42L);
 
-        Player player = new Player();
-        player.setId(10L);
-        entity.setPlayer(player);
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(10L);
+        entity.setUser(user);
 
         Game game = new Game();
         game.setId(5L);
@@ -48,7 +48,7 @@ class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(42L, result.getId());
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertEquals(22, result.getCompletions());
         assertEquals(35, result.getPassAttempts());
@@ -73,9 +73,9 @@ class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDtoTest {
         FootballOffensiveStats entity = new FootballOffensiveStats();
         entity.setId(1L);
 
-        Player player = new Player();
-        player.setId(1L);
-        entity.setPlayer(player);
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(1L);
+        entity.setUser(user);
 
         Game game = new Game();
         game.setId(1L);

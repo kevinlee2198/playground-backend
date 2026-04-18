@@ -9,7 +9,7 @@ import jakarta.persistence.UniqueConstraint;
 import java.util.Objects;
 
 @Entity
-@Table(name = "volleyball_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"player_id", "game_id"}))
+@Table(name = "volleyball_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "volleyball_stats_seq", allocationSize = 50)
 public class VolleyballStats extends AbstractStatistic {
     @Column(name = "kills")

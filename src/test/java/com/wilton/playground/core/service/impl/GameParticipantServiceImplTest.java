@@ -24,7 +24,6 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
@@ -33,7 +32,6 @@ import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
-import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
@@ -47,6 +45,7 @@ import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -81,7 +80,7 @@ class GameParticipantServiceImplTest {
     private GameRepository gameRepository;
 
     @Mock
-    private PlayerRepository playerRepository;
+    private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
     private PermissionService permissionService;
@@ -111,7 +110,7 @@ class GameParticipantServiceImplTest {
                 teamInstanceRepository,
                 individualParticipantRepository,
                 gameRepository,
-                playerRepository,
+                playgroundUserRepository,
                 permissionService,
                 gameMetadataService,
                 participantMetadataService,
@@ -130,29 +129,27 @@ class GameParticipantServiceImplTest {
     }
 
     @Nested
-    class ArePlayersInGame {
+    class AreUsersInGame {
 
         @Test
-        void teamSport_returnsPlayersFoundInTeamTable() {
-            when(teamInstanceRepository.findPlayerIdsInGame(1L, Set.of(10L, 11L)))
-                    .thenReturn(Set.of(10L));
-            when(individualParticipantRepository.findPlayerIdsInGame(1L, Set.of(10L, 11L)))
+        void teamSport_returnsUsersFoundInTeamTable() {
+            when(teamInstanceRepository.findUserIdsInGame(1L, Set.of(10L, 11L))).thenReturn(Set.of(10L));
+            when(individualParticipantRepository.findUserIdsInGame(1L, Set.of(10L, 11L)))
                     .thenReturn(Set.of());
 
-            Map<Long, Boolean> result = service.arePlayersInGame(Set.of(10L, 11L), 1L, TestConstants.principal(1L));
+            Map<Long, Boolean> result = service.areUsersInGame(Set.of(10L, 11L), 1L, TestConstants.principal(1L));
 
             assertTrue(result.get(10L));
             org.junit.jupiter.api.Assertions.assertFalse(result.get(11L));
         }
 
         @Test
-        void individualSport_returnsPlayersFoundInIndividualTable() {
-            when(teamInstanceRepository.findPlayerIdsInGame(1L, Set.of(10L, 11L)))
-                    .thenReturn(Set.of());
-            when(individualParticipantRepository.findPlayerIdsInGame(1L, Set.of(10L, 11L)))
+        void individualSport_returnsUsersFoundInIndividualTable() {
+            when(teamInstanceRepository.findUserIdsInGame(1L, Set.of(10L, 11L))).thenReturn(Set.of());
+            when(individualParticipantRepository.findUserIdsInGame(1L, Set.of(10L, 11L)))
                     .thenReturn(Set.of(11L));
 
-            Map<Long, Boolean> result = service.arePlayersInGame(Set.of(10L, 11L), 1L, TestConstants.principal(1L));
+            Map<Long, Boolean> result = service.areUsersInGame(Set.of(10L, 11L), 1L, TestConstants.principal(1L));
 
             org.junit.jupiter.api.Assertions.assertFalse(result.get(10L));
             assertTrue(result.get(11L));
@@ -160,13 +157,12 @@ class GameParticipantServiceImplTest {
 
         @Test
         void unionsResultsFromBothTables() {
-            when(teamInstanceRepository.findPlayerIdsInGame(1L, Set.of(10L, 11L, 12L)))
+            when(teamInstanceRepository.findUserIdsInGame(1L, Set.of(10L, 11L, 12L)))
                     .thenReturn(Set.of(10L));
-            when(individualParticipantRepository.findPlayerIdsInGame(1L, Set.of(10L, 11L, 12L)))
+            when(individualParticipantRepository.findUserIdsInGame(1L, Set.of(10L, 11L, 12L)))
                     .thenReturn(Set.of(11L));
 
-            Map<Long, Boolean> result =
-                    service.arePlayersInGame(Set.of(10L, 11L, 12L), 1L, TestConstants.principal(1L));
+            Map<Long, Boolean> result = service.areUsersInGame(Set.of(10L, 11L, 12L), 1L, TestConstants.principal(1L));
 
             assertTrue(result.get(10L));
             assertTrue(result.get(11L));
@@ -180,12 +176,11 @@ class GameParticipantServiceImplTest {
         @Test
         void createsParticipant() {
             Game game = createGame(1L, 1L);
-            Player player = createPlayer(10L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             TennisGameMetadata tennisMetadata = new TennisGameMetadata();
             tennisMetadata.setFormat(TennisFormat.SINGLES);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
-            when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
+            when(playgroundUserRepository.existsById(10L)).thenReturn(true);
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             when(individualParticipantRepository.save(any(IndividualParticipant.class)))
@@ -197,25 +192,23 @@ class GameParticipantServiceImplTest {
 
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
             request.setGameId(1L);
-            request.setPlayerId(10L);
+            request.setUserId(10L);
 
             IndividualParticipant result = service.createIndividualParticipant(request, TestConstants.principal(1L));
 
             assertNotNull(result);
             assertEquals(game, result.getGame());
-            assertEquals(player, result.getPlayer());
             verify(participantMetadataService).createIndividualMetadata(result);
         }
 
         @Test
         void authorizationCheck_passesIndividualParticipantEnricher() {
             Game game = createGame(1L, 1L);
-            Player player = createPlayer(10L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             TennisGameMetadata tennisMetadata = new TennisGameMetadata();
             tennisMetadata.setFormat(TennisFormat.SINGLES);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
-            when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
+            when(playgroundUserRepository.existsById(10L)).thenReturn(true);
             stubOwnershipResolve(1L, 1L);
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
@@ -231,7 +224,7 @@ class GameParticipantServiceImplTest {
 
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
             request.setGameId(1L);
-            request.setPlayerId(10L);
+            request.setUserId(10L);
 
             service.createIndividualParticipant(request, TestConstants.principal(1L));
 
@@ -245,18 +238,17 @@ class GameParticipantServiceImplTest {
         @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
-            Player player = createPlayer(10L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             TennisGameMetadata tennisMetadata = new TennisGameMetadata();
             tennisMetadata.setFormat(TennisFormat.SINGLES);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
-            when(playerRepository.findWithUserById(10L)).thenReturn(Optional.of(player));
+            when(playgroundUserRepository.existsById(10L)).thenReturn(true);
             stubOwnershipResolve(1L, 1L);
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
 
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
             request.setGameId(1L);
-            request.setPlayerId(10L);
+            request.setUserId(10L);
 
             assertThrows(
                     AccessDeniedException.class,
@@ -269,7 +261,7 @@ class GameParticipantServiceImplTest {
 
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
             request.setGameId(999L);
-            request.setPlayerId(10L);
+            request.setUserId(10L);
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -277,17 +269,17 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void playerNotFound_throwsResourceNotFound() {
+        void userNotFound_throwsResourceNotFound() {
             Game game = createGame(1L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             TennisGameMetadata tennisMetadata = new TennisGameMetadata();
             tennisMetadata.setFormat(TennisFormat.SINGLES);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
-            when(playerRepository.findWithUserById(999L)).thenReturn(Optional.empty());
+            when(playgroundUserRepository.existsById(999L)).thenReturn(false);
 
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
             request.setGameId(1L);
-            request.setPlayerId(999L);
+            request.setUserId(999L);
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -304,7 +296,7 @@ class GameParticipantServiceImplTest {
 
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
             request.setGameId(1L);
-            request.setPlayerId(10L);
+            request.setUserId(10L);
 
             assertThrows(
                     IllegalArgumentException.class,
@@ -337,7 +329,7 @@ class GameParticipantServiceImplTest {
             TeamInstance result = service.createTeamInstance(request, TestConstants.principal(1L));
 
             assertNotNull(result);
-            assertEquals("Team A", result.getName());
+            assertEquals("Team A", result.getName().orElse(null));
             verify(participantMetadataService).createTeamMetadata(result);
         }
 
@@ -478,13 +470,13 @@ class GameParticipantServiceImplTest {
             req1.setId(10L);
             req1.setName(ArgumentValue.ofNullable("New Name 1"));
             req1.setDescription(ArgumentValue.omitted());
-            req1.setPlayerIds(ArgumentValue.omitted());
+            req1.setUserIds(ArgumentValue.omitted());
             req1.setMetadata(ArgumentValue.omitted());
             UpdateTeamInstanceRequest req2 = new UpdateTeamInstanceRequest();
             req2.setId(11L);
             req2.setName(ArgumentValue.ofNullable("New Name 2"));
             req2.setDescription(ArgumentValue.omitted());
-            req2.setPlayerIds(ArgumentValue.omitted());
+            req2.setUserIds(ArgumentValue.omitted());
             req2.setMetadata(ArgumentValue.omitted());
 
             List<TeamInstance> result = service.updateTeamInstances(List.of(req1, req2), TestConstants.principal(1L));
@@ -505,7 +497,7 @@ class GameParticipantServiceImplTest {
             req.setId(10L);
             req.setName(ArgumentValue.omitted());
             req.setDescription(ArgumentValue.omitted());
-            req.setPlayerIds(ArgumentValue.omitted());
+            req.setUserIds(ArgumentValue.omitted());
             req.setMetadata(ArgumentValue.omitted());
 
             assertThrows(
@@ -520,10 +512,8 @@ class GameParticipantServiceImplTest {
         @Test
         void updates() {
             Game game = createGame(1L, 1L);
-            Player player = createPlayer(10L, 1L);
-            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
-            when(individualParticipantRepository.findWithPlayerAndGameById(100L))
-                    .thenReturn(Optional.of(ip));
+            IndividualParticipant ip = createIndividualParticipant(100L, game, 10L);
+            when(individualParticipantRepository.findWithGameById(100L)).thenReturn(Optional.of(ip));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
@@ -540,10 +530,8 @@ class GameParticipantServiceImplTest {
         @Test
         void authorizationCheck_passesEnricher() {
             Game game = createGame(1L, 1L);
-            Player player = createPlayer(10L, 1L);
-            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
-            when(individualParticipantRepository.findWithPlayerAndGameById(100L))
-                    .thenReturn(Optional.of(ip));
+            IndividualParticipant ip = createIndividualParticipant(100L, game, 10L);
+            when(individualParticipantRepository.findWithGameById(100L)).thenReturn(Optional.of(ip));
             stubOwnershipResolve(1L, 1L);
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
@@ -567,10 +555,8 @@ class GameParticipantServiceImplTest {
         @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
-            Player player = createPlayer(10L, 1L);
-            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
-            when(individualParticipantRepository.findWithPlayerAndGameById(100L))
-                    .thenReturn(Optional.of(ip));
+            IndividualParticipant ip = createIndividualParticipant(100L, game, 10L);
+            when(individualParticipantRepository.findWithGameById(100L)).thenReturn(Optional.of(ip));
             stubOwnershipResolve(1L, 1L);
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
@@ -585,8 +571,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void notFound_throwsResourceNotFound() {
-            when(individualParticipantRepository.findWithPlayerAndGameById(999L))
-                    .thenReturn(Optional.empty());
+            when(individualParticipantRepository.findWithGameById(999L)).thenReturn(Optional.empty());
 
             UpdateIndividualParticipantRequest request = new UpdateIndividualParticipantRequest();
             request.setId(999L);
@@ -604,12 +589,9 @@ class GameParticipantServiceImplTest {
         @Test
         void updatesAll() {
             Game game = createGame(1L, 1L);
-            Player player1 = createPlayer(10L, 1L);
-            Player player2 = createPlayer(11L, 2L);
-            IndividualParticipant ip1 = createIndividualParticipant(100L, game, player1);
-            IndividualParticipant ip2 = createIndividualParticipant(101L, game, player2);
-            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(
-                            eq(Set.of(100L, 101L)), any(), any(), any()))
+            IndividualParticipant ip1 = createIndividualParticipant(100L, game, 10L);
+            IndividualParticipant ip2 = createIndividualParticipant(101L, game, 11L);
+            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(100L, 101L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ip1, ip2), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
@@ -630,9 +612,8 @@ class GameParticipantServiceImplTest {
         @Test
         void batchDenied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
-            Player player = createPlayer(10L, 1L);
-            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
-            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(eq(Set.of(100L)), any(), any(), any()))
+            IndividualParticipant ip = createIndividualParticipant(100L, game, 10L);
+            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(100L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ip), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionDenied(PlaygroundResourceAction.UPDATE);
@@ -653,10 +634,8 @@ class GameParticipantServiceImplTest {
         @Test
         void deletes() {
             Game game = createGame(1L, 1L);
-            Player player = createPlayer(10L, 1L);
-            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
-            when(individualParticipantRepository.findWithPlayerAndGameById(100L))
-                    .thenReturn(Optional.of(ip));
+            IndividualParticipant ip = createIndividualParticipant(100L, game, 10L);
+            when(individualParticipantRepository.findWithGameById(100L)).thenReturn(Optional.of(ip));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
@@ -670,10 +649,8 @@ class GameParticipantServiceImplTest {
         @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
-            Player player = createPlayer(10L, 1L);
-            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
-            when(individualParticipantRepository.findWithPlayerAndGameById(100L))
-                    .thenReturn(Optional.of(ip));
+            IndividualParticipant ip = createIndividualParticipant(100L, game, 10L);
+            when(individualParticipantRepository.findWithGameById(100L)).thenReturn(Optional.of(ip));
             stubOwnershipResolve(1L, 1L);
             stubPermissionDenied(PlaygroundResourceAction.DELETE);
 
@@ -684,8 +661,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void notFound_returnsEmpty() {
-            when(individualParticipantRepository.findWithPlayerAndGameById(999L))
-                    .thenReturn(Optional.empty());
+            when(individualParticipantRepository.findWithGameById(999L)).thenReturn(Optional.empty());
 
             Optional<IndividualParticipant> result =
                     service.deleteIndividualParticipant(999L, TestConstants.principal(1L));
@@ -701,12 +677,9 @@ class GameParticipantServiceImplTest {
         @Test
         void deletesAll() {
             Game game = createGame(1L, 1L);
-            Player player1 = createPlayer(10L, 1L);
-            Player player2 = createPlayer(11L, 2L);
-            IndividualParticipant ip1 = createIndividualParticipant(100L, game, player1);
-            IndividualParticipant ip2 = createIndividualParticipant(101L, game, player2);
-            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(
-                            eq(Set.of(100L, 101L)), any(), any(), any()))
+            IndividualParticipant ip1 = createIndividualParticipant(100L, game, 10L);
+            IndividualParticipant ip2 = createIndividualParticipant(101L, game, 11L);
+            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(100L, 101L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ip1, ip2), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
@@ -721,9 +694,8 @@ class GameParticipantServiceImplTest {
         @Test
         void batchDenied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
-            Player player = createPlayer(10L, 1L);
-            IndividualParticipant ip = createIndividualParticipant(100L, game, player);
-            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(eq(Set.of(100L)), any(), any(), any()))
+            IndividualParticipant ip = createIndividualParticipant(100L, game, 10L);
+            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(100L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ip), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionDenied(PlaygroundResourceAction.DELETE);
@@ -734,14 +706,11 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void endsLivestreamsForAllPlayers() {
+        void endsLivestreamsForAllParticipants() {
             Game game = createGame(1L, 1L);
-            Player player1 = createPlayer(10L, 1L);
-            Player player2 = createPlayer(11L, 2L);
-            IndividualParticipant ip1 = createIndividualParticipant(100L, game, player1);
-            IndividualParticipant ip2 = createIndividualParticipant(101L, game, player2);
-            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(
-                            eq(Set.of(100L, 101L)), any(), any(), any()))
+            IndividualParticipant ip1 = createIndividualParticipant(100L, game, 1L);
+            IndividualParticipant ip2 = createIndividualParticipant(101L, game, 2L);
+            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(100L, 101L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ip1, ip2), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
@@ -754,7 +723,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void notFound_returnsEmpty() {
-            when(individualParticipantRepository.findWithPlayerAndGameByIdIn(eq(Set.of(999L)), any(), any(), any()))
+            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(999L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
 
             List<IndividualParticipant> result =
@@ -771,7 +740,7 @@ class GameParticipantServiceImplTest {
         void deletes() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            when(teamInstanceRepository.findWithRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
@@ -785,7 +754,7 @@ class GameParticipantServiceImplTest {
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            when(teamInstanceRepository.findWithRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
             stubPermissionDenied(PlaygroundResourceAction.DELETE);
 
@@ -795,7 +764,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void notFound_returnsEmpty() {
-            when(teamInstanceRepository.findWithPlayersAndUsersById(999L)).thenReturn(Optional.empty());
+            when(teamInstanceRepository.findWithRosterById(999L)).thenReturn(Optional.empty());
 
             Optional<TeamInstance> result = service.deleteTeamInstance(999L, TestConstants.principal(1L));
 
@@ -804,13 +773,13 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void endsLivestreamsForPlayersInTeam() {
+        void endsLivestreamsForUsersInTeam() {
             Game game = createGame(1L, 1L);
-            Player player1 = createPlayer(10L, 1L);
-            Player player2 = createPlayer(11L, 2L);
+            PlaygroundUser user1 = createUser(1L);
+            PlaygroundUser user2 = createUser(2L);
             TeamInstance ti = createTeamInstance(20L, game);
-            ti.setPlayers(new HashSet<>(Set.of(player1, player2)));
-            when(teamInstanceRepository.findWithPlayersAndUsersById(20L)).thenReturn(Optional.of(ti));
+            ti.setRoster(new HashSet<>(Set.of(user1, user2)));
+            when(teamInstanceRepository.findWithRosterById(20L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
@@ -818,23 +787,6 @@ class GameParticipantServiceImplTest {
 
             verify(gameMediaService).endLivestreamByUserAndGame(eq(1L), eq(1L));
             verify(gameMediaService).endLivestreamByUserAndGame(eq(2L), eq(1L));
-        }
-
-        @Test
-        void doesNotEndLivestreamForPlayersWithoutUser() {
-            Game game = createGame(1L, 1L);
-            Player playerWithoutUser = new Player();
-            playerWithoutUser.setId(10L);
-            playerWithoutUser.setPlaygroundUser(null);
-            TeamInstance ti = createTeamInstance(20L, game);
-            ti.setPlayers(new HashSet<>(Set.of(playerWithoutUser)));
-            when(teamInstanceRepository.findWithPlayersAndUsersById(20L)).thenReturn(Optional.of(ti));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
-
-            service.deleteTeamInstance(20L, TestConstants.principal(1L));
-
-            verify(gameMediaService, never()).endLivestreamByUserAndGame(any(), any());
         }
     }
 
@@ -846,7 +798,7 @@ class GameParticipantServiceImplTest {
             Game game = createGame(1L, 1L);
             TeamInstance ti1 = createTeamInstance(10L, game);
             TeamInstance ti2 = createTeamInstance(11L, game);
-            when(teamInstanceRepository.findWithGameAndPlayersAndUsersByIdIn(eq(Set.of(10L, 11L)), any(), any(), any()))
+            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(10L, 11L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ti1, ti2), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
@@ -861,7 +813,7 @@ class GameParticipantServiceImplTest {
         void batchDenied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithGameAndPlayersAndUsersByIdIn(eq(Set.of(10L)), any(), any(), any()))
+            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(10L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ti), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionDenied(PlaygroundResourceAction.DELETE);
@@ -872,15 +824,15 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void endsLivestreamsForAllPlayersInDeletedTeams() {
+        void endsLivestreamsForAllUsersInDeletedTeams() {
             Game game = createGame(1L, 1L);
-            Player player1 = createPlayer(10L, 1L);
-            Player player2 = createPlayer(11L, 2L);
+            PlaygroundUser user1 = createUser(1L);
+            PlaygroundUser user2 = createUser(2L);
             TeamInstance ti1 = createTeamInstance(20L, game);
-            ti1.setPlayers(new HashSet<>(Set.of(player1)));
+            ti1.setRoster(new HashSet<>(Set.of(user1)));
             TeamInstance ti2 = createTeamInstance(21L, game);
-            ti2.setPlayers(new HashSet<>(Set.of(player2)));
-            when(teamInstanceRepository.findWithGameAndPlayersAndUsersByIdIn(eq(Set.of(20L, 21L)), any(), any(), any()))
+            ti2.setRoster(new HashSet<>(Set.of(user2)));
+            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(20L, 21L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ti1, ti2), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
@@ -893,50 +845,50 @@ class GameParticipantServiceImplTest {
     }
 
     @Nested
-    class AddPlayerToTeamInstance {
+    class AddUserToTeamInstance {
 
         @Test
-        void addsPlayer() {
+        void addsUser() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_PLAYER);
-            when(playerRepository.existsById(20L)).thenReturn(true);
+            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
+            when(playgroundUserRepository.existsById(20L)).thenReturn(true);
             BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
             basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
-            when(teamInstanceRepository.addPlayerToTeamInstance(eq(10L), eq(20L), anyInt()))
+            when(teamInstanceRepository.addUserToTeamInstance(eq(10L), eq(20L), anyInt()))
                     .thenReturn(1);
             when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
 
-            TeamInstance result = service.addPlayerToTeamInstance(10L, 20L, TestConstants.principal(1L));
+            TeamInstance result = service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L));
 
             assertNotNull(result);
         }
 
         @Test
-        void authorizationCheck_passesAddPlayerAction() {
+        void authorizationCheck_passesAddUserAction() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
             when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
-                    .thenReturn(Map.of(PlaygroundResourceAction.ADD_PLAYER, true));
-            when(playerRepository.existsById(20L)).thenReturn(true);
+                    .thenReturn(Map.of(PlaygroundResourceAction.ADD_USER, true));
+            when(playgroundUserRepository.existsById(20L)).thenReturn(true);
             BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
             basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
-            when(teamInstanceRepository.addPlayerToTeamInstance(eq(10L), eq(20L), anyInt()))
+            when(teamInstanceRepository.addUserToTeamInstance(eq(10L), eq(20L), anyInt()))
                     .thenReturn(1);
             when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
 
-            service.addPlayerToTeamInstance(10L, 20L, TestConstants.principal(1L));
+            service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L));
 
-            assertTrue(captor.getValue().getResourceActions().contains(PlaygroundResourceAction.ADD_PLAYER));
+            assertTrue(captor.getValue().getResourceActions().contains(PlaygroundResourceAction.ADD_USER));
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
             assertTrue(attrs.containsKey("game_owner_id"));
             assertTrue(attrs.containsKey("game_editor_ids"));
@@ -946,65 +898,65 @@ class GameParticipantServiceImplTest {
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionDenied(PlaygroundResourceAction.ADD_PLAYER);
+            stubPermissionDenied(PlaygroundResourceAction.ADD_USER);
 
             assertThrows(
                     AccessDeniedException.class,
-                    () -> service.addPlayerToTeamInstance(10L, 20L, TestConstants.principal(1L)));
+                    () -> service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L)));
         }
 
         @Test
         void teamFull_throwsIllegalState() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_PLAYER);
-            when(playerRepository.existsById(20L)).thenReturn(true);
+            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
+            when(playgroundUserRepository.existsById(20L)).thenReturn(true);
             TennisGameMetadata tennisMetadata = new TennisGameMetadata();
             tennisMetadata.setFormat(TennisFormat.DOUBLES);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
-            when(teamInstanceRepository.addPlayerToTeamInstance(eq(10L), eq(20L), anyInt()))
+            when(teamInstanceRepository.addUserToTeamInstance(eq(10L), eq(20L), anyInt()))
                     .thenReturn(0);
-            when(teamInstanceRepository.existsByIdAndPlayers_Id(10L, 20L)).thenReturn(false);
+            when(teamInstanceRepository.existsByIdAndRoster_Id(10L, 20L)).thenReturn(false);
 
             assertThrows(
                     IllegalStateException.class,
-                    () -> service.addPlayerToTeamInstance(10L, 20L, TestConstants.principal(1L)));
+                    () -> service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L)));
         }
     }
 
     @Nested
-    class RemovePlayerFromTeamInstance {
+    class RemoveUserFromTeamInstance {
 
         @Test
-        void removesPlayer() {
+        void removesUser() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_PLAYER);
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
             when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
 
-            TeamInstance result = service.removePlayerFromTeamInstance(10L, 20L, TestConstants.principal(1L));
+            TeamInstance result = service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(1L));
 
             assertNotNull(result);
-            verify(teamInstanceRepository).removePlayerFromTeamInstance(10L, 20L);
+            verify(teamInstanceRepository).removeUserFromTeamInstance(10L, 20L);
         }
 
         @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithLockAndPlayersAndUsersById(10L)).thenReturn(Optional.of(ti));
+            when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionDenied(PlaygroundResourceAction.REMOVE_PLAYER);
+            stubPermissionDenied(PlaygroundResourceAction.REMOVE_USER);
 
             assertThrows(
                     AccessDeniedException.class,
-                    () -> service.removePlayerFromTeamInstance(10L, 20L, TestConstants.principal(1L)));
+                    () -> service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(1L)));
         }
     }
 
@@ -1020,13 +972,10 @@ class GameParticipantServiceImplTest {
         return game;
     }
 
-    private Player createPlayer(Long id, Long userId) {
-        Player player = new Player();
-        player.setId(id);
+    private PlaygroundUser createUser(Long id) {
         PlaygroundUser user = new PlaygroundUser();
-        user.setId(userId);
-        player.setPlaygroundUser(user);
-        return player;
+        user.setId(id);
+        return user;
     }
 
     private TeamInstance createTeamInstance(Long id, Game game) {
@@ -1034,15 +983,15 @@ class GameParticipantServiceImplTest {
         ti.setId(id);
         ti.setGame(game);
         ti.setName("Team " + id);
-        ti.setPlayers(new HashSet<>());
+        ti.setRoster(new HashSet<>());
         return ti;
     }
 
-    private IndividualParticipant createIndividualParticipant(Long id, Game game, Player player) {
+    private IndividualParticipant createIndividualParticipant(Long id, Game game, Long userId) {
         IndividualParticipant ip = new IndividualParticipant();
         ip.setId(id);
         ip.setGame(game);
-        ip.setPlayer(player);
+        ip.setUserId(userId);
         return ip;
     }
 

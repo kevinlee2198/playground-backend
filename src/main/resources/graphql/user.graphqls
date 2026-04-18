@@ -12,7 +12,22 @@ type User implements Node {
     """The user's profile visibility setting."""
     profileVisibility: ProfileVisibility!
     biography: String
-    player: Player!
+    """
+    Birth date. Null when the user's athleticProfileVisibility gates this from the viewer.
+    """
+    birthDate: Date
+    """
+    Age derived from birthDate. Null when birthDate is not visible.
+    """
+    age: Int
+    """
+    Height in cm. Null when the user's athleticProfileVisibility gates this from the viewer.
+    """
+    height: Float
+    """
+    Weight in kg. Null when the user's athleticProfileVisibility gates this from the viewer.
+    """
+    weight: Float
     """
     Whether the authenticated viewer follows this user.
     Null when unauthenticated.
@@ -68,7 +83,16 @@ type CurrentUser implements Node {
     displayName: String!
     biography: String
     email: String!
-    player: Player!
+    """Birth date (owner always sees own data)."""
+    birthDate: Date
+    """Age derived from birthDate."""
+    age: Int
+    """Height in cm (owner always sees own data)."""
+    height: Float
+    """Weight in kg (owner always sees own data)."""
+    weight: Float
+    """Controls who can see athletic profile fields on the public User type."""
+    athleticProfileVisibility: AthleticProfileVisibility!
     """
     The user's profile picture. Null if no profile picture has been set.
     """
@@ -292,3 +316,33 @@ union UnblockUserResult = UnblockUserResponse | BlockNotFoundError
 # ============================================================================
 
 union ReadNotificationsResult = ReadNotificationsResponse | NotificationNotFoundError
+
+# ============================================================================
+# Athletic Profile
+# ============================================================================
+
+"""
+Controls who can see a user's athletic profile fields (birthDate, age, height, weight).
+"""
+enum AthleticProfileVisibility {
+  PUBLIC
+  FOLLOWERS_ONLY
+  PRIVATE
+}
+
+"""
+Update the current user's athletic profile.
+Fields not specified will not be updated.
+"""
+input UpdateAthleticProfileInput {
+  birthDate: Date
+  height: Float
+  weight: Float
+  athleticProfileVisibility: AthleticProfileVisibility
+}
+
+type UpdateAthleticProfileResponse {
+  user: CurrentUser!
+}
+
+union UpdateAthleticProfileResult = UpdateAthleticProfileResponse | UserNotFoundError

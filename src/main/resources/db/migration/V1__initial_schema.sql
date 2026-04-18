@@ -9,7 +9,7 @@ EXTENSION IF NOT EXISTS pg_trgm;
 -- Sequences
 -- ===============================
 CREATE SEQUENCE playground_user_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE guest_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE basketball_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_room_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -49,11 +49,16 @@ CREATE TABLE playground_user
     biography          TEXT,
     email              TEXT,
     username           TEXT,
-    locale             TEXT NOT NULL,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
+    locale                        TEXT NOT NULL,
+    birth_date                    DATE,
+    height_cm                     REAL,
+    weight_kg                     REAL,
+    athletic_profile_visibility   TEXT NOT NULL DEFAULT 'PRIVATE',
+    created_date                  TIMESTAMPTZ,
+    last_modified_date            TIMESTAMPTZ,
     CONSTRAINT playground_user_username_uq UNIQUE (username),
-    CONSTRAINT playground_user_keycloak_sub_uq UNIQUE (keycloak_sub)
+    CONSTRAINT playground_user_keycloak_sub_uq UNIQUE (keycloak_sub),
+    CONSTRAINT playground_user_athletic_visibility_ck CHECK (athletic_profile_visibility IN ('PUBLIC','FOLLOWERS_ONLY','PRIVATE'))
 );
 
 -- Create GIN index on playground_user for trigram similarity search
@@ -61,21 +66,18 @@ CREATE TABLE playground_user
 CREATE INDEX playground_user_search_idx ON playground_user
     USING gin ((COALESCE(first_name, '') || ' ' || COALESCE(last_name, '') || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(email, '')) gin_trgm_ops);
 
-CREATE TABLE player
-(
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('player_seq'),
-    age                INTEGER,
-    height             REAL,
-    weight             REAL,
-    user_id            BIGINT NOT NULL,
+CREATE TABLE guest_participant (
+    id                 BIGINT      PRIMARY KEY DEFAULT nextval('guest_participant_seq'),
+    display_name       TEXT        NOT NULL,
+    added_by_user_id   BIGINT      NOT NULL,
     created_by         BIGINT,
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
-
-    CONSTRAINT user_uq UNIQUE (user_id),
-    CONSTRAINT fk_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
+    CONSTRAINT fk_guest_participant_added_by FOREIGN KEY (added_by_user_id)
+        REFERENCES playground_user (id) ON DELETE CASCADE
 );
+CREATE INDEX guest_participant_added_by_idx ON guest_participant (added_by_user_id);
 
 
 CREATE TABLE location
@@ -166,7 +168,7 @@ CREATE TABLE basketball_stats
 (
     id                        BIGINT PRIMARY KEY DEFAULT nextval('basketball_stats_seq'),
     game_id                   BIGINT NOT NULL,
-    player_id                 BIGINT NOT NULL,
+    user_id                   BIGINT NOT NULL,
 
     points                    INTEGER,
     assists                   INTEGER,
@@ -199,13 +201,13 @@ CREATE TABLE basketball_stats
     created_date              TIMESTAMPTZ,
     last_modified_date        TIMESTAMPTZ,
 
-    CONSTRAINT basketball_stats_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT basketball_stats_user_game_uq UNIQUE (user_id, game_id),
     CONSTRAINT fk_basketball_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_basketball_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT fk_basketball_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX basketball_stats_game_id_idx ON basketball_stats (game_id);
-CREATE INDEX basketball_stats_player_id_idx ON basketball_stats (player_id);
+CREATE INDEX basketball_stats_user_id_idx ON basketball_stats (user_id);
 
 
 CREATE TABLE chat_room
@@ -355,7 +357,7 @@ CREATE TABLE team_instance
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('team_instance_seq'),
     game_id            BIGINT NOT NULL,
-    name               TEXT   NOT NULL,
+    name               TEXT,
     description        TEXT,
     created_by         BIGINT,
     last_modified_by   BIGINT,
@@ -368,33 +370,61 @@ CREATE TABLE team_instance
 CREATE INDEX team_instance_game_name_id_idx ON team_instance (game_id, name, id);
 
 
-CREATE TABLE team_player
-(
-    team_id   BIGINT NOT NULL,
-    player_id BIGINT NOT NULL,
-
-    CONSTRAINT team_player_pkey PRIMARY KEY (player_id, team_id),
-    CONSTRAINT fk_team_player_team FOREIGN KEY (team_id) REFERENCES team_instance (id) ON DELETE CASCADE,
-    CONSTRAINT fk_team_player_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+CREATE TABLE team_instance_members (
+    team_instance_id BIGINT      NOT NULL,
+    user_id          BIGINT      NOT NULL,
+    added_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT team_instance_members_pkey PRIMARY KEY (team_instance_id, user_id),
+    CONSTRAINT fk_team_instance_members_team_instance
+        FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
+    CONSTRAINT fk_team_instance_members_user
+        FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
+CREATE INDEX team_instance_members_user_id_idx ON team_instance_members (user_id);
+
+CREATE TABLE team_instance_guests (
+    team_instance_id     BIGINT      NOT NULL,
+    guest_participant_id BIGINT      NOT NULL,
+    added_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT team_instance_guests_pkey PRIMARY KEY (team_instance_id, guest_participant_id),
+    CONSTRAINT fk_team_instance_guests_team_instance
+        FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
+    CONSTRAINT fk_team_instance_guests_guest_participant
+        FOREIGN KEY (guest_participant_id) REFERENCES guest_participant (id) ON DELETE CASCADE
+);
+CREATE INDEX team_instance_guests_guest_id_idx ON team_instance_guests (guest_participant_id);
 
 CREATE TABLE individual_participant
 (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('individual_participant_seq'),
-    game_id            BIGINT NOT NULL,
-    player_id          BIGINT NOT NULL,
-    created_by         BIGINT,
-    last_modified_by   BIGINT,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
+    id                   BIGINT PRIMARY KEY DEFAULT nextval('individual_participant_seq'),
+    game_id              BIGINT NOT NULL,
+    user_id              BIGINT,
+    guest_participant_id BIGINT,
+    created_by           BIGINT,
+    last_modified_by     BIGINT,
+    created_date         TIMESTAMPTZ,
+    last_modified_date   TIMESTAMPTZ,
 
-    CONSTRAINT player_game_ux UNIQUE (game_id, player_id),
+    CONSTRAINT individual_participant_user_xor_guest CHECK (
+        (user_id IS NOT NULL AND guest_participant_id IS NULL)
+     OR (user_id IS NULL     AND guest_participant_id IS NOT NULL)
+    ),
     CONSTRAINT fk_individual_participant_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_individual_participant_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT fk_individual_participant_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_individual_participant_guest_participant FOREIGN KEY (guest_participant_id) REFERENCES guest_participant (id) ON DELETE CASCADE
 );
 
 CREATE INDEX individual_participant_game_id_idx ON individual_participant (game_id);
-CREATE INDEX individual_participant_player_id_idx ON individual_participant (player_id);
+CREATE UNIQUE INDEX individual_participant_game_user_uq
+    ON individual_participant (game_id, user_id)
+    WHERE user_id IS NOT NULL;
+CREATE UNIQUE INDEX individual_participant_game_guest_uq
+    ON individual_participant (game_id, guest_participant_id)
+    WHERE guest_participant_id IS NOT NULL;
+CREATE INDEX individual_participant_user_id_idx
+    ON individual_participant (user_id) WHERE user_id IS NOT NULL;
+CREATE INDEX individual_participant_guest_id_idx
+    ON individual_participant (guest_participant_id) WHERE guest_participant_id IS NOT NULL;
 
 
 CREATE TABLE notification
@@ -420,7 +450,7 @@ CREATE TABLE pickleball_stats
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('pickleball_stats_seq'),
     game_id            BIGINT NOT NULL,
-    player_id          BIGINT NOT NULL,
+    user_id            BIGINT NOT NULL,
 
     aces               INTEGER,
     double_faults      INTEGER,
@@ -441,20 +471,20 @@ CREATE TABLE pickleball_stats
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
-    CONSTRAINT uq_pickleball_player_game UNIQUE (player_id, game_id),
+    CONSTRAINT uq_pickleball_user_game UNIQUE (user_id, game_id),
     CONSTRAINT fk_pickleball_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_pickleball_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT fk_pickleball_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX pickleball_game_id_idx ON pickleball_stats (game_id);
-CREATE INDEX pickleball_player_id_idx ON pickleball_stats (player_id);
+CREATE INDEX pickleball_user_id_idx ON pickleball_stats (user_id);
 
 
 CREATE TABLE tennis_stats
 (
     id                          BIGINT PRIMARY KEY DEFAULT nextval('tennis_stats_seq'),
     game_id                     BIGINT NOT NULL,
-    player_id                   BIGINT NOT NULL,
+    user_id                     BIGINT NOT NULL,
 
     aces                        INTEGER,
     double_faults               INTEGER,
@@ -477,20 +507,20 @@ CREATE TABLE tennis_stats
     created_date                TIMESTAMPTZ,
     last_modified_date          TIMESTAMPTZ,
 
-    CONSTRAINT uq_tennis_player_game UNIQUE (player_id, game_id),
+    CONSTRAINT uq_tennis_user_game UNIQUE (user_id, game_id),
     CONSTRAINT fk_tennis_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_tennis_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT fk_tennis_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX tennis_stats_game_id_idx ON tennis_stats (game_id);
-CREATE INDEX tennis_stats_player_id_idx ON tennis_stats (player_id);
+CREATE INDEX tennis_stats_user_id_idx ON tennis_stats (user_id);
 
 
 CREATE TABLE football_offensive_stats
 (
     id                        BIGINT PRIMARY KEY DEFAULT nextval('football_offensive_stats_seq'),
     game_id                   BIGINT NOT NULL,
-    player_id                 BIGINT NOT NULL,
+    user_id                   BIGINT NOT NULL,
 
     completions               INTEGER,
     pass_attempts             INTEGER,
@@ -514,20 +544,20 @@ CREATE TABLE football_offensive_stats
     created_date              TIMESTAMPTZ,
     last_modified_date        TIMESTAMPTZ,
 
-    CONSTRAINT uq_football_offensive_player_game UNIQUE (player_id, game_id),
+    CONSTRAINT uq_football_offensive_user_game UNIQUE (user_id, game_id),
     CONSTRAINT fk_football_offensive_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_football_offensive_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT fk_football_offensive_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX football_offensive_game_id_idx ON football_offensive_stats (game_id);
-CREATE INDEX football_offensive_player_id_idx ON football_offensive_stats (player_id);
+CREATE INDEX football_offensive_user_id_idx ON football_offensive_stats (user_id);
 
 
 CREATE TABLE football_defensive_stats
 (
     id                                BIGINT PRIMARY KEY DEFAULT nextval('football_defensive_stats_seq'),
     game_id                           BIGINT NOT NULL,
-    player_id                         BIGINT NOT NULL,
+    user_id                           BIGINT NOT NULL,
 
     solo_tackles                      INTEGER,
     assisted_tackles                  INTEGER,
@@ -548,20 +578,20 @@ CREATE TABLE football_defensive_stats
     created_date                      TIMESTAMPTZ,
     last_modified_date                TIMESTAMPTZ,
 
-    CONSTRAINT uq_football_defensive_player_game UNIQUE (player_id, game_id),
+    CONSTRAINT uq_football_defensive_user_game UNIQUE (user_id, game_id),
     CONSTRAINT fk_football_defensive_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_football_defensive_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT fk_football_defensive_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX football_defensive_game_id_idx ON football_defensive_stats (game_id);
-CREATE INDEX football_defensive_player_id_idx ON football_defensive_stats (player_id);
+CREATE INDEX football_defensive_user_id_idx ON football_defensive_stats (user_id);
 
 
 CREATE TABLE football_special_teams_stats
 (
     id                        BIGINT PRIMARY KEY DEFAULT nextval('football_special_teams_stats_seq'),
     game_id                   BIGINT NOT NULL,
-    player_id                 BIGINT NOT NULL,
+    user_id                   BIGINT NOT NULL,
 
     field_goals_made          INTEGER,
     field_goals_attempted     INTEGER,
@@ -583,20 +613,20 @@ CREATE TABLE football_special_teams_stats
     created_date              TIMESTAMPTZ,
     last_modified_date        TIMESTAMPTZ,
 
-    CONSTRAINT uq_football_special_teams_player_game UNIQUE (player_id, game_id),
+    CONSTRAINT uq_football_special_teams_user_game UNIQUE (user_id, game_id),
     CONSTRAINT fk_football_special_teams_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_football_special_teams_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT fk_football_special_teams_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX football_special_teams_game_id_idx ON football_special_teams_stats (game_id);
-CREATE INDEX football_special_teams_player_id_idx ON football_special_teams_stats (player_id);
+CREATE INDEX football_special_teams_user_id_idx ON football_special_teams_stats (user_id);
 
 
 CREATE TABLE baseball_batting_stats
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('baseball_batting_stats_seq'),
     game_id            BIGINT  NOT NULL,
-    player_id          BIGINT  NOT NULL,
+    user_id            BIGINT  NOT NULL,
     at_bats            INTEGER,
     runs               INTEGER,
     hits               INTEGER,
@@ -615,20 +645,20 @@ CREATE TABLE baseball_batting_stats
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
-    CONSTRAINT baseball_batting_stats_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT baseball_batting_stats_user_game_uq UNIQUE (user_id, game_id),
     CONSTRAINT fk_baseball_batting_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_baseball_batting_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT fk_baseball_batting_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX baseball_batting_stats_game_id_idx ON baseball_batting_stats (game_id);
-CREATE INDEX baseball_batting_stats_player_id_idx ON baseball_batting_stats (player_id);
+CREATE INDEX baseball_batting_stats_user_id_idx ON baseball_batting_stats (user_id);
 
 
 CREATE TABLE baseball_pitching_stats
 (
     id                     BIGINT PRIMARY KEY DEFAULT nextval('baseball_pitching_stats_seq'),
     game_id                BIGINT  NOT NULL,
-    player_id              BIGINT  NOT NULL,
+    user_id                BIGINT  NOT NULL,
     innings_pitched_thirds INTEGER,
     hits_allowed           INTEGER,
     runs_allowed           INTEGER,
@@ -648,20 +678,20 @@ CREATE TABLE baseball_pitching_stats
     created_date           TIMESTAMPTZ,
     last_modified_date     TIMESTAMPTZ,
 
-    CONSTRAINT baseball_pitching_stats_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT baseball_pitching_stats_user_game_uq UNIQUE (user_id, game_id),
     CONSTRAINT fk_baseball_pitching_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_baseball_pitching_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT fk_baseball_pitching_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX baseball_pitching_stats_game_id_idx ON baseball_pitching_stats (game_id);
-CREATE INDEX baseball_pitching_stats_player_id_idx ON baseball_pitching_stats (player_id);
+CREATE INDEX baseball_pitching_stats_user_id_idx ON baseball_pitching_stats (user_id);
 
 
 CREATE TABLE baseball_fielding_stats
 (
     id                   BIGINT PRIMARY KEY DEFAULT nextval('baseball_fielding_stats_seq'),
     game_id              BIGINT  NOT NULL,
-    player_id            BIGINT  NOT NULL,
+    user_id              BIGINT  NOT NULL,
     putouts              INTEGER,
     assists              INTEGER,
     errors               INTEGER,
@@ -671,13 +701,13 @@ CREATE TABLE baseball_fielding_stats
     created_date         TIMESTAMPTZ,
     last_modified_date   TIMESTAMPTZ,
 
-    CONSTRAINT baseball_fielding_stats_player_game_uq UNIQUE (player_id, game_id),
+    CONSTRAINT baseball_fielding_stats_user_game_uq UNIQUE (user_id, game_id),
     CONSTRAINT fk_baseball_fielding_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_baseball_fielding_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE
+    CONSTRAINT fk_baseball_fielding_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
 CREATE INDEX baseball_fielding_stats_game_id_idx ON baseball_fielding_stats (game_id);
-CREATE INDEX baseball_fielding_stats_player_id_idx ON baseball_fielding_stats (player_id);
+CREATE INDEX baseball_fielding_stats_user_id_idx ON baseball_fielding_stats (user_id);
 
 
 -- ===============================
@@ -948,7 +978,7 @@ CREATE INDEX idx_volleyball_set_score_team ON volleyball_set_score (volleyball_t
 
 CREATE TABLE volleyball_stats (
     id                 BIGINT DEFAULT nextval('volleyball_stats_seq') PRIMARY KEY,
-    player_id          BIGINT NOT NULL,
+    user_id            BIGINT NOT NULL,
     game_id            BIGINT NOT NULL,
     kills              INTEGER,
     attack_errors      INTEGER,
@@ -965,13 +995,13 @@ CREATE TABLE volleyball_stats (
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
-    CONSTRAINT fk_volleyball_stats_player FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE,
+    CONSTRAINT fk_volleyball_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
     CONSTRAINT fk_volleyball_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT uq_volleyball_stats_player_game UNIQUE (player_id, game_id)
+    CONSTRAINT uq_volleyball_stats_user_game UNIQUE (user_id, game_id)
 );
 
 CREATE INDEX volleyball_game_id_idx ON volleyball_stats (game_id);
-CREATE INDEX volleyball_player_id_idx ON volleyball_stats (player_id);
+CREATE INDEX volleyball_user_id_idx ON volleyball_stats (user_id);
 
 
 CREATE TABLE event_publication

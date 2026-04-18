@@ -119,13 +119,14 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 - `src/main/java/com/wilton/playground/core/domain/Location.java` — add `timezone: String?` (only if not already present post-Phase-0).
 - `src/main/java/com/wilton/playground/user/domain/PlaygroundUser.java` — add `icalToken: String?` field + Optional getter. No rotate mutation yet (ships with PR 13).
 
-**Out of scope:** league/group module code (no new Java packages yet), Cerbos policies, GraphQL schema changes, services, notifications.
+**Out of scope:** league/group module code (no new Java packages yet), Cerbos policies, services, notifications.
 
 **Cerbos policies touched:** none.
 
 **Flyway migrations:** `V2__leagues.sql` — single file per design §2.22.
 
-**GraphQL schema changes:** none (column additions aren't yet exposed).
+**GraphQL schema changes:**
+- [ ] **Gap 11 — Remove scalar FK fields from `Game` GraphQL type (breaking change):** Remove `leagueId`, `seasonId`, `groupId`, `sourceSeriesId`, `sourceOccurrenceDate` scalar fields from the `Game` type in `game.graphqls`. These will be replaced by typed object resolvers (`league`, `season`, `group`, `sourceSeries`) added in PR 5 and PR 9. This is an intentional breaking change — document in PR 1 description. The underlying JPA columns remain; only the GraphQL exposure changes.
 
 **Tests required:**
 - Repository test `@DataJpaTest` verifying the new `Game` columns load correctly; `TeamInstance.color` round-trip; `Game.status = FORFEITED` accepted.
@@ -256,6 +257,10 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 
 **GraphQL schema changes:** `invite/invitation.graphqls`, `league-common.graphqls`.
 
+**Additional tasks (frontend-contract resolutions):**
+- [ ] **Gap 7 — Backend email invite templates:** Author Thymeleaf email templates in the `notification` module for league and group invite flows. Template files: `src/main/resources/templates/email/league-invitation.html` and `src/main/resources/templates/email/group-invitation.html`. Templates receive `invitePreviewUrl`, `ownerName`, `senderName`, `recipientName` (if known), and `expiresAt` context variables. Locale is derived from the invited `PlaygroundUser`'s language/locale setting (fall back to `Locale.ENGLISH` for email-only invites where no user exists yet). Wire templates into `InvitationService.sendInvitations` — when the recipient is an email address, dispatch via `notification.EmailService.sendTemplated(...)`. When the recipient is a user ID, fall back to in-app notification only (email opt-in governed by user preferences — do not hard-send to known users without consent).
+- [ ] **Gap 8 — `RateLimitError.retryAfterSeconds`:** Add `retryAfterSeconds: Int!` field to the `RateLimitError` GraphQL type in `invite/invitation.graphqls` (this type is shared across all rate-limited mutations — define once here, reuse by reference in `league/schedule.graphqls` and `league/game-result.graphqls`). In the error mapper / exception handler that converts `RateLimitException` to `RateLimitError`, extract `Bucket4j.estimateAbilityToConsume(...).getNanosToWaitForRefill()` and convert to seconds (`Math.ceil(nanos / 1_000_000_000.0)`). Pass the value through `LeagueRateLimiter` when throwing the exception (add `retryAfterNanos` field to `RateLimitException`).
+
 **Tests required:**
 - **Unit:** `SlugGenerationServiceTest` (slugify rules, reserved words, collision fallthrough `-2..-99`, `SlugUnavailableException` at 100); `InvitationServiceTest` with Mockito (dedupe logic, expires-at enforcement, status transitions). Per CLAUDE.md: `MockitoAnnotations.openMocks(this)` + manual constructor injection.
 - **GraphQL controller tests** (`@GraphQlTest` extending `AbstractGraphQlTest`): `InvitationControllerTest` — `sendInvitations` batch cap (200), `@oneOf` enforcement (exactly one of `userId`/`email`), union result shapes; `InviteLinkControllerTest` — create, redeem, revoke.
@@ -312,6 +317,10 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 **Flyway migrations:** none.
 
 **GraphQL schema changes:** `league/organization.graphqls`, `league/league.graphqls`, `league/season.graphqls`.
+
+**Additional tasks (frontend-contract resolutions):**
+- [ ] **Gap 11 — `Game.league`, `Game.season`, `Game.group` `@BatchMapping` resolvers:** Add `@BatchMapping` resolvers on the `Game` type for `league: League`, `season: Season`, `group: Group`. Each resolver receives the batch of `Game` entities, extracts the relevant FK (`leagueId`, `seasonId`, `groupId`), bulk-fetches via the corresponding repository, and returns the mapped results. Return `null` for games not linked to that aggregate. These live in a new `GameContextSchemaContributor` (or folded into `LeagueController` — follow codebase conventions for which controller contributes Game fields). `sourceSeries` resolver deferred to PR 9 where `GameSeries` domain exists.
+- [ ] **Gap 14 — Public-league unauthenticated read:** Flip `@PreAuthorize` to `@PreAuthorize("permitAll()")` on the `league(idOrSlug)`, `leagues(filter)`, `organization(idOrSlug)`, `organizations(filter)`, and `Season.games` resolvers (queries only — mutations remain auth-required). Update Cerbos `league.yaml` and `organization.yaml` and `season.yaml`: add `anonymous` role with `read` permission gated on `R.attr.visibility == "PUBLIC"`. For UNLISTED leagues, anonymous callers receive `null` (treat as not-found) — implement a visibility guard in the service layer (`LeagueService.resolveByIdOrSlug` checks visibility vs. auth state). Groups remain auth-required; no Cerbos changes to `group.yaml` for anonymous access.
 
 **Tests required:**
 - **Unit:** `OrganizationServiceTest` (`LastAdminError`, `@Version` stale-write, archive side-effects), `LeagueServiceTest` (atomic chat-room creation, slug collision), `SeasonServiceTest` (date-order validation, status transition).
@@ -406,6 +415,13 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 **Flyway migrations:** none.
 
 **GraphQL schema changes:** `league/schedule.graphqls`, `league/game-result.graphqls`.
+
+**Additional tasks (frontend-contract resolutions):**
+- [ ] **Gap 1 — `Game.sportAllowsDraws`:** Add `sportAllowsDraws: Boolean!` field to the `Game` type in `game.graphqls` (or `league/game-result.graphqls`). Implement as a `@SchemaMapping` (or `@BatchMapping` if batched alongside other Game fields) that performs a static mapping from `SportType` enum to `true`/`false` — no DB query needed.
+- [ ] **Gap 2 — `CAPTAIN` in `GameRole`:** Add `CAPTAIN` value to the existing `GameRole` enum. Update `viewerGameRole` resolver (in `GameResultSchemaContributor`) to apply precedence order: `ADMIN > CAPTAIN > PARTICIPANT > SPECTATOR`. Captain is determined by checking `LeagueTeamRepository.findIdsWhereCaptain(userId)` against game team instances.
+- [ ] **Gap 3 — `createScheduledGames` batch mutation:** Implement `createScheduledGames(input: [CreateScheduledGameInput!]!): [CreateScheduledGameResult!]!` mutation. Cap: 50 games per call (return `BatchCapExceededError` if exceeded). Each row processed in its own transaction so a per-row failure records an error at that index without aborting others. Return type is a per-index result array where each entry is either the created `Game` or an error (include `rowIndex: Int!` on the error type). Add `CreateScheduledGamesBatchInput`, `CreateScheduledGameRowResult` (union), and `BatchCapExceededError` to `league/schedule.graphqls`. Controller + service method follow the same converter pattern as the single-game variant.
+- [ ] **Gap 9 — `reportGameResultWithScore` atomic mutation:** Add `reportGameResultWithScore` mutation with a `@oneOf` sport-specific score input wrapper. Java-side: sealed interface `ReportWithScoreInput` with one permit per sport. GraphQL-side: `@oneOf` input type `SportScoreInput` with one optional field per sport. Return type union includes `GameResult` (success), `ScoreValidationError` (malformed score), `TeamScoreError` (per-team field error with `ScoreErrorCode` enum), and existing auth/conflict errors. Service method is a single transaction: validate score shape → write sport-specific `*TeamMetadata` score fields → call `GameResultService.reportGameResult(gameId)`. Add `ScoreValidationError`, `TeamScoreError`, `ScoreErrorCode` to `league/game-result.graphqls`. Flag in PR notes: this supersedes the three-mutation sequence (`enterScore` → `reportGameResult` → confirm) for clients that have score data at report time — the old mutations remain but are considered deprecated for this flow.
+- [ ] **Gap 10 — `Game.outcome`:** Add `GameOutcome` enum with 6 values (`NOT_REPORTED`, `SCORE_ENTERED`, `REPORTED_AWAITING_CONFIRM`, `CONFIRMED_WIN`, `CONFIRMED_DRAW`, `FORFEITED`) to `game.graphqls`. Implement `Game.outcome: GameOutcome!` as a `@BatchMapping` resolver in `GameResultSchemaContributor`. Resolver logic: for each Game in the batch, compute state from `GameResult` row existence + `confirmedAt` + `sportAllowsDraws` + `Game.status`. `NOT_REPORTED` when no score and no result. `SCORE_ENTERED` when sport-specific `*TeamMetadata` has scores but no `GameResult` row. `REPORTED_AWAITING_CONFIRM` when `GameResult` exists with `confirmedAt IS NULL`. `CONFIRMED_WIN` / `CONFIRMED_DRAW` (draws only when `sportAllowsDraws=true`) when confirmed. `FORFEITED` when `Game.status = FORFEITED`.
 
 **Tests required:**
 - **Unit:** `GameResultServiceTest` — self-confirm blocked for non-admin; admin override; dispute deletes row; `ScoreNotEnteredException` for point-sport without score. `StandingsServiceTest` — draw math (`winPct = wins / gamesPlayed`), forfeit bypasses `GameOutcomeService`, sort order.
@@ -502,6 +518,10 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 
 **GraphQL schema changes:** `group/game-series.graphqls`.
 
+**Additional tasks (frontend-contract resolutions):**
+- [ ] **Gap 4 — Reverse-cursor pagination (confirmed, no new task):** Bottom-up cursor pagination for `GameSeries.upcomingOccurrences` is already spec'd in design §6.2 (sort ASC, `last`/`before`). No implementation change needed; this note confirms the design intent is carried through.
+- [ ] **Gap 11 — `Game.sourceSeries` `@BatchMapping` resolver:** Add `@BatchMapping` resolver on the `Game` type for `sourceSeries: GameSeries`. Resolver bulk-fetches `GameSeries` by `sourceSeriesId` from the batch of `Game` entities. Returns the series regardless of `series.status` (i.e., an ENDED series is still returned — the game retains its lineage link). Add field `sourceSeries: GameSeries` to the `Game` type in `game.graphqls`. Resolver lives in `GameSeriesController` or a new `GameContextSeriesContributor`.
+
 **Tests required:**
 - **Unit (from design §15.5):** `WeeklyRruleExpanderTest` — `INTERVAL=2` with `BYDAY=MO,WE,FR` across DST (America/New_York spring-forward, fall-back). `RruleValidatorTest` — rejects `FREQ=DAILY`, `INTERVAL=3`, both `UNTIL` and `COUNT`.
 - **Integration (from design §15.5):**
@@ -539,6 +559,9 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 **Flyway migrations:** none.
 
 **GraphQL schema changes:** `group/rsvp.graphqls`.
+
+**Additional tasks (frontend-contract resolutions):**
+- [ ] **Gap 12 — `GameSeriesOccurrence.myRsvp`:** Add `myRsvp: OccurrenceRsvp` field to the `GameSeriesOccurrence` type in `group/game-series.graphqls` (schema change can land in `group/rsvp.graphqls` as a type extension — follow existing schema extension patterns). Implement as a `@BatchMapping` resolver keyed on `(seriesId, localOccurrenceDate, viewerUserId)`. Resolver fetches `OccurrenceRsvp` rows for the batch of occurrences for the current user in a single query: `OccurrenceRsvpRepository.findBySeriesIdInAndLocalOccurrenceDateInAndUserId(...)`. Returns `null` when no RSVP exists for that occurrence. Resolver lives in `OccurrenceRsvpController`.
 
 **Tests required:**
 - **Unit:** `OccurrenceRsvpServiceTest` — YES at cap → WAITLIST; YES drop → promote oldest WAITLIST FIFO; STANDING_DERIVED → EXPLICIT flip on user write; skip-date tombstones.
@@ -652,7 +675,7 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
   - `user/controller/UserIcalTokenController.java` or fold into existing `CurrentUserController` — `rotateIcalToken: RotateIcalTokenResult!` mutation. Result union: `RotateIcalTokenResponse { token: String! }` + auth error.
   - GraphQL schema: `user.graphqls` adds the mutation + response union.
 - **iCal REST endpoints (`league/ical/`):**
-  - `IcalFeedController.java` — `GET /ical/league/{slug}.ics?token=...`, `GET /ical/group/{slug}.ics?token=...` per design §12. `@RestController`, not GraphQL. Authentication via `PlaygroundUserRepository.findByIcalToken(token)` — 401 on miss. 404 on aggregate miss. Empty `VCALENDAR` (200) on access revoked.
+  - `IcalFeedController.java` — `GET /ical/league/{orgSlug}/{leagueSlug}.ics?token=...`, `GET /ical/group/{groupSlug}.ics?token=...` per design §12 and Gap 5 resolution. Use nested-path format for leagues (`orgSlug/leagueSlug`) to mirror the slug uniqueness scope (slugs are unique within an org, not globally). `@RestController`, not GraphQL. Authentication via `PlaygroundUserRepository.findByIcalToken(token)` — 401 on miss. 404 on aggregate miss. Empty `VCALENDAR` (200) on access revoked.
   - `IcalSerializer.java` — hand-rolled RFC 5545 writer per design §12.3. Methods: `serializeLeague(league, games)`, `serializeGroup(group, materializedGames, virtualOccurrences)`, `emptyCalendar(name)`. No external dependency.
   - `IcalTokenResolver.java` — helper for token → user resolution.
   - `IcalAccessControlService.java` — `viewerCanRead(League, user)` / `viewerCanRead(Group, user)` per design §12.4.
@@ -675,6 +698,10 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 **Flyway migrations:** none (column added in PR 1).
 
 **GraphQL schema changes:** `user.graphqls` — `rotateIcalToken` mutation.
+
+**Additional tasks (frontend-contract resolutions):**
+- [ ] **Gap 5 — iCal URL shape:** Routes follow the nested path format: `/ical/league/{orgSlug}/{leagueSlug}.ics` and `/ical/group/{groupSlug}.ics`. Update `SecurityConfig` permit-all matcher to `/ical/**` (already covered). Update `IcalFeedController` path variable binding to `@PathVariable String orgSlug, @PathVariable String leagueSlug` for league routes. Update `IcalSerializer` and any URL-generation helpers that reference the old flat-slug route.
+- [ ] **Gap 13 — `User.icalToken` lazy-create resolver:** Add `icalToken: String!` field to the `User`/`CurrentUser` GraphQL type in `user.graphqls`. Implement as a resolver (not a direct field mapping) that calls a new `UserIcalTokenService.getOrCreateIcalToken(userId): String` method — idempotent: returns existing token if present, generates and saves a new 256-bit hex token if absent. This avoids requiring users to explicitly call `rotateIcalToken` before their first iCal URL. The `rotateIcalToken` mutation (already planned) forces a new token regardless. Resolver is `@PreAuthorize("isAuthenticated()")` — tokens are never exposed to unauthenticated callers.
 
 **Tests required:**
 - **Unit:** `IcalSerializerTest` — output round-trips against a small `ical4j`-based parser in the test classpath (one-time dep, `testImplementation`), or at minimum golden-string comparison on VCALENDAR output. Verify `DTSTART` in UTC, `X-WR-TIMEZONE` matches league timezone. `IcalAccessControlServiceTest` — PUBLIC League + non-blocked → yes; UNLISTED League non-member → no; removed member → returns empty calendar (not 403).
@@ -859,7 +886,7 @@ Before opening each PR:
 
 ## 8. Resolved decisions
 
-Open questions from initial plan draft, resolved 2026-04-17:
+Open questions from initial plan draft, resolved 2026-04-17 and updated with frontend-contract gap resolutions:
 
 1. **V2 enum columns → `TEXT`** to match V1 conventions (`game.game_status`, `chat_room.room_type`, etc.). No `VARCHAR(n)` for role/status/visibility discriminators. Sport-type / enum-like columns keep length bounds as implicit convention only, not DB-level.
 2. **`LeagueChatRoomSyncListener` lives in the notification module.** Matches design §9.3 / §16.1 and existing `CoreEventNotificationListener` / `UserEventNotificationListener` patterns. League module exports `LeagueChatRoomLookup` / `GroupChatRoomLookup` interfaces for chat-room resolution.
@@ -867,3 +894,7 @@ Open questions from initial plan draft, resolved 2026-04-17:
 4. **`rotateIcalToken` mutation ships in PR 13** (iCal endpoints PR). PR 1 adds the `ical_token` column only; the mutation co-locates with the feed endpoints that use it.
 5. **Cerbos policy test harness (`cerbos/tests/`)** deferred to a post-v1 follow-up. Non-blocking.
 6. **PR 4 uses facade stubs** for unfilled membership wiring (`LeagueMembershipFacade`, `GroupMembershipFacade` interfaces in `shared/`). PR 5 / PR 8 provide real implementations. No `@ConditionalOnBean` — simpler, mergeable.
+7. **`lastEditedBy` / `lastEditedAt` on Game — explicitly deferred to v2.** These audit fields (Gap 6) are not included in v1. The `AbstractAuditingEntity` `updatedBy`/`updatedAt` fields exist at the entity level but are not exposed on the `Game` GraphQL type as dedicated `lastEditedBy`/`lastEditedAt` fields. Post-v1 follow-up: expose the underlying audit fields under a consistent naming convention once the edit-history story is scoped.
+8. **`Game.leagueId`/`seasonId`/`groupId` scalar fields removed from GraphQL (Gap 11 — breaking change).** PR 1 removes the scalar FK fields from the `Game` GraphQL type. PR 5 adds `@BatchMapping` resolvers for `league`, `season`, `group` returning typed objects. PR 9 adds `sourceSeries`. The JPA columns are retained; only the raw FK scalars are dropped from the API surface.
+9. **`createScheduledGames` batch cap is 50 (Gap 3).** Aligns with the `sendInvitations` cap pattern (200 for invites; 50 for game scheduling — lower cap due to heavier per-row transaction overhead).
+10. **`reportGameResultWithScore` supersedes but does not hard-remove the three-mutation sequence (Gap 9).** The old `reportGameResult(gameId)` mutation remains for clients that enter scores separately via `updateTeamMetadata`. `reportGameResultWithScore` is the atomic variant for clients that have score data at report time. Both paths converge on the same `GameResult` row.

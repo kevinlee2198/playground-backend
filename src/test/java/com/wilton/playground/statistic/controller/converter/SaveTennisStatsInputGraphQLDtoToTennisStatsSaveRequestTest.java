@@ -38,7 +38,7 @@ class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequestTest {
         TennisStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertEquals(12, result.getAces().value());
         assertEquals(3, result.getDoubleFaults().value());
@@ -81,7 +81,7 @@ class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequestTest {
         TennisStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertTrue(result.getAces().isOmitted());
         assertTrue(result.getDoubleFaults().isOmitted());

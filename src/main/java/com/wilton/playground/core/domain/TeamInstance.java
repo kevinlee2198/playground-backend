@@ -1,6 +1,7 @@
 package com.wilton.playground.core.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -14,9 +15,9 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -39,7 +40,6 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
     @JoinColumn(name = "game_id")
     private Game game;
 
-    @NotBlank
     @Column(name = "name")
     private String name;
 
@@ -48,10 +48,17 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
 
     @ManyToMany
     @JoinTable(
-            name = "team_player",
-            joinColumns = @JoinColumn(name = "team_id"),
-            inverseJoinColumns = @JoinColumn(name = "player_id"))
-    private Set<Player> players = new HashSet<>();
+            name = "team_instance_members",
+            joinColumns = @JoinColumn(name = "team_instance_id"),
+            inverseJoinColumns = @JoinColumn(name = "user_id"))
+    private Set<PlaygroundUser> roster = new HashSet<>();
+
+    @ManyToMany
+    @JoinTable(
+            name = "team_instance_guests",
+            joinColumns = @JoinColumn(name = "team_instance_id"),
+            inverseJoinColumns = @JoinColumn(name = "guest_participant_id"))
+    private Set<GuestParticipant> guests = new HashSet<>();
 
     public Long getId() {
         return id;
@@ -69,8 +76,8 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
         this.game = game;
     }
 
-    public String getName() {
-        return name;
+    public Optional<String> getName() {
+        return Optional.ofNullable(name);
     }
 
     public void setName(String name) {
@@ -85,19 +92,19 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
         this.description = description;
     }
 
-    public Set<Player> getPlayers() {
-        return players;
+    public Set<PlaygroundUser> getRoster() {
+        return roster;
     }
 
-    public void setPlayers(Set<Player> players) {
-        this.players = players;
+    public void setRoster(Set<PlaygroundUser> roster) {
+        this.roster = roster;
     }
 
-    public void addPlayers(Set<Player> players) {
-        this.players.addAll(players);
+    public Set<GuestParticipant> getGuests() {
+        return guests;
     }
 
-    public void addPlayer(Player player) {
-        this.players.add(player);
+    public void setGuests(Set<GuestParticipant> guests) {
+        this.guests = guests;
     }
 }

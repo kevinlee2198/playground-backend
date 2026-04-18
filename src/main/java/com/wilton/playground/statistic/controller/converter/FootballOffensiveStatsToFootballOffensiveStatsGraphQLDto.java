@@ -10,7 +10,7 @@ public class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDto
     public FootballOffensiveStatsGraphQLDto convert(FootballOffensiveStats source) {
         FootballOffensiveStatsGraphQLDto dto = new FootballOffensiveStatsGraphQLDto();
         dto.setId(source.getId());
-        dto.setPlayerId(source.getPlayer().getId());
+        dto.setUserId(source.getUser().getId());
         dto.setGameId(source.getGame().getId());
         dto.setCompletions(source.getCompletions());
         dto.setPassAttempts(source.getPassAttempts());

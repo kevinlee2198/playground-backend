@@ -13,7 +13,7 @@ public class UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest
         destination.setId(source.id());
         destination.setName(source.name());
         destination.setDescription(source.description());
-        destination.setPlayerIds(source.playerIds());
+        destination.setUserIds(source.userIds());
         destination.setMetadata(source.metadata());
         return destination;
     }

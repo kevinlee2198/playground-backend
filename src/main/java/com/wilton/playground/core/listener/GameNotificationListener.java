@@ -5,7 +5,6 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -19,6 +18,7 @@ import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -76,41 +76,38 @@ public class GameNotificationListener {
             return;
         }
 
-        Map<Long, List<Player>> playersInTeamInstances =
-                gameParticipantService.getPlayersInTeamInstances(teamInstanceIds, SecurityUtil.getSystemUser());
+        Map<Long, List<PlaygroundUser>> rosterInTeamInstances =
+                gameParticipantService.getRosterInTeamInstances(teamInstanceIds, SecurityUtil.getSystemUser());
 
-        if (CollectionUtils.isEmpty(playersInTeamInstances)) {
+        if (CollectionUtils.isEmpty(rosterInTeamInstances)) {
             return;
         }
 
-        Set<Long> playerIds = playersInTeamInstances.values().stream()
+        Set<Long> userIds = rosterInTeamInstances.values().stream()
                 .flatMap(Collection::stream)
-                .map(Player::getId)
+                .map(PlaygroundUser::getId)
                 .collect(Collectors.toSet());
 
-        if (CollectionUtils.isEmpty(playerIds)) {
-            return;
-        }
-
-        Window<PlaygroundUser> playgroundUsers = playgroundUserService.getUsersFromPlayerIds(
-                playerIds, Scrollable.ofSize(playerIds.size()), SecurityUtil.getSystemUser());
-
-        sendNotificationsToUsers(game, playgroundUsers);
+        sendNotificationsToUsers(game, userIds);
     }
 
     private void sendNotificationsToIndividuals(Game game) {
-        Set<Long> playerIds = game.getIndividualParticipants().stream()
-                .map(IndividualParticipant::getPlayer)
-                .map(Player::getId)
+        Set<Long> userIds = game.getIndividualParticipants().stream()
+                .map(IndividualParticipant::getUserId)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Window<PlaygroundUser> playgroundUsers = playgroundUserService.getUsersFromPlayerIds(
-                playerIds, Scrollable.ofSize(playerIds.size()), SecurityUtil.getSystemUser());
-
-        sendNotificationsToUsers(game, playgroundUsers);
+        sendNotificationsToUsers(game, userIds);
     }
 
-    private void sendNotificationsToUsers(Game game, Window<PlaygroundUser> playgroundUsers) {
+    private void sendNotificationsToUsers(Game game, Set<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return;
+        }
+
+        Window<PlaygroundUser> playgroundUsers = playgroundUserService.getUsers(
+                userIds, Scrollable.ofSize(userIds.size()), SecurityUtil.getSystemUser());
+
         List<Long> recipientIds =
                 playgroundUsers.stream().map(PlaygroundUser::getId).toList();
 

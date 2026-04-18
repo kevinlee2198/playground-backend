@@ -5,4 +5,4 @@ import jakarta.validation.constraints.NotNull;
 import java.util.Set;
 
 public record AddTeamInstanceInputGraphQLDto(
-        @NotNull Long gameId, @NotBlank String name, String description, Set<Long> playerIds) {}
+        @NotNull Long gameId, @NotBlank String name, String description, Set<Long> userIds) {}

@@ -10,7 +10,7 @@ public class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDto
     public BaseballFieldingStatsGraphQLDto convert(BaseballFieldingStats source) {
         BaseballFieldingStatsGraphQLDto dto = new BaseballFieldingStatsGraphQLDto();
         dto.setId(source.getId());
-        dto.setPlayerId(source.getPlayer().getId());
+        dto.setUserId(source.getUser().getId());
         dto.setGameId(source.getGame().getId());
         dto.setPutouts(source.getPutouts());
         dto.setAssists(source.getAssists());

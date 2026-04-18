@@ -23,7 +23,7 @@ class SaveBaseballFieldingStatsDataGraphQLDtoToBaseballFieldingStatsSaveRequestT
         BaseballFieldingStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(15L, result.getPlayerId());
+        assertEquals(15L, result.getUserId());
         // gameId is not set by data converter (bulk use-case sets it separately)
         assertNull(result.getGameId());
         assertEquals(8, result.getPutouts().value());
@@ -39,7 +39,7 @@ class SaveBaseballFieldingStatsDataGraphQLDtoToBaseballFieldingStatsSaveRequestT
         BaseballFieldingStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(15L, result.getPlayerId());
+        assertEquals(15L, result.getUserId());
         assertTrue(result.getPutouts().isOmitted());
         assertTrue(result.getAssists().isOmitted());
         assertTrue(result.getErrors().isOmitted());

@@ -20,7 +20,7 @@ public class TennisStatsSaveRequest extends AbstractStatisticSaveRequest {
     private final ArgumentValue<Integer> totalPointsWon;
 
     private TennisStatsSaveRequest(Builder builder) {
-        super(builder.playerId, builder.gameId);
+        super(builder.userId, builder.gameId);
         this.aces = builder.aces;
         this.doubleFaults = builder.doubleFaults;
         this.firstServesIn = builder.firstServesIn;
@@ -103,7 +103,7 @@ public class TennisStatsSaveRequest extends AbstractStatisticSaveRequest {
     }
 
     public static class Builder {
-        private Long playerId;
+        private Long userId;
         private Long gameId;
         private ArgumentValue<Integer> aces = ArgumentValue.omitted();
         private ArgumentValue<Integer> doubleFaults = ArgumentValue.omitted();
@@ -123,8 +123,8 @@ public class TennisStatsSaveRequest extends AbstractStatisticSaveRequest {
 
         private Builder() {}
 
-        public Builder playerId(Long playerId) {
-            this.playerId = playerId;
+        public Builder userId(Long userId) {
+            this.userId = userId;
             return this;
         }
 

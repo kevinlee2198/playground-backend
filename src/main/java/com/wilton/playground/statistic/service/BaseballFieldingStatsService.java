@@ -11,12 +11,12 @@ import org.springframework.data.domain.Window;
 
 public interface BaseballFieldingStatsService {
     /**
-     * Get baseball fielding stats by games and/or players.
-     * At least one of gameIds and playerIds must be non-null/non-empty.
+     * Get baseball fielding stats by games and/or users.
+     * At least one of gameIds and userIds must be non-null/non-empty.
      */
     Window<BaseballFieldingStats> getStats(
             Set<Long> gameIds,
-            Set<Long> playerIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
@@ -31,5 +31,5 @@ public interface BaseballFieldingStatsService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
 
-    List<BaseballFieldingStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
+    List<BaseballFieldingStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal);
 }

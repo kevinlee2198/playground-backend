@@ -79,21 +79,21 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private void addPlayerToTeamInstance(HttpGraphQlTester tester, String teamInstanceId, String playerId) {
+    private void addUserToTeamInstance(HttpGraphQlTester tester, String teamInstanceId, String userId) {
         tester.document("""
                         mutation {
-                          addPlayerToTeamInstance(input: {
+                          addUserToTeamInstance(input: {
                             teamInstanceId: %s,
-                            playerId: %s
+                            userId: %s
                           }) {
-                            ... on AddPlayerToTeamInstanceResponse {
+                            ... on AddUserToTeamInstanceResponse {
                               teamInstance { id }
                             }
                           }
                         }
-                        """.formatted(teamInstanceId, playerId))
+                        """.formatted(teamInstanceId, userId))
                 .execute()
-                .path("addPlayerToTeamInstance.teamInstance.id")
+                .path("addUserToTeamInstance.teamInstance.id")
                 .hasValue();
     }
 
@@ -242,10 +242,10 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
         void updateTeamInstanceWithVolleyballMetadata_setsScoreAndSets() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createVolleyballIndoorGameAndGetId(tester);
             String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
-            addPlayerToTeamInstance(tester, teamId, playerId);
+            addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
             tester.document("""
@@ -305,19 +305,19 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
         private static final String USER_ID = "integ-vb-stats-save";
 
         @Test
-        void owner_canSaveStats_whenPlayerIsParticipant() {
+        void owner_canSaveStats_whenUserIsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createVolleyballIndoorGameAndGetId(tester);
             String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
-            addPlayerToTeamInstance(tester, teamId, playerId);
+            addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
             tester.document("""
                             mutation {
                               saveVolleyballStats(input: {
-                                playerId: %s,
+                                userId: %s,
                                 gameId: %s,
                                 kills: 12,
                                 attackErrors: 3,
@@ -346,7 +346,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(playerId, gameId))
+                            """.formatted(userId, gameId))
                     .execute()
                     .path("saveVolleyballStats.__typename")
                     .entity(String.class)
@@ -375,14 +375,14 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
         void saveStats_withoutParticipant_failsWithError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-participant");
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createVolleyballIndoorGameAndGetId(tester);
             startGame(tester, gameId);
 
             tester.document("""
                             mutation {
                               saveVolleyballStats(input: {
-                                playerId: %s,
+                                userId: %s,
                                 gameId: %s,
                                 kills: 5
                               }) {
@@ -391,7 +391,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(playerId, gameId))
+                            """.formatted(userId, gameId))
                     .execute()
                     .errors()
                     .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
@@ -402,13 +402,13 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
         void saveStats_wrongSportType_returnsInvalidSportTypeError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-wrong-sport");
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
             tester.document("""
                             mutation {
                               saveVolleyballStats(input: {
-                                playerId: %s,
+                                userId: %s,
                                 gameId: %s,
                                 kills: 5
                               }) {
@@ -418,7 +418,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(playerId, gameId))
+                            """.formatted(userId, gameId))
                     .execute()
                     .path("saveVolleyballStats.__typename")
                     .entity(String.class)
@@ -432,18 +432,18 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
         private static final String USER_ID = "integ-vb-stats-bulk";
 
         @Test
-        void owner_canSaveBulkStats_forMultiplePlayers() {
+        void owner_canSaveBulkStats_forMultipleUsers() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
-            HttpGraphQlTester tester2 = authenticatedTester(USER_ID + "-player2");
+            HttpGraphQlTester tester2 = authenticatedTester(USER_ID + "-user2");
             provisionUser(tester2);
 
-            String player1Id = getPlayerIdForUser(tester);
-            String player2Id = getPlayerIdForUser(tester2);
+            String user1Id = getCurrentUserId(tester).toString();
+            String user2Id = getCurrentUserId(tester2).toString();
             String gameId = createVolleyballIndoorGameAndGetId(tester);
 
             String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
-            addPlayerToTeamInstance(tester, teamId, player1Id);
-            addPlayerToTeamInstance(tester, teamId, player2Id);
+            addUserToTeamInstance(tester, teamId, user1Id);
+            addUserToTeamInstance(tester, teamId, user2Id);
             startGame(tester, gameId);
 
             tester.document("""
@@ -452,13 +452,13 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                                 gameId: %s,
                                 stats: [
                                   {
-                                    playerId: %s,
+                                    userId: %s,
                                     kills: 10,
                                     aces: 2,
                                     blocks: 3
                                   },
                                   {
-                                    playerId: %s,
+                                    userId: %s,
                                     kills: 8,
                                     aces: 4,
                                     blocks: 1
@@ -477,7 +477,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId, player1Id, player2Id))
+                            """.formatted(gameId, user1Id, user2Id))
                     .execute()
                     .path("saveVolleyballStatsBulk.__typename")
                     .entity(String.class)
@@ -497,17 +497,17 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
         void queryByGameId_returnsStatsForGame() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createVolleyballBeachGameAndGetId(tester);
             String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
-            addPlayerToTeamInstance(tester, teamId, playerId);
+            addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
             // Save stats first
             tester.document("""
                             mutation {
                               saveVolleyballStats(input: {
-                                playerId: %s,
+                                userId: %s,
                                 gameId: %s,
                                 kills: 7,
                                 aces: 2,
@@ -518,7 +518,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(playerId, gameId))
+                            """.formatted(userId, gameId))
                     .execute()
                     .path("saveVolleyballStats.volleyballStats.id")
                     .hasValue();

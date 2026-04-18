@@ -18,7 +18,7 @@ public class FootballDefensiveStatsSaveRequest extends AbstractStatisticSaveRequ
     private final ArgumentValue<Integer> safeties;
 
     private FootballDefensiveStatsSaveRequest(Builder builder) {
-        super(builder.playerId, builder.gameId);
+        super(builder.userId, builder.gameId);
         this.soloTackles = builder.soloTackles;
         this.assistedTackles = builder.assistedTackles;
         this.sacks = builder.sacks;
@@ -91,7 +91,7 @@ public class FootballDefensiveStatsSaveRequest extends AbstractStatisticSaveRequ
     }
 
     public static class Builder {
-        private Long playerId;
+        private Long userId;
         private Long gameId;
         private ArgumentValue<Integer> soloTackles = ArgumentValue.omitted();
         private ArgumentValue<Integer> assistedTackles = ArgumentValue.omitted();
@@ -109,8 +109,8 @@ public class FootballDefensiveStatsSaveRequest extends AbstractStatisticSaveRequ
 
         private Builder() {}
 
-        public Builder playerId(Long playerId) {
-            this.playerId = playerId;
+        public Builder userId(Long userId) {
+            this.userId = userId;
             return this;
         }
 

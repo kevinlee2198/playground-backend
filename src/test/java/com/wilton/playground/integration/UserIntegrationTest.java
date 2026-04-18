@@ -178,37 +178,4 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("searchbeta");
         }
     }
-
-    @Nested
-    class UserPlayerBatchMapping {
-
-        private static final String USER_ID = "user-player-batch";
-
-        @Test
-        void user_player_resolvesCorrectly() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID);
-            Long internalId = getCurrentUserId(tester);
-
-            // Query me.player to test the batch mapping (player is auto-created)
-            tester.document("""
-                            query {
-                              me {
-                                id
-                                player {
-                                  id
-                                  user {
-                                    id
-                                  }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("me.player.id")
-                    .hasValue()
-                    .path("me.player.user.id")
-                    .entity(String.class)
-                    .isEqualTo(String.valueOf(internalId));
-        }
-    }
 }

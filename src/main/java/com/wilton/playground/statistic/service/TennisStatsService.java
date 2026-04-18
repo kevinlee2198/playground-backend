@@ -13,7 +13,7 @@ public interface TennisStatsService {
 
     Window<TennisStats> getStats(
             Set<Long> gameIds,
-            Set<Long> playerIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
@@ -24,5 +24,5 @@ public interface TennisStatsService {
     List<TennisStats> saveStatsBulk(
             Set<TennisStatsSaveRequest> requests, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
-    List<TennisStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
+    List<TennisStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal);
 }

@@ -28,18 +28,15 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("UpdateGameParticipantsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveGameParticipantResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveGameParticipantsResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("AddPlayerToTeamInstanceResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("AddPlayersToTeamInstanceResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("RemovePlayerFromTeamInstanceResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("RemovePlayersFromTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddUserToTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddUsersToTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveUserFromTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveUsersFromTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("IndividualParticipantWho", b -> b.typeResolver(resolver));
             // Game editor/ownership unions
             wiringBuilder.type("AddGameEditorResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveGameEditorResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("TransferGameOwnershipResult", b -> b.typeResolver(resolver));
-            // Player unions
-            wiringBuilder.type("CreatePlayerResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("UpdatePlayerResult", b -> b.typeResolver(resolver));
-            wiringBuilder.type("DeletePlayerResult", b -> b.typeResolver(resolver));
             // Game media unions
             wiringBuilder.type("ResolveUrlResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("AddGameMediaLinkResult", b -> b.typeResolver(resolver));
@@ -52,6 +49,7 @@ public class ResultUnionTypeResolverConfiguration {
             // User unions
             wiringBuilder.type("UpdateUserResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UpdateUserPreferencesResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateAthleticProfileResult", b -> b.typeResolver(resolver));
             // Follow unions
             wiringBuilder.type("FollowUserResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UnfollowUserResult", b -> b.typeResolver(resolver));

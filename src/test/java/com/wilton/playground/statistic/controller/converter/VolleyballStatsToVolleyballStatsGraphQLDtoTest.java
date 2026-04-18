@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.statistic.controller.dto.VolleyballStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class VolleyballStatsToVolleyballStatsGraphQLDtoTest {
@@ -19,9 +19,9 @@ class VolleyballStatsToVolleyballStatsGraphQLDtoTest {
         VolleyballStats entity = new VolleyballStats();
         entity.setId(42L);
 
-        Player player = new Player();
-        player.setId(10L);
-        entity.setPlayer(player);
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(10L);
+        entity.setUser(user);
 
         Game game = new Game();
         game.setId(5L);
@@ -43,7 +43,7 @@ class VolleyballStatsToVolleyballStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(42L, result.getId());
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertEquals(12, result.getKills());
         assertEquals(3, result.getAttackErrors());
@@ -63,9 +63,9 @@ class VolleyballStatsToVolleyballStatsGraphQLDtoTest {
         VolleyballStats entity = new VolleyballStats();
         entity.setId(1L);
 
-        Player player = new Player();
-        player.setId(1L);
-        entity.setPlayer(player);
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(1L);
+        entity.setUser(user);
 
         Game game = new Game();
         game.setId(1L);

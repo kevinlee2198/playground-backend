@@ -38,7 +38,7 @@ class SaveBaseballPitchingStatsDataGraphQLDtoToBaseballPitchingStatsSaveRequestT
         BaseballPitchingStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(20L, result.getPlayerId());
+        assertEquals(20L, result.getUserId());
         // gameId is not set by data converter (bulk use-case sets it separately)
         assertNull(result.getGameId());
         // 6.2f → 20 thirds
@@ -128,7 +128,7 @@ class SaveBaseballPitchingStatsDataGraphQLDtoToBaseballPitchingStatsSaveRequestT
         BaseballPitchingStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(20L, result.getPlayerId());
+        assertEquals(20L, result.getUserId());
         assertTrue(result.getInningsPitchedThirds().isOmitted());
         assertTrue(result.getHitsAllowed().isOmitted());
         assertTrue(result.getRunsAllowed().isOmitted());

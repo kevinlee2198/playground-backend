@@ -13,7 +13,7 @@ public interface PickleballStatsService {
 
     Window<PickleballStats> getStats(
             Set<Long> gameIds,
-            Set<Long> playerIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
@@ -26,5 +26,5 @@ public interface PickleballStatsService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
 
-    List<PickleballStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal);
+    List<PickleballStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal);
 }

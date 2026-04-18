@@ -21,32 +21,29 @@ class BasketballStatsRepositoryTest extends AbstractDataJpaTest {
     private long gameId;
     private long teamAId;
     private long teamBId;
-    private long player1Id;
-    private long player2Id;
-    private long player3Id;
+
+    private static final long USER1 = 1L;
+    private static final long USER2 = 2L;
+    private static final long USER3 = 3L;
 
     @BeforeEach
     void setUp() {
-        insertUser(1L, "alice", "Alice", "Smith");
-        insertUser(2L, "bob", "Bob", "Jones");
-        insertUser(3L, "carol", "Carol", "White");
-
-        player1Id = insertPlayer(1L);
-        player2Id = insertPlayer(2L);
-        player3Id = insertPlayer(3L);
+        insertUser(USER1, "alice", "Alice", "Smith");
+        insertUser(USER2, "bob", "Bob", "Jones");
+        insertUser(USER3, "carol", "Carol", "White");
 
         gameId = insertGame();
 
         teamAId = insertTeam(gameId, "Team A");
         teamBId = insertTeam(gameId, "Team B");
 
-        insertTeamPlayer(teamAId, player1Id);
-        insertTeamPlayer(teamAId, player2Id);
-        insertTeamPlayer(teamBId, player3Id);
+        insertTeamMember(teamAId, USER1);
+        insertTeamMember(teamAId, USER2);
+        insertTeamMember(teamBId, USER3);
 
-        insertStats(gameId, player1Id, 20);
-        insertStats(gameId, player2Id, 15);
-        insertStats(gameId, player3Id, 25);
+        insertStats(gameId, USER1, 20);
+        insertStats(gameId, USER2, 15);
+        insertStats(gameId, USER3, 25);
 
         entityManager.flush();
         entityManager.clear();
@@ -77,7 +74,7 @@ class BasketballStatsRepositoryTest extends AbstractDataJpaTest {
     void findAllGameScores_noStats_returnsEmpty() {
         long emptyGameId = insertGame();
         long emptyTeamId = insertTeam(emptyGameId, "Empty Team");
-        insertTeamPlayer(emptyTeamId, player1Id);
+        insertTeamMember(emptyTeamId, USER1);
         entityManager.flush();
         entityManager.clear();
 
@@ -93,11 +90,11 @@ class BasketballStatsRepositoryTest extends AbstractDataJpaTest {
         long team2AId = insertTeam(game2Id, "Team A");
         long team2BId = insertTeam(game2Id, "Team B");
 
-        insertTeamPlayer(team2AId, player1Id);
-        insertTeamPlayer(team2BId, player2Id);
+        insertTeamMember(team2AId, USER1);
+        insertTeamMember(team2BId, USER2);
 
-        insertStats(game2Id, player1Id, 30);
-        insertStats(game2Id, player2Id, 10);
+        insertStats(game2Id, USER1, 30);
+        insertStats(game2Id, USER2, 10);
 
         entityManager.flush();
         entityManager.clear();
@@ -145,14 +142,6 @@ class BasketballStatsRepositoryTest extends AbstractDataJpaTest {
                 .executeUpdate();
     }
 
-    private long insertPlayer(Long userId) {
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO player (user_id) VALUES (:userId) RETURNING id")
-                        .setParameter("userId", userId)
-                        .getSingleResult())
-                .longValue();
-    }
-
     private long insertGame() {
         return ((Number) entityManager
                         .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date) "
@@ -164,27 +153,28 @@ class BasketballStatsRepositoryTest extends AbstractDataJpaTest {
     private long insertTeam(long gameId, String name) {
         return ((Number) entityManager
                         .createNativeQuery(
-                                "INSERT INTO team_instance (game_id, name) " + "VALUES (:gameId, :name) RETURNING id")
+                                "INSERT INTO team_instance (game_id, name) VALUES (:gameId, :name) RETURNING id")
                         .setParameter("gameId", gameId)
                         .setParameter("name", name)
                         .getSingleResult())
                 .longValue();
     }
 
-    private void insertTeamPlayer(long teamId, long playerId) {
+    private void insertTeamMember(long teamInstanceId, long userId) {
         entityManager
-                .createNativeQuery("INSERT INTO team_player (team_id, player_id) VALUES (:teamId, :playerId)")
-                .setParameter("teamId", teamId)
-                .setParameter("playerId", playerId)
+                .createNativeQuery(
+                        "INSERT INTO team_instance_members (team_instance_id, user_id) VALUES (:teamInstanceId, :userId)")
+                .setParameter("teamInstanceId", teamInstanceId)
+                .setParameter("userId", userId)
                 .executeUpdate();
     }
 
-    private void insertStats(long gameId, long playerId, int points) {
+    private void insertStats(long gameId, long userId, int points) {
         entityManager
-                .createNativeQuery("INSERT INTO basketball_stats (game_id, player_id, points) "
-                        + "VALUES (:gameId, :playerId, :points)")
+                .createNativeQuery("INSERT INTO basketball_stats (game_id, user_id, points) "
+                        + "VALUES (:gameId, :userId, :points)")
                 .setParameter("gameId", gameId)
-                .setParameter("playerId", playerId)
+                .setParameter("userId", userId)
                 .setParameter("points", points)
                 .executeUpdate();
     }

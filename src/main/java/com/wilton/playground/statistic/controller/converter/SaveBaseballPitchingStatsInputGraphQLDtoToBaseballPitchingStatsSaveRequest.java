@@ -12,7 +12,7 @@ public class SaveBaseballPitchingStatsInputGraphQLDtoToBaseballPitchingStatsSave
     public @Nullable BaseballPitchingStatsSaveRequest convert(SaveBaseballPitchingStatsInputGraphQLDto source) {
         ArgumentValue<Integer> inningsPitchedThirds = InningsPitchedConverter.toThirds(source.inningsPitched());
         return BaseballPitchingStatsSaveRequest.builder()
-                .playerId(source.playerId())
+                .userId(source.userId())
                 .gameId(source.gameId())
                 .inningsPitchedThirds(inningsPitchedThirds)
                 .hitsAllowed(source.hitsAllowed())

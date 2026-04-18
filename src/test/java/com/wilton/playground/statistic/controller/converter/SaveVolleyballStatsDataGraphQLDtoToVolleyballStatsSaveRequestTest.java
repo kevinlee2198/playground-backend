@@ -16,7 +16,7 @@ class SaveVolleyballStatsDataGraphQLDtoToVolleyballStatsSaveRequestTest {
             new SaveVolleyballStatsDataGraphQLDtoToVolleyballStatsSaveRequest();
 
     @Test
-    void convert_mapsPlayerIdAndStatFields() {
+    void convert_mapsUserIdAndStatFields() {
         SaveVolleyballStatsDataGraphQLDto input = new SaveVolleyballStatsDataGraphQLDto(
                 10L,
                 ArgumentValue.ofNullable(8),
@@ -33,7 +33,7 @@ class SaveVolleyballStatsDataGraphQLDtoToVolleyballStatsSaveRequestTest {
         VolleyballStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertNull(result.getGameId());
         assertEquals(8, result.getKills().value());
         assertEquals(2, result.getAttackErrors().value());
@@ -65,7 +65,7 @@ class SaveVolleyballStatsDataGraphQLDtoToVolleyballStatsSaveRequestTest {
         VolleyballStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertNull(result.getGameId());
         assertTrue(result.getKills().isOmitted());
         assertTrue(result.getAttackErrors().isOmitted());

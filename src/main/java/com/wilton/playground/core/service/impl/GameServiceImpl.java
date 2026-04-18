@@ -101,12 +101,11 @@ public class GameServiceImpl implements GameService {
         map.put(
                 "request.resource.attr.game_participant_ids",
                 new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
-                        "(EXISTS (SELECT 1 FROM team_instance ti JOIN team_player tp ON tp.team_id = ti.id"
-                                + " JOIN player p ON p.id = tp.player_id"
-                                + " WHERE ti.game_id = g.id AND p.user_id = :" + prefix + ")"
+                        "(EXISTS (SELECT 1 FROM team_instance_members tim"
+                                + " JOIN team_instance ti ON ti.id = tim.team_instance_id"
+                                + " WHERE ti.game_id = g.id AND tim.user_id = :" + prefix + ")"
                                 + " OR EXISTS (SELECT 1 FROM individual_participant ip"
-                                + " JOIN player p2 ON p2.id = ip.player_id"
-                                + " WHERE ip.game_id = g.id AND p2.user_id = :" + prefix + "))",
+                                + " WHERE ip.game_id = g.id AND ip.user_id = :" + prefix + "))",
                         Map.of(prefix, SqlFragment.toLong(val)))));
 
         map.put(

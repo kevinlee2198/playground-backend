@@ -10,7 +10,7 @@ public class SaveFootballSpecialTeamsStatsDataGraphQLDtoToFootballSpecialTeamsSt
     @Override
     public @Nullable FootballSpecialTeamsStatsSaveRequest convert(SaveFootballSpecialTeamsStatsDataGraphQLDto source) {
         return FootballSpecialTeamsStatsSaveRequest.builder()
-                .playerId(source.playerId())
+                .userId(source.userId())
                 .fieldGoalsMade(source.fieldGoalsMade())
                 .fieldGoalsAttempted(source.fieldGoalsAttempted())
                 .longestFieldGoal(source.longestFieldGoal())

@@ -11,17 +11,12 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
-// Entity for games that don't have teams - i.e. individual sports like marathons or 100m dash
 
+// XOR uniqueness on (game_id, user_id) and (game_id, guest_participant_id) is enforced by
+// partial unique indexes in V1 — not expressible via JPA @UniqueConstraint.
 @Entity
-@Table(
-        name = "individual_participant",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "player_game_ux",
-                        columnNames = {"game_id", "player_id"}))
+@Table(name = "individual_participant")
 public class IndividualParticipant extends AbstractAuditingEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "individual_participant_seq_gen")
@@ -37,10 +32,11 @@ public class IndividualParticipant extends AbstractAuditingEntity<Long> {
     @JoinColumn(name = "game_id")
     private Game game;
 
-    @NotNull
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "player_id")
-    private Player player;
+    @Column(name = "user_id")
+    private Long userId;
+
+    @Column(name = "guest_participant_id")
+    private Long guestParticipantId;
 
     public Long getId() {
         return id;
@@ -58,11 +54,19 @@ public class IndividualParticipant extends AbstractAuditingEntity<Long> {
         this.game = game;
     }
 
-    public Player getPlayer() {
-        return player;
+    public Long getUserId() {
+        return userId;
     }
 
-    public void setPlayer(Player player) {
-        this.player = player;
+    public void setUserId(Long userId) {
+        this.userId = userId;
+    }
+
+    public Long getGuestParticipantId() {
+        return guestParticipantId;
+    }
+
+    public void setGuestParticipantId(Long guestParticipantId) {
+        this.guestParticipantId = guestParticipantId;
     }
 }

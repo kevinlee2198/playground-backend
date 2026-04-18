@@ -3,17 +3,17 @@ package com.wilton.playground.statistic.service.dto;
 import org.springframework.util.Assert;
 
 public class AbstractStatisticSaveRequest {
-    protected Long playerId;
+    protected Long userId;
     protected Long gameId;
 
-    public AbstractStatisticSaveRequest(Long playerId, Long gameId) {
-        Assert.notNull(playerId, "playerId cannot be null");
-        this.playerId = playerId;
+    public AbstractStatisticSaveRequest(Long userId, Long gameId) {
+        Assert.notNull(userId, "userId cannot be null");
+        this.userId = userId;
         this.gameId = gameId;
     }
 
-    public Long getPlayerId() {
-        return playerId;
+    public Long getUserId() {
+        return userId;
     }
 
     public Long getGameId() {

@@ -147,18 +147,6 @@ public abstract class AbstractIntegrationTest {
     }
 
     /**
-     * Returns the player ID for the authenticated user.
-     * Players are auto-created with users, so this always succeeds for provisioned users.
-     */
-    protected String getPlayerIdForUser(HttpGraphQlTester tester) {
-        return tester.document("query { me { player { id } } }")
-                .execute()
-                .path("me.player.id")
-                .entity(String.class)
-                .get();
-    }
-
-    /**
      * Creates a tennis singles game and returns its ID.
      */
     protected String createTennisSinglesGameAndGetId(HttpGraphQlTester tester) {

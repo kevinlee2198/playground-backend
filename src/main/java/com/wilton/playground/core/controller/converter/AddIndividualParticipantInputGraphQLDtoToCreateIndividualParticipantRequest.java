@@ -10,7 +10,7 @@ public class AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipan
     public CreateIndividualParticipantRequest convert(AddIndividualParticipantInputGraphQLDto source) {
         CreateIndividualParticipantRequest destination = new CreateIndividualParticipantRequest();
         destination.setGameId(source.gameId());
-        destination.setPlayerId(source.playerId());
+        destination.setUserId(source.userId());
         return destination;
     }
 }

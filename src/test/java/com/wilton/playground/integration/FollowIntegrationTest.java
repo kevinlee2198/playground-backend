@@ -44,18 +44,18 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
         followUser(following, followerId);
     }
 
-    private void addIndividualParticipant(HttpGraphQlTester tester, String gameId, String playerId) {
+    private void addIndividualParticipant(HttpGraphQlTester tester, String gameId, String userId) {
         tester.document("""
                         mutation {
                           addGameParticipant(input: {
-                            individual: { gameId: %s, playerId: %s }
+                            individual: { gameId: %s, userId: %s }
                           }) {
                             ... on AddGameParticipantResponse {
                               participant { id }
                             }
                           }
                         }
-                        """.formatted(gameId, playerId))
+                        """.formatted(gameId, userId))
                 .execute()
                 .path("addGameParticipant")
                 .hasValue();
@@ -721,9 +721,9 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
             followUser(user1, user2Id);
 
-            String playerId = getPlayerIdForUser(user2);
+            String userId = getCurrentUserId(user2).toString();
             String gameId = createTennisSinglesGameAndGetId(user2);
-            addIndividualParticipant(user2, gameId, playerId);
+            addIndividualParticipant(user2, gameId, userId);
 
             user1.document("""
                             query {
@@ -750,9 +750,9 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             provisionUser(user3);
 
             // user1 does not follow user3
-            String playerId = getPlayerIdForUser(user3);
+            String userId = getCurrentUserId(user3).toString();
             String gameId = createTennisSinglesGameAndGetId(user3);
-            addIndividualParticipant(user3, gameId, playerId);
+            addIndividualParticipant(user3, gameId, userId);
 
             user1.document("""
                             query {

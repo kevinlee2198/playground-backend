@@ -2,9 +2,12 @@ package com.wilton.playground.user.domain;
 
 import com.wilton.playground.common.domain.AbstractTimestampEntity;
 import com.wilton.playground.common.domain.LocaleAttributeConverter;
+import com.wilton.playground.common.shared.AthleticProfileVisibility;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -12,7 +15,9 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
+import java.time.LocalDate;
 import java.util.Locale;
+import java.util.Optional;
 
 @Entity
 @Table(
@@ -54,6 +59,20 @@ public class PlaygroundUser extends AbstractTimestampEntity<Long> {
     @Column(name = "locale")
     @Convert(converter = LocaleAttributeConverter.class)
     private Locale locale = Locale.US;
+
+    @Column(name = "birth_date")
+    private LocalDate birthDate;
+
+    @Column(name = "height_cm")
+    private Float height;
+
+    @Column(name = "weight_kg")
+    private Float weight;
+
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(name = "athletic_profile_visibility", nullable = false)
+    private AthleticProfileVisibility athleticProfileVisibility = AthleticProfileVisibility.PRIVATE;
 
     public Long getId() {
         return id;
@@ -125,5 +144,37 @@ public class PlaygroundUser extends AbstractTimestampEntity<Long> {
 
     public void setLocale(Locale locale) {
         this.locale = locale;
+    }
+
+    public Optional<LocalDate> getBirthDate() {
+        return Optional.ofNullable(birthDate);
+    }
+
+    public void setBirthDate(LocalDate birthDate) {
+        this.birthDate = birthDate;
+    }
+
+    public Optional<Float> getHeight() {
+        return Optional.ofNullable(height);
+    }
+
+    public void setHeight(Float height) {
+        this.height = height;
+    }
+
+    public Optional<Float> getWeight() {
+        return Optional.ofNullable(weight);
+    }
+
+    public void setWeight(Float weight) {
+        this.weight = weight;
+    }
+
+    public AthleticProfileVisibility getAthleticProfileVisibility() {
+        return athleticProfileVisibility;
+    }
+
+    public void setAthleticProfileVisibility(AthleticProfileVisibility athleticProfileVisibility) {
+        this.athleticProfileVisibility = athleticProfileVisibility;
     }
 }

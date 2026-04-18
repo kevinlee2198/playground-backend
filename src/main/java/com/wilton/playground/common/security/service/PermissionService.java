@@ -36,7 +36,7 @@ public interface PermissionService {
      * The result can be converted to a JPA Specification via JpaQueryPlanAdapter.
      *
      * @param principal    the principal performing the action
-     * @param resourceKind the Cerbos resource kind (e.g. "game", "player")
+     * @param resourceKind the Cerbos resource kind (e.g. "game", "team-instance")
      * @param action       the action to plan (e.g. "read")
      * @return the PlanResourcesResult from Cerbos
      */

@@ -8,7 +8,7 @@ public class UpdateTeamInstanceRequest {
     private Long id;
     private ArgumentValue<String> name = ArgumentValue.omitted();
     private ArgumentValue<String> description = ArgumentValue.omitted();
-    private ArgumentValue<Set<Long>> playerIds = ArgumentValue.omitted();
+    private ArgumentValue<Set<Long>> userIds = ArgumentValue.omitted();
     private ArgumentValue<ParticipantMetadataInputGraphQLDto> metadata = ArgumentValue.omitted();
 
     public Long getId() {
@@ -35,12 +35,12 @@ public class UpdateTeamInstanceRequest {
         this.description = description;
     }
 
-    public ArgumentValue<Set<Long>> getPlayerIds() {
-        return playerIds;
+    public ArgumentValue<Set<Long>> getUserIds() {
+        return userIds;
     }
 
-    public void setPlayerIds(ArgumentValue<Set<Long>> playerIds) {
-        this.playerIds = playerIds;
+    public void setUserIds(ArgumentValue<Set<Long>> userIds) {
+        this.userIds = userIds;
     }
 
     public ArgumentValue<ParticipantMetadataInputGraphQLDto> getMetadata() {

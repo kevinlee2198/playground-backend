@@ -19,7 +19,7 @@ public class FootballSpecialTeamsStatsSaveRequest extends AbstractStatisticSaveR
     private final ArgumentValue<Integer> kickReturnTouchdowns;
 
     private FootballSpecialTeamsStatsSaveRequest(Builder builder) {
-        super(builder.playerId, builder.gameId);
+        super(builder.userId, builder.gameId);
         this.fieldGoalsMade = builder.fieldGoalsMade;
         this.fieldGoalsAttempted = builder.fieldGoalsAttempted;
         this.longestFieldGoal = builder.longestFieldGoal;
@@ -97,7 +97,7 @@ public class FootballSpecialTeamsStatsSaveRequest extends AbstractStatisticSaveR
     }
 
     public static class Builder {
-        private Long playerId;
+        private Long userId;
         private Long gameId;
         private ArgumentValue<Integer> fieldGoalsMade = ArgumentValue.omitted();
         private ArgumentValue<Integer> fieldGoalsAttempted = ArgumentValue.omitted();
@@ -116,8 +116,8 @@ public class FootballSpecialTeamsStatsSaveRequest extends AbstractStatisticSaveR
 
         private Builder() {}
 
-        public Builder playerId(Long playerId) {
-            this.playerId = playerId;
+        public Builder userId(Long userId) {
+            this.userId = userId;
             return this;
         }
 

@@ -9,7 +9,7 @@ public class TennisStatsToTennisStatsGraphQLDto implements Converter<TennisStats
     public TennisStatsGraphQLDto convert(TennisStats source) {
         TennisStatsGraphQLDto destination = new TennisStatsGraphQLDto();
         destination.setId(source.getId());
-        destination.setPlayerId(source.getPlayer().getId());
+        destination.setUserId(source.getUser().getId());
         destination.setGameId(source.getGame().getId());
         destination.setAces(source.getAces());
         destination.setDoubleFaults(source.getDoubleFaults());

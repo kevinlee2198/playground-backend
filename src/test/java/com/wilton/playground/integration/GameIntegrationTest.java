@@ -282,9 +282,8 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                   edges { node { id } }
                                 }
                                 viewerGameRole
-                                viewerFollowingPlayers {
+                                viewerFollowingUsers {
                                   nodes { id }
-                                  totalCount
                                 }
                               }
                             }
@@ -313,9 +312,9 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .hasSize(1)
                     .path("game.viewerGameRole")
                     .valueIsNull()
-                    .path("game.viewerFollowingPlayers.totalCount")
-                    .entity(Integer.class)
-                    .isEqualTo(0);
+                    .path("game.viewerFollowingUsers.nodes")
+                    .entityList(Object.class)
+                    .hasSize(0);
         }
     }
 
@@ -577,7 +576,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester participantTester = authenticatedTester(PARTICIPANT_ID + "-join");
 
             provisionUser(participantTester);
-            String participantPlayerId = getPlayerIdForUser(participantTester);
+            Long participantUserId = getCurrentUserId(participantTester);
 
             // 1. Owner creates a PUBLIC tennis singles game (supports individual participants)
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
@@ -593,14 +592,14 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               addGameParticipant(input: { individual: {
                                 gameId: %s,
-                                playerId: %s
+                                userId: %s
                               }}) {
                                 ... on AddGameParticipantResponse {
                                   participant { id }
                                 }
                               }
                             }
-                            """.formatted(gameId, participantPlayerId))
+                            """.formatted(gameId, participantUserId))
                     .execute());
         }
 
@@ -610,7 +609,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester participantTester = authenticatedTester(PARTICIPANT_ID + "-remove");
 
             provisionUser(participantTester);
-            String participantPlayerId = getPlayerIdForUser(participantTester);
+            Long participantUserId = getCurrentUserId(participantTester);
 
             // 1. Owner creates a PUBLIC tennis singles game (supports individual participants)
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
@@ -621,14 +620,14 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               addGameParticipant(input: { individual: {
                                 gameId: %s,
-                                playerId: %s
+                                userId: %s
                               }}) {
                                 ... on AddGameParticipantResponse {
                                   participant { id }
                                 }
                               }
                             }
-                            """.formatted(gameId, participantPlayerId))
+                            """.formatted(gameId, participantUserId))
                     .execute()
                     .path("addGameParticipant.participant.id")
                     .entity(String.class)
@@ -659,7 +658,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         private static final String OWNER_ID = "integ-game-manageronly-owner";
         private static final String PARTICIPANT_ID = "integ-game-manageronly-participant";
 
-        private record ManagerOnlyGameSetup(String gameId, String participantPlayerId) {}
+        private record ManagerOnlyGameSetup(String gameId, Long participantUserId) {}
 
         private String createBasketballGameWithManagerOnlyStatEntry(HttpGraphQlTester tester) {
             return tester.document("""
@@ -683,14 +682,14 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
         /**
          * Creates a MANAGER_ONLY basketball game, adds a team with the participant on it,
-         * and starts the game. Returns the game ID and participant's player ID.
+         * and starts the game. Returns the game ID and participant's user ID.
          */
         private ManagerOnlyGameSetup setupManagerOnlyGameWithParticipant(String testSuffix) {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-" + testSuffix);
             HttpGraphQlTester participantTester = authenticatedTester(PARTICIPANT_ID + "-" + testSuffix);
 
             provisionUser(participantTester);
-            String participantPlayerId = getPlayerIdForUser(participantTester);
+            Long participantUserId = getCurrentUserId(participantTester);
 
             String gameId = createBasketballGameWithManagerOnlyStatEntry(ownerTester);
 
@@ -717,23 +716,23 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             ownerTester
                     .document("""
                             mutation {
-                              addPlayerToTeamInstance(input: {
+                              addUserToTeamInstance(input: {
                                 teamInstanceId: %s,
-                                playerId: %s
+                                userId: %s
                               }) {
-                                ... on AddPlayerToTeamInstanceResponse {
+                                ... on AddUserToTeamInstanceResponse {
                                   teamInstance { id }
                                 }
                               }
                             }
-                            """.formatted(teamId, participantPlayerId))
+                            """.formatted(teamId, participantUserId))
                     .execute()
-                    .path("addPlayerToTeamInstance.teamInstance.id")
+                    .path("addUserToTeamInstance.teamInstance.id")
                     .hasValue();
 
             startGame(ownerTester, gameId);
 
-            return new ManagerOnlyGameSetup(gameId, participantPlayerId);
+            return new ManagerOnlyGameSetup(gameId, participantUserId);
         }
 
         @Test
@@ -745,7 +744,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .document("""
                             mutation {
                               saveBasketballStats(input: {
-                                playerId: %s,
+                                userId: %s,
                                 gameId: %s,
                                 assists: 5,
                                 twoPointersMade: 3,
@@ -756,7 +755,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(setup.participantPlayerId(), setup.gameId()))
+                            """.formatted(setup.participantUserId(), setup.gameId()))
                     .execute());
         }
 
@@ -769,7 +768,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .document("""
                             mutation {
                               saveBasketballStats(input: {
-                                playerId: %s,
+                                userId: %s,
                                 gameId: %s,
                                 assists: 7,
                                 twoPointersMade: 4,
@@ -784,7 +783,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(setup.participantPlayerId(), setup.gameId()))
+                            """.formatted(setup.participantUserId(), setup.gameId()))
                     .execute()
                     .path("saveBasketballStats.__typename")
                     .entity(String.class)

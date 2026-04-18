@@ -10,7 +10,7 @@ public class VolleyballStatsToVolleyballStatsGraphQLDto
     public VolleyballStatsGraphQLDto convert(VolleyballStats source) {
         VolleyballStatsGraphQLDto destination = new VolleyballStatsGraphQLDto();
         destination.setId(source.getId());
-        destination.setPlayerId(source.getPlayer().getId());
+        destination.setUserId(source.getUser().getId());
         destination.setGameId(source.getGame().getId());
         destination.setKills(source.getKills());
         destination.setAttackErrors(source.getAttackErrors());

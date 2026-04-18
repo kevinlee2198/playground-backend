@@ -8,8 +8,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -22,6 +20,8 @@ import com.wilton.playground.statistic.repository.BasketballStatsRepository;
 import com.wilton.playground.statistic.service.BasketballStatsService;
 import com.wilton.playground.statistic.service.dto.BasketballStatsSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
@@ -50,7 +50,7 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
             BasketballStatsRepository basketballStatsRepository,
             GameService gameService,
             GameParticipantService gameParticipantService,
-            PlayerRepository playerRepository,
+            PlaygroundUserRepository playgroundUserRepository,
             GameEventPublisher gameEventPublisher,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
@@ -60,7 +60,7 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
                 SportType.BASKETBALL,
                 gameService,
                 gameParticipantService,
-                playerRepository,
+                playgroundUserRepository,
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver);
@@ -72,11 +72,11 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
     @Transactional(readOnly = true)
     public Window<BasketballStats> getStats(
             Set<Long> gameIds,
-            Set<Long> playerIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        return super.getStatistics(gameIds, playerIds, scrollable, principal, blockedUserContext);
+        return super.getStatistics(gameIds, userIds, scrollable, principal, blockedUserContext);
     }
 
     @Override
@@ -111,20 +111,20 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
 
     @Override
     @Transactional
-    public List<BasketballStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal) {
-        return super.deleteStatistics(gameIds, playerIds, principal);
+    public List<BasketballStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal) {
+        return super.deleteStatistics(gameIds, userIds, principal);
     }
 
     @Override
-    protected List<BasketballStats> findAllByGameAndPlayerIdPairs(Set<StatisticEntityId> idsToFind) {
-        Specification<BasketballStats> scoreSpecification = gameAndPlayerPairSpec(idsToFind);
+    protected List<BasketballStats> findAllByGameAndUserIdPairs(Set<StatisticEntityId> idsToFind) {
+        Specification<BasketballStats> scoreSpecification = gameAndUserPairSpec(idsToFind);
         return basketballStatsRepository.findAll(scoreSpecification);
     }
 
     @Override
-    protected BasketballStats createNewStatisticEntity(BasketballStatsSaveRequest req, Game game, Player player) {
+    protected BasketballStats createNewStatisticEntity(BasketballStatsSaveRequest req, Game game, PlaygroundUser user) {
         BasketballStats basketballStats = new BasketballStats();
-        basketballStats.setPlayer(player);
+        basketballStats.setUser(user);
         basketballStats.setGame(game);
 
         GenericShotGroup threePointers = new GenericShotGroup(

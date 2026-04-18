@@ -13,13 +13,11 @@ import com.wilton.playground.core.controller.converter.GameMediaToGameMediaGraph
 import com.wilton.playground.core.controller.converter.GameSubscriptionEventToGameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.converter.GameToGameGraphQLDto;
 import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
-import com.wilton.playground.core.controller.converter.PlayerToPlayerGraphQLDto;
 import com.wilton.playground.core.controller.converter.StartLivestreamInputGraphQLDtoToStartLivestreamRequest;
 import com.wilton.playground.core.controller.converter.TeamInstanceToTeamGraphQLDto;
 import com.wilton.playground.core.controller.converter.UpdateGameInputGraphQLDtoToUpdateGameRequest;
 import com.wilton.playground.core.controller.converter.UpdateIndividualParticipantInputGraphQLDtoToUpdateIndividualParticipantRequest;
 import com.wilton.playground.core.controller.converter.UpdateLivestreamInputGraphQLDtoToUpdateLivestreamRequest;
-import com.wilton.playground.core.controller.converter.UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest;
 import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest;
 import com.wilton.playground.core.controller.converter.sport.baseball.BaseballGameMetadataToBaseballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.sport.baseball.BaseballTeamMetadataToBaseballParticipantMetadataGraphQLDto;
@@ -83,6 +81,7 @@ import com.wilton.playground.statistic.controller.converter.VolleyballStatsToVol
 import com.wilton.playground.user.controller.converter.FollowRequestToFollowRequestGraphQLDto;
 import com.wilton.playground.user.controller.converter.FollowToFollowGraphQLDto;
 import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
+import com.wilton.playground.user.controller.converter.UpdateAthleticProfileInputGraphQLDtoToUpdateAthleticProfileRequest;
 import com.wilton.playground.user.controller.converter.UpdateUserInputGraphQLDtoToUpdateUserRequest;
 import com.wilton.playground.user.controller.converter.UpdateUserPreferencesInputGraphQLDtoToUpdateUserPreferencesRequest;
 import com.wilton.playground.user.controller.converter.UserPreferencesToUserPreferencesGraphQLDto;
@@ -148,7 +147,6 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new PickleballIndividualMetadataToPickleballParticipantMetadataGraphQLDto());
         registry.addConverter(new PickleballStatsToPickleballStatsGraphQLDto());
         registry.addConverter(new PickleballTeamMetadataToPickleballParticipantMetadataGraphQLDto());
-        registry.addConverter(new PlayerToPlayerGraphQLDto());
         registry.addConverter(new PlaygroundUserToUserGraphQLDto());
         registry.addConverter(new ResourceMetadataToResourceGraphQLDto());
         registry.addConverter(new SaveBaseballBattingStatsDataGraphQLDtoToBaseballBattingStatsSaveRequest());
@@ -183,8 +181,8 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new UpdateGameInputGraphQLDtoToUpdateGameRequest());
         registry.addConverter(new UpdateIndividualParticipantInputGraphQLDtoToUpdateIndividualParticipantRequest());
         registry.addConverter(new UpdateLivestreamInputGraphQLDtoToUpdateLivestreamRequest());
-        registry.addConverter(new UpdatePlayerInputGraphQLDtoToUpdatePlayerRequest());
         registry.addConverter(new UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest());
+        registry.addConverter(new UpdateAthleticProfileInputGraphQLDtoToUpdateAthleticProfileRequest());
         registry.addConverter(new UpdateUserInputGraphQLDtoToUpdateUserRequest());
         registry.addConverter(new UpdateUserPreferencesInputGraphQLDtoToUpdateUserPreferencesRequest());
         registry.addConverter(new UserPreferencesToUserPreferencesGraphQLDto());

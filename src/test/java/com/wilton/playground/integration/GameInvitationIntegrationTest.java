@@ -597,8 +597,8 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
             String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
             acceptInvitation(inviteeTester, invitationId);
 
-            // Get the invitee's player ID
-            String playerId = getPlayerIdForUser(inviteeTester);
+            // Get the invitee's user ID
+            String userId = getCurrentUserId(inviteeTester).toString();
 
             // Invitee can self-join the private game as an individual participant
             inviteeTester
@@ -606,7 +606,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               addGameParticipant(input: { individual: {
                                 gameId: %s,
-                                playerId: %s
+                                userId: %s
                               }}) {
                                 __typename
                                 ... on AddGameParticipantResponse {
@@ -616,7 +616,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId, playerId))
+                            """.formatted(gameId, userId))
                     .execute()
                     .path("addGameParticipant.__typename")
                     .entity(String.class)

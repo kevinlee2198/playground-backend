@@ -6,13 +6,13 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -24,44 +24,45 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 
 public abstract class AbstractStatisticController {
-    protected final PlayerService playerService;
+    protected final PlaygroundUserRepository playgroundUserRepository;
     protected final GameService gameService;
     protected final GameGraphQLDtoFactory gameGraphQLDtoFactory;
     protected final ConversionService conversionService;
 
     protected AbstractStatisticController(
-            PlayerService playerService,
+            PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             ConversionService conversionService) {
-        this.playerService = playerService;
+        this.playgroundUserRepository = playgroundUserRepository;
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
         this.conversionService = conversionService;
     }
 
-    protected <T extends AbstractStatisticGraphQLDto> Map<T, PlayerGraphQLDto> batchMapPlayer(
+    protected <T extends AbstractStatisticGraphQLDto> Map<T, UserGraphQLDto> batchMapUser(
             List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        Set<Long> playerIds = scoreDtos.stream().map(T::getPlayerId).collect(Collectors.toSet());
+        Set<Long> userIds = scoreDtos.stream().map(T::getUserId).collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<T, PlayerGraphQLDto> response = new HashMap<>();
-        Map<Long, List<T>> playerIdToScoreDto = new HashMap<>();
+        Map<T, UserGraphQLDto> response = new HashMap<>();
+        Map<Long, List<T>> userIdToScoreDto = new HashMap<>();
         for (T dto : scoreDtos) {
-            playerIdToScoreDto
-                    .computeIfAbsent(dto.getPlayerId(), ignored -> new ArrayList<>())
+            userIdToScoreDto
+                    .computeIfAbsent(dto.getUserId(), ignored -> new ArrayList<>())
                     .add(dto);
         }
 
         boolean hasNext;
         do {
-            Window<Player> window = playerService.getPlayers(playerIds, scrollable, principal);
-            for (Player player : window) {
-                PlayerGraphQLDto playerGraphQLDto = conversionService.convert(player, PlayerGraphQLDto.class);
-                List<T> dtos = playerIdToScoreDto.get(player.getId());
+            Window<PlaygroundUser> window = playgroundUserRepository.findByIdIn(
+                    userIds, scrollable.position(), scrollable.limit(), scrollable.sort());
+            for (PlaygroundUser user : window) {
+                UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
+                List<T> dtos = userIdToScoreDto.get(user.getId());
                 if (dtos != null) {
-                    dtos.forEach(scoreDto -> response.put(scoreDto, playerGraphQLDto));
+                    dtos.forEach(scoreDto -> response.put(scoreDto, userGraphQLDto));
                 }
             }
 
@@ -71,14 +72,6 @@ public abstract class AbstractStatisticController {
             }
         } while (hasNext);
 
-        if (blockedUserContext != null) {
-            response.replaceAll((_, player) -> {
-                if (player != null && player.userId() != null && blockedUserContext.isBlocked(player.userId())) {
-                    return player.withFieldsRedacted();
-                }
-                return player;
-            });
-        }
         return response;
     }
 
@@ -118,6 +111,6 @@ public abstract class AbstractStatisticController {
 
     protected <T extends SortInputGraphQLDto> Sort buildSort(List<T> sortInputs) {
         Sort primarySort = GraphQLScrollUtil.buildSort(sortInputs);
-        return primarySort.and(Sort.by("game.id", "player.id"));
+        return primarySort.and(Sort.by("game.id", "user.id"));
     }
 }

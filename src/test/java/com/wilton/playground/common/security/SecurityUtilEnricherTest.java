@@ -103,7 +103,7 @@ class SecurityUtilEnricherTest {
         ResourceAttributeEnricher enricher = () -> Map.of("subject_user_id", PermissionAttribute.stringValue("u"));
 
         PermissionActionsOnResource result = SecurityUtil.buildPermissionActionsOnResource(
-                "player", entity, PlaygroundResourceAction.READ, enricher);
+                "team-instance", entity, PlaygroundResourceAction.READ, enricher);
 
         assertEquals("99", result.getResource().getId());
     }

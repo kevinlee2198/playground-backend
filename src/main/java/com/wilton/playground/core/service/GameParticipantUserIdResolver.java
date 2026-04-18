@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Resolves the set of PlaygroundUser IDs of all players participating in a game
+ * Resolves the set of PlaygroundUser IDs of all users participating in a game
  * (across all teams or as individuals).
  * Used to populate the game_participant_ids Cerbos resource attribute.
  */
@@ -28,7 +28,7 @@ public class GameParticipantUserIdResolver {
     }
 
     /**
-     * Returns the union of all PlaygroundUser IDs of players in the game,
+     * Returns the union of all PlaygroundUser IDs of users in the game,
      * regardless of whether the game uses team or individual participation.
      *
      * @param gameId the game to resolve participants for

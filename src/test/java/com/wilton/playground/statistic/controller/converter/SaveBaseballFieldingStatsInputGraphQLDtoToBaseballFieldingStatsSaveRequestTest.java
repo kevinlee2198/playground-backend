@@ -22,7 +22,7 @@ class SaveBaseballFieldingStatsInputGraphQLDtoToBaseballFieldingStatsSaveRequest
         BaseballFieldingStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(15L, result.getPlayerId());
+        assertEquals(15L, result.getUserId());
         assertEquals(3L, result.getGameId());
         assertEquals(8, result.getPutouts().value());
         assertEquals(3, result.getAssists().value());
@@ -37,7 +37,7 @@ class SaveBaseballFieldingStatsInputGraphQLDtoToBaseballFieldingStatsSaveRequest
         BaseballFieldingStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(15L, result.getPlayerId());
+        assertEquals(15L, result.getUserId());
         assertEquals(3L, result.getGameId());
         assertTrue(result.getPutouts().isOmitted());
         assertTrue(result.getAssists().isOmitted());

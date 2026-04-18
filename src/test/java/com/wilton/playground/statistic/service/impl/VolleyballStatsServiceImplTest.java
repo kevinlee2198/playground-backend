@@ -25,9 +25,7 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -37,6 +35,7 @@ import com.wilton.playground.statistic.repository.VolleyballStatsRepository;
 import com.wilton.playground.statistic.service.VolleyballStatsService;
 import com.wilton.playground.statistic.service.dto.VolleyballStatsSaveRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Field;
@@ -74,7 +73,7 @@ class VolleyballStatsServiceImplTest {
     private GameParticipantService gameParticipantService;
 
     @Mock
-    private PlayerRepository playerRepository;
+    private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
     private PermissionService permissionService;
@@ -101,7 +100,7 @@ class VolleyballStatsServiceImplTest {
                 repository,
                 gameService,
                 gameParticipantService,
-                playerRepository,
+                playgroundUserRepository,
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver);
@@ -127,7 +126,7 @@ class VolleyballStatsServiceImplTest {
                     .thenReturn(plan);
             when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
-            VolleyballStats stats = createStats(100L, createGame(1L, StatEntryMode.OPEN, false), createPlayer(10L, 2L));
+            VolleyballStats stats = createStats(100L, createGame(1L, StatEntryMode.OPEN, false), createUser(10L));
             Window<VolleyballStats> expectedWindow = Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
             when(repository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
 
@@ -141,13 +140,13 @@ class VolleyballStatsServiceImplTest {
         }
 
         @Test
-        void byGameAndPlayer_usesCorrectRepositoryMethod() {
+        void byGameAndUser_usesCorrectRepositoryMethod() {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
             when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
-            VolleyballStats stats = createStats(100L, createGame(1L, StatEntryMode.OPEN, false), createPlayer(10L, 2L));
+            VolleyballStats stats = createStats(100L, createGame(1L, StatEntryMode.OPEN, false), createUser(10L));
             Window<VolleyballStats> expectedWindow = Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
             when(repository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
 
@@ -162,13 +161,13 @@ class VolleyballStatsServiceImplTest {
         }
 
         @Test
-        void byPlayerOnly_usesCorrectRepositoryMethod() {
+        void byUserOnly_usesCorrectRepositoryMethod() {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
             when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
-            VolleyballStats stats = createStats(100L, createGame(1L, StatEntryMode.OPEN, false), createPlayer(10L, 2L));
+            VolleyballStats stats = createStats(100L, createGame(1L, StatEntryMode.OPEN, false), createUser(10L));
             Window<VolleyballStats> expectedWindow = Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
             when(repository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
 
@@ -218,7 +217,7 @@ class VolleyballStatsServiceImplTest {
         }
 
         @Test
-        void emptyGameAndPlayerIds_returnsEmptyWindow() {
+        void emptyGameAndUserIds_returnsEmptyWindow() {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.ASC, "id"));
 
@@ -236,10 +235,10 @@ class VolleyballStatsServiceImplTest {
         @Test
         void participant_canSaveStats_openMode_notFinalized() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            Player player = createPlayer(10L, 2L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L, 98L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L, 98L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, player);
+            mockSave(game, user);
 
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
@@ -252,10 +251,10 @@ class VolleyballStatsServiceImplTest {
         @Test
         void organizer_canSaveStats() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            Player player = createPlayer(10L, 2L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, player);
+            mockSave(game, user);
 
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
@@ -268,8 +267,8 @@ class VolleyballStatsServiceImplTest {
         @Test
         void unrelatedUser_cannotSaveStats() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            Player player = createPlayer(10L, 2L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
 
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
@@ -283,8 +282,8 @@ class VolleyballStatsServiceImplTest {
         @Test
         void participant_cannotSaveStats_whenFinalized() {
             Game game = createGame(1L, StatEntryMode.OPEN, true);
-            Player player = createPlayer(10L, 2L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
 
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
@@ -298,10 +297,10 @@ class VolleyballStatsServiceImplTest {
         @Test
         void organizer_canSaveStats_whenFinalized() {
             Game game = createGame(1L, StatEntryMode.OPEN, true);
-            Player player = createPlayer(10L, 2L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, player);
+            mockSave(game, user);
 
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
@@ -317,10 +316,10 @@ class VolleyballStatsServiceImplTest {
         @Test
         void participant_canSaveBulkStats() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            Player player = createPlayer(10L, 2L);
-            setupGameAndPlayerMocks(game, player, Set.of(2L));
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSaveAll(game, player);
+            mockSaveAll(game, user);
 
             Set<VolleyballStatsSaveRequest> requests = Set.of(buildSaveRequest(10L, 1L));
 
@@ -338,8 +337,8 @@ class VolleyballStatsServiceImplTest {
         @Test
         void organizer_canDeleteStats() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            Player player = createPlayer(10L, 2L);
-            VolleyballStats stats = createStats(100L, game, player);
+            PlaygroundUser user = createUser(10L);
+            VolleyballStats stats = createStats(100L, game, user);
             Window<VolleyballStats> firstWindow = Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
             Window<VolleyballStats> emptyWindow = Window.from(List.of(), i -> ScrollPosition.offset(), false);
             when(repository.findBy(any(Specification.class), any())).thenReturn(firstWindow, emptyWindow);
@@ -356,8 +355,8 @@ class VolleyballStatsServiceImplTest {
         @Test
         void participant_cannotDeleteStats() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
-            Player player = createPlayer(10L, 2L);
-            VolleyballStats stats = createStats(100L, game, player);
+            PlaygroundUser user = createUser(10L);
+            VolleyballStats stats = createStats(100L, game, user);
             Window<VolleyballStats> firstWindow = Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
             when(repository.findBy(any(Specification.class), any())).thenReturn(firstWindow);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of(2L));
@@ -372,7 +371,7 @@ class VolleyballStatsServiceImplTest {
         }
 
         @Test
-        void emptyGameAndPlayerIds_returnsEmptyList() {
+        void emptyGameAndUserIds_returnsEmptyList() {
             List<VolleyballStats> result = service.deleteStats(Set.of(), Set.of(), TestConstants.principal(1L));
 
             assertTrue(result.isEmpty());
@@ -387,13 +386,13 @@ class VolleyballStatsServiceImplTest {
         void saveStats_wrongSportType_throwsException() {
             Game game = createGame(1L, StatEntryMode.OPEN, false);
             game.setSportType(SportType.BASKETBALL);
-            Player player = createPlayer(10L, 2L);
+            PlaygroundUser user = createUser(10L);
 
             Window<Game> gameWindow = Window.from(List.of(game), i -> ScrollPosition.offset(), false);
             when(gameService.getGames(
                             eq(Set.of(game.getId())), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
                     .thenReturn(gameWindow);
-            when(playerRepository.getReferenceById(player.getId())).thenReturn(player);
+            when(playgroundUserRepository.getReferenceById(user.getId())).thenReturn(user);
 
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
@@ -450,53 +449,51 @@ class VolleyballStatsServiceImplTest {
         }
     }
 
-    private void setupGameAndPlayerMocks(Game game, Player player, Set<Long> participantUserIds) {
+    private void setupGameAndUserMocks(Game game, PlaygroundUser user, Set<Long> participantUserIds) {
         Window<Game> gameWindow = Window.from(List.of(game), i -> ScrollPosition.offset(), false);
         when(gameService.getGames(
                         eq(Set.of(game.getId())), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
                 .thenReturn(gameWindow);
-        when(gameParticipantService.arePlayersInGame(any(), eq(game.getId()), any(PlaygroundPrincipal.class)))
-                .thenReturn(Map.of(player.getId(), true));
+        when(gameParticipantService.areUsersInGame(any(), eq(game.getId()), any(PlaygroundPrincipal.class)))
+                .thenReturn(Map.of(user.getId(), true));
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId()))
                 .thenReturn(participantUserIds);
         when(gameOwnershipResolver.resolve(game.getId()))
                 .thenReturn(new GameOwnershipResolver.GameOwnership(1L, List.of()));
-        when(playerRepository.getReferenceById(player.getId())).thenReturn(player);
-        when(playerRepository.findWithUserByIdIn(eq(Set.of(player.getId())), any(), any(), any()))
-                .thenReturn(Window.from(List.of(player), p -> ScrollPosition.offset()));
+        when(playgroundUserRepository.getReferenceById(user.getId())).thenReturn(user);
         when(repository.findAll(any(org.springframework.data.jpa.domain.Specification.class)))
                 .thenReturn(List.of());
     }
 
-    private void mockSave(Game game, Player player) {
+    private void mockSave(Game game, PlaygroundUser user) {
         when(repository.save(any(VolleyballStats.class))).thenAnswer(inv -> {
             VolleyballStats s = inv.getArgument(0);
             if (s.getId() == null) {
                 s.setId(999L);
                 s.setGame(game);
-                s.setPlayer(player);
+                s.setUser(user);
             }
             return s;
         });
     }
 
-    private void mockSaveAll(Game game, Player player) {
+    private void mockSaveAll(Game game, PlaygroundUser user) {
         when(repository.saveAll(anyList())).thenAnswer(inv -> {
             List<VolleyballStats> list = inv.getArgument(0);
             list.forEach(s -> {
                 if (s.getId() == null) {
                     s.setId(999L);
                     s.setGame(game);
-                    s.setPlayer(player);
+                    s.setUser(user);
                 }
             });
             return list;
         });
     }
 
-    private VolleyballStatsSaveRequest buildSaveRequest(Long playerId, Long gameId) {
+    private VolleyballStatsSaveRequest buildSaveRequest(Long userId, Long gameId) {
         return VolleyballStatsSaveRequest.builder()
-                .playerId(playerId)
+                .userId(userId)
                 .gameId(gameId)
                 .kills(ArgumentValue.ofNullable(5))
                 .aces(ArgumentValue.ofNullable(3))
@@ -549,20 +546,17 @@ class VolleyballStatsServiceImplTest {
         return game;
     }
 
-    private Player createPlayer(Long id, Long userId) {
-        Player player = new Player();
-        player.setId(id);
+    private PlaygroundUser createUser(Long id) {
         PlaygroundUser user = new PlaygroundUser();
-        user.setId(userId);
-        player.setPlaygroundUser(user);
-        return player;
+        user.setId(id);
+        return user;
     }
 
-    private VolleyballStats createStats(Long id, Game game, Player player) {
+    private VolleyballStats createStats(Long id, Game game, PlaygroundUser user) {
         VolleyballStats stats = new VolleyballStats();
         stats.setId(id);
         stats.setGame(game);
-        stats.setPlayer(player);
+        stats.setUser(user);
         return stats;
     }
 }

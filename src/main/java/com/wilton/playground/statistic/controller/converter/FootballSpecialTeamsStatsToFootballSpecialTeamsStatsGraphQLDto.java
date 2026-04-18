@@ -10,7 +10,7 @@ public class FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDto
     public FootballSpecialTeamsStatsGraphQLDto convert(FootballSpecialTeamsStats source) {
         FootballSpecialTeamsStatsGraphQLDto dto = new FootballSpecialTeamsStatsGraphQLDto();
         dto.setId(source.getId());
-        dto.setPlayerId(source.getPlayer().getId());
+        dto.setUserId(source.getUser().getId());
         dto.setGameId(source.getGame().getId());
         dto.setFieldGoalsMade(source.getFieldGoalsMade());
         dto.setFieldGoalsAttempted(source.getFieldGoalsAttempted());

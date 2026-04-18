@@ -2,6 +2,8 @@
         allowedDependencies = {
             "common",
             "user :: domain",
+            "user :: repository",
+            "user :: dto",
             "core :: domain",
             "core :: service",
             "core :: dto",

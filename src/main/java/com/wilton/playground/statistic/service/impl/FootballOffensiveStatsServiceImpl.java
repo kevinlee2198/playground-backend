@@ -8,8 +8,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -19,6 +17,8 @@ import com.wilton.playground.statistic.repository.FootballOffensiveStatsReposito
 import com.wilton.playground.statistic.service.FootballOffensiveStatsService;
 import com.wilton.playground.statistic.service.dto.FootballOffensiveStatsSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.List;
@@ -47,7 +47,7 @@ public class FootballOffensiveStatsServiceImpl
             FootballOffensiveStatsRepository repository,
             GameService gameService,
             GameParticipantService gameParticipantService,
-            PlayerRepository playerRepository,
+            PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver) {
@@ -56,7 +56,7 @@ public class FootballOffensiveStatsServiceImpl
                 SportType.FOOTBALL,
                 gameService,
                 gameParticipantService,
-                playerRepository,
+                playgroundUserRepository,
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver);
@@ -67,11 +67,11 @@ public class FootballOffensiveStatsServiceImpl
     @Transactional(readOnly = true)
     public Window<FootballOffensiveStats> getStats(
             Set<Long> gameIds,
-            Set<Long> playerIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        return super.getStatistics(gameIds, playerIds, scrollable, principal, blockedUserContext);
+        return super.getStatistics(gameIds, userIds, scrollable, principal, blockedUserContext);
     }
 
     @Override
@@ -99,21 +99,21 @@ public class FootballOffensiveStatsServiceImpl
     @Override
     @Transactional
     public List<FootballOffensiveStats> deleteStats(
-            Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal) {
-        return super.deleteStatistics(gameIds, playerIds, principal);
+            Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal) {
+        return super.deleteStatistics(gameIds, userIds, principal);
     }
 
     @Override
-    protected List<FootballOffensiveStats> findAllByGameAndPlayerIdPairs(Set<StatisticEntityId> idsToFind) {
-        Specification<FootballOffensiveStats> spec = gameAndPlayerPairSpec(idsToFind);
+    protected List<FootballOffensiveStats> findAllByGameAndUserIdPairs(Set<StatisticEntityId> idsToFind) {
+        Specification<FootballOffensiveStats> spec = gameAndUserPairSpec(idsToFind);
         return repository.findAll(spec);
     }
 
     @Override
     protected FootballOffensiveStats createNewStatisticEntity(
-            FootballOffensiveStatsSaveRequest req, Game game, Player player) {
+            FootballOffensiveStatsSaveRequest req, Game game, PlaygroundUser user) {
         FootballOffensiveStats entity = new FootballOffensiveStats();
-        entity.setPlayer(player);
+        entity.setUser(user);
         entity.setGame(game);
         entity.setCompletions(req.getCompletions().value());
         entity.setPassAttempts(req.getPassAttempts().value());

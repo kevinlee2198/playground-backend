@@ -8,8 +8,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
-import com.wilton.playground.core.repository.PlayerRepository;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -19,6 +17,8 @@ import com.wilton.playground.statistic.repository.TennisStatsRepository;
 import com.wilton.playground.statistic.service.TennisStatsService;
 import com.wilton.playground.statistic.service.dto.StatisticEntityId;
 import com.wilton.playground.statistic.service.dto.TennisStatsSaveRequest;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.List;
@@ -45,7 +45,7 @@ public class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats
             TennisStatsRepository tennisStatsRepository,
             GameService gameService,
             GameParticipantService gameParticipantService,
-            PlayerRepository playerRepository,
+            PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver) {
@@ -54,7 +54,7 @@ public class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats
                 SportType.TENNIS,
                 gameService,
                 gameParticipantService,
-                playerRepository,
+                playgroundUserRepository,
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver);
@@ -65,11 +65,11 @@ public class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats
     @Transactional(readOnly = true)
     public Window<TennisStats> getStats(
             Set<Long> gameIds,
-            Set<Long> playerIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        return super.getStatistics(gameIds, playerIds, scrollable, principal, blockedUserContext);
+        return super.getStatistics(gameIds, userIds, scrollable, principal, blockedUserContext);
     }
 
     @Override
@@ -92,20 +92,20 @@ public class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats
 
     @Override
     @Transactional
-    public List<TennisStats> deleteStats(Set<Long> gameIds, Set<Long> playerIds, PlaygroundPrincipal principal) {
-        return super.deleteStatistics(gameIds, playerIds, principal);
+    public List<TennisStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal) {
+        return super.deleteStatistics(gameIds, userIds, principal);
     }
 
     @Override
-    protected List<TennisStats> findAllByGameAndPlayerIdPairs(Set<StatisticEntityId> idsToFind) {
-        Specification<TennisStats> spec = gameAndPlayerPairSpec(idsToFind);
+    protected List<TennisStats> findAllByGameAndUserIdPairs(Set<StatisticEntityId> idsToFind) {
+        Specification<TennisStats> spec = gameAndUserPairSpec(idsToFind);
         return tennisStatsRepository.findAll(spec);
     }
 
     @Override
-    protected TennisStats createNewStatisticEntity(TennisStatsSaveRequest req, Game game, Player player) {
+    protected TennisStats createNewStatisticEntity(TennisStatsSaveRequest req, Game game, PlaygroundUser user) {
         TennisStats stats = new TennisStats();
-        stats.setPlayer(player);
+        stats.setUser(user);
         stats.setGame(game);
         stats.setAces(req.getAces().value());
         stats.setDoubleFaults(req.getDoubleFaults().value());
