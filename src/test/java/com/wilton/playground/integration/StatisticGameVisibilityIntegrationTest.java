@@ -50,21 +50,21 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private void addPlayerToTeam(HttpGraphQlTester tester, String teamId, String playerId) {
+    private void addPlayerToTeam(HttpGraphQlTester tester, String teamId, String userId) {
         tester.document("""
                         mutation {
-                          addPlayerToTeamInstance(input: {
+                          addUserToTeamInstance(input: {
                             teamInstanceId: %s,
-                            playerId: %s
+                            userId: %s
                           }) {
-                            ... on AddPlayerToTeamInstanceResponse {
+                            ... on AddUserToTeamInstanceResponse {
                               teamInstance { id }
                             }
                           }
                         }
-                        """.formatted(teamId, playerId))
+                        """.formatted(teamId, userId))
                 .execute()
-                .path("addPlayerToTeamInstance.teamInstance.id")
+                .path("addUserToTeamInstance.teamInstance.id")
                 .hasValue();
     }
 
@@ -84,11 +84,11 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("IN_PROGRESS");
     }
 
-    private void saveStats(HttpGraphQlTester tester, String gameId, String playerId) {
+    private void saveStats(HttpGraphQlTester tester, String gameId, String userId) {
         tester.document("""
                         mutation {
                           saveBasketballStats(input: {
-                            playerId: %s,
+                            userId: %s,
                             gameId: %s,
                             assists: 10,
                             twoPointersMade: 5,
@@ -99,14 +99,14 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """.formatted(playerId, gameId))
+                        """.formatted(userId, gameId))
                 .execute()
                 .path("saveBasketballStats.basketballStats.id")
                 .hasValue();
     }
 
     private String setupPrivateGameWithStats(HttpGraphQlTester ownerTester) {
-        String playerId = getPlayerIdForUser(ownerTester);
+        String playerId = getCurrentUserId(ownerTester).toString();
         String gameId = createBasketballGame(ownerTester, "PRIVATE");
         String teamId = addTeamAndGetId(ownerTester, gameId, "Team A");
         addPlayerToTeam(ownerTester, teamId, playerId);
@@ -181,7 +181,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
          * Returns the owner's player ID.
          */
         private String setupPublicAndPrivateGamesWithStats(HttpGraphQlTester ownerTester) {
-            String playerId = getPlayerIdForUser(ownerTester);
+            String playerId = getCurrentUserId(ownerTester).toString();
 
             String publicGameId = createBasketballGame(ownerTester, null);
             String publicTeamId = addTeamAndGetId(ownerTester, publicGameId, "Public Team");
@@ -207,7 +207,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                     .document("""
                             query {
                               basketballStats(
-                                input: { playerIds: [%s] }
+                                input: { userIds: [%s] }
                                 first: 10
                               ) {
                                 edges {
@@ -233,7 +233,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                     .document("""
                             query {
                               basketballStats(
-                                input: { playerIds: [%s] }
+                                input: { userIds: [%s] }
                                 first: 10
                               ) {
                                 edges {

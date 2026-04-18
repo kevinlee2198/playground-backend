@@ -599,7 +599,7 @@ All entities extend `AbstractAuditingEntity<Long>` per CLAUDE.md. Constructor in
 ### 3.1 Patterns
 
 - **`@GeneratedValue(strategy = SEQUENCE, generator = "<name>_seq_gen")`** with `@SequenceGenerator(allocationSize = 50)`. Matches existing codebase.
-- **`@Version`** on exactly the entities named in requirements §7: `Organization`, `League`, `Group`, `Season`, `LeagueTeam`, `GameSeries`, and core's `Game` (via reschedule/cancel).
+- **`@Version`** on exactly the entities named in requirements §7: `Organization`, `League`, `Group`, `Season`, `LeagueTeam`, `GameSeries`, and core's `Game` (via reschedule/cancel). **Deferred v1:** `lastEditedBy`/`lastEditedAt` audit fields (who last changed an entity's core attributes) are out of scope for v1. `AbstractAuditingEntity` already provides `lastModifiedBy`/`lastModifiedDate` for low-level JPA tracking; a richer user-facing "edited by" projection is deferred to a future version.
 - **Soft references across module boundaries**: `TeamInstance.sourceTeamId` is `Long`, not a JPA relationship. Same for `Invitation.ownerId`, `InviteLink.ownerId`, `GameResult.gameId`. Avoids circular module dependencies.
 - **Hard references within module**: `LeagueTeam.season`, `LeagueTeamRoster.team` / `.player`, etc. use `@ManyToOne` freely.
 - **Nullable fields return `Optional<T>`** per CLAUDE.md (getter pattern).
@@ -833,6 +833,8 @@ public AcceptInvitationResult acceptInvitation(AcceptInvitationRequest req, Play
 
 `LeagueMembershipService.createOrReactivate` emits `LeagueMembershipChangedEvent` which drives chat-member sync via `ChatRoomSyncListener` in the notification module.
 
+**Email invite rendering:** `InvitationService.sendInvitation` is responsible for sending the invitation email. The backend owns the email template entirely — Spring's `JavaMailSender` with a Thymeleaf (or equivalent) server-side template renders the HTML body. Recipient locale is sourced from `PlaygroundUser.settings.locale` (the invitee's stored preference); frontend passes nothing locale-related in the mutation input. The template includes the invite accept URL (`/invite/accept?token={token}`) and the inviting user's display name. Language fallback is `en` when locale is null.
+
 ### 5.4 StandingRsvp materialization sweep
 
 ```java
@@ -984,6 +986,28 @@ enum MembershipRole { ADMIN MEMBER }
 enum DepartureReason { LEFT REMOVED }
 enum OwnerType { LEAGUE GROUP }
 
+# GameRole enum — viewer-scoped role on a specific game.
+# Precedence (highest to lowest): ADMIN > CAPTAIN > PARTICIPANT > SPECTATOR
+# viewerGameRole returns the single highest-precedence role the viewer holds.
+enum GameRole { ADMIN CAPTAIN PARTICIPANT SCOREKEEPER SPECTATOR }
+
+# Game.outcome — discriminated result state, computed via @BatchMapping.
+# Computed from: GameResult row existence + confirmedAt + sportAllowsDraws + Game.status.
+enum GameOutcome {
+  NOT_REPORTED              # no GameResult row, score may or may not be entered
+  SCORE_ENTERED             # score present in *TeamMetadata but GameResult not yet reported
+  REPORTED_AWAITING_CONFIRM # GameResult row exists, confirmedAt IS NULL
+  CONFIRMED_WIN             # confirmed, one team won
+  CONFIRMED_DRAW            # confirmed, sportAllowsDraws=true, no winner
+  FORFEITED                 # Game.status = FORFEITED
+}
+
+# RateLimitError — returned in mutation unions when a Bucket4j limit is hit.
+type RateLimitError {
+  message: String!
+  retryAfterSeconds: Int!   # from Bucket4j getNanosToWaitForRefill() / 1_000_000_000
+}
+
 enum GameSort {
   SCHEDULED_AT_ASC        # default for forward-looking views (upcoming games)
   SCHEDULED_AT_DESC       # for history views
@@ -1053,6 +1077,72 @@ type LeagueMembership implements Membership & Node {
   departedDate: Date
   departureReason: DepartureReason
 }
+
+# League-contributed fields on the core Game type (all added via @BatchMapping contributions in league module):
+extend type Game {
+  # Static per sport — no DB column. Soccer=true; basketball/wiffleball/football/baseball/pickleball/tennis=false.
+  sportAllowsDraws: Boolean!
+  # Computed result state — @BatchMapping over GameResult + GameOutcomeService + sportAllowsDraws.
+  outcome: GameOutcome!
+  # Viewer highest-precedence role. Precedence: ADMIN > CAPTAIN > PARTICIPANT > SPECTATOR.
+  viewerGameRole: GameRole!
+  # Object refs replacing scalar leagueId/seasonId/groupId/sourceSeriesId. All @BatchMapping, nullable.
+  # sourceSeries is returned even when GameSeries.status = ENDED (no status filter in resolver).
+  league: League
+  season: Season
+  group: Group
+  sourceSeries: GameSeries
+}
+
+# Batch scheduled-game creation. Cap 50 games per call. Per-row transactions (partial success).
+# errors[].index = zero-based position in input games[] array.
+# Mutation lives in schedule.graphqls: createScheduledGames(input: CreateScheduledGamesInput!): CreateScheduledGamesResult!
+input CreateScheduledGamesInput {
+  games: [CreateScheduledGameInput!]!
+}
+type CreateScheduledGamesResult {
+  games: [Game!]!
+  errors: [CreateScheduledGameBatchError!]!
+}
+type CreateScheduledGameBatchError {
+  index: Int!
+  message: String!
+  code: String!
+}
+
+# Atomic score-entry + report mutation. Uses @oneOf sport-specific input (NOT polymorphic JSON).
+# Single DB transaction: sport metadata writes + GameResult insert.
+input ReportGameResultWithScoreInput {
+  gameId: ID!
+  scores: ReportGameScoresInput!
+}
+input ReportGameScoresInput @oneOf {
+  basketball: BasketballScoreInput
+  football:   FootballScoreInput
+  baseball:   BaseballScoreInput
+  soccer:     SoccerScoreInput
+  # one field per supported sport
+}
+union ReportGameResultWithScoreResult =
+    ReportGameResultWithScoreResponse
+  | ScoreValidationError
+  | GameAlreadyConfirmedError
+  | InsufficientRoleError
+  | RateLimitError
+type ReportGameResultWithScoreResponse { game: Game! }
+type ScoreValidationError { teamErrors: [TeamScoreError!]! }
+type TeamScoreError {
+  teamInstanceId: ID!
+  field: String!
+  code: ScoreErrorCode!
+  message: String!
+}
+enum ScoreErrorCode { REQUIRED OUT_OF_RANGE INVALID_FORMAT }
+
+# GameSeriesOccurrence viewer RSVP — batched resolver keyed on (seriesId, localOccurrenceDate, viewerUserId).
+extend type GameSeriesOccurrence {
+  myRsvp: OccurrenceRsvp
+}
 ```
 
 ### 6.3 Input type pattern — `@oneOf`
@@ -1088,11 +1178,15 @@ type SendInvitationsResponse {
 }
 ```
 
+`RateLimitError` is defined in §6.2 and carries `retryAfterSeconds: Int!` sourced from `Bucket4j.getNanosToWaitForRefill() / 1_000_000_000`. All rate-limited mutations include `RateLimitError` in their result union.
+
 Controllers catch domain exceptions and return the appropriate error type. No GraphQL-level `errors[]` for business failures.
 
 ### 6.5 Viewer-scoped resolvers
 
 `League.viewerIsAdmin`, `League.viewerMembership`, `Game.viewerCanReportResult`, `Game.viewerCanConfirmResult`, `Game.viewerCanRaiseFlag`, `Game.viewerGameRole`, `Organization.viewerIsAdmin`, `Group.viewerIsAdmin`, `Group.viewerMembership` — all **must** be implemented as `@BatchMapping`, not `@SchemaMapping`. Per-row `@SchemaMapping` on a 30-game list triggers 120+ Cerbos roundtrips (4 boolean fields × 30 games). Use a batched Cerbos `CheckResources` call with all resource IDs for the viewer's principal, returning a Map in one shot.
+
+**`Game.viewerGameRole` precedence rule:** returns the single highest-precedence `GameRole` the viewer holds for the game. Precedence order (highest first): `ADMIN > CAPTAIN > PARTICIPANT > SPECTATOR`. A viewer who is both a League Admin and a captain of one of the game's teams receives `ADMIN`. `CAPTAIN` is returned when the viewer is the captain of one of the participating `LeagueTeam`s (looked up via `LeaguePrincipalAttributeContributor.captainOfLeagueTeamIds`) but is not a League Admin. `SCOREKEEPER` is a legacy value from the core `GameRole` enum; it sorts between `PARTICIPANT` and `SPECTATOR` but is not assigned by league-module logic.
 
 State reads from `PlaygroundPrincipal` and the principal-attributes cache populated by `LeaguePrincipalAttributeContributor` via `computeIfAbsent` on the principal (NOT `@RequestScope` per CLAUDE.md — `RequestContextHolder` ThreadLocal doesn't propagate to Spring GraphQL data-fetcher threads under virtual threads).
 
@@ -1152,7 +1246,11 @@ public class LeagueController {
         this.conversionService = conversionService;
     }
 
-    @PreAuthorize("isAuthenticated()")
+    // Public-league read: permitAll so anonymous viewers can reach public Leagues.
+    // Resolver returns null for UNLISTED leagues to anonymous callers.
+    // Cerbos policy enforces visibility: anonymous role permitted on league/organization/season
+    // resources when R.attr.visibility == "PUBLIC". Groups remain auth-required.
+    @PreAuthorize("permitAll()")
     @QueryMapping
     public LeagueGraphQLDto league(@Argument String idOrSlug, @AuthenticationPrincipal PlaygroundPrincipal p) {
         return leagueService.resolveByIdOrSlug(idOrSlug, p)
@@ -1486,7 +1584,9 @@ All soft Long references — no `@ManyToOne` to league-module entities.
 private String icalToken;
 ```
 
-Plus `rotateIcalToken` mutation on user controller.
+**GraphQL field:** `User.icalToken: String!` — a resolver field (not stored inline in the User DTO) with lazy-create semantics. On first access, if `playground_user.ical_token` is null, the resolver generates a fresh 256-bit token, persists it, and returns it in the same request. This means the client can call `query { me { icalToken } }` as the bootstrapping step; no separate mutation is required to obtain an initial token.
+
+`rotateIcalToken: RotateIcalTokenResult!` mutation remains for explicit invalidate-and-reissue (user wants to revoke the prior token). Rotation generates a new token and overwrites the existing one atomically.
 
 ### 11.4 `notification` module additions
 
@@ -1502,9 +1602,11 @@ Plus `rotateIcalToken` mutation on user controller.
 ### 12.1 Routing
 
 ```
-GET /ical/league/{slug}.ics?token={ical_token}
-GET /ical/group/{slug}.ics?token={ical_token}
+GET /ical/league/{orgSlug}/{leagueSlug}.ics?token={ical_token}
+GET /ical/group/{groupSlug}.ics?token={ical_token}
 ```
+
+League feeds use a nested two-level path (`{orgSlug}/{leagueSlug}`) matching the web URL shape `/org/{orgSlug}/league/{leagueSlug}`. This avoids `%2F` encoding issues in calendar clients. Group feeds remain single-level (Groups have globally unique slugs).
 
 REST endpoints in `league.ical.IcalFeedController`. Not GraphQL; direct Spring MVC.
 
@@ -1521,13 +1623,14 @@ public class IcalFeedController {
     private final ScheduleQueryService scheduleQueryService;
     private final GameSeriesService gameSeriesService;
 
-    @GetMapping(value = "/league/{slug}.ics", produces = "text/calendar")
-    public ResponseEntity<String> leagueFeed(@PathVariable String slug,
+    @GetMapping(value = "/league/{orgSlug}/{leagueSlug}.ics", produces = "text/calendar")
+    public ResponseEntity<String> leagueFeed(@PathVariable String orgSlug,
+                                              @PathVariable String leagueSlug,
                                               @RequestParam String token) {
         PlaygroundUser user = userRepository.findByIcalToken(token)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
 
-        League league = leagueRepository.findByOrgSlugAndLeagueSlugParse(slug)
+        League league = leagueRepository.findByOrganizationSlugAndSlug(orgSlug, leagueSlug)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         if (!viewerCanRead(league, user)) {
@@ -1601,9 +1704,11 @@ Virtual GameSeriesOccurrences: each becomes a separate VEVENT with `UID:series-{
 - PUBLIC Leagues: any authenticated user can subscribe (non-blocked).
 - UNLISTED Leagues and all Groups: only members.
 
-### 12.5 Token rotation
+### 12.5 Token lifecycle
 
-`rotateIcalToken: RotateIcalTokenResult!` mutation on user controller generates a fresh 256-bit token, invalidates the prior. User-initiated.
+`User.icalToken: String!` (GraphQL field, §11.3) provides lazy-create bootstrapping — querying `me { icalToken }` auto-generates a token on first access, no separate mutation needed.
+
+`rotateIcalToken: RotateIcalTokenResult!` mutation on user controller generates a fresh 256-bit token, invalidates the prior. User-initiated explicit invalidation.
 
 ---
 

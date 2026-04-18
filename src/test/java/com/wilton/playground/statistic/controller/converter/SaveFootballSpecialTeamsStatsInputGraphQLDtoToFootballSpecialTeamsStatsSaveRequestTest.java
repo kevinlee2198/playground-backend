@@ -37,7 +37,7 @@ class SaveFootballSpecialTeamsStatsInputGraphQLDtoToFootballSpecialTeamsStatsSav
         FootballSpecialTeamsStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(30L, result.getPlayerId());
+        assertEquals(30L, result.getUserId());
         assertEquals(9L, result.getGameId());
         assertEquals(3, result.getFieldGoalsMade().value());
         assertEquals(4, result.getFieldGoalsAttempted().value());
@@ -78,7 +78,7 @@ class SaveFootballSpecialTeamsStatsInputGraphQLDtoToFootballSpecialTeamsStatsSav
         FootballSpecialTeamsStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(30L, result.getPlayerId());
+        assertEquals(30L, result.getUserId());
         assertEquals(9L, result.getGameId());
         assertTrue(result.getFieldGoalsMade().isOmitted());
         assertTrue(result.getFieldGoalsAttempted().isOmitted());

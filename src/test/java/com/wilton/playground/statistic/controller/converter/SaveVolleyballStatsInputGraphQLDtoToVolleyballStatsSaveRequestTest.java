@@ -33,7 +33,7 @@ class SaveVolleyballStatsInputGraphQLDtoToVolleyballStatsSaveRequestTest {
         VolleyballStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertEquals(12, result.getKills().value());
         assertEquals(3, result.getAttackErrors().value());
@@ -66,7 +66,7 @@ class SaveVolleyballStatsInputGraphQLDtoToVolleyballStatsSaveRequestTest {
         VolleyballStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertTrue(result.getKills().isOmitted());
         assertTrue(result.getAttackErrors().isOmitted());

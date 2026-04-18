@@ -32,6 +32,7 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("AddUsersToTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveUserFromTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveUsersFromTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("IndividualParticipantWho", b -> b.typeResolver(resolver));
             // Game editor/ownership unions
             wiringBuilder.type("AddGameEditorResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveGameEditorResult", b -> b.typeResolver(resolver));

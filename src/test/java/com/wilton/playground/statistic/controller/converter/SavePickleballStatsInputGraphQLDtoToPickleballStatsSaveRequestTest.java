@@ -36,7 +36,7 @@ class SavePickleballStatsInputGraphQLDtoToPickleballStatsSaveRequestTest {
         PickleballStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertEquals(8, result.getAces().value());
         assertEquals(3, result.getFaults().value());
@@ -75,7 +75,7 @@ class SavePickleballStatsInputGraphQLDtoToPickleballStatsSaveRequestTest {
         PickleballStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertTrue(result.getAces().isOmitted());
         assertTrue(result.getFaults().isOmitted());

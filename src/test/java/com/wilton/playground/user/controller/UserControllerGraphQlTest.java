@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
@@ -29,9 +28,6 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
-
-    @MockitoBean
-    private PlayerService playerService;
 
     @MockitoBean
     private ConversionService conversionService;

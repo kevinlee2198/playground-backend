@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.statistic.controller.dto.BaseballPitchingStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
@@ -20,9 +20,9 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         BaseballPitchingStats entity = new BaseballPitchingStats();
         entity.setId(55L);
 
-        Player player = new Player();
+        PlaygroundUser player = new PlaygroundUser();
         player.setId(20L);
-        entity.setPlayer(player);
+        entity.setUser(player);
 
         Game game = new Game();
         game.setId(7L);
@@ -48,7 +48,7 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(55L, result.getId());
-        assertEquals(20L, result.getPlayerId());
+        assertEquals(20L, result.getUserId());
         assertEquals(7L, result.getGameId());
         // 19 thirds → 6.1f
         assertEquals(6.1f, result.getInningsPitched());
@@ -72,9 +72,9 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         BaseballPitchingStats entity = new BaseballPitchingStats();
         entity.setId(1L);
 
-        Player player = new Player();
+        PlaygroundUser player = new PlaygroundUser();
         player.setId(1L);
-        entity.setPlayer(player);
+        entity.setUser(player);
 
         Game game = new Game();
         game.setId(1L);
@@ -94,9 +94,9 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         BaseballPitchingStats entity = new BaseballPitchingStats();
         entity.setId(1L);
 
-        Player player = new Player();
+        PlaygroundUser player = new PlaygroundUser();
         player.setId(1L);
-        entity.setPlayer(player);
+        entity.setUser(player);
 
         Game game = new Game();
         game.setId(1L);

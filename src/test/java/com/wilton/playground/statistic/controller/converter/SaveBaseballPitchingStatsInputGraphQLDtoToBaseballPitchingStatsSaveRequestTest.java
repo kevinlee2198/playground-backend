@@ -39,7 +39,7 @@ class SaveBaseballPitchingStatsInputGraphQLDtoToBaseballPitchingStatsSaveRequest
         BaseballPitchingStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(20L, result.getPlayerId());
+        assertEquals(20L, result.getUserId());
         assertEquals(7L, result.getGameId());
         // 6.2f → 20 thirds
         assertEquals(20, result.getInningsPitchedThirds().value());
@@ -131,7 +131,7 @@ class SaveBaseballPitchingStatsInputGraphQLDtoToBaseballPitchingStatsSaveRequest
         BaseballPitchingStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(20L, result.getPlayerId());
+        assertEquals(20L, result.getUserId());
         assertEquals(7L, result.getGameId());
         assertTrue(result.getInningsPitchedThirds().isOmitted());
         assertTrue(result.getHitsAllowed().isOmitted());

@@ -131,22 +131,21 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String addIndividualParticipantAndGetPlayerId(HttpGraphQlTester tester, String gameId, String playerId) {
+    private void addIndividualParticipant(HttpGraphQlTester tester, String gameId, Long userId) {
         tester.document("""
                         mutation {
                           addGameParticipant(input: {
-                            individual: { gameId: %s, playerId: %s }
+                            individual: { gameId: %s, userId: %s }
                           }) {
                             ... on AddGameParticipantResponse {
                               participant { id }
                             }
                           }
                         }
-                        """.formatted(gameId, playerId))
+                        """.formatted(gameId, userId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .hasValue();
-        return playerId;
     }
 
     private String startLivestreamAndGetId(HttpGraphQlTester tester, String gameId) {
@@ -531,8 +530,8 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             startGame(owner, gameId);
 
             // Owner adds the participant to the game so they have a game role
-            String participantPlayerId = getPlayerIdForUser(participant);
-            addIndividualParticipantAndGetPlayerId(owner, gameId, participantPlayerId);
+            Long participantUserId = getCurrentUserId(participant);
+            addIndividualParticipant(owner, gameId, participantUserId);
 
             // Participant adds media
             String mediaId = addGameMediaLinkAndGetId(participant, gameId, YOUTUBE_URL);
@@ -625,8 +624,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             startGame(owner, gameId);
 
             // Blocked user adds media as a participant (owner adds them first)
-            String blockedPlayerId = getPlayerIdForUser(blocked);
-            addIndividualParticipantAndGetPlayerId(owner, gameId, blockedPlayerId);
+            addIndividualParticipant(owner, gameId, blockedId);
             addGameMediaLinkAndGetId(blocked, gameId, YOUTUBE_URL);
 
             addGameMediaLinkAndGetId(owner, gameId, YOUTUBE_URL_2);

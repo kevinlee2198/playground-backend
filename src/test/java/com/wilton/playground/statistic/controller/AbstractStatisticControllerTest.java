@@ -11,14 +11,13 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.PlayerGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,7 +33,7 @@ import org.springframework.data.domain.Window;
 class AbstractStatisticControllerTest {
 
     @Mock
-    private PlayerService playerService;
+    private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
     private GameService gameService;
@@ -53,73 +52,67 @@ class AbstractStatisticControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new TestStatisticController(playerService, gameService, gameGraphQLDtoFactory, conversionService);
+        controller = new TestStatisticController(
+                playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService);
     }
 
     @Nested
-    class BatchMapPlayerBlocking {
+    class BatchMapUser {
 
         @Test
-        void blockedPlayer_fieldsRedacted() {
+        void user_isMapped() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
-            Player blockedPlayer = createPlayer(1L, 2L);
-            PlayerGraphQLDto fullDto = createPlayerDto(1L, 2L);
+            PlaygroundUser user = createUser(1L);
+            UserGraphQLDto userDto = createUserDto(1L);
 
             TestStatisticDto scoreDto = new TestStatisticDto(1L, 99L);
 
-            when(playerService.getPlayers(any(), any(Scrollable.class), any()))
-                    .thenReturn(Window.from(List.of(blockedPlayer), i -> ScrollPosition.offset(), false));
-            when(conversionService.convert(blockedPlayer, PlayerGraphQLDto.class))
-                    .thenReturn(fullDto);
-            when(blockedUserContext.isBlocked(2L)).thenReturn(true);
+            when(playgroundUserRepository.findByIdIn(any(), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(user), i -> ScrollPosition.offset(), false));
+            when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(userDto);
 
-            Map<TestStatisticDto, PlayerGraphQLDto> result =
-                    controller.exposedBatchMapPlayer(List.of(scoreDto), principal, blockedUserContext);
+            Map<TestStatisticDto, UserGraphQLDto> result =
+                    controller.exposedBatchMapUser(List.of(scoreDto), principal, blockedUserContext);
 
-            PlayerGraphQLDto player = result.get(scoreDto);
-            assertNotNull(player);
-            assertEquals(1L, player.id());
-            assertNull(player.userId());
+            UserGraphQLDto resultDto = result.get(scoreDto);
+            assertNotNull(resultDto);
+            assertEquals(1L, resultDto.getId());
         }
 
         @Test
-        void nonBlockedPlayer_fieldsPreserved() {
+        void missingUser_mappedToNull() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
-            Player normalPlayer = createPlayer(2L, 3L);
-            PlayerGraphQLDto fullDto = createPlayerDto(2L, 3L);
+            TestStatisticDto scoreDto = new TestStatisticDto(99L, 1L);
 
-            TestStatisticDto scoreDto = new TestStatisticDto(2L, 99L);
+            when(playgroundUserRepository.findByIdIn(any(), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(), i -> ScrollPosition.offset(), false));
 
-            when(playerService.getPlayers(any(), any(Scrollable.class), any()))
-                    .thenReturn(Window.from(List.of(normalPlayer), i -> ScrollPosition.offset(), false));
-            when(conversionService.convert(normalPlayer, PlayerGraphQLDto.class))
-                    .thenReturn(fullDto);
-            when(blockedUserContext.isBlocked(3L)).thenReturn(false);
+            Map<TestStatisticDto, UserGraphQLDto> result =
+                    controller.exposedBatchMapUser(List.of(scoreDto), principal, null);
 
-            Map<TestStatisticDto, PlayerGraphQLDto> result =
-                    controller.exposedBatchMapPlayer(List.of(scoreDto), principal, blockedUserContext);
-
-            PlayerGraphQLDto player = result.get(scoreDto);
-            assertNotNull(player);
-            assertNotNull(player.userId());
+            assertNull(result.get(scoreDto));
         }
 
         @Test
-        void anonymousPrincipal_noRedaction() {
-            Player player = createPlayer(1L, 4L);
-            PlayerGraphQLDto fullDto = createPlayerDto(1L, 4L);
+        void multipleScoreDtosForSameUser_allMapped() {
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser user = createUser(5L);
+            UserGraphQLDto userDto = createUserDto(5L);
 
-            TestStatisticDto scoreDto = new TestStatisticDto(1L, 99L);
+            TestStatisticDto scoreDto1 = new TestStatisticDto(5L, 10L);
+            TestStatisticDto scoreDto2 = new TestStatisticDto(5L, 11L);
 
-            when(playerService.getPlayers(any(), any(Scrollable.class), any()))
-                    .thenReturn(Window.from(List.of(player), i -> ScrollPosition.offset(), false));
-            when(conversionService.convert(player, PlayerGraphQLDto.class)).thenReturn(fullDto);
+            when(playgroundUserRepository.findByIdIn(any(), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(user), i -> ScrollPosition.offset(), false));
+            when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(userDto);
 
-            Map<TestStatisticDto, PlayerGraphQLDto> result =
-                    controller.exposedBatchMapPlayer(List.of(scoreDto), null, null);
+            Map<TestStatisticDto, UserGraphQLDto> result =
+                    controller.exposedBatchMapUser(List.of(scoreDto1, scoreDto2), principal, null);
 
-            PlayerGraphQLDto resultDto = result.get(scoreDto);
-            assertNotNull(resultDto.userId());
+            assertNotNull(result.get(scoreDto1));
+            assertNotNull(result.get(scoreDto2));
+            assertEquals(5L, result.get(scoreDto1).getId());
+            assertEquals(5L, result.get(scoreDto2).getId());
         }
     }
 
@@ -189,32 +182,31 @@ class AbstractStatisticControllerTest {
         }
     }
 
-    private Player createPlayer(Long id, Long userId) {
-        Player player = new Player();
-        player.setId(id);
+    private PlaygroundUser createUser(Long id) {
         PlaygroundUser user = new PlaygroundUser();
-        user.setId(userId);
-        player.setPlaygroundUser(user);
-        return player;
+        user.setId(id);
+        return user;
     }
 
-    private PlayerGraphQLDto createPlayerDto(Long id, Long userId) {
-        return new PlayerGraphQLDto(id, null, null, null, userId);
+    private UserGraphQLDto createUserDto(Long id) {
+        UserGraphQLDto dto = new UserGraphQLDto();
+        dto.setId(id);
+        return dto;
     }
 
-    // Test subclass to expose the protected method
+    // Test subclass to expose the protected methods
     static class TestStatisticController extends AbstractStatisticController {
         TestStatisticController(
-                PlayerService playerService,
+                PlaygroundUserRepository playgroundUserRepository,
                 GameService gameService,
                 GameGraphQLDtoFactory gameGraphQLDtoFactory,
                 ConversionService conversionService) {
-            super(playerService, gameService, gameGraphQLDtoFactory, conversionService);
+            super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService);
         }
 
-        <T extends AbstractStatisticGraphQLDto> Map<T, PlayerGraphQLDto> exposedBatchMapPlayer(
+        <T extends AbstractStatisticGraphQLDto> Map<T, UserGraphQLDto> exposedBatchMapUser(
                 List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-            return batchMapPlayer(scoreDtos, principal, blockedUserContext);
+            return batchMapUser(scoreDtos, principal, blockedUserContext);
         }
 
         <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> exposedBatchMapGame(
@@ -225,8 +217,8 @@ class AbstractStatisticControllerTest {
 
     // Minimal test DTO
     static class TestStatisticDto extends AbstractStatisticGraphQLDto {
-        TestStatisticDto(Long playerId, Long gameId) {
-            setPlayerId(playerId);
+        TestStatisticDto(Long userId, Long gameId) {
+            setUserId(userId);
             setGameId(gameId);
         }
     }

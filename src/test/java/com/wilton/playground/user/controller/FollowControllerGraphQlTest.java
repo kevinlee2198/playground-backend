@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.controller.dto.FollowGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowRequestGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -52,9 +51,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
-
-    @MockitoBean
-    private PlayerService playerService;
 
     @MockitoBean
     private UserPreferencesService userPreferencesService;

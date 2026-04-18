@@ -9,11 +9,11 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.statistic.controller.dto.BasketballStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.service.BasketballStatsService;
 import com.wilton.playground.statistic.service.dto.BasketballStatsSaveRequest;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -29,7 +29,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
     private BasketballStatsService basketballStatsService;
 
     @MockitoBean
-    private PlayerService playerService;
+    private PlaygroundUserRepository playgroundUserRepository;
 
     @MockitoBean
     private GameService gameService;
@@ -134,7 +134,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           saveBasketballStats(input: {
                             gameId: 1
-                            playerId: 1
+                            userId: 1
                             twoPointersMade: 5
                             twoPointersAttempted: 10
                             threePointersMade: 3
@@ -188,7 +188,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           saveBasketballStats(input: {
                             gameId: 99
-                            playerId: 1
+                            userId: 1
                           }) {
                             ... on GameNotFoundError {
                               message
@@ -232,7 +232,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
         dto2.setPoints(30);
 
         BasketballStatsSaveRequest saveRequest =
-                BasketballStatsSaveRequest.builder().playerId(1L).build();
+                BasketballStatsSaveRequest.builder().userId(1L).build();
         when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
                 .thenReturn(saveRequest);
         when(basketballStatsService.saveStatsBulk(any(), eq(principal), any())).thenReturn(List.of(stats1, stats2));
@@ -245,8 +245,8 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                           saveBasketballStatsBulk(input: {
                             gameId: 1
                             stats: [
-                              { playerId: 1, twoPointersMade: 5, assists: 5 }
-                              { playerId: 2, twoPointersMade: 10, assists: 3 }
+                              { userId: 1, twoPointersMade: 5, assists: 5 }
+                              { userId: 2, twoPointersMade: 10, assists: 3 }
                             ]
                           }) {
                             ... on SaveBasketballStatsBulkResponse {
@@ -285,7 +285,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         BasketballStatsSaveRequest saveRequest =
-                BasketballStatsSaveRequest.builder().playerId(1L).build();
+                BasketballStatsSaveRequest.builder().userId(1L).build();
         when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
                 .thenReturn(saveRequest);
         when(basketballStatsService.saveStatsBulk(any(), eq(principal), any()))
@@ -297,7 +297,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                           saveBasketballStatsBulk(input: {
                             gameId: 99
                             stats: [
-                              { playerId: 1 }
+                              { userId: 1 }
                             ]
                           }) {
                             ... on GameNotFoundError {

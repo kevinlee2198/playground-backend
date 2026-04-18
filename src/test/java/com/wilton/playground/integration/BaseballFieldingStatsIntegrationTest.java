@@ -47,21 +47,21 @@ class BaseballFieldingStatsIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private void addPlayerToTeamInstance(HttpGraphQlTester tester, String teamInstanceId, String playerId) {
+    private void addUserToTeamInstance(HttpGraphQlTester tester, String teamInstanceId, String userId) {
         tester.document("""
                         mutation {
-                          addPlayerToTeamInstance(input: {
+                          addUserToTeamInstance(input: {
                             teamInstanceId: %s,
-                            playerId: %s
+                            userId: %s
                           }) {
-                            ... on AddPlayerToTeamInstanceResponse {
+                            ... on AddUserToTeamInstanceResponse {
                               teamInstance { id }
                             }
                           }
                         }
-                        """.formatted(teamInstanceId, playerId))
+                        """.formatted(teamInstanceId, userId))
                 .execute()
-                .path("addPlayerToTeamInstance.teamInstance.id")
+                .path("addUserToTeamInstance.teamInstance.id")
                 .hasValue();
     }
 
@@ -90,16 +90,16 @@ class BaseballFieldingStatsIntegrationTest extends AbstractIntegrationTest {
         void owner_canSaveFieldingStats_whenPlayerIsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createBaseballGameAndGetId(tester);
             String teamId = addTeamInstanceAndGetId(tester, gameId, "Home Team");
-            addPlayerToTeamInstance(tester, teamId, playerId);
+            addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
             tester.document("""
                             mutation {
                               saveBaseballFieldingStats(input: {
-                                playerId: %s,
+                                userId: %s,
                                 gameId: %s,
                                 putouts: 8,
                                 assists: 3,
@@ -117,7 +117,7 @@ class BaseballFieldingStatsIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(playerId, gameId))
+                            """.formatted(userId, gameId))
                     .execute()
                     .path("saveBaseballFieldingStats.__typename")
                     .entity(String.class)
@@ -137,14 +137,14 @@ class BaseballFieldingStatsIntegrationTest extends AbstractIntegrationTest {
         void saveFieldingStats_withoutParticipant_failsWithError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-participant");
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createBaseballGameAndGetId(tester);
             startGame(tester, gameId);
 
             tester.document("""
                             mutation {
                               saveBaseballFieldingStats(input: {
-                                playerId: %s,
+                                userId: %s,
                                 gameId: %s,
                                 putouts: 5
                               }) {
@@ -153,7 +153,7 @@ class BaseballFieldingStatsIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(playerId, gameId))
+                            """.formatted(userId, gameId))
                     .execute()
                     .errors()
                     .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
@@ -164,13 +164,13 @@ class BaseballFieldingStatsIntegrationTest extends AbstractIntegrationTest {
         void saveFieldingStats_wrongSportType_returnsInvalidSportTypeError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-wrong-sport");
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
             tester.document("""
                             mutation {
                               saveBaseballFieldingStats(input: {
-                                playerId: %s,
+                                userId: %s,
                                 gameId: %s,
                                 putouts: 5
                               }) {
@@ -180,7 +180,7 @@ class BaseballFieldingStatsIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(playerId, gameId))
+                            """.formatted(userId, gameId))
                     .execute()
                     .path("saveBaseballFieldingStats.__typename")
                     .entity(String.class)

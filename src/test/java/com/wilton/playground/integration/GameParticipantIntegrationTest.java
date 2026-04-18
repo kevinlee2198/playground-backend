@@ -50,30 +50,30 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private void addPlayerToTeamInstance(HttpGraphQlTester tester, String teamInstanceId, String playerId) {
+    private void addUserToTeamInstance(HttpGraphQlTester tester, String teamInstanceId, String userId) {
         tester.document("""
                         mutation {
-                          addPlayerToTeamInstance(input: {
+                          addUserToTeamInstance(input: {
                             teamInstanceId: %s,
-                            playerId: %s
+                            userId: %s
                           }) {
-                            ... on AddPlayerToTeamInstanceResponse {
+                            ... on AddUserToTeamInstanceResponse {
                               teamInstance { id }
                             }
                           }
                         }
-                        """.formatted(teamInstanceId, playerId))
+                        """.formatted(teamInstanceId, userId))
                 .execute()
-                .path("addPlayerToTeamInstance.teamInstance.id")
+                .path("addUserToTeamInstance.teamInstance.id")
                 .hasValue();
     }
 
-    private String addIndividualParticipantAndGetId(HttpGraphQlTester tester, String gameId, String playerId) {
+    private String addIndividualParticipantAndGetId(HttpGraphQlTester tester, String gameId, String userId) {
         return tester.document("""
                         mutation {
                           addGameParticipant(input: { individual: {
                             gameId: %s,
-                            playerId: %s
+                            userId: %s
                           }}) {
                             ... on AddGameParticipantResponse {
                               participant {
@@ -84,7 +84,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """.formatted(gameId, playerId))
+                        """.formatted(gameId, userId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
@@ -153,78 +153,78 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void addPlayerToTeamInstance_thenVerifyRoster() {
+        void addUserToTeamInstance_thenVerifyRoster() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-roster-add");
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createBasketball5v5GameAndGetId(tester);
             String teamInstanceId = addTeamInstanceAndGetId(tester, gameId, "Team Beta");
 
             tester.document("""
                             mutation {
-                              addPlayerToTeamInstance(input: {
+                              addUserToTeamInstance(input: {
                                 teamInstanceId: %s,
-                                playerId: %s
+                                userId: %s
                               }) {
                                 __typename
-                                ... on AddPlayerToTeamInstanceResponse {
+                                ... on AddUserToTeamInstanceResponse {
                                   teamInstance {
                                     id
-                                    players {
+                                    roster {
                                       id
                                     }
                                   }
                                 }
                               }
                             }
-                            """.formatted(teamInstanceId, playerId))
+                            """.formatted(teamInstanceId, userId))
                     .execute()
-                    .path("addPlayerToTeamInstance.__typename")
+                    .path("addUserToTeamInstance.__typename")
                     .entity(String.class)
-                    .isEqualTo("AddPlayerToTeamInstanceResponse")
-                    .path("addPlayerToTeamInstance.teamInstance.id")
+                    .isEqualTo("AddUserToTeamInstanceResponse")
+                    .path("addUserToTeamInstance.teamInstance.id")
                     .entity(String.class)
                     .isEqualTo(teamInstanceId)
-                    .path("addPlayerToTeamInstance.teamInstance.players[0].id")
+                    .path("addUserToTeamInstance.teamInstance.roster[0].id")
                     .entity(String.class)
-                    .isEqualTo(playerId);
+                    .isEqualTo(userId);
         }
 
         @Test
-        void removePlayerFromTeamInstance_updatesRoster() {
+        void removeUserFromTeamInstance_updatesRoster() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-roster-remove");
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createBasketball5v5GameAndGetId(tester);
             String teamInstanceId = addTeamInstanceAndGetId(tester, gameId, "Team Gamma");
-            addPlayerToTeamInstance(tester, teamInstanceId, playerId);
+            addUserToTeamInstance(tester, teamInstanceId, userId);
 
             tester.document("""
                             mutation {
-                              removePlayerFromTeamInstance(input: {
+                              removeUserFromTeamInstance(input: {
                                 teamInstanceId: %s,
-                                playerId: %s
+                                userId: %s
                               }) {
                                 __typename
-                                ... on RemovePlayerFromTeamInstanceResponse {
+                                ... on RemoveUserFromTeamInstanceResponse {
                                   teamInstance {
                                     id
-                                    players {
+                                    roster {
                                       id
                                     }
                                   }
                                 }
                               }
                             }
-                            """.formatted(teamInstanceId, playerId))
+                            """.formatted(teamInstanceId, userId))
                     .execute()
-                    .path("removePlayerFromTeamInstance.__typename")
+                    .path("removeUserFromTeamInstance.__typename")
                     .entity(String.class)
-                    .isEqualTo("RemovePlayerFromTeamInstanceResponse")
-                    .path("removePlayerFromTeamInstance.teamInstance.id")
+                    .isEqualTo("RemoveUserFromTeamInstanceResponse")
+                    .path("removeUserFromTeamInstance.teamInstance.id")
                     .entity(String.class)
                     .isEqualTo(teamInstanceId)
-                    .path("removePlayerFromTeamInstance.teamInstance.players")
+                    .path("removeUserFromTeamInstance.teamInstance.roster")
                     .entityList(Object.class)
                     .hasSize(0);
         }
@@ -239,36 +239,38 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         void addIndividualParticipant_returnsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
             tester.document("""
                             mutation {
                               addGameParticipant(input: { individual: {
                                 gameId: %s,
-                                playerId: %s
+                                userId: %s
                               }}) {
                                 __typename
                                 ... on AddGameParticipantResponse {
                                   participant {
                                     ... on IndividualParticipant {
                                       id
-                                      player {
-                                        id
+                                      participant {
+                                        ... on User {
+                                          id
+                                        }
                                       }
                                     }
                                   }
                                 }
                               }
                             }
-                            """.formatted(gameId, playerId))
+                            """.formatted(gameId, userId))
                     .execute()
                     .path("addGameParticipant.__typename")
                     .entity(String.class)
                     .isEqualTo("AddGameParticipantResponse")
-                    .path("addGameParticipant.participant.player.id")
+                    .path("addGameParticipant.participant.participant.id")
                     .entity(String.class)
-                    .isEqualTo(playerId)
+                    .isEqualTo(userId)
                     .path("addGameParticipant.participant.id")
                     .hasValue();
         }
@@ -277,22 +279,22 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         void addIndividualParticipant_duplicatePlayer_returnsError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-dup");
 
-            String playerId = getPlayerIdForUser(tester);
+            String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
-            addIndividualParticipantAndGetId(tester, gameId, playerId);
+            addIndividualParticipantAndGetId(tester, gameId, userId);
 
             tester.document("""
                             mutation {
                               addGameParticipant(input: { individual: {
                                 gameId: %s,
-                                playerId: %s
+                                userId: %s
                               }}) {
                                 ... on AddGameParticipantResponse {
                                   participant { id }
                                 }
                               }
                             }
-                            """.formatted(gameId, playerId))
+                            """.formatted(gameId, userId))
                     .execute()
                     .errors()
                     .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
@@ -404,7 +406,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         @Test
         void addTeamInstance_toSinglesGame_returnsInvalidParticipantTypeError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
-            getPlayerIdForUser(tester);
+            getCurrentUserId(tester);
 
             String gameId = createTennisSinglesGameAndGetId(tester);
 

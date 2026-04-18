@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.service.PlayerService;
 import com.wilton.playground.user.controller.dto.UserPreferencesGraphQLDto;
 import com.wilton.playground.user.domain.EmailDigestFrequency;
 import com.wilton.playground.user.domain.MeasurementUnit;
@@ -35,9 +34,6 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
-
-    @MockitoBean
-    private PlayerService playerService;
 
     @MockitoBean
     private ConversionService conversionService;

@@ -83,15 +83,13 @@ public final class GameQueryBuilder {
         // 7. My games filter — OR of four subqueries
         if (Boolean.TRUE.equals(request.getMyGames()) && request.getViewerUserId() != null) {
             whereClauses.add("("
-                    // Subquery A: viewer is a team player (via player.user_id)
-                    + "EXISTS (SELECT 1 FROM team_instance ti"
-                    + " JOIN team_player tp ON tp.team_id = ti.id"
-                    + " JOIN player p ON p.id = tp.player_id"
-                    + " WHERE ti.game_id = g.id AND p.user_id = :viewerUserId)"
-                    // Subquery B: viewer is an individual participant (via player.user_id)
+                    // Subquery A: viewer is on a team roster
+                    + "EXISTS (SELECT 1 FROM team_instance_members tim"
+                    + " JOIN team_instance ti ON ti.id = tim.team_instance_id"
+                    + " WHERE ti.game_id = g.id AND tim.user_id = :viewerUserId)"
+                    // Subquery B: viewer is an individual participant
                     + " OR EXISTS (SELECT 1 FROM individual_participant ip"
-                    + " JOIN player p2 ON p2.id = ip.player_id"
-                    + " WHERE ip.game_id = g.id AND p2.user_id = :viewerUserId)"
+                    + " WHERE ip.game_id = g.id AND ip.user_id = :viewerUserId)"
                     // Subquery C: viewer is a game member
                     + " OR EXISTS (SELECT 1 FROM game_member gm"
                     + " WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)"

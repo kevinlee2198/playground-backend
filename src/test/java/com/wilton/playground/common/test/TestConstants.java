@@ -6,7 +6,6 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
-import com.wilton.playground.core.domain.Player;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Instant;
 import java.util.Locale;
@@ -39,10 +38,6 @@ public final class TestConstants {
     // =========================================================================
     // Common entity ID constants
     // =========================================================================
-
-    public static final Long PLAYER_1_ID = 100L;
-    public static final Long PLAYER_2_ID = 101L;
-    public static final Long PLAYER_3_ID = 102L;
 
     public static final Long GAME_1_ID = 200L;
     public static final Long GAME_2_ID = 201L;
@@ -101,31 +96,6 @@ public final class TestConstants {
 
     public static PlaygroundPrincipal principal3() {
         return principal(USER_3_ID);
-    }
-
-    // =========================================================================
-    // Player factories
-    // =========================================================================
-
-    /** Creates a Player with the given id, owned by the given PlaygroundUser. */
-    public static Player player(Long playerId, PlaygroundUser user) {
-        Player player = new Player();
-        player.setId(playerId);
-        player.setPlaygroundUser(user);
-        return player;
-    }
-
-    /** Creates a Player with the given id and a PlaygroundUser with the given userId. */
-    public static Player player(Long playerId, Long userId) {
-        return player(playerId, playgroundUser(userId, "sub-" + userId));
-    }
-
-    public static Player player1() {
-        return player(PLAYER_1_ID, playgroundUser1());
-    }
-
-    public static Player player2() {
-        return player(PLAYER_2_ID, playgroundUser2());
     }
 
     // =========================================================================

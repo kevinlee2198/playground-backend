@@ -18,21 +18,17 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
     @Autowired
     private EntityManager entityManager;
 
-    private Long player1Id;
-    private Long player2Id;
-    private Long player3Id;
+    private Long user1Id;
+    private Long user2Id;
+    private Long user3Id;
     private Long gameId;
     private Long teamId;
 
     @BeforeEach
     void setUp() {
-        insertUser(1L, "alice", "Alice", "Smith");
-        insertUser(2L, "bob", "Bob", "Jones");
-        insertUser(3L, "charlie", "Charlie", "Brown");
-
-        player1Id = insertPlayer(1L);
-        player2Id = insertPlayer(2L);
-        player3Id = insertPlayer(3L);
+        user1Id = insertUser(1L, "alice", "Alice", "Smith");
+        user2Id = insertUser(2L, "bob", "Bob", "Jones");
+        user3Id = insertUser(3L, "charlie", "Charlie", "Brown");
 
         gameId = insertGame();
         teamId = insertTeam(gameId, "Team A");
@@ -42,66 +38,66 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class AddPlayerToTeamInstance {
+    class AddUserToTeamInstance {
 
         @Test
-        void addPlayerToEmptyTeam_returnsOne() {
-            int result = teamInstanceRepository.addPlayerToTeamInstance(teamId, player1Id, 5);
+        void addUserToEmptyTeam_returnsOne() {
+            int result = teamInstanceRepository.addUserToTeamInstance(teamId, user1Id, 5);
 
             assertThat(result).isEqualTo(1);
         }
 
         @Test
-        void addPlayerWhenTeamAtCapacity_returnsZero() {
-            teamInstanceRepository.addPlayerToTeamInstance(teamId, player1Id, 1);
+        void addUserWhenTeamAtCapacity_returnsZero() {
+            teamInstanceRepository.addUserToTeamInstance(teamId, user1Id, 1);
             entityManager.flush();
             entityManager.clear();
 
-            int result = teamInstanceRepository.addPlayerToTeamInstance(teamId, player2Id, 1);
+            int result = teamInstanceRepository.addUserToTeamInstance(teamId, user2Id, 1);
 
             assertThat(result).isEqualTo(0);
         }
 
         @Test
-        void addDuplicatePlayer_onConflictReturnsZero() {
-            teamInstanceRepository.addPlayerToTeamInstance(teamId, player1Id, 5);
+        void addDuplicateUser_onConflictReturnsZero() {
+            teamInstanceRepository.addUserToTeamInstance(teamId, user1Id, 5);
             entityManager.flush();
             entityManager.clear();
 
-            int result = teamInstanceRepository.addPlayerToTeamInstance(teamId, player1Id, 5);
+            int result = teamInstanceRepository.addUserToTeamInstance(teamId, user1Id, 5);
 
             assertThat(result).isEqualTo(0);
         }
     }
 
     @Nested
-    class AddPlayersToTeamInstance {
+    class AddUsersToTeamInstance {
 
         @Test
-        void addPlayersWithinCapacity_addsAll() {
-            Set<Long> playerIds = Set.of(player1Id, player2Id, player3Id);
+        void addUsersWithinCapacity_addsAll() {
+            Set<Long> userIds = Set.of(user1Id, user2Id, user3Id);
 
-            int result = teamInstanceRepository.addPlayersToTeamInstance(teamId, playerIds, 3);
+            int result = teamInstanceRepository.addUsersToTeamInstance(teamId, userIds, 3);
 
             assertThat(result).isEqualTo(3);
 
             Number count = (Number) entityManager
-                    .createNativeQuery("SELECT COUNT(*) FROM team_player WHERE team_id = :teamId")
+                    .createNativeQuery("SELECT COUNT(*) FROM team_instance_members WHERE team_instance_id = :teamId")
                     .setParameter("teamId", teamId)
                     .getSingleResult();
             assertThat(count.intValue()).isEqualTo(3);
         }
 
         @Test
-        void addPlayersExceedingCapacity_addsNone() {
-            Set<Long> playerIds = Set.of(player1Id, player2Id, player3Id);
+        void addUsersExceedingCapacity_addsNone() {
+            Set<Long> userIds = Set.of(user1Id, user2Id, user3Id);
 
-            int result = teamInstanceRepository.addPlayersToTeamInstance(teamId, playerIds, 2);
+            int result = teamInstanceRepository.addUsersToTeamInstance(teamId, userIds, 2);
 
             assertThat(result).isEqualTo(0);
 
             Number count = (Number) entityManager
-                    .createNativeQuery("SELECT COUNT(*) FROM team_player WHERE team_id = :teamId")
+                    .createNativeQuery("SELECT COUNT(*) FROM team_instance_members WHERE team_instance_id = :teamId")
                     .setParameter("teamId", teamId)
                     .getSingleResult();
             assertThat(count.intValue()).isEqualTo(0);
@@ -109,84 +105,84 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class RemovePlayerFromTeamInstance {
+    class RemoveUserFromTeamInstance {
 
         @BeforeEach
-        void addPlayers() {
-            insertTeamPlayer(teamId, player1Id);
+        void addUsers() {
+            insertTeamMember(teamId, user1Id);
             entityManager.flush();
             entityManager.clear();
         }
 
         @Test
-        void removePlayerThatExists_returnsOne() {
-            int result = teamInstanceRepository.removePlayerFromTeamInstance(teamId, player1Id);
+        void removeUserThatExists_returnsOne() {
+            int result = teamInstanceRepository.removeUserFromTeamInstance(teamId, user1Id);
 
             assertThat(result).isEqualTo(1);
         }
 
         @Test
-        void removePlayerNotOnTeam_returnsZero() {
-            int result = teamInstanceRepository.removePlayerFromTeamInstance(teamId, player2Id);
+        void removeUserNotOnTeam_returnsZero() {
+            int result = teamInstanceRepository.removeUserFromTeamInstance(teamId, user2Id);
 
             assertThat(result).isEqualTo(0);
         }
     }
 
     @Nested
-    class RemovePlayersFromTeamInstance {
+    class RemoveUsersFromTeamInstance {
 
         @BeforeEach
-        void addPlayers() {
-            insertTeamPlayer(teamId, player1Id);
-            insertTeamPlayer(teamId, player2Id);
+        void addUsers() {
+            insertTeamMember(teamId, user1Id);
+            insertTeamMember(teamId, user2Id);
             entityManager.flush();
             entityManager.clear();
         }
 
         @Test
-        void removePlayersAllExist_returnsCount() {
-            Set<Long> playerIds = Set.of(player1Id, player2Id);
+        void removeUsersAllExist_returnsCount() {
+            Set<Long> userIds = Set.of(user1Id, user2Id);
 
-            int result = teamInstanceRepository.removePlayersFromTeamInstance(teamId, playerIds);
+            int result = teamInstanceRepository.removeUsersFromTeamInstance(teamId, userIds);
 
             assertThat(result).isEqualTo(2);
         }
 
         @Test
-        void removePlayersSomeExist_returnsPartialCount() {
-            Set<Long> playerIds = Set.of(player1Id, player3Id);
+        void removeUsersSomeExist_returnsPartialCount() {
+            Set<Long> userIds = Set.of(user1Id, user3Id);
 
-            int result = teamInstanceRepository.removePlayersFromTeamInstance(teamId, playerIds);
+            int result = teamInstanceRepository.removeUsersFromTeamInstance(teamId, userIds);
 
             assertThat(result).isEqualTo(1);
         }
     }
 
     @Nested
-    class FindPlayerIdsInGame {
+    class FindUserIdsInGame {
 
         @BeforeEach
-        void addPlayer1ToTeam() {
-            insertTeamPlayer(teamId, player1Id);
+        void addUser1ToTeam() {
+            insertTeamMember(teamId, user1Id);
             entityManager.flush();
             entityManager.clear();
         }
 
         @Test
-        void playersOnTeam_returnsMatchingIds() {
-            Set<Long> queryIds = Set.of(player1Id, player2Id);
+        void usersOnTeam_returnsMatchingIds() {
+            Set<Long> queryIds = Set.of(user1Id, user2Id);
 
-            Set<Long> result = teamInstanceRepository.findPlayerIdsInGame(gameId, queryIds);
+            Set<Long> result = teamInstanceRepository.findUserIdsInGame(gameId, queryIds);
 
-            assertThat(result).containsExactly(player1Id);
+            assertThat(result).containsExactly(user1Id);
         }
 
         @Test
-        void noPlayersOnTeamMatchQuery_returnsEmpty() {
-            Set<Long> queryIds = Set.of(player2Id, player3Id);
+        void noUsersOnTeamMatchQuery_returnsEmpty() {
+            Set<Long> queryIds = Set.of(user2Id, user3Id);
 
-            Set<Long> result = teamInstanceRepository.findPlayerIdsInGame(gameId, queryIds);
+            Set<Long> result = teamInstanceRepository.findUserIdsInGame(gameId, queryIds);
 
             assertThat(result).isEmpty();
         }
@@ -196,24 +192,24 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
     class FindUserIdsByGameId {
 
         @BeforeEach
-        void addPlayersToTeam() {
-            insertTeamPlayer(teamId, player1Id);
-            insertTeamPlayer(teamId, player2Id);
+        void addUsersToTeam() {
+            insertTeamMember(teamId, user1Id);
+            insertTeamMember(teamId, user2Id);
             entityManager.flush();
             entityManager.clear();
         }
 
         @Test
-        void playersOnTeam_returnsUserIds() {
+        void usersOnTeam_returnsUserIds() {
             Set<Long> result = teamInstanceRepository.findUserIdsByGameId(gameId);
 
             assertThat(result).containsExactlyInAnyOrder(1L, 2L);
         }
 
         @Test
-        void noPlayersOnTeam_returnsEmpty() {
+        void noUsersOnTeam_returnsEmpty() {
             entityManager
-                    .createNativeQuery("DELETE FROM team_player WHERE team_id = :teamId")
+                    .createNativeQuery("DELETE FROM team_instance_members WHERE team_instance_id = :teamId")
                     .setParameter("teamId", teamId)
                     .executeUpdate();
             entityManager.flush();
@@ -225,7 +221,7 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
-    private void insertUser(Long id, String username, String firstName, String lastName) {
+    private long insertUser(Long id, String username, String firstName, String lastName) {
         entityManager
                 .createNativeQuery(
                         "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale) "
@@ -236,14 +232,7 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
                 .setParameter("firstName", firstName)
                 .setParameter("lastName", lastName)
                 .executeUpdate();
-    }
-
-    private long insertPlayer(Long userId) {
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO player (user_id) VALUES (:userId) RETURNING id")
-                        .setParameter("userId", userId)
-                        .getSingleResult())
-                .longValue();
+        return id;
     }
 
     private long insertGame() {
@@ -264,11 +253,12 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
                 .longValue();
     }
 
-    private void insertTeamPlayer(long teamId, long playerId) {
+    private void insertTeamMember(long teamId, long userId) {
         entityManager
-                .createNativeQuery("INSERT INTO team_player (team_id, player_id) VALUES (:teamId, :playerId)")
+                .createNativeQuery(
+                        "INSERT INTO team_instance_members (team_instance_id, user_id) VALUES (:teamId, :userId)")
                 .setParameter("teamId", teamId)
-                .setParameter("playerId", playerId)
+                .setParameter("userId", userId)
                 .executeUpdate();
     }
 }

@@ -36,7 +36,7 @@ class SaveBaseballBattingStatsInputGraphQLDtoToBaseballBattingStatsSaveRequestTe
         BaseballBattingStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertEquals(4, result.getAtBats().value());
         assertEquals(1, result.getRuns().value());
@@ -75,7 +75,7 @@ class SaveBaseballBattingStatsInputGraphQLDtoToBaseballBattingStatsSaveRequestTe
         BaseballBattingStatsSaveRequest result = converter.convert(input);
 
         assertNotNull(result);
-        assertEquals(10L, result.getPlayerId());
+        assertEquals(10L, result.getUserId());
         assertEquals(5L, result.getGameId());
         assertTrue(result.getAtBats().isOmitted());
         assertTrue(result.getRuns().isOmitted());
