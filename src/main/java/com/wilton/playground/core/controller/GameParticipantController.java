@@ -462,28 +462,37 @@ public class GameParticipantController {
             List<IndividualParticipantGraphQLDto> individualParticipants,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        Set<Long> userIds = individualParticipants.stream()
-                .map(IndividualParticipantGraphQLDto::getUserId)
-                .filter(id -> id != null)
-                .collect(Collectors.toSet());
-        Scrollable scrollable = Scrollable.unbounded();
-
-        Map<Long, IndividualParticipantGraphQLDto> individualParticipantByUserId = new HashMap<>();
+        // A batch can contain the same userId across multiple games, so we must accumulate a
+        // List<> per userId rather than Collectors.toMap (which throws on duplicate keys).
+        Map<Long, List<IndividualParticipantGraphQLDto>> participantsByUserId = new HashMap<>();
         for (IndividualParticipantGraphQLDto ip : individualParticipants) {
             if (ip.getUserId() != null) {
-                individualParticipantByUserId.put(ip.getUserId(), ip);
+                participantsByUserId
+                        .computeIfAbsent(ip.getUserId(), id -> new ArrayList<>())
+                        .add(ip);
+            } else if (ip.getGuestParticipantId() != null) {
+                // Guard: GuestParticipant resolution is deferred to the leagues module (PR 9 of
+                // .claudedoc/0102-leagues/implementation-plan.md). No write path creates guest
+                // individual participants today, so reaching this branch means either direct SQL
+                // or that the leagues resolver landed without wiring this BatchMapping.
+                throw new IllegalStateException("GuestParticipant resolution not yet implemented — guest participant "
+                        + ip.getGuestParticipantId() + " on individual participant " + ip.getId());
             }
         }
-        Map<IndividualParticipantGraphQLDto, UserGraphQLDto> response = new HashMap<>();
 
+        Map<IndividualParticipantGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+        Scrollable scrollable = Scrollable.unbounded();
         boolean hasNext;
         do {
-            Window<PlaygroundUser> window = playgroundUserService.getUsers(userIds, scrollable, principal);
+            Window<PlaygroundUser> window =
+                    playgroundUserService.getUsers(participantsByUserId.keySet(), scrollable, principal);
             for (PlaygroundUser user : window) {
-                UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
-                IndividualParticipantGraphQLDto ip = individualParticipantByUserId.get(user.getId());
-                if (ip != null) {
-                    response.put(ip, userDto);
+                List<IndividualParticipantGraphQLDto> ips = participantsByUserId.get(user.getId());
+                if (ips != null) {
+                    UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
+                    for (IndividualParticipantGraphQLDto ip : ips) {
+                        response.put(ip, userDto);
+                    }
                 }
             }
 
@@ -494,14 +503,7 @@ public class GameParticipantController {
         } while (hasNext);
 
         if (blockedUserContext != null) {
-            response.replaceAll((key, userDto) -> {
-                if (userDto != null && userDto.getId() != null && blockedUserContext.isBlocked(userDto.getId())) {
-                    UserGraphQLDto redacted = new UserGraphQLDto();
-                    redacted.setId(userDto.getId());
-                    return redacted;
-                }
-                return userDto;
-            });
+            response.replaceAll((key, userDto) -> redactIfBlocked(userDto, blockedUserContext));
         }
         return response;
     }
@@ -601,18 +603,22 @@ public class GameParticipantController {
 
         if (blockedUserContext != null) {
             result.replaceAll((key, userList) -> userList.stream()
-                    .map(userDto -> {
-                        if (userDto != null
-                                && userDto.getId() != null
-                                && blockedUserContext.isBlocked(userDto.getId())) {
-                            UserGraphQLDto redacted = new UserGraphQLDto();
-                            redacted.setId(userDto.getId());
-                            return redacted;
-                        }
-                        return userDto;
-                    })
+                    .map(userDto -> redactIfBlocked(userDto, blockedUserContext))
                     .toList());
         }
         return result;
+    }
+
+    /**
+     * Returns a minimal {@link UserGraphQLDto} containing only the ID when the user is blocked;
+     * otherwise returns the original DTO unchanged. Null-safe.
+     */
+    private static UserGraphQLDto redactIfBlocked(UserGraphQLDto userDto, BlockedUserContext blockedUserContext) {
+        if (userDto == null || userDto.getId() == null || !blockedUserContext.isBlocked(userDto.getId())) {
+            return userDto;
+        }
+        UserGraphQLDto redacted = new UserGraphQLDto();
+        redacted.setId(userDto.getId());
+        return redacted;
     }
 }

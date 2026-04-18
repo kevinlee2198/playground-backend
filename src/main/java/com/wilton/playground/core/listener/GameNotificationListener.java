@@ -18,6 +18,7 @@ import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -93,7 +94,7 @@ public class GameNotificationListener {
     private void sendNotificationsToIndividuals(Game game) {
         Set<Long> userIds = game.getIndividualParticipants().stream()
                 .map(IndividualParticipant::getUserId)
-                .filter(id -> id != null)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         sendNotificationsToUsers(game, userIds);
