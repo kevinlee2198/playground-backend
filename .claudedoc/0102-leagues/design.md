@@ -72,7 +72,7 @@ league/
 
 ## 2. Database Schema
 
-Single `V2__leagues.sql` Flyway migration (Phase 0 claims V1). All tables created in one file; order respects FK dependencies.
+All leagues DDL is appended directly to the existing `V1__initial_schema.sql` (per CLAUDE.md: "always add changes to the V1 flyway" — the app has no consumers, so we edit V1 rather than chain forward-only migrations). Order respects FK dependencies.
 
 ### 2.1 Sequences
 
@@ -586,7 +586,7 @@ CREATE UNIQUE INDEX chat_room_group_uidx  ON chat_room(group_id)  WHERE group_id
 
 ### 2.22 Flyway strategy
 
-Single file: `V2__leagues.sql`. Contains every DDL above in dependency order: sequences, tables, indexes, constraints, existing-table alters. Phase 0 is assumed landed as `V1`. No data migration (pre-revenue).
+All leagues DDL is appended to the existing `V1__initial_schema.sql` per CLAUDE.md convention (pre-revenue app; no forward-only chain needed). Contains every DDL above in dependency order: sequences, tables, indexes, constraints, existing-table alters. No data migration.
 
 **Token column encoding:** `invitation.token`, `invite_link.token`, `playground_user.ical_token` are all `VARCHAR(64)` storing **hex-encoded 256-bit values** (64 hex chars = 32 bytes). Hex is URL-safe without percent-encoding and readable in logs/support-tool contexts. Tokens generated via `SecureRandom.nextBytes(new byte[32])` + `HexFormat.of().formatHex(bytes)`.
 
@@ -1924,7 +1924,7 @@ High-level PR sequence (detailed breakdown belongs in `implementation-plan.md`):
 
 1. **Phase 0 completion** — `core.Player` deletion, biometrics migration.
 2. **Core dependencies** — `GameOutcomeService` in core; `GuestParticipant` in core; `core.Game` column additions; deprecated-listener removal. **Core-team work.**
-3. **Schema + Domain** — Flyway V2 migration; JPA entities; repositories.
+3. **Schema + Domain** — Flyway V1 additions; JPA entities; repositories.
 4. **Shared — Invitation + InviteLink** — service, controller, Cerbos policies.
 5. **Competition — League + OrganizationAdmin + Season** — pattern-establishing.
 6. **Competition — LeagueTeam + LeaguePlayer + Schedule + Forfeit + GameResult + Standings**.

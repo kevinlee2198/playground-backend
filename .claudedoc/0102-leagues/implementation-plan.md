@@ -17,12 +17,11 @@
 
 ## 1. Overview
 
-The leagues module introduces two top-level aggregates (`League`, `Group`) with shared primitives (Invitation, InviteLink, SlugGenerator, chat contribution, iCal). See requirements §1–§2 for product shape, design §1 for module layout. This plan sequences the work into **13 post-prerequisite PRs**, ordered so every PR is independently mergeable (compiles, passes spotless, has tests).
+The leagues module introduces two top-level aggregates (`League`, `Group`) with shared primitives (Invitation, InviteLink, SlugGenerator, chat contribution, iCal). See requirements §1–§2 for product shape, design §1 for module layout. This plan sequences the work into **11 post-prerequisite PRs**, ordered so every PR is independently mergeable (compiles, passes spotless, has tests). (PRs 2 and 3 from an earlier revision — separate shared/competition and casual domain splits — were absorbed into PR 1.)
 
-**Critical path (sequential):** PR 1 → PR 2 → PR 4 → PR 5 → PR 6 → PR 7 → PR 11/12/13.
+**Critical path (sequential):** PR 1 → PR 4 → PR 5 → PR 6 → PR 7 → PR 11/12/13.
 
 **Parallelizable once PR 1 lands:**
-- **PR 2** (competition domain + repos) and **PR 3** (casual domain + repos) can run concurrently.
 - **PR 8, PR 9, PR 10** (casual service layers) are sequential within the casual track but can proceed alongside PR 6 / PR 7 on the competition track once PR 4 lands.
 - **PR 11** (notification wiring) can land any time after PR 5/PR 8 (whichever creates chat rooms first) but is easier after both.
 - **PR 12** (Quartz) can land any time after PR 7 (seasons) and PR 10 (RSVP sweep).
@@ -31,16 +30,16 @@ The leagues module introduces two top-level aggregates (`League`, `Group`) with 
 **Rough sequencing:**
 
 ```
-Prereqs → PR 1 ┬─► PR 2 ──► PR 4 ──► PR 5 ──► PR 6 ──► PR 7 ──┐
-               │                                              │
-               └─► PR 3 ──────────► PR 8 ──► PR 9 ──► PR 10 ──┤
-                                                              │
-                              PR 11 (chat sync) ◄─────────────┤
-                              PR 12 (Quartz)    ◄─────────────┤
-                              PR 13 (iCal)      ◄─────────────┘
+Prereqs → PR 1 ──► PR 4 ──► PR 5 ──► PR 6 ──► PR 7 ──┐
+                      │                              │
+                      └──► PR 8 ──► PR 9 ──► PR 10 ──┤
+                                                    │
+                     PR 11 (chat sync) ◄────────────┤
+                     PR 12 (Quartz)    ◄────────────┤
+                     PR 13 (iCal)      ◄────────────┘
 ```
 
-Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per PR: 1.5k–4k; PR 7 and PR 10 are the largest.
+Target totals per design §17: 11 leagues-module PRs. Target lines-of-Java per PR: 1.5k–4k; PR 1, PR 7, and PR 10 are the largest.
 
 ---
 
@@ -56,16 +55,16 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 
 | Item | Blocks | Owner | Notes |
 |---|---|---|---|
-| **`core.GameOutcomeService`** (sport-polymorphic winner resolver reading `*TeamMetadata`) | **PR 7** (standings) | core | Interface must exist at PR 2 stub level so league's repositories compile. Implementation can trail until PR 7 merges. |
+| **`core.GameOutcomeService`** (sport-polymorphic winner resolver reading `*TeamMetadata`) | **PR 7** (standings) | core | Interface must exist at PR 1 stub level so league's repositories compile. Implementation can trail until PR 7 merges. |
 | **`BasketballGameListener` removal** (deprecated score-from-stats path) | PR 7 (accurate standings) | core | Coordination only — leagues reads `core.sport.*TeamMetadata` directly via `GameOutcomeService`. Must complete before PR 7 merges to main. |
 | **`core.GuestParticipant`** entity + `addGuestToGame` mutation | PR 9 (materialization auto-promotes `OccurrenceRsvp.guestName`) | core | Already in Phase 0. |
-| **`core.Game` column additions** (`leagueId`, `groupId`, `seasonId`, `sourceSeriesId`, `sourceOccurrenceDate`, `FORFEITED` status value) | PR 1 (Flyway), PR 5+ | core + leagues | DDL lands in **PR 1** (V2 migration); JPA `Game` entity updates (`@Column` additions + enum value) land in PR 1 as well since the entity is core-owned. Leagues PRs assume these columns exist. |
+| **`core.Game` column additions** (`leagueId`, `groupId`, `seasonId`, `sourceSeriesId`, `sourceOccurrenceDate`, `FORFEITED` status value) | PR 1 (Flyway), PR 5+ | core + leagues | DDL appended to `V1__initial_schema.sql` in **PR 1**; JPA `Game` entity updates (`@Column` additions + enum value) land in PR 1 as well since the entity is core-owned. Leagues PRs assume these columns exist. |
 | **`core.TeamInstance.sourceTeamId` + `color`** | PR 1, PR 6 (team creation stamps color) | core + leagues | DDL in PR 1. Entity column additions in PR 1. |
 | **`core.Location.timezone`** validation against `ZoneId.getAvailableZoneIds()` | PR 1 | core | Column may already exist (design §2.19); PR 1 adds `IF NOT EXISTS` and application-layer validation helper. |
 
 ### 2.3 User-module work
 
-- **`User.icalToken: String?`** column (unique index) + `rotateIcalToken` mutation. **Recommendation:** land inline with PR 13 (iCal) so it ships atomically with the feature that consumes it. The column addition is part of V2 migration (PR 1). The mutation is exported by the `user` module in PR 13.
+- **`User.icalToken: String?`** column (unique index) + `rotateIcalToken` mutation. **Recommendation:** land inline with PR 13 (iCal) so it ships atomically with the feature that consumes it. The column addition lands in `V1__initial_schema.sql` via PR 1. The mutation is exported by the `user` module in PR 13.
 
 ### 2.4 Notification-module work (contributed from leagues)
 
@@ -85,14 +84,14 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 
 | # | Title | Depends on | Size |
 |---|---|---|---|
-| 1 | Flyway V2 + core-entity column additions | Prereqs | M |
-| 2 | Domain + Repositories — shared + competition | PR 1 | L |
-| 3 | Domain + Repositories — casual | PR 1 | M |
-| 4 | Shared — Invitation + InviteLink service/controller/Cerbos | PR 2, PR 3 | L |
-| 5 | Competition — Organization + League + Season + chat provisioning | PR 2, PR 4 | L |
+| 1 | Schema + Entities + Core Changes (V1 additions, all JPA entities, all repositories, `package-info.java`) | Prereqs | XL |
+| 2 | *(absorbed into PR 1 — see revised PR 1 scope)* | — | — |
+| 3 | *(absorbed into PR 1 — see revised PR 1 scope)* | — | — |
+| 4 | Shared — Invitation + InviteLink service/controller/Cerbos | PR 1 | L |
+| 5 | Competition — Organization + League + Season + chat provisioning | PR 1, PR 4 | L |
 | 6 | Competition — LeagueTeam + LeaguePlayer + copyTeamsFromPreviousSeason | PR 5 | M |
 | 7 | Competition — Schedule + Forfeit + GameResult + Standings | PR 6, core.GameOutcomeService | L |
-| 8 | Casual — Group + GroupMembership + GroupPlayer + chat provisioning | PR 3, PR 4 | M |
+| 8 | Casual — Group + GroupMembership + GroupPlayer + chat provisioning | PR 1, PR 4 | M |
 | 9 | Casual — GameSeries + RRULE expander + materialization | PR 8 | L |
 | 10 | Casual — OccurrenceRsvp + StandingRsvp + waitlist | PR 9 | L |
 | 11 | Notification wiring — 17 types, fan-out, chat sync | PR 5, PR 8 | M |
@@ -101,130 +100,89 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 
 ---
 
-### PR 1: Flyway V2 migration + core-entity column additions
+### PR 1: Schema + Entities + Core Changes
 
 **Depends on:** Phase 0 merged.
 
-**Scope:**
-- `src/main/resources/db/migration/V2__leagues.sql` — single file containing:
-  - Sequences (one per league-owned table, `START WITH 1 INCREMENT BY 50 CACHE 50`).
-  - Tables: `organization`, `organization_admin`, `league`, `league_membership`, `season`, `league_team`, `league_team_roster`, `league_player`, `casual_group` (physical table name for `Group` — reserved word; JPA `@Table(name = "casual_group")`), `group_membership`, `group_player`, `game_series`, `occurrence_rsvp`, `standing_rsvp`, `invitation`, `invitation_token` index, `invite_link`, `invite_link_redemption`, `game_result`.
-  - **Match V1 conventions:** `TEXT` for string columns (not `VARCHAR`) where not length-constrained; `geography(Point, 4326)` for geo (matches `location.geo`); `BIGINT` audit columns (`created_by`, `last_modified_by`); `TIMESTAMPTZ` audit timestamps. Design §2 shows `VARCHAR(20)` for enums and `VARCHAR(40)` for sport types — that's fine since values are bounded and the existing V1 schema uses `TEXT` for `sport_type` on `game`; align on **`TEXT`** throughout V2 to match V1 (update design snippets during implementation).
-  - CHECK constraints: `invitation.recipient_exactly_one`, `invite_link.uses_consistent`, `season.dates_order`, `game_result.not_both_confirmed_and_disputed`, `chat_room.owner_by_type`, `game.source_series_atomic`, `game.league_or_group_not_both`.
-  - Partial unique indexes per design (`league_membership_active_uidx`, `invitation_pending_*_uidx`, etc.).
-  - Column additions to existing tables: `game.league_id`, `game.group_id`, `game.season_id`, `game.source_series_id`, `game.source_occurrence_date`; `team_instance.source_team_id`, `team_instance.color`; `location.timezone` (add `IF NOT EXISTS` — may already exist); `playground_user.ical_token` (unique partial index); `chat_room.league_id`, `chat_room.group_id` with the owner-by-type CHECK.
-  - Supporting Quartz tables (see PR 12): `game_reminder_sent(game_id, reminder_type, offset_hours, sent_at)` unique on `(game_id, reminder_type, offset_hours)`; `game_series_upcoming_sent(series_id, local_occurrence_date)` unique. Landing them here avoids a follow-up V3.
+**Scope:** V1 schema additions, all JPA entities, all repositories, module `package-info.java`, and core-entity column additions — all bundled in a single PR so the module boots atomically. PRs 2 and 3 from earlier plan revisions (separate "Domain + Repositories" splits) are absorbed here.
+
+#### 1a. Flyway — append to `V1__initial_schema.sql`
+
+Per CLAUDE.md ("always add changes to the V1 flyway" — this app has no consumers), edit the existing `V1__initial_schema.sql` in place rather than chaining a V2. The dev DB is recreated on each `bootRun`.
+
+- Sequences (one per league-owned table, `START WITH 1 INCREMENT BY 50 CACHE 50`).
+- Tables: `organization`, `organization_admin`, `league`, `league_membership`, `season`, `league_team`, `league_team_roster`, `league_player`, `casual_group` (physical table name for `Group` — reserved word; JPA `@Table(name = "casual_group")`), `group_membership`, `group_player`, `game_series`, `occurrence_rsvp`, `standing_rsvp`, `invitation`, `invitation_token` index, `invite_link`, `invite_link_redemption`, `game_result`.
+- **Match existing V1 conventions:** `TEXT` for string/enum columns (not `VARCHAR`); `geography(Point, 4326)` for geo (matches `location.geo`); `BIGINT` audit columns (`created_by`, `last_modified_by`); `TIMESTAMPTZ` audit timestamps.
+- CHECK constraints: `invitation.recipient_exactly_one`, `invite_link.uses_consistent`, `season.dates_order`, `game_result.not_both_confirmed_and_disputed`, `chat_room.owner_by_type`, `game.source_series_atomic`, `game.league_or_group_not_both`.
+- Partial unique indexes per design (`league_membership_active_uidx`, `invitation_pending_*_uidx`, etc.).
+- Column additions to existing tables: `game.league_id`, `game.group_id`, `game.season_id`, `game.source_series_id`, `game.source_occurrence_date`; `team_instance.source_team_id`, `team_instance.color`; `location.timezone`; `playground_user.ical_token` (unique partial index); `chat_room.league_id`, `chat_room.group_id` with the owner-by-type CHECK.
+- Supporting Quartz tables: `game_reminder_sent(game_id, reminder_type, offset_hours, sent_at)` unique on `(game_id, reminder_type, offset_hours)`; `game_series_upcoming_sent(series_id, local_occurrence_date)` unique. Landing here so PR 12 can wire the jobs without another DDL pass.
+
+#### 1b. Core-entity changes (existing modules)
+
 - `src/main/java/com/wilton/playground/core/domain/Game.java` — add 5 new `Long` / `LocalDate` fields + getters returning `Optional` per CLAUDE.md; add `FORFEITED` to `GameStatus` enum.
 - `src/main/java/com/wilton/playground/core/domain/TeamInstance.java` — add `sourceTeamId: Long?`, `color: String?` fields + Optional getters.
-- `src/main/java/com/wilton/playground/core/domain/Location.java` — add `timezone: String?` (only if not already present post-Phase-0).
+- `src/main/java/com/wilton/playground/core/domain/Location.java` — add `timezone: String?` + Optional getter (only if not already present post-Phase-0).
 - `src/main/java/com/wilton/playground/user/domain/PlaygroundUser.java` — add `icalToken: String?` field + Optional getter. No rotate mutation yet (ships with PR 13).
 
-**Out of scope:** league/group module code (no new Java packages yet), Cerbos policies, services, notifications.
+#### 1c. League module skeleton
+
+- New module package: `src/main/java/com/wilton/playground/league/` with sub-packages per design §1 (`shared/`, `competition/`, `casual/`, `ical/`, `job/`, `listener/`, `security/`, `exception/`).
+- `league/package-info.java` annotated `@ApplicationModule(displayName = "League")`.
+
+#### 1d. Shared domain + repositories
+
+- `league/shared/domain/`: `Invitation`, `InviteLink`, `InviteLinkRedemption`, `OwnerType` (enum), `InvitationStatus`, `MembershipRole`, `InvitationOwner` (sealed interface permitting `League` and `Group` — both types exist in this PR, so full `permits League, Group` from the start).
+- `league/shared/repository/`: `InvitationRepository`, `InviteLinkRepository`, `InviteLinkRedemptionRepository`.
+
+#### 1e. Competition domain + repositories
+
+- `league/competition/domain/`: `Organization`, `OrganizationAdmin`, `League`, `LeagueMembership`, `Season`, `LeagueTeam`, `LeagueTeamRoster`, `LeaguePlayer`, `GameResult`, plus enums (`LeagueVisibility`, `LeagueStatus`, `LeagueRole`, `SeasonStatus`, `PlayerStatus`, `DepartureReason`).
+- `@MapsId` relationship on `GameResult` with a nullable `@OneToOne Game` per design §3.2 — uses cross-module soft reference for `gameId` + `@MapsId` on PK; **no** `@OneToOne(fetch=LAZY)` navigation across module boundary, just shared PK.
+- `@Version` on `Organization`, `League`, `Season`, `LeagueTeam` per requirements §7.
+- `league/competition/repository/`: `OrganizationRepository`, `OrganizationAdminRepository`, `LeagueRepository`, `LeagueMembershipRepository`, `SeasonRepository`, `LeagueTeamRepository`, `LeagueTeamRosterRepository`, `LeaguePlayerRepository`, `GameResultRepository`. Derived query methods per design §4.1; `@Query` only where derivation can't express (notably `GameResultRepository.findStandingsRawRows(seasonId)`).
+
+#### 1f. Casual domain + repositories
+
+- `league/casual/domain/`: `Group` (`@Table("casual_group")`), `GroupMembership`, `GroupPlayer`, `GameSeries`, `OccurrenceRsvp`, `StandingRsvp`, plus enums (`GroupVisibility`, `GroupStatus`, `GroupRole`, `GameSeriesStatus`, `RsvpStatus`, `RsvpSource`).
+- `GameSeries.skipDates: Set<LocalDate>` backed by PostgreSQL `DATE[]` (JPA `@Type(ListArrayType.class)` or equivalent).
+- `@Version` on `Group`, `GameSeries` per requirements §7.
+- `GameSeriesOccurrence` is a **virtual** record (not a JPA entity) — lives in `casual/rrule/` as a plain Java record with `(series, localOccurrenceDate, startInstant, materializedGame, isSkipped)`.
+- `league/casual/repository/`: `GroupRepository` (`findBySlug`), `GroupMembershipRepository`, `GroupPlayerRepository`, `GameSeriesRepository` (`findByGroupIdAndStatus`, `findByIdForUpdate` with `@Lock(LockModeType.PESSIMISTIC_WRITE)`, `findActive`), `OccurrenceRsvpRepository`, `StandingRsvpRepository`.
+- Key `@Query` methods: `OccurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateForUpdate` (`@Lock PESSIMISTIC_WRITE`), `updateStandingDerivedFuture` (`@Modifying @Query` — design §5.4 SQL), `markResolvedToGame(seriesId, date, gameId)` (`@Modifying @Query`).
+
+#### 1g. Exception types
+
+`league/exception/` — one file per type to match existing codebase conventions:
+
+- Competition: `SlugUnavailableException`, `LastAdminException`, `StaleWriteException`, `SportTypeImmutableException`, `LeagueArchivedException`, `SeasonNotMutableException`, `CrossLeaguePlayerException`, `InvalidTimezoneException`, `OrganizationNotFoundException`, `LeagueNotFoundException`, `SeasonNotFoundException`, `LeagueTeamNotFoundException`, `LeaguePlayerNotFoundException`, `InsufficientLeagueRoleException`, `InsufficientOrganizationRoleException`, `GameResultAlreadyConfirmedException`, `GameResultNotReportedException`, `SelfConfirmBlockedException`, `ScoreNotEnteredException`.
+- Casual: `GroupNotFoundException`, `GroupArchivedException`, `GroupPlayerNotFoundException`, `GameSeriesNotFoundException`, `OccurrenceAlreadyMaterializedException`, `OccurrenceSkippedException`, `RRuleInvalidException`, `InsufficientGroupRoleException`.
+
+**Out of scope:** services, controllers, GraphQL schema additions for league/group types, Cerbos policies, events, notifications.
 
 **Cerbos policies touched:** none.
-
-**Flyway migrations:** `V2__leagues.sql` — single file per design §2.22.
 
 **GraphQL schema changes:**
 - [ ] **Gap 11 — Remove scalar FK fields from `Game` GraphQL type (breaking change):** Remove `leagueId`, `seasonId`, `groupId`, `sourceSeriesId`, `sourceOccurrenceDate` scalar fields from the `Game` type in `game.graphqls`. These will be replaced by typed object resolvers (`league`, `season`, `group`, `sourceSeries`) added in PR 5 and PR 9. This is an intentional breaking change — document in PR 1 description. The underlying JPA columns remain; only the GraphQL exposure changes.
 
 **Tests required:**
-- Repository test `@DataJpaTest` verifying the new `Game` columns load correctly; `TeamInstance.color` round-trip; `Game.status = FORFEITED` accepted.
-- Integration test (can be added at PR 2 once repos exist) that boots `AbstractIntegrationTest` and exercises `flywayMigrate` implicitly via Testcontainers — verifies V2 applies cleanly to a V1 baseline.
-- SQL sanity: manually verify CHECK constraint catches both `league_id` and `group_id` set on a `game` row.
+- **Repository tests** (`@DataJpaTest` extending `AbstractDataJpaTest`): at least one per repository verifying partial-unique-index constraints and non-trivial derived queries. Focus cases: `LeagueMembershipRepository.countActiveAdmins`, `LeagueRepository.findByOrganizationIdAndSlug` (unique-within-org), `LeagueTeamRepository.findIdsWhereCaptain`, `GameResultRepository.findAllByGameIdIn` (for standings batching), `GroupRepository.findBySlug` with `status = ARCHIVED`, `OccurrenceRsvpRepository` unique index on `(series_id, local_occurrence_date, user_id)`, waitlist FIFO ordering.
+- **Core-entity JPA tests:** new `Game` columns load correctly; `TeamInstance.color` round-trip; `Game.status = FORFEITED` accepted; `GameSeries.skipDates` array round-trip verified.
+- **SQL sanity:** manually verify CHECK constraint catches both `league_id` and `group_id` set on a `game` row.
 
 **Acceptance criteria:**
-- [ ] `./gradlew bootRun --args='--spring.profiles.active=local'` starts cleanly; Flyway reports V2 applied once.
-- [ ] `./gradlew test` green (existing tests still pass; no behavior change from column additions).
+- [ ] `./gradlew bootRun --args='--spring.profiles.active=local'` starts cleanly against a recreated dev DB; Flyway reports V1 applied once.
+- [ ] `./gradlew test` green (existing tests still pass; new repository + entity tests pass).
 - [ ] `./gradlew spotlessApply` — clean diff.
-- [ ] No new `*` imports; no inline FQCNs.
-- [ ] Grep: `grep -rn "TODO" src/main/resources/db/migration/V2__leagues.sql` returns zero.
-
----
-
-### PR 2: Domain + Repositories — shared + competition
-
-**Depends on:** PR 1.
-
-**Scope:**
-- New module package: `src/main/java/com/wilton/playground/league/` with sub-package skeleton per design §1 (`shared/`, `competition/`, `casual/`, `ical/`, `job/`, `listener/`, `security/`, `exception/`).
-- `league/package-info.java` annotated `@ApplicationModule(displayName = "League")`.
-- **Shared domain:**
-  - `league/shared/domain/Invitation.java`, `InviteLink.java`, `InviteLinkRedemption.java`, `OwnerType.java` (enum), `InvitationStatus.java`, `MembershipRole.java`, `InvitationOwner.java` (sealed interface; empty permits clause initially — populated in PR 5/PR 8).
-  - `league/shared/repository/InvitationRepository.java`, `InviteLinkRepository.java`, `InviteLinkRedemptionRepository.java`.
-- **Competition domain:**
-  - `league/competition/domain/Organization.java`, `OrganizationAdmin.java`, `League.java`, `LeagueMembership.java`, `Season.java`, `LeagueTeam.java`, `LeagueTeamRoster.java`, `LeaguePlayer.java`, `GameResult.java`, plus enums (`LeagueVisibility`, `LeagueStatus`, `LeagueRole`, `SeasonStatus`, `PlayerStatus`, `DepartureReason`).
-  - `@MapsId` relationship on `GameResult` with a nullable `@OneToOne Game` per design §3.2 — uses cross-module soft reference for `gameId` + `@MapsId` on PK; **no** `@OneToOne(fetch=LAZY)` navigation across module boundary, just shared PK.
-  - `@Version` on `Organization`, `League`, `Season`, `LeagueTeam` per requirements §7.
-  - `@Autowired` on constructor in every service (none yet; placeholder for PR 4+).
-- **Competition repositories:**
-  - `OrganizationRepository`, `OrganizationAdminRepository`, `LeagueRepository`, `LeagueMembershipRepository`, `SeasonRepository`, `LeagueTeamRepository`, `LeagueTeamRosterRepository`, `LeaguePlayerRepository`, `GameResultRepository`.
-  - Derived query methods per design §4.1 table (e.g., `findByOrganizationIdAndSlug`, `findByLeagueIdAndUserIdAndDepartedAtIsNull`, `countActiveAdmins`, `findIdsWhereCaptain`).
-  - Only `@Query` where derivation can't express the query — most importantly `GameResultRepository.findStandingsRawRows(seasonId)` (joins `game`, `team_instance`, `game_result`, returns a projection record — needed in PR 7 but the `@Query` can land here).
-- Exception types: `league/exception/` — `SlugUnavailableException`, `LastAdminException`, `StaleWriteException`, `SportTypeImmutableException`, `LeagueArchivedException`, `SeasonNotMutableException`, `CrossLeaguePlayerException`, `InvalidTimezoneException`, `OrganizationNotFoundException`, `LeagueNotFoundException`, `SeasonNotFoundException`, `LeagueTeamNotFoundException`, `LeaguePlayerNotFoundException`, `InsufficientLeagueRoleException`, `InsufficientOrganizationRoleException`, `GameResultAlreadyConfirmedException`, `GameResultNotReportedException`, `SelfConfirmBlockedException`, `ScoreNotEnteredException`. One file per type to match existing codebase conventions.
-
-**Out of scope:** services, controllers, GraphQL schema, Cerbos, events.
-
-**Cerbos policies touched:** none.
-
-**Flyway migrations:** none.
-
-**GraphQL schema changes:** none.
-
-**Tests required:**
-- **Repository tests** (`@DataJpaTest` extending `AbstractDataJpaTest`): at least one per repository verifying the partial-unique-index constraint and the non-trivial derived queries. Focus cases: `LeagueMembershipRepository.countActiveAdmins`, `LeagueRepository.findByOrganizationIdAndSlug` (unique-within-org), `LeagueTeamRepository.findIdsWhereCaptain`, `GameResultRepository.findAllByGameIdIn` (for standings batching).
-- Unit tests: none — no business logic in this PR.
-
-**Acceptance criteria:**
-- [ ] `./gradlew compileJava` green.
-- [ ] `./gradlew test` — repository tests pass.
-- [ ] Spotless clean.
-- [ ] `./gradlew spring-boot-starter-modulith:verify` (or the Modulith `Modules.of(Application.class).verify()` test) passes — no cross-module violations.
-- [ ] No `*` imports; all Optional getters follow CLAUDE.md pattern.
-
----
-
-### PR 3: Domain + Repositories — casual
-
-**Depends on:** PR 1. **Parallelizable with PR 2.**
-
-**Scope:**
-- **Casual domain:**
-  - `league/casual/domain/Group.java` (`@Table("casual_group")`), `GroupMembership.java`, `GroupPlayer.java`, `GameSeries.java`, `OccurrenceRsvp.java`, `StandingRsvp.java`, plus enums (`GroupVisibility`, `GroupStatus`, `GroupRole`, `GameSeriesStatus`, `RsvpStatus`, `RsvpSource`).
-  - `GameSeries.skipDates: Set<LocalDate>` backed by PostgreSQL `DATE[]` — JPA `@Type(ListArrayType.class)` or equivalent; matches existing codebase usage where array columns appear.
-  - `@Version` on `Group`, `GameSeries` per requirements §7.
-  - `GameSeriesOccurrence` is a **virtual** record (not a JPA entity) — lives in `casual/rrule/` as a plain Java record with `(series, localOccurrenceDate, startInstant, materializedGame, isSkipped)`.
-- **Casual repositories:**
-  - `GroupRepository` (`findBySlug`), `GroupMembershipRepository`, `GroupPlayerRepository`, `GameSeriesRepository` (`findByGroupIdAndStatus`, `findByIdForUpdate` with `@Lock(LockModeType.PESSIMISTIC_WRITE)`, `findActive`), `OccurrenceRsvpRepository`, `StandingRsvpRepository`.
-  - Key `@Query` methods (only where derivation can't express):
-    - `OccurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateForUpdate` (`@Lock PESSIMISTIC_WRITE`).
-    - `OccurrenceRsvpRepository.updateStandingDerivedFuture` (`@Modifying @Query` — design §5.4 SQL).
-    - `OccurrenceRsvpRepository.markResolvedToGame(seriesId, date, gameId)` (`@Modifying @Query`).
-  - Everything else derived from method names.
-- Exceptions: `GroupNotFoundException`, `GroupArchivedException`, `GroupPlayerNotFoundException`, `GameSeriesNotFoundException`, `OccurrenceAlreadyMaterializedException`, `OccurrenceSkippedException`, `RRuleInvalidException`, `InsufficientGroupRoleException`.
-- Permit `Group` in the `InvitationOwner` sealed interface from PR 2 (update `permits League, Group` once both entities exist — **blocks** on PR 2 and PR 3 both existing; land this update in whichever merges last).
-
-**Out of scope:** RRULE expander logic (PR 9), services, materialization, controllers.
-
-**Cerbos policies touched:** none.
-
-**Flyway migrations:** none.
-
-**GraphQL schema changes:** none.
-
-**Tests required:**
-- Repository tests: `GroupRepository.findBySlug` with `status = ARCHIVED`; `OccurrenceRsvpRepository` unique index on `(series_id, local_occurrence_date, user_id)`; waitlist FIFO ordering (design §15.5 cell "Waitlist FIFO promotion" — the repo test covers the ordering guarantee, promotion logic lands in PR 10).
-
-**Acceptance criteria:**
-- [ ] Compile green, tests green, spotless clean.
-- [ ] `Modulith.verify()` passes — no import from `casual/` into `competition/`.
-- [ ] `GameSeries.skipDates` array round-trip verified.
+- [ ] No new `*` imports; no inline FQCNs; all Optional getters follow CLAUDE.md pattern.
+- [ ] `Modulith.verify()` passes — no import from `casual/` into `competition/`, no cross-module violations.
+- [ ] Grep: `grep -rn "TODO" src/main/resources/db/migration/V1__initial_schema.sql` returns zero.
 
 ---
 
 ### PR 4: Shared — Invitation + InviteLink (service + controller + Cerbos)
 
-**Depends on:** PR 2, PR 3. **Pattern-establishing PR.**
+**Depends on:** PR 1. **Pattern-establishing PR.**
 
 **Scope:**
 - **Services:**
@@ -276,7 +234,7 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 
 ### PR 5: Competition — Organization + OrganizationAdmin + League + LeagueMembership + Season
 
-**Depends on:** PR 2, PR 4.
+**Depends on:** PR 1, PR 4.
 
 **Scope:**
 - **Services:**
@@ -326,7 +284,7 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 - **Unit:** `OrganizationServiceTest` (`LastAdminError`, `@Version` stale-write, archive side-effects), `LeagueServiceTest` (atomic chat-room creation, slug collision), `SeasonServiceTest` (date-order validation, status transition).
 - **GraphQL controller tests:** `LeagueControllerTest` for `createLeague` (success + error unions), `viewerIsAdmin` batching proof (mock Cerbos to count invocations — should be 1 per batch, not N per row).
 - **Integration tests:** End-to-end: create Org → add admin → create League → verify `LeagueChatRoom` row exists with `league_id` set and `room_type = 'LEAGUE'`, creator is `ChatRoomMember(ADMIN)`. Separate test: second admin invitation accept (using PR 4 facade) wires membership but chat sync not yet live (document expectation — that's PR 11).
-- **Repository tests:** covered in PR 2.
+- **Repository tests:** covered in PR 1.
 
 **Acceptance criteria:**
 - [ ] Build + tests green; Modulith verify passes.
@@ -443,7 +401,7 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 
 ### PR 8: Casual — Group + GroupMembership + GroupPlayer + chat provisioning
 
-**Depends on:** PR 3, PR 4. Can run parallel with PR 5/PR 6/PR 7 on the competition track.
+**Depends on:** PR 1, PR 4. Can run parallel with PR 5/PR 6/PR 7 on the competition track.
 
 **Scope:**
 - **Services:**
@@ -647,7 +605,7 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 
 **Cerbos policies touched:** none.
 
-**Flyway migrations:** supporting tables already in PR 1's V2.
+**Flyway migrations:** supporting tables already in PR 1's V1 additions.
 
 **GraphQL schema changes:** none.
 
@@ -723,8 +681,7 @@ Target totals per design §17: 13 leagues-module PRs. Target lines-of-Java per P
 
 ## 4. PR sequence — detailed rationale
 
-- **PR 1 first:** V2 migration is foundational; every subsequent PR assumes columns exist.
-- **PR 2 + PR 3 parallel:** competition and casual domains don't share tables; once V2 is applied both can develop independently. They converge in PR 4.
+- **PR 1 first:** schema + all domain entities + repositories are foundational; every subsequent PR assumes columns and entity types exist. PR 1 absorbed the originally-separate "domain + repositories — shared/competition/casual" PRs so the module package + `@ApplicationModule` declaration ships in one pass alongside the DDL.
 - **PR 4 before PR 5/PR 8:** Invitation + InviteLink are shared primitives. PR 4 ships with interface stubs for membership facades, letting both aggregate-creation PRs wire into it.
 - **PR 5 before PR 6/PR 7:** League is the root aggregate for competition work. Seasons depend on League; teams depend on Season; GameResult depends on teams.
 - **PR 6 before PR 7:** `GameResult.forfeitWinnerTeamInstanceId` and standings reference `LeagueTeam.id` via `TeamInstance.sourceTeamId`. `reportGameResult` also needs captain lookup (`LeagueTeam.captainUserId`).
@@ -792,15 +749,14 @@ Before opening each PR:
 - [ ] `@Autowired` on constructors with dependencies.
 - [ ] Modulith `Modules.of(Application.class).verify()` passes (or dedicated `ModulithTest`).
 - [ ] Cerbos policies validate (`cerbos compile cerbos/policies/`).
-- [ ] Flyway migrations forward-only; no edits to `V1__initial_schema.sql` (Phase 0 owns it); no edits to previous `V2+` migrations.
+- [ ] All DDL lands in `V1__initial_schema.sql` (CLAUDE.md convention — no V2+ chain for this pre-revenue app).
 
 ### Merge order gates
 
 | Gate | Must pass before |
 |---|---|
 | Phase 0 RFC merged | PR 1 |
-| PR 1 merged | PR 2 |
-| PR 2 + PR 3 merged | PR 4 |
+| PR 1 merged | PR 4 |
 | PR 4 merged | PR 5, PR 8 |
 | `core.GameOutcomeService` implemented in main | PR 7 merges (PR 7 PR can be open for review earlier with a stub) |
 | PR 5 + PR 8 merged | PR 11 |
@@ -830,13 +786,13 @@ Before opening each PR:
 - *Mitigation:* Design §16.1 and §9.3 already resolved — listener lives in `notification.listener` with exported lookup interfaces. PR 11 description is explicit. If notification owner pushes back, fall back to placing the listener in `league/listener/` and having it read `ChatRoomMemberService` via the existing public API.
 
 **`User.icalToken` column — Phase 0 vs inline.**
-- *Mitigation:* Land the column in V2 migration (PR 1), so it ships with leagues work. No Phase 0 coupling. The rotate mutation lives in `user` module (PR 13) but is trivial to add.
+- *Mitigation:* Land the column in `V1__initial_schema.sql` via PR 1, so it ships with leagues work. No Phase 0 coupling. The rotate mutation lives in `user` module (PR 13) but is trivial to add.
 
-### 7.2 Flyway V2 as a single migration
+### 7.2 V1 as a single evolving migration
 
-**Risk:** V2 is ~400+ lines; a single syntax error or constraint conflict reverts the whole migration.
+**Risk:** `V1__initial_schema.sql` grows large; a single syntax error or constraint conflict fails `bootRun` on a recreated dev DB.
 
-**Mitigation:** Per-section testing via Testcontainers — spin up Postgres, apply V1, apply V2, assert table list. In development, use `./gradlew bootRun --args='--spring.profiles.active=local'` and monitor Flyway logs. Do **not** split into V2a/V2b unless a specific DDL fails peer review — splitting costs more than it saves for a pre-revenue schema.
+**Mitigation:** Per-section testing via Testcontainers — spin up Postgres, apply V1, assert table list. In development, use `./gradlew bootRun --args='--spring.profiles.active=local'` with a recreated volume and monitor Flyway logs. Per CLAUDE.md, the app has no consumers, so V1 is rewritten freely rather than split into forward-only follow-ups.
 
 ### 7.3 Cerbos policy testing gap
 
@@ -888,7 +844,7 @@ Before opening each PR:
 
 Open questions from initial plan draft, resolved 2026-04-17 and updated with frontend-contract gap resolutions:
 
-1. **V2 enum columns → `TEXT`** to match V1 conventions (`game.game_status`, `chat_room.room_type`, etc.). No `VARCHAR(n)` for role/status/visibility discriminators. Sport-type / enum-like columns keep length bounds as implicit convention only, not DB-level.
+1. **Leagues enum columns → `TEXT`** to match existing V1 conventions (`game.game_status`, `chat_room.room_type`, etc.). No `VARCHAR(n)` for role/status/visibility discriminators. Sport-type / enum-like columns keep length bounds as implicit convention only, not DB-level.
 2. **`LeagueChatRoomSyncListener` lives in the notification module.** Matches design §9.3 / §16.1 and existing `CoreEventNotificationListener` / `UserEventNotificationListener` patterns. League module exports `LeagueChatRoomLookup` / `GroupChatRoomLookup` interfaces for chat-room resolution.
 3. **`league_team_captain_idx` partial index stays.** Required by `LeaguePrincipalAttributeContributor.findIdsWhereCaptain(userId)` for `captainOfLeagueTeamIds` principal attribute. Captain is display-only *in Cerbos terms* but still needs an efficient reverse-lookup.
 4. **`rotateIcalToken` mutation ships in PR 13** (iCal endpoints PR). PR 1 adds the `ical_token` column only; the mutation co-locates with the feed endpoints that use it.
