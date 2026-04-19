@@ -4,23 +4,35 @@ import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.Optional;
+import org.springframework.data.domain.Persistable;
 
 /**
  * Shares its primary key with {@code core.Game} (FK constraint in the DB). To keep a clean
  * Spring Modulith boundary we do not model a JPA association to {@code Game}, so services must
  * set {@code id = game.getId()} explicitly before {@code save()}.
+ *
+ * <p>Implements {@link Persistable} so that Spring Data's {@code save()} routes to
+ * {@code EntityManager.persist()} (single INSERT) instead of {@code merge()} (SELECT then INSERT)
+ * for application-assigned primary keys. See the Spring Data JPA reference manual, section on
+ * persisting entities with manually assigned identifiers.
  */
 @Entity
 @Table(name = "game_result")
-public class GameResult extends AbstractAuditingEntity<Long> {
+public class GameResult extends AbstractAuditingEntity<Long> implements Persistable<Long> {
 
     @Id
     @Column(name = "id")
     private Long id;
+
+    @Transient
+    private boolean isNew = true;
 
     @NotNull
     @Column(name = "reported_by_id")
@@ -48,12 +60,24 @@ public class GameResult extends AbstractAuditingEntity<Long> {
     @Column(name = "forfeit_winner_team_instance_id")
     private Long forfeitWinnerTeamInstanceId;
 
+    @Override
     public Long getId() {
         return id;
     }
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    @Override
+    public boolean isNew() {
+        return isNew;
+    }
+
+    @PostPersist
+    @PostLoad
+    void markNotNew() {
+        this.isNew = false;
     }
 
     public Long getReportedById() {
