@@ -16,7 +16,9 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from OccurrenceRsvp r "
-            + "where r.seriesId = :seriesId and r.localOccurrenceDate = :localOccurrenceDate")
+            + "where r.seriesId = :seriesId "
+            + "  and r.localOccurrenceDate = :localOccurrenceDate "
+            + "  and r.tombstonedAt is null")
     List<OccurrenceRsvp> findBySeriesIdAndLocalOccurrenceDateForUpdate(
             @Param("seriesId") Long seriesId, @Param("localOccurrenceDate") LocalDate localOccurrenceDate);
 
@@ -24,6 +26,9 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
             Long seriesId, LocalDate localOccurrenceDate, Long userId);
 
     List<OccurrenceRsvp> findBySeriesIdAndLocalOccurrenceDate(Long seriesId, LocalDate localOccurrenceDate);
+
+    List<OccurrenceRsvp> findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
+            Long seriesId, LocalDate localOccurrenceDate, RsvpStatus status);
 
     @Modifying
     @Query(

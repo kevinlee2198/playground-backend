@@ -13,9 +13,11 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.locationtech.jts.geom.Point;
 
 @Entity
@@ -59,6 +61,7 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
     private SportType sportType;
 
     @NotNull
+    @JdbcTypeCode(Types.ARRAY)
     @Column(name = "skip_dates", columnDefinition = "DATE[]")
     private LocalDate[] skipDates = new LocalDate[0];
 
@@ -147,11 +150,11 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
     }
 
     public LocalDate[] getSkipDates() {
-        return skipDates == null ? new LocalDate[0] : skipDates.clone();
+        return skipDates;
     }
 
     public void setSkipDates(LocalDate[] skipDates) {
-        this.skipDates = skipDates == null ? new LocalDate[0] : skipDates.clone();
+        this.skipDates = skipDates;
     }
 
     public Optional<Integer> getMaxParticipants() {
