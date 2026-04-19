@@ -1264,3 +1264,423 @@ CREATE INDEX idx_qrtz_ft_j_g ON qrtz_fired_triggers (sched_name, job_name, job_g
 CREATE INDEX idx_qrtz_ft_jg ON qrtz_fired_triggers (sched_name, job_group);
 CREATE INDEX idx_qrtz_ft_t_g ON qrtz_fired_triggers (sched_name, trigger_name, trigger_group);
 CREATE INDEX idx_qrtz_ft_tg ON qrtz_fired_triggers (sched_name, trigger_group);
+
+-- ============================================================================
+-- LEAGUES MODULE — appended per CLAUDE.md "always add changes to V1 flyway"
+-- ============================================================================
+
+-- 1. Sequences
+CREATE SEQUENCE organization_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE organization_admin_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE league_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE league_membership_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE season_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE league_team_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE league_team_roster_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE league_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE casual_group_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE group_membership_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE group_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE game_series_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE occurrence_rsvp_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE standing_rsvp_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE invite_link_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+
+-- 2. organization
+CREATE TABLE organization (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('organization_seq'),
+    slug               TEXT NOT NULL UNIQUE,
+    name               TEXT NOT NULL,
+    description        TEXT,
+    logo_resource_id   BIGINT,
+    created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    version            BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX organization_slug_idx ON organization(slug);
+
+-- 3. organization_admin
+CREATE TABLE organization_admin (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('organization_admin_seq'),
+    organization_id    BIGINT NOT NULL REFERENCES organization(id) ON DELETE CASCADE,
+    user_id            BIGINT NOT NULL REFERENCES playground_user(id),
+    invited_by_id      BIGINT REFERENCES playground_user(id),
+    accepted_at        TIMESTAMPTZ,
+    departed_at        TIMESTAMPTZ,
+    departure_reason   TEXT,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT
+);
+CREATE UNIQUE INDEX organization_admin_active_uidx
+    ON organization_admin(organization_id, user_id) WHERE departed_at IS NULL;
+CREATE INDEX organization_admin_user_idx ON organization_admin(user_id);
+
+-- 4. league
+CREATE TABLE league (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('league_seq'),
+    organization_id    BIGINT NOT NULL REFERENCES organization(id) ON DELETE RESTRICT,
+    slug               TEXT NOT NULL,
+    name               TEXT NOT NULL,
+    sport_type         TEXT NOT NULL,
+    sport_subtype      TEXT,
+    description        TEXT,
+    visibility         TEXT NOT NULL DEFAULT 'PUBLIC',
+    status             TEXT NOT NULL DEFAULT 'ACTIVE',
+    timezone           TEXT NOT NULL,
+    chat_room_id       BIGINT NOT NULL UNIQUE REFERENCES chat_room(id) ON DELETE RESTRICT,
+    logo_resource_id   BIGINT,
+    created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    version            BIGINT NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX league_slug_in_org_uidx ON league(organization_id, slug);
+CREATE INDEX league_sport_idx ON league(sport_type);
+CREATE INDEX league_status_idx ON league(status) WHERE status = 'ACTIVE';
+
+-- 5. league_membership
+CREATE TABLE league_membership (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('league_membership_seq'),
+    league_id          BIGINT NOT NULL REFERENCES league(id) ON DELETE CASCADE,
+    user_id            BIGINT NOT NULL REFERENCES playground_user(id),
+    role               TEXT NOT NULL,
+    invited_by_id      BIGINT REFERENCES playground_user(id),
+    accepted_at        TIMESTAMPTZ,
+    departed_at        TIMESTAMPTZ,
+    departure_reason   TEXT,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT
+);
+CREATE UNIQUE INDEX league_membership_active_uidx
+    ON league_membership(league_id, user_id) WHERE departed_at IS NULL;
+CREATE INDEX league_membership_user_idx ON league_membership(user_id);
+
+-- 6. season
+CREATE TABLE season (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('season_seq'),
+    league_id          BIGINT NOT NULL REFERENCES league(id) ON DELETE CASCADE,
+    name               TEXT NOT NULL,
+    status             TEXT NOT NULL DEFAULT 'ACTIVE',
+    start_date         DATE,
+    end_date           DATE,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    version            BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT season_dates_order CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date)
+);
+CREATE INDEX season_league_idx ON season(league_id);
+CREATE INDEX season_end_date_idx ON season(end_date) WHERE status = 'ACTIVE';
+
+-- 7. league_player (must precede league_team_roster due to FK)
+CREATE TABLE league_player (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('league_player_seq'),
+    league_id          BIGINT NOT NULL REFERENCES league(id) ON DELETE CASCADE,
+    user_id            BIGINT REFERENCES playground_user(id),  -- NULL = placeholder
+    display_name       TEXT NOT NULL,
+    status             TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT
+);
+CREATE UNIQUE INDEX league_player_user_active_uidx
+    ON league_player(league_id, user_id) WHERE user_id IS NOT NULL AND status != 'REMOVED';
+CREATE INDEX league_player_league_idx ON league_player(league_id);
+
+-- 8. league_team
+CREATE TABLE league_team (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('league_team_seq'),
+    season_id          BIGINT NOT NULL REFERENCES season(id) ON DELETE CASCADE,
+    name               TEXT NOT NULL,
+    color              TEXT,
+    captain_user_id    BIGINT REFERENCES playground_user(id),
+    archived_at        TIMESTAMPTZ,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    version            BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX league_team_season_idx ON league_team(season_id);
+CREATE INDEX league_team_captain_idx ON league_team(captain_user_id) WHERE captain_user_id IS NOT NULL;
+
+-- 9. league_team_roster
+CREATE TABLE league_team_roster (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('league_team_roster_seq'),
+    team_id            BIGINT NOT NULL REFERENCES league_team(id) ON DELETE CASCADE,
+    player_id          BIGINT NOT NULL REFERENCES league_player(id) ON DELETE CASCADE,
+    added_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    removed_at         TIMESTAMPTZ,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT
+);
+CREATE UNIQUE INDEX league_team_roster_active_uidx
+    ON league_team_roster(team_id, player_id) WHERE removed_at IS NULL;
+CREATE INDEX league_team_roster_player_idx ON league_team_roster(player_id);
+
+-- 10. casual_group (physical table name; JPA @Table("casual_group") — 'group' is reserved)
+CREATE TABLE casual_group (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('casual_group_seq'),
+    slug               TEXT NOT NULL UNIQUE,
+    name               TEXT NOT NULL,
+    sport_type         TEXT,
+    sport_subtype      TEXT,
+    description        TEXT,
+    visibility         TEXT NOT NULL DEFAULT 'UNLISTED',
+    status             TEXT NOT NULL DEFAULT 'ACTIVE',
+    timezone           TEXT NOT NULL,
+    chat_room_id       BIGINT NOT NULL UNIQUE REFERENCES chat_room(id) ON DELETE RESTRICT,
+    logo_resource_id   BIGINT,
+    created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    version            BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX casual_group_slug_idx ON casual_group(slug);
+
+-- 11. group_membership
+CREATE TABLE group_membership (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('group_membership_seq'),
+    group_id           BIGINT NOT NULL REFERENCES casual_group(id) ON DELETE CASCADE,
+    user_id            BIGINT NOT NULL REFERENCES playground_user(id),
+    role               TEXT NOT NULL,
+    invited_by_id      BIGINT REFERENCES playground_user(id),
+    accepted_at        TIMESTAMPTZ,
+    departed_at        TIMESTAMPTZ,
+    departure_reason   TEXT,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT
+);
+CREATE UNIQUE INDEX group_membership_active_uidx
+    ON group_membership(group_id, user_id) WHERE departed_at IS NULL;
+CREATE INDEX group_membership_user_idx ON group_membership(user_id);
+
+-- 12. group_player
+CREATE TABLE group_player (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('group_player_seq'),
+    group_id           BIGINT NOT NULL REFERENCES casual_group(id) ON DELETE CASCADE,
+    user_id            BIGINT REFERENCES playground_user(id),
+    display_name       TEXT NOT NULL,
+    status             TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT
+);
+CREATE UNIQUE INDEX group_player_user_active_uidx
+    ON group_player(group_id, user_id) WHERE user_id IS NOT NULL AND status != 'REMOVED';
+CREATE INDEX group_player_group_idx ON group_player(group_id);
+
+-- 13. game_series
+CREATE TABLE game_series (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('game_series_seq'),
+    group_id           BIGINT NOT NULL REFERENCES casual_group(id) ON DELETE CASCADE,
+    name               TEXT,
+    rrule              TEXT NOT NULL,
+    dtstart            TIMESTAMPTZ NOT NULL,
+    duration_minutes   INT NOT NULL,
+    location_name      TEXT,
+    location_geo       geography(Point, 4326),
+    sport_type         TEXT NOT NULL,
+    skip_dates         DATE[] NOT NULL DEFAULT ARRAY[]::DATE[],
+    max_participants   INT,
+    status             TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    version            BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX game_series_group_idx ON game_series(group_id);
+CREATE INDEX game_series_status_idx ON game_series(status) WHERE status = 'ACTIVE';
+CREATE INDEX game_series_geo_idx ON game_series USING GIST(location_geo);
+
+-- 14. occurrence_rsvp
+CREATE TABLE occurrence_rsvp (
+    id                    BIGINT PRIMARY KEY DEFAULT nextval('occurrence_rsvp_seq'),
+    series_id             BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
+    local_occurrence_date DATE NOT NULL,
+    user_id               BIGINT NOT NULL REFERENCES playground_user(id),
+    status                TEXT NOT NULL,
+    source                TEXT NOT NULL,
+    guest_name            TEXT,
+    resolved_to_game_id   BIGINT REFERENCES game(id) ON DELETE SET NULL,
+    tombstoned_at         TIMESTAMPTZ,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX occurrence_rsvp_identity_uidx
+    ON occurrence_rsvp(series_id, local_occurrence_date, user_id);
+CREATE INDEX occurrence_rsvp_waitlist_idx
+    ON occurrence_rsvp(series_id, local_occurrence_date, created_at)
+    WHERE status = 'WAITLIST';
+CREATE INDEX occurrence_rsvp_user_upcoming_idx
+    ON occurrence_rsvp(user_id, local_occurrence_date)
+    WHERE tombstoned_at IS NULL;
+CREATE INDEX occurrence_rsvp_standing_derived_sweep_idx
+    ON occurrence_rsvp(series_id, user_id, local_occurrence_date)
+    WHERE source = 'STANDING_DERIVED' AND tombstoned_at IS NULL AND resolved_to_game_id IS NULL;
+
+-- 15. standing_rsvp
+CREATE TABLE standing_rsvp (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('standing_rsvp_seq'),
+    series_id          BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
+    user_id            BIGINT NOT NULL REFERENCES playground_user(id),
+    default_status     TEXT NOT NULL,
+    starts_from_date   DATE,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT
+);
+CREATE UNIQUE INDEX standing_rsvp_uidx ON standing_rsvp(series_id, user_id);
+
+-- 16. invitation
+CREATE TABLE invitation (
+    id                  BIGINT PRIMARY KEY DEFAULT nextval('invitation_seq'),
+    owner_type          TEXT NOT NULL,
+    owner_id            BIGINT NOT NULL,
+    email               TEXT,
+    invitee_user_id     BIGINT REFERENCES playground_user(id),
+    invited_by_id       BIGINT NOT NULL REFERENCES playground_user(id),
+    role                TEXT NOT NULL,
+    status              TEXT NOT NULL DEFAULT 'SENT',
+    token               VARCHAR(64) NOT NULL UNIQUE,
+    expires_at          TIMESTAMPTZ NOT NULL,
+    sent_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_event_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    accepted_by_user_id BIGINT REFERENCES playground_user(id),
+    created_date        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by          BIGINT,
+    last_modified_by    BIGINT,
+    CONSTRAINT invitation_recipient_exactly_one
+        CHECK ((email IS NOT NULL AND invitee_user_id IS NULL)
+            OR (email IS NULL AND invitee_user_id IS NOT NULL))
+);
+CREATE UNIQUE INDEX invitation_pending_email_uidx
+    ON invitation(owner_type, owner_id, email) WHERE status = 'SENT' AND email IS NOT NULL;
+CREATE UNIQUE INDEX invitation_pending_user_uidx
+    ON invitation(owner_type, owner_id, invitee_user_id) WHERE status = 'SENT' AND invitee_user_id IS NOT NULL;
+CREATE INDEX invitation_owner_idx ON invitation(owner_type, owner_id);
+CREATE INDEX invitation_expiry_sweep_idx ON invitation(expires_at) WHERE status = 'SENT';
+
+-- 17. invite_link
+CREATE TABLE invite_link (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('invite_link_seq'),
+    owner_type         TEXT NOT NULL,
+    owner_id           BIGINT NOT NULL,
+    created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
+    token              VARCHAR(64) NOT NULL UNIQUE,
+    role               TEXT NOT NULL DEFAULT 'MEMBER',
+    max_uses           INT,
+    uses_remaining     INT,
+    expires_at         TIMESTAMPTZ,
+    revoked_at         TIMESTAMPTZ,
+    revoked_by_id      BIGINT REFERENCES playground_user(id),
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    CONSTRAINT invite_link_uses_consistent
+        CHECK ((max_uses IS NULL AND uses_remaining IS NULL)
+            OR (max_uses IS NOT NULL AND uses_remaining IS NOT NULL AND uses_remaining >= 0))
+);
+CREATE INDEX invite_link_owner_idx ON invite_link(owner_type, owner_id);
+
+CREATE TABLE invite_link_redemption (
+    invite_link_id BIGINT NOT NULL REFERENCES invite_link(id) ON DELETE CASCADE,
+    user_id        BIGINT NOT NULL REFERENCES playground_user(id),
+    redeemed_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (invite_link_id, user_id)
+);
+
+-- 18. game_result (@MapsId — PK is game_id)
+CREATE TABLE game_result (
+    id                              BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
+    reported_by_id                  BIGINT NOT NULL REFERENCES playground_user(id),
+    reported_at                     TIMESTAMPTZ NOT NULL,
+    confirmed_by_id                 BIGINT REFERENCES playground_user(id),
+    confirmed_at                    TIMESTAMPTZ,
+    disputed_by_id                  BIGINT REFERENCES playground_user(id),
+    disputed_at                     TIMESTAMPTZ,
+    dispute_note                    TEXT,
+    forfeit_winner_team_instance_id BIGINT REFERENCES team_instance(id),
+    created_date                    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by                      BIGINT,
+    last_modified_by                BIGINT,
+    CONSTRAINT game_result_not_both_confirmed_and_disputed
+        CHECK (NOT (confirmed_at IS NOT NULL AND disputed_at IS NOT NULL))
+);
+CREATE INDEX game_result_confirmed_idx ON game_result(id) WHERE confirmed_at IS NOT NULL;
+
+-- 19. Quartz idempotency support tables (consumed in PR 12)
+CREATE TABLE game_reminder_sent (
+    game_id       BIGINT NOT NULL REFERENCES game(id) ON DELETE CASCADE,
+    reminder_type TEXT NOT NULL,
+    offset_hours  INT NOT NULL,
+    sent_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (game_id, reminder_type, offset_hours)
+);
+
+CREATE TABLE game_series_upcoming_sent (
+    series_id             BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
+    local_occurrence_date DATE NOT NULL,
+    sent_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (series_id, local_occurrence_date)
+);
+
+-- 20. Alterations to existing tables
+ALTER TABLE game ADD COLUMN league_id              BIGINT REFERENCES league(id)       ON DELETE SET NULL;
+ALTER TABLE game ADD COLUMN group_id               BIGINT REFERENCES casual_group(id) ON DELETE SET NULL;
+ALTER TABLE game ADD COLUMN season_id              BIGINT REFERENCES season(id)       ON DELETE SET NULL;
+ALTER TABLE game ADD COLUMN source_series_id       BIGINT REFERENCES game_series(id)  ON DELETE RESTRICT;
+ALTER TABLE game ADD COLUMN source_occurrence_date DATE;
+ALTER TABLE game ADD CONSTRAINT game_source_series_atomic
+    CHECK ((source_series_id IS NULL AND source_occurrence_date IS NULL)
+        OR (source_series_id IS NOT NULL AND source_occurrence_date IS NOT NULL));
+ALTER TABLE game ADD CONSTRAINT game_league_or_group_not_both
+    CHECK (NOT (league_id IS NOT NULL AND group_id IS NOT NULL));
+CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;
+CREATE INDEX game_group_idx ON game(group_id) WHERE group_id IS NOT NULL;
+CREATE UNIQUE INDEX game_series_occurrence_uidx
+    ON game(source_series_id, source_occurrence_date)
+    WHERE source_series_id IS NOT NULL;
+
+ALTER TABLE team_instance ADD COLUMN source_team_id BIGINT;  -- loose reference to league_team.id
+ALTER TABLE team_instance ADD COLUMN color          TEXT;
+
+ALTER TABLE location ADD COLUMN timezone TEXT;
+
+ALTER TABLE playground_user ADD COLUMN ical_token VARCHAR(64);
+CREATE UNIQUE INDEX playground_user_ical_token_uidx
+    ON playground_user(ical_token) WHERE ical_token IS NOT NULL;
+
+ALTER TABLE chat_room ADD COLUMN league_id BIGINT REFERENCES league(id)       ON DELETE CASCADE;
+ALTER TABLE chat_room ADD COLUMN group_id  BIGINT REFERENCES casual_group(id) ON DELETE CASCADE;
+ALTER TABLE chat_room ADD CONSTRAINT chat_room_owner_by_type CHECK (
+    (room_type = 'LEAGUE'       AND league_id IS NOT NULL AND group_id IS NULL) OR
+    (room_type = 'CASUAL_GROUP' AND group_id  IS NOT NULL AND league_id IS NULL) OR
+    (room_type NOT IN ('LEAGUE', 'CASUAL_GROUP') AND league_id IS NULL AND group_id IS NULL)
+);
+CREATE UNIQUE INDEX chat_room_league_uidx ON chat_room(league_id) WHERE league_id IS NOT NULL;
+CREATE UNIQUE INDEX chat_room_group_uidx  ON chat_room(group_id)  WHERE group_id  IS NOT NULL;

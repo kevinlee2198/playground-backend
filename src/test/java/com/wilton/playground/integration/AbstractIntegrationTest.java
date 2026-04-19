@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import org.awaitility.Awaitility;
 import org.hibernate.SessionFactory;
+import org.hibernate.StatelessSession;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.tester.AutoConfigureHttpGraphQlTester;
@@ -114,7 +115,42 @@ public abstract class AbstractIntegrationTest {
             }
         }
         activeWsTesters.clear();
-        entityManagerFactory.unwrap(SessionFactory.class).getSchemaManager().truncateMappedObjects();
+        // truncateMappedObjects() fails once non-JPA league tables reference JPA-mapped tables via FK.
+        // Use TRUNCATE ... CASCADE so FK-referencing tables are cleared together with mapped tables.
+        try (StatelessSession session =
+                entityManagerFactory.unwrap(SessionFactory.class).openStatelessSession()) {
+            session.doWork(conn -> {
+                conn.createStatement()
+                        .execute("TRUNCATE TABLE baseball_batting_stats, baseball_fielding_stats,"
+                                + " baseball_game_metadata, baseball_pitching_stats,"
+                                + " baseball_team_metadata, basketball_game_metadata,"
+                                + " basketball_individual_metadata, basketball_stats,"
+                                + " basketball_team_metadata, chat_message, chat_room,"
+                                + " chat_room_member, event_publication, follow, follow_request,"
+                                + " football_defensive_stats, football_game_metadata,"
+                                + " football_offensive_stats, football_special_teams_stats,"
+                                + " football_team_metadata, game, game_invitation, game_media,"
+                                + " game_member, guest_participant, individual_participant,"
+                                + " location, notification, pickleball_game_metadata,"
+                                + " pickleball_game_score, pickleball_individual_metadata,"
+                                + " pickleball_stats, pickleball_team_metadata, playground_user,"
+                                + " resource_metadata, team_instance, team_instance_guests,"
+                                + " team_instance_members, tennis_game_metadata,"
+                                + " tennis_individual_metadata, tennis_set_score, tennis_stats,"
+                                + " tennis_team_metadata, user_block, user_preferences,"
+                                + " user_preferred_sport, volleyball_game_metadata,"
+                                + " volleyball_set_score, volleyball_stats, volleyball_team_metadata"
+                                + " CASCADE");
+                String resetSeqs = "SELECT 'ALTER SEQUENCE ' || sequence_name || ' RESTART WITH 1'"
+                        + " FROM information_schema.sequences"
+                        + " WHERE sequence_schema = 'public'";
+                try (var rs = conn.createStatement().executeQuery(resetSeqs)) {
+                    while (rs.next()) {
+                        conn.createStatement().execute(rs.getString(1));
+                    }
+                }
+            });
+        }
     }
 
     /**
