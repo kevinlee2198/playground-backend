@@ -4,5 +4,5 @@ public enum InvitationStatus {
     SENT,
     ACCEPTED,
     REVOKED,
-    EXPIRED;
+    EXPIRED
 }

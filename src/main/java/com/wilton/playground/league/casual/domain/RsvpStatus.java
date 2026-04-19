@@ -4,5 +4,5 @@ public enum RsvpStatus {
     YES,
     NO,
     MAYBE,
-    WAITLIST;
+    WAITLIST
 }
