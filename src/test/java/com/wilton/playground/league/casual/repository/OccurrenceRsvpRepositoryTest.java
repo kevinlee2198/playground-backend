@@ -82,38 +82,34 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
             List<OccurrenceRsvp> locked =
                     occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateForUpdate(seriesId, OCCURRENCE_DATE);
 
-            assertThat(locked).extracting(OccurrenceRsvp::getId).containsExactly(live.getId());
+            assertThat(locked).extracting(OccurrenceRsvp::getId).containsExactlyInAnyOrder(live.getId());
         }
     }
 
     @Nested
-    class WaitlistOrdering {
+    class FindByStatusExcludingTombstoned {
 
         @Test
-        void findByStatusAndTombstonedIsNull_returnsFifoByCreatedAt() {
+        void returnsOnlyNonTombstonedRowsOfMatchingStatus() {
             entityManager
                     .createNativeQuery(
-                            "INSERT INTO occurrence_rsvp (series_id, local_occurrence_date, user_id, status, source, created_at, updated_at) "
-                                    + "VALUES (:seriesId, :date, :userA, 'WAITLIST', 'EXPLICIT', '2026-05-01T10:00:00Z', '2026-05-01T10:00:00Z'),"
-                                    + "       (:seriesId, :date, :userB, 'WAITLIST', 'EXPLICIT', '2026-05-01T10:00:05Z', '2026-05-01T10:00:05Z'),"
-                                    + "       (:seriesId, :date, :userC, 'WAITLIST', 'EXPLICIT', '2026-05-01T10:00:10Z', '2026-05-01T10:00:10Z')")
+                            "INSERT INTO occurrence_rsvp (series_id, local_occurrence_date, user_id, status, source, tombstoned_at, created_at, updated_at) "
+                                    + "VALUES (:seriesId, :date, :userA, 'WAITLIST', 'EXPLICIT', NULL, NOW(), NOW()),"
+                                    + "       (:seriesId, :date, :userB, 'WAITLIST', 'EXPLICIT', NULL, NOW(), NOW()),"
+                                    + "       (:seriesId, :date, :userC, 'WAITLIST', 'EXPLICIT', NOW(), NOW(), NOW())")
                     .setParameter("seriesId", seriesId)
                     .setParameter("date", OCCURRENCE_DATE)
                     .setParameter("userA", USER_A_ID)
                     .setParameter("userB", USER_B_ID)
                     .setParameter("userC", USER_C_ID)
                     .executeUpdate();
+            entityManager.clear();
 
-            List<OccurrenceRsvp> ordered = (List<OccurrenceRsvp>) entityManager
-                    .createNativeQuery(
-                            "SELECT * FROM occurrence_rsvp WHERE series_id = :seriesId AND local_occurrence_date = :date "
-                                    + "AND status = 'WAITLIST' AND tombstoned_at IS NULL ORDER BY created_at ASC",
-                            OccurrenceRsvp.class)
-                    .setParameter("seriesId", seriesId)
-                    .setParameter("date", OCCURRENCE_DATE)
-                    .getResultList();
+            List<OccurrenceRsvp> waitlist =
+                    occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
+                            seriesId, OCCURRENCE_DATE, RsvpStatus.WAITLIST);
 
-            assertThat(ordered).extracting(OccurrenceRsvp::getUserId).containsExactly(USER_A_ID, USER_B_ID, USER_C_ID);
+            assertThat(waitlist).extracting(OccurrenceRsvp::getUserId).containsExactlyInAnyOrder(USER_A_ID, USER_B_ID);
         }
     }
 

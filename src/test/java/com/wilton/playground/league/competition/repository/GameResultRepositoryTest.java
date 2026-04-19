@@ -42,27 +42,23 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
                     .getEntityManagerFactory()
                     .unwrap(org.hibernate.SessionFactory.class)
                     .getStatistics();
+            boolean statsWereEnabled = stats.isStatisticsEnabled();
             stats.setStatisticsEnabled(true);
             stats.clear();
+            try {
+                gameResultRepository.save(newResult(gameId));
+                entityManager.flush();
 
-            GameResult result = new GameResult();
-            result.setId(gameId);
-            result.setReportedById(REPORTER_ID);
-            result.setReportedAt(Instant.parse("2026-04-19T18:00:00Z"));
-
-            gameResultRepository.save(result);
-            entityManager.flush();
-
-            assertThat(stats.getEntityInsertCount()).isEqualTo(1);
-            assertThat(stats.getEntityLoadCount()).isZero();
+                assertThat(stats.getEntityInsertCount()).isEqualTo(1);
+                assertThat(stats.getEntityLoadCount()).isZero();
+            } finally {
+                stats.setStatisticsEnabled(statsWereEnabled);
+            }
         }
 
         @Test
         void isNewFlipsToFalseAfterPersist() {
-            GameResult result = new GameResult();
-            result.setId(gameId);
-            result.setReportedById(REPORTER_ID);
-            result.setReportedAt(Instant.parse("2026-04-19T18:00:00Z"));
+            GameResult result = newResult(gameId);
 
             assertThat(result.isNew()).isTrue();
 
@@ -74,11 +70,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void reloadedEntityHasIsNewFalse() {
-            GameResult result = new GameResult();
-            result.setId(gameId);
-            result.setReportedById(REPORTER_ID);
-            result.setReportedAt(Instant.parse("2026-04-19T18:00:00Z"));
-            gameResultRepository.save(result);
+            gameResultRepository.save(newResult(gameId));
             entityManager.flush();
             entityManager.clear();
 
@@ -93,11 +85,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void idEqualsGameId() {
-            GameResult result = new GameResult();
-            result.setId(gameId);
-            result.setReportedById(REPORTER_ID);
-            result.setReportedAt(Instant.parse("2026-04-19T18:00:00Z"));
-            gameResultRepository.save(result);
+            GameResult result = gameResultRepository.save(newResult(gameId));
             entityManager.flush();
 
             assertThat(result.getId()).isEqualTo(gameId);
@@ -105,11 +93,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void deletingGameCascadesToGameResult() {
-            GameResult result = new GameResult();
-            result.setId(gameId);
-            result.setReportedById(REPORTER_ID);
-            result.setReportedAt(Instant.parse("2026-04-19T18:00:00Z"));
-            gameResultRepository.save(result);
+            gameResultRepository.save(newResult(gameId));
             entityManager.flush();
             entityManager.clear();
 
@@ -131,9 +115,9 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             Long thirdGameId = insertGame();
             entityManager.flush();
 
-            saveResult(gameId);
-            saveResult(otherGameId);
-            saveResult(thirdGameId);
+            gameResultRepository.save(newResult(gameId));
+            gameResultRepository.save(newResult(otherGameId));
+            gameResultRepository.save(newResult(thirdGameId));
             entityManager.flush();
             entityManager.clear();
 
@@ -143,12 +127,12 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
-    private void saveResult(Long id) {
+    private GameResult newResult(Long id) {
         GameResult result = new GameResult();
         result.setId(id);
         result.setReportedById(REPORTER_ID);
         result.setReportedAt(Instant.parse("2026-04-19T18:00:00Z"));
-        gameResultRepository.save(result);
+        return result;
     }
 
     private void insertUser(Long id) {

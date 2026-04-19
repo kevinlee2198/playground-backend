@@ -170,19 +170,8 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
     private Long seedGameSeriesWithoutGroup() {
         Long creatorId = 60L;
         insertUser(creatorId, "core-creator");
-        Long chatRoomId = ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO chat_room (name, room_type) VALUES ('core-test', 'GROUP') RETURNING id")
-                        .getSingleResult())
-                .longValue();
-        Long groupId = ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO casual_group (slug, name, timezone, chat_room_id, created_by_id) "
-                                        + "VALUES ('core-grp', 'Core Test', 'America/Los_Angeles', :chatRoomId, :creatorId) RETURNING id")
-                        .setParameter("chatRoomId", chatRoomId)
-                        .setParameter("creatorId", creatorId)
-                        .getSingleResult())
-                .longValue();
+        Long chatRoomId = insertChatRoom("core-test");
+        Long groupId = insertCasualGroup("core-grp", chatRoomId, creatorId);
         return ((Number) entityManager
                         .createNativeQuery(
                                 "INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes, sport_type) "
@@ -201,11 +190,7 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
                         .setParameter("creatorId", creatorId)
                         .getSingleResult())
                 .longValue();
-        Long chatRoomId = ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO chat_room (name, room_type) VALUES ('core-lg-chat', 'GROUP') RETURNING id")
-                        .getSingleResult())
-                .longValue();
+        Long chatRoomId = insertChatRoom("core-lg-chat");
         return ((Number) entityManager
                         .createNativeQuery(
                                 "INSERT INTO league (organization_id, slug, name, sport_type, timezone, chat_room_id, created_by_id) "
@@ -220,15 +205,25 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
     private Long seedCasualGroup() {
         Long creatorId = 62L;
         insertUser(creatorId, "core-grp-creator");
-        Long chatRoomId = ((Number) entityManager
+        Long chatRoomId = insertChatRoom("core-grp2-chat");
+        return insertCasualGroup("core-grp2", chatRoomId, creatorId);
+    }
+
+    private Long insertChatRoom(String name) {
+        return ((Number) entityManager
                         .createNativeQuery(
-                                "INSERT INTO chat_room (name, room_type) VALUES ('core-grp2-chat', 'GROUP') RETURNING id")
+                                "INSERT INTO chat_room (name, room_type) VALUES (:name, 'GROUP') RETURNING id")
+                        .setParameter("name", name)
                         .getSingleResult())
                 .longValue();
+    }
+
+    private Long insertCasualGroup(String slug, Long chatRoomId, Long creatorId) {
         return ((Number) entityManager
                         .createNativeQuery(
                                 "INSERT INTO casual_group (slug, name, timezone, chat_room_id, created_by_id) "
-                                        + "VALUES ('core-grp2', 'Grp2', 'America/Los_Angeles', :chatRoomId, :creatorId) RETURNING id")
+                                        + "VALUES (:slug, 'Core Test', 'America/Los_Angeles', :chatRoomId, :creatorId) RETURNING id")
+                        .setParameter("slug", slug)
                         .setParameter("chatRoomId", chatRoomId)
                         .setParameter("creatorId", creatorId)
                         .getSingleResult())
