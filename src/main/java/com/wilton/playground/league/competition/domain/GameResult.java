@@ -9,6 +9,11 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.Optional;
 
+/**
+ * Shares its primary key with {@code core.Game} (FK constraint in the DB). To keep a clean
+ * Spring Modulith boundary we do not model a JPA association to {@code Game}, so services must
+ * set {@code id = game.getId()} explicitly before {@code save()}.
+ */
 @Entity
 @Table(name = "game_result")
 public class GameResult extends AbstractAuditingEntity<Long> {
