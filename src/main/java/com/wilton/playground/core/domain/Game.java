@@ -22,7 +22,9 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -71,6 +73,21 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "stat_entry_mode")
     @Enumerated(value = EnumType.STRING)
     private StatEntryMode statEntryMode = StatEntryMode.OPEN;
+
+    @Column(name = "league_id")
+    private Long leagueId;
+
+    @Column(name = "group_id")
+    private Long groupId;
+
+    @Column(name = "season_id")
+    private Long seasonId;
+
+    @Column(name = "source_series_id")
+    private Long sourceSeriesId;
+
+    @Column(name = "source_occurrence_date")
+    private LocalDate sourceOccurrenceDate;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "location_id")
@@ -208,6 +225,46 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setStatEntryMode(StatEntryMode statEntryMode) {
         this.statEntryMode = statEntryMode;
+    }
+
+    public Optional<Long> getLeagueId() {
+        return Optional.ofNullable(leagueId);
+    }
+
+    public void setLeagueId(Long leagueId) {
+        this.leagueId = leagueId;
+    }
+
+    public Optional<Long> getGroupId() {
+        return Optional.ofNullable(groupId);
+    }
+
+    public void setGroupId(Long groupId) {
+        this.groupId = groupId;
+    }
+
+    public Optional<Long> getSeasonId() {
+        return Optional.ofNullable(seasonId);
+    }
+
+    public void setSeasonId(Long seasonId) {
+        this.seasonId = seasonId;
+    }
+
+    public Optional<Long> getSourceSeriesId() {
+        return Optional.ofNullable(sourceSeriesId);
+    }
+
+    public void setSourceSeriesId(Long sourceSeriesId) {
+        this.sourceSeriesId = sourceSeriesId;
+    }
+
+    public Optional<LocalDate> getSourceOccurrenceDate() {
+        return Optional.ofNullable(sourceOccurrenceDate);
+    }
+
+    public void setSourceOccurrenceDate(LocalDate sourceOccurrenceDate) {
+        this.sourceOccurrenceDate = sourceOccurrenceDate;
     }
 
     public Set<GameMember> getGameMembers() {

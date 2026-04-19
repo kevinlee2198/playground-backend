@@ -46,6 +46,12 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
     @Column(name = "description")
     private String description;
 
+    @Column(name = "source_team_id")
+    private Long sourceTeamId;
+
+    @Column(name = "color")
+    private String color;
+
     @ManyToMany
     @JoinTable(
             name = "team_instance_members",
@@ -90,6 +96,22 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public Optional<Long> getSourceTeamId() {
+        return Optional.ofNullable(sourceTeamId);
+    }
+
+    public void setSourceTeamId(Long sourceTeamId) {
+        this.sourceTeamId = sourceTeamId;
+    }
+
+    public Optional<String> getColor() {
+        return Optional.ofNullable(color);
+    }
+
+    public void setColor(String color) {
+        this.color = color;
     }
 
     public Set<PlaygroundUser> getRoster() {

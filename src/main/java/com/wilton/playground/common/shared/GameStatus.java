@@ -38,6 +38,12 @@ public enum GameStatus {
                 default -> throw new InvalidGameStatusTransitionException(this);
             };
         }
+    },
+    FORFEITED {
+        @Override
+        public GameStatus next(GameLifecycleEvent event) {
+            throw new InvalidGameStatusTransitionException(this);
+        }
     };
 
     public abstract GameStatus next(GameLifecycleEvent event);
