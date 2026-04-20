@@ -1,0 +1,430 @@
+package com.wilton.playground.league.shared.service.impl;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.casual.domain.GroupRole;
+import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
+import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
+import com.wilton.playground.league.exception.InvitationExpiredException;
+import com.wilton.playground.league.exception.InvitationNotFoundException;
+import com.wilton.playground.league.shared.api.GroupMembershipFacade;
+import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
+import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
+import com.wilton.playground.league.shared.domain.Invitation;
+import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.repository.InvitationRepository;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.service.InvitationService;
+import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
+import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
+import com.wilton.playground.league.shared.service.dto.InvitePreview;
+import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
+import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class InvitationServiceImpl implements InvitationService {
+
+    private static final Logger log = LoggerFactory.getLogger(InvitationServiceImpl.class);
+
+    /** Cerbos resource kind — mirrors {@code cerbos/policies/invitation.yaml}. */
+    static final String INVITATION_RESOURCE_KIND = "invitation";
+
+    /** Per requirements §3.16 / schema: max 200 recipients per sendInvitations call. */
+    static final int MAX_BATCH_RECIPIENTS = 200;
+
+    /** Design §4: 7-day invitation TTL. */
+    static final Duration INVITATION_TTL = Duration.ofDays(7);
+
+    /**
+     * 32 random bytes base64-url encoded without padding → 43 chars. Fits the VARCHAR(64) token
+     * column and is large enough to be infeasible to brute-force.
+     */
+    private static final int TOKEN_BYTES = 32;
+
+    private final InvitationRepository invitationRepository;
+    private final InviteLinkRepository inviteLinkRepository;
+    private final LeagueRateLimiter rateLimiter;
+    private final LeagueMembershipFacade leagueMembershipFacade;
+    private final GroupMembershipFacade groupMembershipFacade;
+    private final LeaguePlayerFacade leaguePlayerFacade;
+    private final LeaguePermissionContext permissionContext;
+    private final SecureRandom secureRandom;
+
+    @Autowired
+    public InvitationServiceImpl(
+            InvitationRepository invitationRepository,
+            InviteLinkRepository inviteLinkRepository,
+            LeagueRateLimiter rateLimiter,
+            LeagueMembershipFacade leagueMembershipFacade,
+            GroupMembershipFacade groupMembershipFacade,
+            LeaguePlayerFacade leaguePlayerFacade,
+            LeaguePermissionContext permissionContext) {
+        this.invitationRepository = invitationRepository;
+        this.inviteLinkRepository = inviteLinkRepository;
+        this.rateLimiter = rateLimiter;
+        this.leagueMembershipFacade = leagueMembershipFacade;
+        this.groupMembershipFacade = groupMembershipFacade;
+        this.leaguePlayerFacade = leaguePlayerFacade;
+        this.permissionContext = permissionContext;
+        this.secureRandom = new SecureRandom();
+    }
+
+    @Override
+    @Transactional
+    public SendInvitationsResult sendInvitations(SendInvitationsRequest request, PlaygroundPrincipal principal) {
+        // Cerbos: only owner admins (derived roles league_admin / group_admin) may send.
+        permissionContext.assertAllowed(
+                principal,
+                ownerResource(request.ownerType(), request.ownerId(), null, Map.of()),
+                PlaygroundResourceAction.SEND);
+
+        List<InvitationRecipient> recipients = request.recipients();
+        if (recipients == null || recipients.isEmpty()) {
+            return new SendInvitationsResult(List.of(), List.of());
+        }
+        if (recipients.size() > MAX_BATCH_RECIPIENTS) {
+            throw new InvitationBatchCapExceededException(recipients.size(), MAX_BATCH_RECIPIENTS);
+        }
+
+        // Dedupe within batch: preserve first-occurrence order, collapse repeats by (user|email).
+        Map<String, InvitationRecipient> uniqueByKey = new LinkedHashMap<>();
+        List<String> skippedDuplicateKeys = new ArrayList<>();
+        for (InvitationRecipient recipient : recipients) {
+            InvitationRecipient normalized = normalize(recipient);
+            String key = normalized.dedupeKey();
+            if (uniqueByKey.containsKey(key)) {
+                skippedDuplicateKeys.add(key);
+            } else {
+                uniqueByKey.put(key, normalized);
+            }
+        }
+
+        // Single rate-limit consumption for the whole batch (tokens = unique recipient count).
+        rateLimiter.tryConsumeOrThrow(
+                "sendInvitations:" + principal.id() + ":" + request.ownerId(), uniqueByKey.size());
+
+        MembershipRole role = request.role() != null ? request.role() : MembershipRole.MEMBER;
+        Instant now = Instant.now();
+        Instant expiresAt = now.plus(INVITATION_TTL);
+
+        List<Invitation> persisted = new ArrayList<>();
+        for (InvitationRecipient recipient : uniqueByKey.values()) {
+            // Auto-revoke any prior SENT invitation for the same (owner, recipient) per §4.14.
+            Optional<Invitation> priorOpt = findPriorSent(request.ownerType(), request.ownerId(), recipient);
+            priorOpt.ifPresent(prior -> {
+                prior.setStatus(InvitationStatus.REVOKED);
+                prior.setLastEventAt(now);
+                invitationRepository.save(prior);
+            });
+
+            Invitation invitation = new Invitation();
+            invitation.setOwnerType(request.ownerType());
+            invitation.setOwnerId(request.ownerId());
+            invitation.setInviteeUserId(recipient.userId());
+            invitation.setEmail(recipient.email());
+            invitation.setInvitedById(principal.id());
+            invitation.setRole(role);
+            invitation.setStatus(InvitationStatus.SENT);
+            invitation.setToken(generateToken());
+            invitation.setExpiresAt(expiresAt);
+            invitation.setSentAt(now);
+            invitation.setLastEventAt(now);
+
+            persisted.add(invitationRepository.save(invitation));
+        }
+
+        log.debug(
+                "Sent {} invitations for owner {}:{} (skipped {} duplicates)",
+                persisted.size(),
+                request.ownerType(),
+                request.ownerId(),
+                skippedDuplicateKeys.size());
+        return new SendInvitationsResult(persisted, skippedDuplicateKeys);
+    }
+
+    @Override
+    @Transactional
+    public Invitation resendInvitation(Long invitationId, PlaygroundPrincipal principal) {
+        Invitation invitation = requireInvitationById(invitationId);
+        requireSentAndUnexpired(invitation);
+        // Cerbos: resend reuses the `send` action — only owner admins may resend.
+        permissionContext.assertAllowed(principal, invitationResource(invitation), PlaygroundResourceAction.SEND);
+
+        rateLimiter.tryConsumeOrThrow("resendInvitation:" + invitationId, 1);
+
+        Instant now = Instant.now();
+        invitation.setExpiresAt(now.plus(INVITATION_TTL));
+        invitation.setLastEventAt(now);
+        // No token rotation — per requirements §4.11.
+        return invitationRepository.save(invitation);
+    }
+
+    @Override
+    @Transactional
+    public Invitation revokeInvitation(Long invitationId, PlaygroundPrincipal principal) {
+        Invitation invitation = requireInvitationById(invitationId);
+        if (invitation.getStatus() != InvitationStatus.SENT) {
+            throw new InvitationAlreadyRespondedException(invitationId, invitation.getStatus());
+        }
+        permissionContext.assertAllowed(principal, invitationResource(invitation), PlaygroundResourceAction.REVOKE);
+
+        Instant now = Instant.now();
+        invitation.setStatus(InvitationStatus.REVOKED);
+        invitation.setLastEventAt(now);
+        return invitationRepository.save(invitation);
+    }
+
+    @Override
+    @Transactional
+    public Invitation acceptInvitation(AcceptInvitationRequest request, PlaygroundPrincipal principal) {
+        Invitation invitation = resolveInvitation(request);
+        // Check lifecycle first so the caller gets the precise `InvitationExpiredError` /
+        // `InvitationAlreadyRespondedError` rather than a generic FORBIDDEN when the invitation is
+        // simply stale. Cerbos still gates the authorization on the invitee / token path below.
+        requireSentAndUnexpired(invitation);
+
+        boolean tokenMatches = request.hasToken() && request.token().equals(invitation.getToken());
+        permissionContext.assertAllowed(
+                principal, invitationResourceForAccept(invitation, tokenMatches), PlaygroundResourceAction.ACCEPT);
+
+        // Delegate membership + player creation to the owner-specific facade. In PR 4 these are
+        // no-op defaults; PR 5 / PR 8 provide real impls.
+        if (invitation.getOwnerType() == OwnerType.LEAGUE) {
+            leagueMembershipFacade.createOrReactivate(
+                    invitation.getOwnerId(),
+                    principal.id(),
+                    toLeagueRole(invitation.getRole()),
+                    invitation.getInvitedById());
+            leaguePlayerFacade.createOrReactivate(invitation.getOwnerId(), principal.id(), null);
+        } else {
+            groupMembershipFacade.createOrReactivate(
+                    invitation.getOwnerId(),
+                    principal.id(),
+                    toGroupRole(invitation.getRole()),
+                    invitation.getInvitedById());
+        }
+
+        Instant now = Instant.now();
+        invitation.setStatus(InvitationStatus.ACCEPTED);
+        invitation.setAcceptedByUserId(principal.id());
+        invitation.setLastEventAt(now);
+        return invitationRepository.save(invitation);
+    }
+
+    @Override
+    @Transactional
+    public Invitation declineInvitation(Long invitationId, PlaygroundPrincipal principal) {
+        Invitation invitation = requireInvitationById(invitationId);
+        requireSentAndUnexpired(invitation);
+        // Decline is scoped identically to accept (invitee-only) — reuse the `accept` action.
+        permissionContext.assertAllowed(
+                principal, invitationResourceForAccept(invitation, false), PlaygroundResourceAction.ACCEPT);
+
+        Instant now = Instant.now();
+        invitation.setStatus(InvitationStatus.DECLINED);
+        invitation.setLastEventAt(now);
+        return invitationRepository.save(invitation);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<InvitePreview> resolveInvite(String token) {
+        if (token == null || token.isBlank()) {
+            return Optional.empty();
+        }
+
+        // Invitation token lookup first.
+        Optional<Invitation> invitation = invitationRepository.findByTokenAndStatus(token, InvitationStatus.SENT);
+        if (invitation.isPresent()) {
+            Invitation inv = invitation.get();
+            if (inv.getExpiresAt() != null && inv.getExpiresAt().isBefore(Instant.now())) {
+                return Optional.empty();
+            }
+            // ownerName / sport / memberCount / displayAdminUserIds are populated by League/Group
+            // services in PR 5 / PR 8; PR 4 returns a structural skeleton with the known fields.
+            return Optional.of(new InvitePreview(
+                    /* ownerName */ "",
+                    inv.getOwnerType(),
+                    inv.getOwnerId(),
+                    /* sport */ null,
+                    /* memberCount */ 0,
+                    inv.getInvitedById(),
+                    /* displayAdminUserIds */ Collections.emptyList(),
+                    inv.getStatus(),
+                    inv.getExpiresAt(),
+                    /* usesRemaining */ null));
+        }
+
+        // Fall back to invite-link token lookup.
+        return inviteLinkRepository.findByToken(token).flatMap(link -> {
+            if (link.getRevokedAt() != null) {
+                return Optional.empty();
+            }
+            if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
+                return Optional.empty();
+            }
+            InvitationStatus synthesized;
+            if (link.getUsesRemaining() != null && link.getUsesRemaining() <= 0) {
+                synthesized = InvitationStatus.EXPIRED;
+            } else {
+                synthesized = InvitationStatus.SENT;
+            }
+            return Optional.of(new InvitePreview(
+                    /* ownerName */ "",
+                    link.getOwnerType(),
+                    link.getOwnerId(),
+                    /* sport */ null,
+                    /* memberCount */ 0,
+                    link.getCreatedById(),
+                    /* displayAdminUserIds */ Collections.emptyList(),
+                    synthesized,
+                    link.getExpiresAt(),
+                    link.getUsesRemaining()));
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private Invitation resolveInvitation(AcceptInvitationRequest request) {
+        if (request.hasToken()) {
+            return invitationRepository
+                    .findByTokenAndStatus(request.token(), InvitationStatus.SENT)
+                    .orElseThrow(() -> new InvitationNotFoundException("Invitation not found for token"));
+        }
+        return requireInvitationById(request.invitationId());
+    }
+
+    private Invitation requireInvitationById(Long invitationId) {
+        if (invitationId == null) {
+            throw new InvitationNotFoundException("Invitation id is required");
+        }
+        return invitationRepository
+                .findById(invitationId)
+                .orElseThrow(() -> new InvitationNotFoundException(invitationId));
+    }
+
+    private void requireSentAndUnexpired(Invitation invitation) {
+        if (invitation.getStatus() != InvitationStatus.SENT) {
+            throw new InvitationAlreadyRespondedException(invitation.getId(), invitation.getStatus());
+        }
+        if (invitation.getExpiresAt() != null && invitation.getExpiresAt().isBefore(Instant.now())) {
+            throw new InvitationExpiredException(invitation.getId());
+        }
+    }
+
+    private Optional<Invitation> findPriorSent(OwnerType ownerType, Long ownerId, InvitationRecipient recipient) {
+        if (recipient.userId() != null) {
+            return invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
+                    ownerType, ownerId, recipient.userId(), InvitationStatus.SENT);
+        }
+        return invitationRepository.findByOwnerTypeAndOwnerIdAndEmailAndStatus(
+                ownerType, ownerId, recipient.email(), InvitationStatus.SENT);
+    }
+
+    private InvitationRecipient normalize(InvitationRecipient recipient) {
+        if (recipient.email() != null) {
+            return new InvitationRecipient(null, recipient.email().trim().toLowerCase(Locale.ROOT));
+        }
+        return recipient;
+    }
+
+    private String generateToken() {
+        byte[] bytes = new byte[TOKEN_BYTES];
+        secureRandom.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private LeagueRole toLeagueRole(MembershipRole role) {
+        return role == MembershipRole.ADMIN ? LeagueRole.ADMIN : LeagueRole.MEMBER;
+    }
+
+    private GroupRole toGroupRole(MembershipRole role) {
+        return role == MembershipRole.ADMIN ? GroupRole.ADMIN : GroupRole.MEMBER;
+    }
+
+    // ---------------- Cerbos resource builders ----------------
+
+    /**
+     * Resource representing the owning aggregate (League/Group) for the pre-create {@code send}
+     * check. The resource id is omitted because no invitation row exists yet.
+     */
+    private PermissionResource ownerResource(
+            OwnerType ownerType, Long ownerId, Long resourceId, Map<String, PermissionAttribute> extra) {
+        Map<String, PermissionAttribute> attrs = new HashMap<>(permissionContext.ownerAttributes(ownerType, ownerId));
+        attrs.putAll(extra);
+        PermissionResource.Builder builder =
+                PermissionResource.builder().kind(INVITATION_RESOURCE_KIND).attributes(attrs);
+        if (resourceId != null) {
+            builder.id(resourceId.toString());
+        }
+        return builder.build();
+    }
+
+    /**
+     * Resource for admin-scoped actions on an existing invitation (revoke, resend). Populates the
+     * owner attributes plus invitation id / status / inviteeUserId / isExpired.
+     */
+    private PermissionResource invitationResource(Invitation invitation) {
+        Map<String, PermissionAttribute> extra = new HashMap<>();
+        extra.put(
+                "status", PermissionAttribute.stringValue(invitation.getStatus().name()));
+        extra.put("isExpired", PermissionAttribute.boolValue(isExpired(invitation)));
+        if (invitation.getInviteeUserId() != null) {
+            extra.put(
+                    "inviteeUserId",
+                    PermissionAttribute.stringValue(
+                            invitation.getInviteeUserId().toString()));
+        }
+        return ownerResource(invitation.getOwnerType(), invitation.getOwnerId(), invitation.getId(), extra);
+    }
+
+    /**
+     * Resource for the {@code accept} action. Adds a {@code tokenMatches} attribute — true only
+     * when the caller supplied a token that matches the stored one. The Cerbos policy grants any
+     * authenticated user access when {@code tokenMatches == true}.
+     */
+    private PermissionResource invitationResourceForAccept(Invitation invitation, boolean tokenMatches) {
+        Map<String, PermissionAttribute> extra = new HashMap<>();
+        extra.put(
+                "status", PermissionAttribute.stringValue(invitation.getStatus().name()));
+        extra.put("isExpired", PermissionAttribute.boolValue(isExpired(invitation)));
+        extra.put("tokenMatches", PermissionAttribute.boolValue(tokenMatches));
+        if (invitation.getInviteeUserId() != null) {
+            extra.put(
+                    "inviteeUserId",
+                    PermissionAttribute.stringValue(
+                            invitation.getInviteeUserId().toString()));
+        }
+        return ownerResource(invitation.getOwnerType(), invitation.getOwnerId(), invitation.getId(), extra);
+    }
+
+    private static boolean isExpired(Invitation invitation) {
+        return invitation.getExpiresAt() != null && invitation.getExpiresAt().isBefore(Instant.now());
+    }
+}

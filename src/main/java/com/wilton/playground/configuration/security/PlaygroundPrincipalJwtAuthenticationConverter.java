@@ -6,6 +6,7 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.converter.Converter;
@@ -49,7 +50,8 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
                 playgroundUser.getLastName(),
                 playgroundUser.getDisplayName(),
                 authorities,
-                playgroundUser.getLocale());
+                playgroundUser.getLocale(),
+                new ConcurrentHashMap<>());
 
         // Create Authentication with the User as the principal
         return new JwtAuthenticationToken(

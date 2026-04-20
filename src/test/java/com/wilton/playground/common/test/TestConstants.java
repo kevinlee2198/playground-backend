@@ -10,6 +10,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 /**
@@ -83,7 +84,8 @@ public final class TestConstants {
                 "User",
                 "Test User " + userId,
                 Set.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Locale.US);
+                Locale.US,
+                new ConcurrentHashMap<>());
     }
 
     public static PlaygroundPrincipal principal1() {

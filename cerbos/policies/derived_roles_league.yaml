@@ -1,0 +1,87 @@
+---
+apiVersion: api.cerbos.dev/v1
+derivedRoles:
+  name: league_roles
+  definitions:
+    # Org admin: principal's orgAdminIds contains the resource's organizationId.
+    # For Invitation / InviteLink with ownerType=LEAGUE, the service is expected to
+    # populate R.attr.organizationId by looking up League.organizationId. For
+    # ownerType=GROUP (or for resources that have no org), organizationId may be null;
+    # the `has(...)` guard keeps the expression safe in that case.
+    - name: org_admin
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.organizationId)
+            && request.resource.attr.organizationId != null
+            && request.resource.attr.organizationId in request.principal.attr.orgAdminIds
+
+    # League admin: principal is ADMIN on R.attr.leagueId OR is an admin of the owning org.
+    # leagueRoles is a Map<String, String> (Long league IDs are stringified by the
+    # PrincipalAttributeContributor because Cerbos / JSON / proto maps only allow
+    # string keys). The resource leagueId is likewise coerced via string(...).
+    - name: league_admin
+      parentRoles: ["user"]
+      condition:
+        match:
+          any:
+            of:
+              - expr: |
+                  has(request.resource.attr.leagueId)
+                  && request.resource.attr.leagueId != null
+                  && string(request.resource.attr.leagueId) in request.principal.attr.leagueRoles
+                  && request.principal.attr.leagueRoles[string(request.resource.attr.leagueId)] == "ADMIN"
+              - expr: |
+                  has(request.resource.attr.organizationId)
+                  && request.resource.attr.organizationId != null
+                  && request.resource.attr.organizationId in request.principal.attr.orgAdminIds
+
+    # League member: principal has any role on R.attr.leagueId OR is an admin of the owning org.
+    - name: league_member
+      parentRoles: ["user"]
+      condition:
+        match:
+          any:
+            of:
+              - expr: |
+                  has(request.resource.attr.leagueId)
+                  && request.resource.attr.leagueId != null
+                  && string(request.resource.attr.leagueId) in request.principal.attr.leagueRoles
+              - expr: |
+                  has(request.resource.attr.organizationId)
+                  && request.resource.attr.organizationId != null
+                  && request.resource.attr.organizationId in request.principal.attr.orgAdminIds
+
+    # Group admin: principal is ADMIN on R.attr.groupId. Groups have no parent org.
+    - name: group_admin
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.groupId)
+            && request.resource.attr.groupId != null
+            && string(request.resource.attr.groupId) in request.principal.attr.groupRoles
+            && request.principal.attr.groupRoles[string(request.resource.attr.groupId)] == "ADMIN"
+
+    # Group member: principal has any role on R.attr.groupId.
+    - name: group_member
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.groupId)
+            && request.resource.attr.groupId != null
+            && string(request.resource.attr.groupId) in request.principal.attr.groupRoles
+
+    # Team captain for a game: principal captains at least one of the teams in the game.
+    # Consumed by game_result.yaml (PR 7). Resource must provide teamIds: [Long].
+    - name: team_captain_for_game
+      parentRoles: ["user"]
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.teamIds)
+            && request.resource.attr.teamIds.exists(
+                 t, t in request.principal.attr.captainOfLeagueTeamIds
+               )

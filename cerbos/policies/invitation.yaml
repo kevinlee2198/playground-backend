@@ -1,0 +1,94 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - league_roles
+  resource: "invitation"
+  rules:
+    # System role can do everything (maintenance, background jobs).
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # The invitee (recipient) can read their own invitation.
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.inviteeUserId)
+            && request.resource.attr.inviteeUserId != null
+            && request.resource.attr.inviteeUserId == request.principal.id
+
+    # Owner admins (League admin OR Group admin) can read any invitation for the owner.
+    # The service populates R.attr.leagueId / groupId / organizationId based on the
+    # invitation's ownerType so the appropriate derived role matches.
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin
+        - group_admin
+
+    # Only owner admins can send invitations.
+    - actions:
+        - send
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin
+        - group_admin
+
+    # Only owner admins can revoke, and only when the invitation has not yet been accepted.
+    # Status transitions (SENT -> ACCEPTED / DECLINED / REVOKED / EXPIRED) are fully
+    # enforced by the service; this rule hardens the ACCEPTED case at the policy layer.
+    - actions:
+        - revoke
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin
+        - group_admin
+      condition:
+        match:
+          expr: request.resource.attr.status != "ACCEPTED"
+
+    # Accept: the invitee can accept their own SENT, non-expired invitation.
+    - actions:
+        - accept
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          all:
+            of:
+              - expr: |
+                  has(request.resource.attr.inviteeUserId)
+                  && request.resource.attr.inviteeUserId != null
+                  && request.resource.attr.inviteeUserId == request.principal.id
+              - expr: request.resource.attr.status == "SENT"
+              - expr: request.resource.attr.isExpired == false
+
+    # Accept (token-gated bypass): any authenticated user whose supplied token matches
+    # the invitation's token hash and where the invitation is still SENT and not expired.
+    # The service populates R.attr.tokenMatches = true ONLY after validating the token
+    # against the stored hash; if no token is supplied, tokenMatches is false/absent.
+    - actions:
+        - accept
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          all:
+            of:
+              - expr: |
+                  has(request.resource.attr.tokenMatches)
+                  && request.resource.attr.tokenMatches == true
+              - expr: request.resource.attr.status == "SENT"
+              - expr: request.resource.attr.isExpired == false

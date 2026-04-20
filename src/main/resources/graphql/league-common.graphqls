@@ -1,0 +1,75 @@
+# ============================================================================
+# Shared types for the leagues module. Imported implicitly by every league
+# schema file (league/*, group/*, invite/*). These types are league-scoped:
+# they only apply to League and Group membership, not to game-level
+# invitations or other unrelated domains.
+#
+# Custom scalars used by this module (e.g. Date for LocalDate-typed
+# boundaries such as joinedDate or skipDates) are declared in the root
+# schema.graphqls and registered in configuration/graphql/. This file does
+# not redeclare them.
+# ============================================================================
+
+"""
+Membership role within a League or Group.
+
+- `ADMIN`: can manage the aggregate — invite/remove members, schedule games,
+  archive the aggregate, edit settings.
+- `MEMBER`: standard participant — can view, RSVP, chat, be rostered.
+
+Org-level admin rights are expressed separately (Org Admins implicitly hold
+League Admin on every League under the Org; enforced via Cerbos derived
+roles, not via this enum).
+"""
+enum MembershipRole {
+  ADMIN
+  MEMBER
+}
+
+"""
+Why a member's `departedAt` was set. Present only on departed membership
+rows; null on active memberships.
+
+- `LEFT`: the member voluntarily left the aggregate.
+- `REMOVED`: an Admin removed the member from the aggregate.
+"""
+enum DepartureReason {
+  LEFT
+  REMOVED
+}
+
+"""
+Discriminator for the owning aggregate of an `Invitation` or `InviteLink`.
+
+- `LEAGUE`: the invite grants membership in a `League`. On accept, a
+  `LeaguePlayer` row is auto-created in addition to the `LeagueMembership`.
+- `GROUP`: the invite grants membership in a `Group`. On accept, only
+  `GroupMembership` is created — Groups do not auto-create `GroupPlayer`
+  rows (placeholders are opt-in).
+
+Each `Invitation` / `InviteLink` row carries this discriminator plus a
+polymorphic `ownerId`. App-layer referential integrity.
+"""
+enum OwnerType {
+  LEAGUE
+  GROUP
+}
+
+"""
+Sort options for league/group game connections.
+
+- `SCHEDULED_AT_ASC`: earliest start time first. Default for forward-looking
+  views (upcoming games, current-season schedules).
+- `SCHEDULED_AT_DESC`: latest start time first. For history / past-games
+  views.
+- `CREATED_AT_DESC`: most-recently-scheduled first. For admin activity
+  feeds where order-of-entry matters more than kickoff time.
+
+Secondary ordering (for tie-breaking on identical timestamps) is by `id`
+in the same direction as the primary field.
+"""
+enum GameSort {
+  SCHEDULED_AT_ASC
+  SCHEDULED_AT_DESC
+  CREATED_AT_DESC
+}

@@ -1,0 +1,502 @@
+package com.wilton.playground.league.shared.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
+import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
+import com.wilton.playground.league.exception.InvitationExpiredException;
+import com.wilton.playground.league.exception.InvitationNotFoundException;
+import com.wilton.playground.league.exception.RateLimitException;
+import com.wilton.playground.league.shared.api.GroupMembershipFacade;
+import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
+import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
+import com.wilton.playground.league.shared.domain.Invitation;
+import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.repository.InvitationRepository;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
+import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
+import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
+import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
+class InvitationServiceImplTest {
+
+    private static final Long SENDER_ID = 1L;
+    private static final Long INVITEE_ID = 42L;
+
+    @Mock
+    private InvitationRepository invitationRepository;
+
+    @Mock
+    private InviteLinkRepository inviteLinkRepository;
+
+    @Mock
+    private LeagueRateLimiter rateLimiter;
+
+    @Mock
+    private LeagueMembershipFacade leagueMembershipFacade;
+
+    @Mock
+    private GroupMembershipFacade groupMembershipFacade;
+
+    @Mock
+    private LeaguePlayerFacade leaguePlayerFacade;
+
+    @Mock
+    private LeaguePermissionContext permissionContext;
+
+    private InvitationServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        service = new InvitationServiceImpl(
+                invitationRepository,
+                inviteLinkRepository,
+                rateLimiter,
+                leagueMembershipFacade,
+                groupMembershipFacade,
+                leaguePlayerFacade,
+                permissionContext);
+
+        // Default: repository save returns the argument unchanged so the service can read back
+        // the persisted row. Tests override when a specific id is needed.
+        when(invitationRepository.save(any(Invitation.class))).thenAnswer(inv -> inv.getArgument(0));
+        // Default: Cerbos allows everything. Denial tests override with doThrow.
+        doNothing().when(permissionContext).assertAllowed(any(), any(), any());
+    }
+
+    private static PlaygroundPrincipal principal(Long id) {
+        return new PlaygroundPrincipal(
+                id,
+                "user" + id,
+                "user" + id + "@example.com",
+                "First",
+                "Last",
+                "User " + id,
+                Set.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Locale.US,
+                new ConcurrentHashMap<>());
+    }
+
+    // =========================================================================
+    // sendInvitations
+    // =========================================================================
+
+    @Nested
+    class SendInvitations {
+
+        @Test
+        void batchCapExceeded_throwsBatchCapException() {
+            List<InvitationRecipient> recipients = IntStream.range(0, 201)
+                    .mapToObj(i -> new InvitationRecipient(null, "user" + i + "@example.com"))
+                    .toList();
+            SendInvitationsRequest request =
+                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, recipients, MembershipRole.MEMBER);
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(InvitationBatchCapExceededException.class)
+                    .hasMessageContaining("200");
+        }
+
+        @Test
+        void withinBatchDuplicates_areCollapsed() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE,
+                    10L,
+                    List.of(
+                            new InvitationRecipient(null, "a@example.com"),
+                            new InvitationRecipient(null, "A@example.com"),
+                            new InvitationRecipient(42L, null),
+                            new InvitationRecipient(42L, null)),
+                    MembershipRole.MEMBER);
+
+            when(invitationRepository.findByOwnerTypeAndOwnerIdAndEmailAndStatus(
+                            any(), any(), any(), eq(InvitationStatus.SENT)))
+                    .thenReturn(Optional.empty());
+            when(invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
+                            any(), any(), any(), eq(InvitationStatus.SENT)))
+                    .thenReturn(Optional.empty());
+
+            SendInvitationsResult result = service.sendInvitations(request, principal(SENDER_ID));
+
+            // Two unique recipients survive (email + userId), two are skipped.
+            assertThat(result.invitations()).hasSize(2);
+            assertThat(result.skippedDuplicateKeys()).hasSize(2);
+            // Rate-limit consumption uses the unique-count, not the raw count.
+            verify(rateLimiter).tryConsumeOrThrow("sendInvitations:1:10", 2);
+        }
+
+        @Test
+        void rateLimitExhausted_throwsRateLimitException() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE,
+                    10L,
+                    List.of(new InvitationRecipient(null, "a@example.com")),
+                    MembershipRole.MEMBER);
+
+            doThrow(new RateLimitException("limit", 1_500_000_000L))
+                    .when(rateLimiter)
+                    .tryConsumeOrThrow(anyString(), anyInt());
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(RateLimitException.class);
+            verify(invitationRepository, never()).save(any());
+        }
+
+        @Test
+        void priorSentInvitation_isAutoRevoked() {
+            Invitation prior = new Invitation();
+            prior.setId(99L);
+            prior.setStatus(InvitationStatus.SENT);
+            prior.setOwnerType(OwnerType.LEAGUE);
+            prior.setOwnerId(10L);
+            prior.setEmail("a@example.com");
+
+            when(invitationRepository.findByOwnerTypeAndOwnerIdAndEmailAndStatus(
+                            eq(OwnerType.LEAGUE), eq(10L), eq("a@example.com"), eq(InvitationStatus.SENT)))
+                    .thenReturn(Optional.of(prior));
+
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE,
+                    10L,
+                    List.of(new InvitationRecipient(null, "a@example.com")),
+                    MembershipRole.MEMBER);
+
+            service.sendInvitations(request, principal(SENDER_ID));
+
+            assertThat(prior.getStatus()).isEqualTo(InvitationStatus.REVOKED);
+            // Both the prior revoke and the new row are saved (total 2 calls).
+            verify(invitationRepository, times(2)).save(any(Invitation.class));
+        }
+
+        @Test
+        void persistsInvitationsWithTokenAndExpiry() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.GROUP, 11L, List.of(new InvitationRecipient(42L, null)), MembershipRole.ADMIN);
+
+            SendInvitationsResult result = service.sendInvitations(request, principal(SENDER_ID));
+
+            assertThat(result.invitations()).hasSize(1);
+            Invitation persisted = result.invitations().get(0);
+            assertThat(persisted.getOwnerType()).isEqualTo(OwnerType.GROUP);
+            assertThat(persisted.getOwnerId()).isEqualTo(11L);
+            assertThat(persisted.getInviteeUserId()).isEqualTo(42L);
+            assertThat(persisted.getStatus()).isEqualTo(InvitationStatus.SENT);
+            assertThat(persisted.getRole()).isEqualTo(MembershipRole.ADMIN);
+            assertThat(persisted.getToken()).isNotBlank();
+            assertThat(persisted.getExpiresAt()).isAfter(Instant.now());
+        }
+
+        @Test
+        void cerbosDenies_throwsAccessDenied() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE,
+                    10L,
+                    List.of(new InvitationRecipient(null, "a@example.com")),
+                    MembershipRole.MEMBER);
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.SEND));
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(invitationRepository, never()).save(any());
+            verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+        }
+    }
+
+    // =========================================================================
+    // resendInvitation
+    // =========================================================================
+
+    @Nested
+    class ResendInvitation {
+
+        @Test
+        void sentInvitation_extendsExpiry() {
+            Invitation inv = activeInvitation(5L);
+            Instant oldExpiry = inv.getExpiresAt();
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            Invitation updated = service.resendInvitation(5L, principal(SENDER_ID));
+
+            assertThat(updated.getExpiresAt()).isAfter(oldExpiry);
+            verify(rateLimiter).tryConsumeOrThrow("resendInvitation:5", 1);
+        }
+
+        @Test
+        void acceptedInvitation_throwsAlreadyResponded() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.ACCEPTED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            assertThatThrownBy(() -> service.resendInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOf(InvitationAlreadyRespondedException.class);
+        }
+
+        @Test
+        void expiredInvitation_throwsExpired() {
+            Invitation inv = activeInvitation(5L);
+            inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            assertThatThrownBy(() -> service.resendInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOf(InvitationExpiredException.class);
+        }
+
+        @Test
+        void notFound_throwsNotFound() {
+            when(invitationRepository.findById(5L)).thenReturn(Optional.empty());
+            assertThatThrownBy(() -> service.resendInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOf(InvitationNotFoundException.class);
+        }
+    }
+
+    // =========================================================================
+    // revokeInvitation
+    // =========================================================================
+
+    @Nested
+    class RevokeInvitation {
+
+        @Test
+        void sentInvitation_transitionsToRevoked() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            Invitation updated = service.revokeInvitation(5L, principal(SENDER_ID));
+
+            assertThat(updated.getStatus()).isEqualTo(InvitationStatus.REVOKED);
+        }
+
+        @Test
+        void acceptedInvitation_cannotBeRevoked() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.ACCEPTED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            assertThatThrownBy(() -> service.revokeInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOf(InvitationAlreadyRespondedException.class);
+        }
+
+        @Test
+        void declinedInvitation_cannotBeRevoked() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.DECLINED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            assertThatThrownBy(() -> service.revokeInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOf(InvitationAlreadyRespondedException.class);
+        }
+
+        @Test
+        void cerbosDenies_throwsAccessDenied() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.REVOKE));
+
+            assertThatThrownBy(() -> service.revokeInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(invitationRepository, never()).save(any());
+        }
+    }
+
+    // =========================================================================
+    // acceptInvitation
+    // =========================================================================
+
+    @Nested
+    class AcceptInvitation {
+
+        @Test
+        void leagueInvitation_callsMembershipAndPlayerFacades() {
+            Invitation inv = activeInvitation(5L);
+            inv.setOwnerType(OwnerType.LEAGUE);
+            inv.setOwnerId(10L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            Invitation updated = service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID));
+
+            assertThat(updated.getStatus()).isEqualTo(InvitationStatus.ACCEPTED);
+            assertThat(updated.getAcceptedByUserId()).isEqualTo(42L);
+            verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(42L), any(), anyLong());
+            verify(leaguePlayerFacade).createOrReactivate(eq(10L), eq(42L), any());
+            verify(groupMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
+        }
+
+        @Test
+        void groupInvitation_callsGroupMembershipOnly() {
+            Invitation inv = activeInvitation(5L);
+            inv.setOwnerType(OwnerType.GROUP);
+            inv.setOwnerId(11L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID));
+
+            verify(groupMembershipFacade).createOrReactivate(eq(11L), eq(42L), any(), anyLong());
+            verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
+            verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
+        }
+
+        @Test
+        void tokenPath_lookupBySent() {
+            Invitation inv = activeInvitation(5L);
+            inv.setToken("tok-abc");
+            when(invitationRepository.findByTokenAndStatus("tok-abc", InvitationStatus.SENT))
+                    .thenReturn(Optional.of(inv));
+
+            Invitation updated =
+                    service.acceptInvitation(new AcceptInvitationRequest(null, "tok-abc"), principal(INVITEE_ID));
+
+            assertThat(updated.getStatus()).isEqualTo(InvitationStatus.ACCEPTED);
+        }
+
+        @Test
+        void expiredInvitation_throwsExpired() {
+            Invitation inv = activeInvitation(5L);
+            inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.HOURS));
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOf(InvitationExpiredException.class);
+        }
+
+        @Test
+        void cerbosDenies_throwsAccessDenied() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(invitationRepository, never()).save(any());
+        }
+    }
+
+    // =========================================================================
+    // declineInvitation
+    // =========================================================================
+
+    @Nested
+    class DeclineInvitation {
+
+        @Test
+        void sentInvitation_transitionsToDeclined() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            Invitation updated = service.declineInvitation(5L, principal(INVITEE_ID));
+
+            assertThat(updated.getStatus()).isEqualTo(InvitationStatus.DECLINED);
+        }
+
+        @Test
+        void acceptedInvitation_cannotBeDeclined() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.ACCEPTED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            assertThatThrownBy(() -> service.declineInvitation(5L, principal(INVITEE_ID)))
+                    .isInstanceOf(InvitationAlreadyRespondedException.class);
+        }
+    }
+
+    // =========================================================================
+    // resolveInvite
+    // =========================================================================
+
+    @Nested
+    class ResolveInvite {
+
+        @Test
+        void unknownToken_returnsEmpty() {
+            when(invitationRepository.findByTokenAndStatus("x", InvitationStatus.SENT))
+                    .thenReturn(Optional.empty());
+            when(inviteLinkRepository.findByToken("x")).thenReturn(Optional.empty());
+
+            assertThat(service.resolveInvite("x")).isEmpty();
+        }
+
+        @Test
+        void blankToken_returnsEmpty() {
+            assertThat(service.resolveInvite("")).isEmpty();
+            assertThat(service.resolveInvite(null)).isEmpty();
+        }
+
+        @Test
+        void sentInvitationToken_returnsPreview() {
+            Invitation inv = activeInvitation(5L);
+            inv.setOwnerType(OwnerType.LEAGUE);
+            inv.setOwnerId(10L);
+            when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
+                    .thenReturn(Optional.of(inv));
+
+            var preview = service.resolveInvite("tok");
+
+            assertThat(preview).isPresent();
+            assertThat(preview.get().ownerType()).isEqualTo(OwnerType.LEAGUE);
+            assertThat(preview.get().ownerId()).isEqualTo(10L);
+            assertThat(preview.get().status()).isEqualTo(InvitationStatus.SENT);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private Invitation activeInvitation(Long id) {
+        Invitation inv = new Invitation();
+        inv.setId(id);
+        inv.setOwnerType(OwnerType.LEAGUE);
+        inv.setOwnerId(10L);
+        inv.setInvitedById(1L);
+        inv.setInviteeUserId(INVITEE_ID);
+        inv.setRole(MembershipRole.MEMBER);
+        inv.setStatus(InvitationStatus.SENT);
+        inv.setToken("token-" + id);
+        inv.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
+        inv.setSentAt(Instant.now().minus(1, ChronoUnit.HOURS));
+        inv.setLastEventAt(inv.getSentAt());
+        return inv;
+    }
+}

@@ -1,0 +1,222 @@
+package com.wilton.playground.league.shared.service.impl;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.casual.domain.GroupRole;
+import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.exception.InviteLinkExhaustedException;
+import com.wilton.playground.league.exception.InviteLinkExpiredException;
+import com.wilton.playground.league.exception.InviteLinkNotFoundException;
+import com.wilton.playground.league.exception.InviteLinkRevokedException;
+import com.wilton.playground.league.shared.api.GroupMembershipFacade;
+import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
+import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
+import com.wilton.playground.league.shared.domain.InviteLink;
+import com.wilton.playground.league.shared.domain.InviteLinkRedemption;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.repository.InviteLinkRedemptionRepository;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.service.InviteLinkService;
+import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
+import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
+import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class InviteLinkServiceImpl implements InviteLinkService {
+
+    private static final Logger log = LoggerFactory.getLogger(InviteLinkServiceImpl.class);
+
+    /** Cerbos resource kind — mirrors {@code cerbos/policies/invite_link.yaml}. */
+    static final String INVITE_LINK_RESOURCE_KIND = "invite_link";
+
+    private static final int TOKEN_BYTES = 32;
+
+    private final InviteLinkRepository inviteLinkRepository;
+    private final InviteLinkRedemptionRepository inviteLinkRedemptionRepository;
+    private final LeagueRateLimiter rateLimiter;
+    private final LeagueMembershipFacade leagueMembershipFacade;
+    private final GroupMembershipFacade groupMembershipFacade;
+    private final LeaguePlayerFacade leaguePlayerFacade;
+    private final LeaguePermissionContext permissionContext;
+    private final SecureRandom secureRandom;
+
+    @Autowired
+    public InviteLinkServiceImpl(
+            InviteLinkRepository inviteLinkRepository,
+            InviteLinkRedemptionRepository inviteLinkRedemptionRepository,
+            LeagueRateLimiter rateLimiter,
+            LeagueMembershipFacade leagueMembershipFacade,
+            GroupMembershipFacade groupMembershipFacade,
+            LeaguePlayerFacade leaguePlayerFacade,
+            LeaguePermissionContext permissionContext) {
+        this.inviteLinkRepository = inviteLinkRepository;
+        this.inviteLinkRedemptionRepository = inviteLinkRedemptionRepository;
+        this.rateLimiter = rateLimiter;
+        this.leagueMembershipFacade = leagueMembershipFacade;
+        this.groupMembershipFacade = groupMembershipFacade;
+        this.leaguePlayerFacade = leaguePlayerFacade;
+        this.permissionContext = permissionContext;
+        this.secureRandom = new SecureRandom();
+    }
+
+    @Override
+    @Transactional
+    public CreateInviteLinkResult createInviteLink(CreateInviteLinkRequest request, PlaygroundPrincipal principal) {
+        // Cerbos: only owner admins may mint links.
+        permissionContext.assertAllowed(
+                principal,
+                ownerResource(request.ownerType(), request.ownerId(), null, Map.of()),
+                PlaygroundResourceAction.CREATE);
+
+        if (request.maxUses() != null && request.maxUses() <= 0) {
+            throw new IllegalArgumentException("maxUses must be > 0 when provided");
+        }
+        if (request.expiresAt() != null && request.expiresAt().isBefore(Instant.now())) {
+            throw new IllegalArgumentException("expiresAt must be in the future");
+        }
+
+        rateLimiter.tryConsumeOrThrow("createInviteLink:" + principal.id() + ":" + request.ownerId(), 1);
+
+        String plaintextToken = generateToken();
+
+        InviteLink link = new InviteLink();
+        link.setOwnerType(request.ownerType());
+        link.setOwnerId(request.ownerId());
+        link.setCreatedById(principal.id());
+        link.setToken(plaintextToken);
+        link.setRole(MembershipRole.MEMBER);
+        link.setMaxUses(request.maxUses());
+        link.setUsesRemaining(request.maxUses());
+        link.setExpiresAt(request.expiresAt());
+
+        InviteLink saved = inviteLinkRepository.save(link);
+        log.debug("Created invite link {} for owner {}:{}", saved.getId(), request.ownerType(), request.ownerId());
+        return new CreateInviteLinkResult(saved, plaintextToken);
+    }
+
+    @Override
+    @Transactional
+    public InviteLink revokeInviteLink(Long linkId, PlaygroundPrincipal principal) {
+        InviteLink link =
+                inviteLinkRepository.findById(linkId).orElseThrow(() -> InviteLinkNotFoundException.byId(linkId));
+        permissionContext.assertAllowed(principal, linkResource(link, Map.of()), PlaygroundResourceAction.REVOKE);
+        if (link.getRevokedAt() != null) {
+            // Idempotent per schema contract.
+            return link;
+        }
+        link.setRevokedAt(Instant.now());
+        link.setRevokedById(principal.id());
+        return inviteLinkRepository.save(link);
+    }
+
+    @Override
+    @Transactional
+    public RedeemInviteLinkResult redeemInviteLink(String token, PlaygroundPrincipal principal) {
+        InviteLink link = inviteLinkRepository.findByToken(token).orElseThrow(InviteLinkNotFoundException::byToken);
+
+        // Explicit state checks BEFORE the atomic decrement so we can surface the precise error
+        // type (revoked vs expired vs exhausted). The atomic decrement is then the last line of
+        // defence against concurrent redeems.
+        if (link.getRevokedAt() != null) {
+            throw new InviteLinkRevokedException(link.getId());
+        }
+        if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
+            throw new InviteLinkExpiredException(link.getId());
+        }
+
+        // Already-redeemed by this user → no-op (still success, no decrement). Per schema,
+        // re-visiting a link as a prior redeemer is silent success regardless of the current
+        // uses_remaining.
+        if (inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(link.getId(), principal.id())) {
+            return new RedeemInviteLinkResult(link, true);
+        }
+
+        if (link.getUsesRemaining() != null && link.getUsesRemaining() <= 0) {
+            throw new InviteLinkExhaustedException(link.getId());
+        }
+
+        // Cerbos: the policy grants `redeem` to any authenticated user once the service has
+        // confirmed the token is non-revoked, non-expired, and has uses remaining.
+        Map<String, PermissionAttribute> tokenValidAttr = Map.of("tokenValid", PermissionAttribute.boolValue(true));
+        permissionContext.assertAllowed(principal, linkResource(link, tokenValidAttr), PlaygroundResourceAction.REDEEM);
+
+        // Capped link: atomic decrement. Unlimited link (usesRemaining == null): skip.
+        if (link.getUsesRemaining() != null) {
+            int updated = inviteLinkRepository.decrementUsesRemaining(link.getId());
+            if (updated == 0) {
+                // Decrement failed — either exhausted (most likely) or a racing revoke/expiry.
+                throw new InviteLinkExhaustedException(link.getId());
+            }
+            // Refresh the in-memory entity so callers see the updated usesRemaining.
+            link.setUsesRemaining(link.getUsesRemaining() - 1);
+        }
+
+        // Record the redemption row.
+        InviteLinkRedemption redemption = new InviteLinkRedemption();
+        redemption.setInviteLinkId(link.getId());
+        redemption.setUserId(principal.id());
+        redemption.setRedeemedAt(Instant.now());
+        inviteLinkRedemptionRepository.save(redemption);
+
+        // Fire off the aggregate-side membership + player creation (no-op in PR 4).
+        if (link.getOwnerType() == OwnerType.LEAGUE) {
+            leagueMembershipFacade.createOrReactivate(
+                    link.getOwnerId(), principal.id(), toLeagueRole(link.getRole()), link.getCreatedById());
+            leaguePlayerFacade.createOrReactivate(link.getOwnerId(), principal.id(), null);
+        } else {
+            groupMembershipFacade.createOrReactivate(
+                    link.getOwnerId(), principal.id(), toGroupRole(link.getRole()), link.getCreatedById());
+        }
+
+        log.debug("Invite link {} redeemed by user {}", link.getId(), principal.id());
+        return new RedeemInviteLinkResult(link, false);
+    }
+
+    private String generateToken() {
+        byte[] bytes = new byte[TOKEN_BYTES];
+        secureRandom.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private LeagueRole toLeagueRole(MembershipRole role) {
+        return role == MembershipRole.ADMIN ? LeagueRole.ADMIN : LeagueRole.MEMBER;
+    }
+
+    private GroupRole toGroupRole(MembershipRole role) {
+        return role == MembershipRole.ADMIN ? GroupRole.ADMIN : GroupRole.MEMBER;
+    }
+
+    // ---------------- Cerbos resource builders ----------------
+
+    /** Base invite_link resource with owner attrs. {@code extra} is overlaid on top. */
+    private PermissionResource ownerResource(
+            OwnerType ownerType, Long ownerId, Long resourceId, Map<String, PermissionAttribute> extra) {
+        Map<String, PermissionAttribute> attrs = new HashMap<>(permissionContext.ownerAttributes(ownerType, ownerId));
+        attrs.putAll(extra);
+        PermissionResource.Builder builder =
+                PermissionResource.builder().kind(INVITE_LINK_RESOURCE_KIND).attributes(attrs);
+        if (resourceId != null) {
+            builder.id(resourceId.toString());
+        }
+        return builder.build();
+    }
+
+    private PermissionResource linkResource(InviteLink link, Map<String, PermissionAttribute> extra) {
+        return ownerResource(link.getOwnerType(), link.getOwnerId(), link.getId(), extra);
+    }
+}

@@ -1,0 +1,356 @@
+package com.wilton.playground.league.shared.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.exception.InviteLinkExhaustedException;
+import com.wilton.playground.league.exception.InviteLinkExpiredException;
+import com.wilton.playground.league.exception.InviteLinkNotFoundException;
+import com.wilton.playground.league.exception.InviteLinkRevokedException;
+import com.wilton.playground.league.shared.api.GroupMembershipFacade;
+import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
+import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
+import com.wilton.playground.league.shared.domain.InviteLink;
+import com.wilton.playground.league.shared.domain.InviteLinkRedemption;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.repository.InviteLinkRedemptionRepository;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
+import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
+import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
+class InviteLinkServiceImplTest {
+
+    private static final Long CREATOR_ID = 1L;
+    private static final Long REDEEMER_ID = 42L;
+
+    @Mock
+    private InviteLinkRepository inviteLinkRepository;
+
+    @Mock
+    private InviteLinkRedemptionRepository inviteLinkRedemptionRepository;
+
+    @Mock
+    private LeagueRateLimiter rateLimiter;
+
+    @Mock
+    private LeagueMembershipFacade leagueMembershipFacade;
+
+    @Mock
+    private GroupMembershipFacade groupMembershipFacade;
+
+    @Mock
+    private LeaguePlayerFacade leaguePlayerFacade;
+
+    @Mock
+    private LeaguePermissionContext permissionContext;
+
+    private InviteLinkServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        service = new InviteLinkServiceImpl(
+                inviteLinkRepository,
+                inviteLinkRedemptionRepository,
+                rateLimiter,
+                leagueMembershipFacade,
+                groupMembershipFacade,
+                leaguePlayerFacade,
+                permissionContext);
+        when(inviteLinkRepository.save(any(InviteLink.class))).thenAnswer(inv -> inv.getArgument(0));
+        doNothing().when(permissionContext).assertAllowed(any(), any(), any());
+    }
+
+    private static PlaygroundPrincipal principal(Long id) {
+        return new PlaygroundPrincipal(
+                id,
+                "user" + id,
+                "user" + id + "@example.com",
+                "First",
+                "Last",
+                "User " + id,
+                Set.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Locale.US,
+                new ConcurrentHashMap<>());
+    }
+
+    // =========================================================================
+    // createInviteLink
+    // =========================================================================
+
+    @Nested
+    class Create {
+
+        @Test
+        void persistsWithMemberRoleAndUsesRemaining() {
+            CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 5, null);
+
+            CreateInviteLinkResult result = service.createInviteLink(request, principal(CREATOR_ID));
+
+            InviteLink link = result.inviteLink();
+            assertThat(link.getOwnerType()).isEqualTo(OwnerType.LEAGUE);
+            assertThat(link.getOwnerId()).isEqualTo(10L);
+            assertThat(link.getCreatedById()).isEqualTo(CREATOR_ID);
+            assertThat(link.getRole()).isEqualTo(MembershipRole.MEMBER);
+            assertThat(link.getMaxUses()).isEqualTo(5);
+            assertThat(link.getUsesRemaining()).isEqualTo(5);
+            assertThat(result.plaintextToken()).isEqualTo(link.getToken());
+        }
+
+        @Test
+        void zeroMaxUses_throwsIllegalArgument() {
+            CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 0, null);
+            assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void pastExpiry_throwsIllegalArgument() {
+            CreateInviteLinkRequest request = new CreateInviteLinkRequest(
+                    OwnerType.LEAGUE, 10L, null, Instant.now().minus(1, ChronoUnit.HOURS));
+            assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void cerbosDenies_throwsAccessDenied() {
+            CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 5, null);
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
+
+            assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(inviteLinkRepository, never()).save(any());
+        }
+    }
+
+    // =========================================================================
+    // revokeInviteLink
+    // =========================================================================
+
+    @Nested
+    class Revoke {
+
+        @Test
+        void setsRevokedAtAndBy() {
+            InviteLink link = activeLink(5L);
+            when(inviteLinkRepository.findById(5L)).thenReturn(Optional.of(link));
+
+            InviteLink updated = service.revokeInviteLink(5L, principal(7L));
+
+            assertThat(updated.getRevokedAt()).isNotNull();
+            assertThat(updated.getRevokedById()).isEqualTo(7L);
+        }
+
+        @Test
+        void alreadyRevoked_isIdempotent() {
+            InviteLink link = activeLink(5L);
+            Instant original = Instant.now().minus(1, ChronoUnit.DAYS);
+            link.setRevokedAt(original);
+            link.setRevokedById(9L);
+            when(inviteLinkRepository.findById(5L)).thenReturn(Optional.of(link));
+
+            InviteLink updated = service.revokeInviteLink(5L, principal(7L));
+
+            assertThat(updated.getRevokedAt()).isEqualTo(original);
+            assertThat(updated.getRevokedById()).isEqualTo(9L);
+        }
+
+        @Test
+        void notFound_throwsNotFound() {
+            when(inviteLinkRepository.findById(5L)).thenReturn(Optional.empty());
+            assertThatThrownBy(() -> service.revokeInviteLink(5L, principal(7L)))
+                    .isInstanceOf(InviteLinkNotFoundException.class);
+        }
+
+        @Test
+        void cerbosDenies_throwsAccessDenied() {
+            InviteLink link = activeLink(5L);
+            when(inviteLinkRepository.findById(5L)).thenReturn(Optional.of(link));
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.REVOKE));
+
+            assertThatThrownBy(() -> service.revokeInviteLink(5L, principal(7L)))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(inviteLinkRepository, never()).save(any());
+        }
+    }
+
+    // =========================================================================
+    // redeemInviteLink
+    // =========================================================================
+
+    @Nested
+    class Redeem {
+
+        @Test
+        void happyPath_decrementsInsertsRedemptionAndCallsFacade() {
+            InviteLink link = activeLink(5L);
+            link.setOwnerType(OwnerType.LEAGUE);
+            link.setOwnerId(10L);
+            link.setMaxUses(3);
+            link.setUsesRemaining(3);
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
+            when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
+                    .thenReturn(false);
+            when(inviteLinkRepository.decrementUsesRemaining(5L)).thenReturn(1);
+
+            RedeemInviteLinkResult result = service.redeemInviteLink("tok", principal(REDEEMER_ID));
+
+            assertThat(result.alreadyMember()).isFalse();
+            assertThat(result.inviteLink().getUsesRemaining()).isEqualTo(2);
+            verify(inviteLinkRedemptionRepository).save(any(InviteLinkRedemption.class));
+            verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(REDEEMER_ID), any(), anyLong());
+            verify(leaguePlayerFacade).createOrReactivate(eq(10L), eq(REDEEMER_ID), any());
+        }
+
+        @Test
+        void groupOwner_onlyCallsGroupFacade() {
+            InviteLink link = activeLink(5L);
+            link.setOwnerType(OwnerType.GROUP);
+            link.setOwnerId(11L);
+            link.setMaxUses(null);
+            link.setUsesRemaining(null);
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
+            when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
+                    .thenReturn(false);
+
+            service.redeemInviteLink("tok", principal(REDEEMER_ID));
+
+            verify(groupMembershipFacade).createOrReactivate(eq(11L), eq(REDEEMER_ID), any(), anyLong());
+            verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
+            verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
+        }
+
+        @Test
+        void unlimitedLink_skipsDecrement() {
+            InviteLink link = activeLink(5L);
+            link.setMaxUses(null);
+            link.setUsesRemaining(null);
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
+            when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
+                    .thenReturn(false);
+
+            service.redeemInviteLink("tok", principal(REDEEMER_ID));
+
+            verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
+        }
+
+        @Test
+        void alreadyRedeemed_isNoOp() {
+            InviteLink link = activeLink(5L);
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
+            when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
+                    .thenReturn(true);
+
+            RedeemInviteLinkResult result = service.redeemInviteLink("tok", principal(REDEEMER_ID));
+
+            assertThat(result.alreadyMember()).isTrue();
+            verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
+            verify(inviteLinkRedemptionRepository, never()).save(any(InviteLinkRedemption.class));
+        }
+
+        @Test
+        void exhausted_throwsExhausted() {
+            InviteLink link = activeLink(5L);
+            link.setMaxUses(3);
+            link.setUsesRemaining(1);
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
+            when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
+                    .thenReturn(false);
+            when(inviteLinkRepository.decrementUsesRemaining(5L)).thenReturn(0);
+
+            assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
+                    .isInstanceOf(InviteLinkExhaustedException.class);
+            verify(inviteLinkRedemptionRepository, never()).save(any(InviteLinkRedemption.class));
+        }
+
+        @Test
+        void revoked_throwsRevoked() {
+            InviteLink link = activeLink(5L);
+            link.setRevokedAt(Instant.now());
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
+
+            assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
+                    .isInstanceOf(InviteLinkRevokedException.class);
+        }
+
+        @Test
+        void expired_throwsExpired() {
+            InviteLink link = activeLink(5L);
+            link.setExpiresAt(Instant.now().minus(1, ChronoUnit.HOURS));
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
+
+            assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
+                    .isInstanceOf(InviteLinkExpiredException.class);
+        }
+
+        @Test
+        void unknownToken_throwsNotFound() {
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.empty());
+            assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
+                    .isInstanceOf(InviteLinkNotFoundException.class);
+        }
+
+        @Test
+        void cerbosDenies_throwsAccessDenied() {
+            InviteLink link = activeLink(5L);
+            link.setMaxUses(3);
+            link.setUsesRemaining(3);
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
+            when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
+                    .thenReturn(false);
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.REDEEM));
+
+            assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private InviteLink activeLink(Long id) {
+        InviteLink link = new InviteLink();
+        link.setId(id);
+        link.setOwnerType(OwnerType.LEAGUE);
+        link.setOwnerId(10L);
+        link.setCreatedById(1L);
+        link.setToken("token-" + id);
+        link.setRole(MembershipRole.MEMBER);
+        return link;
+    }
+}
