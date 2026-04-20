@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -44,7 +45,8 @@ class SecurityUtilEnricherTest {
                 "User",
                 "Test User",
                 Collections.singleton(new SimpleGrantedAuthority("ROLE_user")),
-                Locale.US);
+                Locale.US,
+                new ConcurrentHashMap<>());
     }
 
     // ---------------------------------------------------------------------------

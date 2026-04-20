@@ -1,9 +1,29 @@
 package com.wilton.playground.common.security;
 
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentMap;
+import java.util.function.Supplier;
 import org.springframework.security.core.GrantedAuthority;
 
+/**
+ * The authenticated principal for a single request.
+ *
+ * <p>The {@code attributes} map is a per-request scratch-pad used to memoise derived data that
+ * authorization layers (e.g. Cerbos) need on the principal — module-specific role memberships,
+ * admin sets, etc. The map is initialised fresh when the principal is minted by
+ * {@code PlaygroundPrincipalJwtAuthenticationConverter} and is discarded with the principal at
+ * the end of the request.
+ *
+ * <p>Keys are free-form strings owned by the module that loads the attribute. Values are opaque
+ * to this type; callers cast to the expected type. {@link #getAttribute(String, Supplier)}
+ * lazily computes and caches values so that endpoints which do not require a given attribute
+ * never pay its load cost.
+ *
+ * <p>The map MUST be a {@link ConcurrentMap} (typically {@code ConcurrentHashMap}) because
+ * Spring GraphQL data fetchers run on virtual threads and may access the principal concurrently.
+ */
 public record PlaygroundPrincipal(
         Long id,
         String username,
@@ -12,4 +32,35 @@ public record PlaygroundPrincipal(
         String lastName,
         String displayName,
         Set<GrantedAuthority> authorities,
-        Locale locale) {}
+        Locale locale,
+        ConcurrentMap<String, Object> attributes) {
+
+    /**
+     * Returns the value stored under {@code key}, computing it via {@code loader} and caching the
+     * result on first access. Thread-safe for concurrent data-fetcher access.
+     *
+     * @param key    attribute key (namespaced per module)
+     * @param loader supplier invoked once on cache miss
+     * @param <T>    expected value type; callers are responsible for matching loader return type
+     * @return the cached (or freshly loaded) value
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T getAttribute(String key, Supplier<T> loader) {
+        return (T) attributes.computeIfAbsent(key, k -> loader.get());
+    }
+
+    /**
+     * Principal identity is defined by {@link #id} alone. The auto-generated record {@code equals}
+     * would treat two principals with different loaded {@link #attributes} maps as unequal, which
+     * breaks naive usage of this record in a {@code Set} or as a {@code Map} key.
+     */
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof PlaygroundPrincipal p && Objects.equals(id, p.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(id);
+    }
+}

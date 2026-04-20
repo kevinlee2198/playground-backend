@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -134,7 +135,8 @@ public final class SecurityUtil {
                 "",
                 "",
                 Collections.singleton(new SimpleGrantedAuthority(ROLE_ANONYMOUS)),
-                Locale.US);
+                Locale.US,
+                new ConcurrentHashMap<>());
     }
 
     public static PlaygroundPrincipal getSystemUser() {
@@ -146,7 +148,8 @@ public final class SecurityUtil {
                 "SYSTEM",
                 "SYSTEM",
                 Collections.singleton(new SimpleGrantedAuthority(ROLE_SYSTEM)),
-                Locale.US);
+                Locale.US,
+                new ConcurrentHashMap<>());
     }
 
     /**
