@@ -104,6 +104,15 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("RequestUploadResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ConfirmUploadResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("DeleteResourceResult", b -> b.typeResolver(resolver));
+            // League invitation / invite-link unions
+            wiringBuilder.type("SendInvitationsResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("ResendInvitationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RevokeInvitationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AcceptInvitationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeclineInvitationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("CreateInviteLinkResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RevokeInviteLinkResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RedeemInviteLinkResult", b -> b.typeResolver(resolver));
         };
     }
 

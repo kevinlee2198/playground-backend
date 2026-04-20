@@ -1,0 +1,141 @@
+package com.wilton.playground.league.shared.security;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.casual.domain.GroupRole;
+import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.security.LeaguePrincipalAttributes;
+import com.wilton.playground.league.shared.domain.OwnerType;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Component;
+
+/**
+ * Helper that builds a {@link PermissionPrincipal} populated with the four league principal
+ * attributes that {@code derived_roles_league.yaml} consumes (orgAdminIds, leagueRoles,
+ * groupRoles, captainOfLeagueTeamIds), and invokes the Cerbos check via {@link PermissionService}.
+ *
+ * <p>Attribute loading is lazy per {@link PlaygroundPrincipal#getAttribute(String, Supplier)},
+ * so each loader runs at most once per request regardless of how many authorization checks the
+ * service performs.
+ */
+@Component
+public class LeaguePermissionContext {
+
+    private final PermissionService permissionService;
+    private final LeaguePrincipalAttributes leagueAttrs;
+    private final LeagueRepository leagueRepository;
+
+    @Autowired
+    public LeaguePermissionContext(
+            PermissionService permissionService,
+            LeaguePrincipalAttributes leagueAttrs,
+            LeagueRepository leagueRepository) {
+        this.permissionService = permissionService;
+        this.leagueAttrs = leagueAttrs;
+        this.leagueRepository = leagueRepository;
+    }
+
+    /**
+     * Builds a {@link PermissionPrincipal} with the four league-role attribute maps attached.
+     * Attribute values are memoised on the principal via {@link PlaygroundPrincipal#getAttribute}.
+     */
+    public PermissionPrincipal buildPrincipal(PlaygroundPrincipal principal) {
+        Set<Long> orgAdminIds = principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS, () -> leagueAttrs.loadOrgAdminIds(principal.id()));
+        Map<Long, LeagueRole> leagueRoles = principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, () -> leagueAttrs.loadLeagueRoles(principal.id()));
+        Map<Long, GroupRole> groupRoles = principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_GROUP_ROLES, () -> leagueAttrs.loadGroupRoles(principal.id()));
+        Set<Long> captainOfLeagueTeamIds = principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS,
+                () -> leagueAttrs.loadCaptainOfLeagueTeamIds(principal.id()));
+
+        Map<String, PermissionAttribute> attributes = new HashMap<>();
+        attributes.put("orgAdminIds", idListAttr(orgAdminIds));
+        attributes.put("leagueRoles", roleMapAttr(leagueRoles, LeagueRole::name));
+        attributes.put("groupRoles", roleMapAttr(groupRoles, GroupRole::name));
+        attributes.put("captainOfLeagueTeamIds", idListAttr(captainOfLeagueTeamIds));
+
+        return PermissionPrincipal.builder()
+                .id(Objects.toString(principal.id(), ""))
+                .roles(Set.of("user"))
+                .attributes(attributes)
+                .build();
+    }
+
+    /**
+     * Runs a Cerbos permission check for the given action on the given resource. Throws
+     * {@link AccessDeniedException} when Cerbos denies.
+     */
+    public void assertAllowed(
+            PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
+        PermissionPrincipal permPrincipal = buildPrincipal(principal);
+        Map<PlaygroundResourceAction, Boolean> result =
+                permissionService.hasPermission(permPrincipal, new PermissionActionsOnResource(resource, action));
+        if (!Boolean.TRUE.equals(result.get(action))) {
+            throw new AccessDeniedException(
+                    "User " + principal.id() + " is not permitted to " + action + " on " + resource.getKind());
+        }
+    }
+
+    /**
+     * Populates {@code ownerType}, {@code ownerId}, and — for {@code OwnerType.LEAGUE} — {@code
+     * leagueId} and {@code organizationId} (looked up via the {@link LeagueRepository}). For {@code
+     * OwnerType.GROUP} sets {@code groupId}. Callers overlay additional per-action attributes
+     * (status, tokenMatches, tokenValid, ...) on top of this base.
+     *
+     * <p>When the league cannot be resolved, {@code organizationId} is omitted; the Cerbos policy's
+     * {@code has(...)} guard handles the missing-attribute case.
+     *
+     * <p>Today this is called once per top-level mutation, so the extra {@code findById} round-trip
+     * is cheap. If future PRs introduce endpoints that authorize a batch of owner-keyed resources
+     * (e.g. a list of invitations across multiple leagues), memoise the lookup on the principal
+     * via {@code PlaygroundPrincipal#getAttribute(String, Supplier)} to avoid N+1 queries.
+     */
+    public Map<String, PermissionAttribute> ownerAttributes(OwnerType ownerType, Long ownerId) {
+        Map<String, PermissionAttribute> attrs = new HashMap<>();
+        attrs.put("ownerType", PermissionAttribute.stringValue(ownerType.name()));
+        attrs.put("ownerId", PermissionAttribute.stringValue(ownerId.toString()));
+        if (ownerType == OwnerType.LEAGUE) {
+            attrs.put("leagueId", PermissionAttribute.stringValue(ownerId.toString()));
+            Long organizationId = leagueRepository
+                    .findById(ownerId)
+                    .map(League::getOrganizationId)
+                    .orElse(null);
+            if (organizationId != null) {
+                attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
+            }
+        } else {
+            attrs.put("groupId", PermissionAttribute.stringValue(ownerId.toString()));
+        }
+        return attrs;
+    }
+
+    private static PermissionAttribute idListAttr(Set<Long> ids) {
+        return PermissionAttribute.listValue(ids.stream()
+                .map(id -> PermissionAttribute.stringValue(id.toString()))
+                .toList());
+    }
+
+    private static <E extends Enum<E>> PermissionAttribute roleMapAttr(Map<Long, E> roles, Function<E, String> nameFn) {
+        Map<String, PermissionAttribute> converted = new HashMap<>();
+        for (Map.Entry<Long, E> entry : roles.entrySet()) {
+            converted.put(entry.getKey().toString(), PermissionAttribute.stringValue(nameFn.apply(entry.getValue())));
+        }
+        return PermissionAttribute.mapValue(converted);
+    }
+}

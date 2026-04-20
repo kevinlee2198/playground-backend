@@ -24,7 +24,10 @@ public enum PlaygroundResourceAction {
     TRANSFER_OWNERSHIP,
     SEND_INVITATION,
     CANCEL_INVITATION,
-    HEARTBEAT;
+    HEARTBEAT,
+    REVOKE,
+    ACCEPT,
+    REDEEM;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);
