@@ -1,0 +1,43 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - league_roles
+  resource: "organization_admin"
+  rules:
+    # System role can do everything.
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # Admin roster is visible to any admin of the Organization.
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - org_admin
+
+    # Only existing admins can add or remove an admin row.
+    - actions:
+        - add
+        - remove
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - org_admin
+
+    # Self-initiated leave — the service layer enforces the LastAdminError invariant.
+    - actions:
+        - leave
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.userId)
+            && request.resource.attr.userId != null
+            && request.resource.attr.userId == request.principal.id
