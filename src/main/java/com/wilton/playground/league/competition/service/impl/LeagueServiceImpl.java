@@ -1,0 +1,277 @@
+package com.wilton.playground.league.competition.service.impl;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueMembership;
+import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueStatus;
+import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
+import com.wilton.playground.league.competition.event.LeagueCreatedEvent;
+import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
+import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent.MembershipAdded;
+import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
+import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
+import com.wilton.playground.league.exception.InvalidTimezoneException;
+import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.OrganizationNotFoundException;
+import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.api.LeagueChatRoomLookup;
+import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.service.SlugGenerationService;
+import com.wilton.playground.notification.domain.LeagueChatRoom;
+import com.wilton.playground.notification.service.ChatRoomService;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
+
+    private static final Logger log = LoggerFactory.getLogger(LeagueServiceImpl.class);
+
+    static final String LEAGUE_RESOURCE_KIND = "league";
+
+    private final LeagueRepository leagueRepository;
+    private final OrganizationRepository organizationRepository;
+    private final LeagueMembershipRepository membershipRepository;
+    private final SlugGenerationService slugGenerationService;
+    private final LeaguePermissionContext permissionContext;
+    private final ChatRoomService chatRoomService;
+    private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    public LeagueServiceImpl(
+            LeagueRepository leagueRepository,
+            OrganizationRepository organizationRepository,
+            LeagueMembershipRepository membershipRepository,
+            SlugGenerationService slugGenerationService,
+            LeaguePermissionContext permissionContext,
+            ChatRoomService chatRoomService,
+            ApplicationEventPublisher eventPublisher) {
+        this.leagueRepository = leagueRepository;
+        this.organizationRepository = organizationRepository;
+        this.membershipRepository = membershipRepository;
+        this.slugGenerationService = slugGenerationService;
+        this.permissionContext = permissionContext;
+        this.chatRoomService = chatRoomService;
+        this.eventPublisher = eventPublisher;
+    }
+
+    @Override
+    @Transactional
+    public League createLeague(CreateLeagueRequest request, PlaygroundPrincipal principal) {
+        if (!organizationRepository.existsById(request.organizationId())) {
+            throw new OrganizationNotFoundException(request.organizationId());
+        }
+        validateTimezone(request.timezone());
+
+        // Cerbos: only Org admins can create a League.
+        Map<String, PermissionAttribute> attrs = new HashMap<>();
+        attrs.put(
+                "organizationId",
+                PermissionAttribute.stringValue(request.organizationId().toString()));
+        permissionContext.assertAllowed(principal, resource(null, attrs), PlaygroundResourceAction.CREATE);
+
+        String slug = slugGenerationService.generateSlug(
+                request.name(),
+                OwnerType.LEAGUE,
+                candidate -> !leagueRepository.existsByOrganizationIdAndSlug(request.organizationId(), candidate));
+
+        // Step 1: insert League with NULL chat_room_id (nullable in DDL specifically for this
+        // two-phase flow — see V1__initial_schema.sql comment on league.chat_room_id).
+        League league = new League();
+        league.setOrganizationId(request.organizationId());
+        league.setSlug(slug);
+        league.setName(request.name());
+        league.setSportType(request.sportType());
+        league.setSportSubtype(request.sportSubtype());
+        league.setDescription(request.description());
+        league.setVisibility(request.visibility() != null ? request.visibility() : LeagueVisibility.PUBLIC);
+        league.setStatus(LeagueStatus.ACTIVE);
+        league.setTimezone(request.timezone());
+        league.setLogoResourceId(request.logoResourceId());
+        league.setCreatedByUserId(principal.id());
+        League saved = leagueRepository.save(league);
+
+        // Step 2: provision the LeagueChatRoom (notification module). The FK chat_room.league_id
+        // now resolves cleanly against the League row we just inserted.
+        LeagueChatRoom chatRoom = chatRoomService.createLeagueChatRoom(saved.getId(), principal.id());
+
+        // Step 3: complete the circular FK.
+        saved.setChatRoomId(chatRoom.getId());
+        saved = leagueRepository.save(saved);
+
+        // Step 4: creator becomes the first league admin.
+        LeagueMembership creatorMembership = new LeagueMembership();
+        creatorMembership.setLeagueId(saved.getId());
+        creatorMembership.setUserId(principal.id());
+        creatorMembership.setRole(LeagueRole.ADMIN);
+        creatorMembership.setInvitedById(principal.id());
+        creatorMembership.setAcceptedAt(Instant.now());
+        membershipRepository.save(creatorMembership);
+
+        // Step 5: publish events. PR 11's LeagueChatRoomSyncListener consumes the membership event
+        // to mirror the creator onto the ChatRoomMember table (though in this path the notification
+        // module's createLeagueChatRoom already seeded the admin row — the listener's add logic is
+        // idempotent so this is safe).
+        eventPublisher.publishEvent(
+                new LeagueCreatedEvent(saved.getId(), saved.getOrganizationId(), chatRoom.getId(), principal.id()));
+        eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
+                saved.getId(), List.of(new MembershipAdded(principal.id(), LeagueRole.ADMIN)), List.of(), List.of()));
+        log.debug("League {} created under org {}", saved.getId(), saved.getOrganizationId());
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public League updateLeague(UpdateLeagueRequest request, PlaygroundPrincipal principal) {
+        League league = requireById(request.leagueId());
+        permissionContext.assertAllowed(
+                principal, resource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+
+        if (request.expectedVersion() != null && !request.expectedVersion().equals(league.getVersion())) {
+            throw new StaleWriteException("League", league.getId());
+        }
+        if (request.timezone() != null) {
+            validateTimezone(request.timezone());
+            league.setTimezone(request.timezone());
+        }
+        if (request.name() != null) {
+            league.setName(request.name());
+        }
+        if (request.description() != null) {
+            league.setDescription(request.description());
+        }
+        if (request.visibility() != null) {
+            league.setVisibility(request.visibility());
+        }
+        if (request.logoResourceId() != null) {
+            league.setLogoResourceId(request.logoResourceId());
+        }
+
+        try {
+            return leagueRepository.save(league);
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new StaleWriteException("League", league.getId());
+        }
+    }
+
+    @Override
+    @Transactional
+    public League archiveLeague(Long leagueId, PlaygroundPrincipal principal) {
+        League league = requireById(leagueId);
+        permissionContext.assertAllowed(
+                principal, resource(league.getId(), attrsFor(league)), PlaygroundResourceAction.ARCHIVE);
+        if (league.getStatus() == LeagueStatus.ARCHIVED) {
+            return league;
+        }
+        league.setStatus(LeagueStatus.ARCHIVED);
+        League saved = leagueRepository.save(league);
+        eventPublisher.publishEvent(new LeagueArchivedEvent(saved.getId(), principal.id()));
+        return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<League> resolveByIdOrSlug(String idOrSlug, PlaygroundPrincipal principal) {
+        if (idOrSlug == null || idOrSlug.isBlank()) {
+            return Optional.empty();
+        }
+        Optional<League> league = tryResolveById(idOrSlug).or(() -> tryResolveByOrgAndSlug(idOrSlug));
+        return league.filter(l -> isVisibleTo(l, principal));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public League requireById(Long leagueId) {
+        return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
+    }
+
+    /** LeagueChatRoomLookup — exported for notification module's sync listener (PR 11). */
+    @Override
+    @Transactional(readOnly = true)
+    public Long getChatRoomId(long leagueId) {
+        return leagueRepository.findById(leagueId).map(League::getChatRoomId).orElse(null);
+    }
+
+    private Optional<League> tryResolveById(String idOrSlug) {
+        try {
+            return leagueRepository.findById(Long.parseLong(idOrSlug));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** Slug form: {@code orgSlug/leagueSlug}. */
+    private Optional<League> tryResolveByOrgAndSlug(String idOrSlug) {
+        int idx = idOrSlug.indexOf('/');
+        if (idx <= 0 || idx == idOrSlug.length() - 1) {
+            return Optional.empty();
+        }
+        String orgSlug = idOrSlug.substring(0, idx);
+        String leagueSlug = idOrSlug.substring(idx + 1);
+        return organizationRepository
+                .findBySlug(orgSlug)
+                .flatMap(org -> leagueRepository.findByOrganizationIdAndSlug(org.getId(), leagueSlug));
+    }
+
+    /** Gap 14: anonymous callers only see PUBLIC leagues; UNLISTED returns empty (treat as 404). */
+    private boolean isVisibleTo(League league, PlaygroundPrincipal principal) {
+        if (league.getVisibility() == LeagueVisibility.PUBLIC) {
+            return true;
+        }
+        return principal != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
+    }
+
+    private static void validateTimezone(String tz) {
+        if (tz == null || tz.isBlank()) {
+            throw new InvalidTimezoneException(tz);
+        }
+        try {
+            ZoneId.of(tz);
+        } catch (DateTimeException e) {
+            throw new InvalidTimezoneException(tz);
+        }
+    }
+
+    private PermissionResource resource(Long id, Map<String, PermissionAttribute> attrs) {
+        return PermissionResource.builder()
+                .kind(LEAGUE_RESOURCE_KIND)
+                .id(id == null ? null : id.toString())
+                .attributes(attrs)
+                .build();
+    }
+
+    private Map<String, PermissionAttribute> attrsFor(League league) {
+        Map<String, PermissionAttribute> attrs = new HashMap<>();
+        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
+        attrs.put(
+                "organizationId",
+                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
+        attrs.put(
+                "visibility",
+                PermissionAttribute.stringValue(league.getVisibility().name()));
+        return attrs;
+    }
+}
