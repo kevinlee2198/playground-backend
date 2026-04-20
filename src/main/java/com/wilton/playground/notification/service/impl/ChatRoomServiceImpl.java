@@ -20,6 +20,7 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
+import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.domain.SystemChatMessage;
 import com.wilton.playground.notification.domain.SystemChatMessageType;
 import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
@@ -224,6 +225,17 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         usersToAdd.forEach(member -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, member));
         log.debug("Group chat room created");
         return savedChatRoom;
+    }
+
+    @Override
+    @Transactional
+    public LeagueChatRoom createLeagueChatRoom(Long leagueId, Long creatorUserId) {
+        LeagueChatRoom chatRoom = new LeagueChatRoom();
+        chatRoom.setLeagueId(leagueId);
+        LeagueChatRoom saved = chatRoomRepository.save(chatRoom);
+        createChatRoomMember(saved, ChatRoomRole.ADMIN, creatorUserId);
+        log.debug("League chat room created for league {}", leagueId);
+        return saved;
     }
 
     private Set<Long> filterUsersFromCreateChatRoomRequest(Set<Long> members, PlaygroundPrincipal principal) {

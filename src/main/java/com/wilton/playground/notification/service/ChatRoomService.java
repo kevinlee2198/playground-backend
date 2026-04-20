@@ -8,6 +8,7 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
+import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
@@ -26,6 +27,13 @@ public interface ChatRoomService {
     DirectMessageChatRoom createDirectMessage(CreateDirectMessageRequest request, PlaygroundPrincipal principal);
 
     GroupChatRoom createGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal);
+
+    /**
+     * Provisions a LeagueChatRoom for a newly created League. Called from within
+     * LeagueService.createLeague — authorization is enforced at the league layer, so no Cerbos check
+     * here. The creator is added as ChatRoomRole.ADMIN (League-owned chats never assign OWNER).
+     */
+    LeagueChatRoom createLeagueChatRoom(Long leagueId, Long creatorUserId);
 
     Window<ChatRoomMember> getChatRoomMembers(
             Set<Long> memberIds, Scrollable scrollable, PlaygroundPrincipal principal);
