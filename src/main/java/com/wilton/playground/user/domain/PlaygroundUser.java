@@ -17,7 +17,6 @@ import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.Locale;
-import java.util.Optional;
 
 @Entity
 @Table(
@@ -149,24 +148,24 @@ public class PlaygroundUser extends AbstractTimestampEntity<Long> {
         this.locale = locale;
     }
 
-    public Optional<LocalDate> getBirthDate() {
-        return Optional.ofNullable(birthDate);
+    public LocalDate getBirthDate() {
+        return birthDate;
     }
 
     public void setBirthDate(LocalDate birthDate) {
         this.birthDate = birthDate;
     }
 
-    public Optional<Float> getHeight() {
-        return Optional.ofNullable(height);
+    public Float getHeight() {
+        return height;
     }
 
     public void setHeight(Float height) {
         this.height = height;
     }
 
-    public Optional<Float> getWeight() {
-        return Optional.ofNullable(weight);
+    public Float getWeight() {
+        return weight;
     }
 
     public void setWeight(Float weight) {
@@ -181,8 +180,8 @@ public class PlaygroundUser extends AbstractTimestampEntity<Long> {
         this.athleticProfileVisibility = athleticProfileVisibility;
     }
 
-    public Optional<String> getIcalToken() {
-        return Optional.ofNullable(icalToken);
+    public String getIcalToken() {
+        return icalToken;
     }
 
     public void setIcalToken(String icalToken) {

@@ -111,9 +111,9 @@ public class UserController {
         dto.setDisplayName(user.getDisplayName());
         dto.setBiography(user.getBiography());
         dto.setEmail(email);
-        dto.setBirthDate(user.getBirthDate().orElse(null));
-        dto.setHeight(user.getHeight().orElse(null));
-        dto.setWeight(user.getWeight().orElse(null));
+        dto.setBirthDate(user.getBirthDate());
+        dto.setHeight(user.getHeight());
+        dto.setWeight(user.getWeight());
         dto.setAthleticProfileVisibility(user.getAthleticProfileVisibility());
         return dto;
     }

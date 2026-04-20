@@ -12,7 +12,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
-import java.util.Optional;
 
 @Entity
 @Table(name = "invite_link")
@@ -109,40 +108,40 @@ public class InviteLink extends AbstractAuditingEntity<Long> {
         this.role = role;
     }
 
-    public Optional<Integer> getMaxUses() {
-        return Optional.ofNullable(maxUses);
+    public Integer getMaxUses() {
+        return maxUses;
     }
 
     public void setMaxUses(Integer maxUses) {
         this.maxUses = maxUses;
     }
 
-    public Optional<Integer> getUsesRemaining() {
-        return Optional.ofNullable(usesRemaining);
+    public Integer getUsesRemaining() {
+        return usesRemaining;
     }
 
     public void setUsesRemaining(Integer usesRemaining) {
         this.usesRemaining = usesRemaining;
     }
 
-    public Optional<Instant> getExpiresAt() {
-        return Optional.ofNullable(expiresAt);
+    public Instant getExpiresAt() {
+        return expiresAt;
     }
 
     public void setExpiresAt(Instant expiresAt) {
         this.expiresAt = expiresAt;
     }
 
-    public Optional<Instant> getRevokedAt() {
-        return Optional.ofNullable(revokedAt);
+    public Instant getRevokedAt() {
+        return revokedAt;
     }
 
     public void setRevokedAt(Instant revokedAt) {
         this.revokedAt = revokedAt;
     }
 
-    public Optional<Long> getRevokedById() {
-        return Optional.ofNullable(revokedById);
+    public Long getRevokedById() {
+        return revokedById;
     }
 
     public void setRevokedById(Long revokedById) {

@@ -14,7 +14,6 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
-import java.util.Optional;
 
 /**
  * Volleyball-specific game metadata.
@@ -79,7 +78,7 @@ public final class VolleyballGameMetadata extends AbstractAuditingEntity<Long> i
     }
 
     @Override
-    public Optional<Integer> getMaxTeamSize() {
+    public Integer getMaxTeamSize() {
         return format.getMaxTeamSize();
     }
 

@@ -65,7 +65,7 @@ Each module follows: `controller → service → repository → domain`
 - **Imports**: Never import `*`. Never use inline fully-qualified class names — always add a proper import and use the simple name.
 - **File editing**: Always use the Edit/Write tools for file content changes. NEVER use shell commands to modify files — no `cat` / `echo` / heredoc for writes, no `python3 -c`, `python -c`, `sed -i`, `awk`, `perl -e`, or similar inline-script hacks. This applies to everyone — main thread and subagents alike. Reading files via shell (`cat`, `head`, `tail`) is also discouraged; use the Read tool.
 - **`Collectors.toMap` and nulls**: `Collectors.toMap` throws NPE on null values. Use `HashMap` with imperative loop when values may be null (e.g., batch mappings where auth filtering can remove entities).
-- **Nullable fields**: Store nullable types as fields, return `Optional.ofNullable()` from getters.
+- **Nullable fields**: Never declare `Optional<T>` as a JPA entity field (breaks Hibernate mapping). Store nullable values as the raw type and return the raw type from entity, DTO, and record getters. Reserve `Optional<T>` for repository query methods (Spring Data `findByX` results) and service-layer finder methods that mirror that pattern. Don't use `Optional<T>` as a field, method parameter, or collection element.
 - **Repository queries**: Prefer Spring Data JPA auto-generated queries from method names over `@Query` annotations. Only use `@Query` when the derived query cannot express the logic (e.g., native SQL, complex joins, aggregations).
 
 ## GraphQL

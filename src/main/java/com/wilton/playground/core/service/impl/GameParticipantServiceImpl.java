@@ -643,12 +643,12 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         validateUserExists(userId);
 
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
-        Optional<Integer> maxTeamSize = metadata.getMaxTeamSize();
-        if (maxTeamSize.isPresent()) {
-            int inserted = teamInstanceRepository.addUserToTeamInstance(teamInstanceId, userId, maxTeamSize.get());
+        Integer maxTeamSize = metadata.getMaxTeamSize();
+        if (maxTeamSize != null) {
+            int inserted = teamInstanceRepository.addUserToTeamInstance(teamInstanceId, userId, maxTeamSize);
             if (inserted == 0 && !teamInstanceRepository.existsByIdAndRoster_Id(teamInstanceId, userId)) {
                 throw new IllegalStateException(
-                        "Team instance " + teamInstanceId + " is full (max " + maxTeamSize.get() + " users)");
+                        "Team instance " + teamInstanceId + " is full (max " + maxTeamSize + " users)");
             }
         } else {
             teamInstanceRepository.addUserToTeamInstanceUncapped(teamInstanceId, userId);
@@ -667,10 +667,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         validateUsersExist(userIds);
 
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
-        Optional<Integer> maxTeamSize = metadata.getMaxTeamSize();
+        Integer maxTeamSize = metadata.getMaxTeamSize();
         int inserted;
-        if (maxTeamSize.isPresent()) {
-            inserted = teamInstanceRepository.addUsersToTeamInstance(teamInstanceId, userIds, maxTeamSize.get());
+        if (maxTeamSize != null) {
+            inserted = teamInstanceRepository.addUsersToTeamInstance(teamInstanceId, userIds, maxTeamSize);
         } else {
             inserted = teamInstanceRepository.addUsersToTeamInstanceUncapped(teamInstanceId, userIds);
         }

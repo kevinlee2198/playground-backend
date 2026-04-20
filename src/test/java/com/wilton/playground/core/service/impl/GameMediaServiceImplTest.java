@@ -327,9 +327,9 @@ class GameMediaServiceImplTest {
             assertThat(result.getType()).isEqualTo(MediaType.LINK);
             assertThat(result.getSource()).isEqualTo(MediaSource.CUSTOM_URL);
             assertThat(result.getUrl()).isEqualTo("https://example.com");
-            assertThat(result.getTitle()).hasValue("Example Title");
-            assertThat(result.getDescription()).hasValue("Example Description");
-            assertThat(result.getThumbnailUrl()).hasValue("https://example.com/thumb.jpg");
+            assertThat(result.getTitle()).isEqualTo("Example Title");
+            assertThat(result.getDescription()).isEqualTo("Example Description");
+            assertThat(result.getThumbnailUrl()).isEqualTo("https://example.com/thumb.jpg");
         }
 
         @Test
@@ -357,11 +357,11 @@ class GameMediaServiceImplTest {
             assertThat(result.getType()).isEqualTo(MediaType.VIDEO);
             assertThat(result.getSource()).isEqualTo(MediaSource.YOUTUBE);
             assertThat(result.getUrl()).isEqualTo("https://www.youtube.com/watch?v=abc123");
-            assertThat(result.getTitle()).hasValue("Video Title");
-            assertThat(result.getThumbnailUrl()).hasValue("https://img.youtube.com/vi/abc123/hqdefault.jpg");
-            assertThat(result.getEmbedUrl()).hasValue("https://www.youtube.com/embed/abc123");
-            assertThat(result.getEmbedWidth()).hasValue(480);
-            assertThat(result.getEmbedHeight()).hasValue(270);
+            assertThat(result.getTitle()).isEqualTo("Video Title");
+            assertThat(result.getThumbnailUrl()).isEqualTo("https://img.youtube.com/vi/abc123/hqdefault.jpg");
+            assertThat(result.getEmbedUrl()).isEqualTo("https://www.youtube.com/embed/abc123");
+            assertThat(result.getEmbedWidth()).isEqualTo(480);
+            assertThat(result.getEmbedHeight()).isEqualTo(270);
         }
 
         @Test
@@ -467,8 +467,7 @@ class GameMediaServiceImplTest {
 
             GameMedia result = service.createGameMediaForUpload(resource, 1L, TestConstants.principal(1L));
 
-            assertThat(result.getResource()).isPresent();
-            assertThat(result.getResource().get().getId()).isEqualTo(10L);
+            assertThat(result.getResource().getId()).isEqualTo(10L);
         }
     }
 
@@ -551,7 +550,7 @@ class GameMediaServiceImplTest {
             GameMedia result = service.startLivestream(request, TestConstants.principal(1L));
 
             assertThat(result.getType()).isEqualTo(MediaType.LIVESTREAM);
-            assertThat(result.getLastHeartbeatAt()).isPresent();
+            assertThat(result.getLastHeartbeatAt()).isNotNull();
         }
 
         @Test
@@ -598,7 +597,7 @@ class GameMediaServiceImplTest {
             GameMedia result = service.endLivestream(10L, TestConstants.principal(1L));
 
             assertThat(result.getType()).isEqualTo(MediaType.VIDEO);
-            assertThat(result.getLastHeartbeatAt()).isEmpty();
+            assertThat(result.getLastHeartbeatAt()).isNull();
         }
 
         @Test
@@ -635,7 +634,7 @@ class GameMediaServiceImplTest {
 
             GameMedia result = service.updateLivestream(request, TestConstants.principal(1L));
 
-            assertThat(result.getTitle()).isPresent().contains("New Title");
+            assertThat(result.getTitle()).isEqualTo("New Title");
         }
 
         @Test

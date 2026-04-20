@@ -12,7 +12,6 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Optional;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -113,24 +112,24 @@ public class OccurrenceRsvp {
         this.source = source;
     }
 
-    public Optional<String> getGuestName() {
-        return Optional.ofNullable(guestName);
+    public String getGuestName() {
+        return guestName;
     }
 
     public void setGuestName(String guestName) {
         this.guestName = guestName;
     }
 
-    public Optional<Long> getResolvedToGameId() {
-        return Optional.ofNullable(resolvedToGameId);
+    public Long getResolvedToGameId() {
+        return resolvedToGameId;
     }
 
     public void setResolvedToGameId(Long resolvedToGameId) {
         this.resolvedToGameId = resolvedToGameId;
     }
 
-    public Optional<Instant> getTombstonedAt() {
-        return Optional.ofNullable(tombstonedAt);
+    public Instant getTombstonedAt() {
+        return tombstonedAt;
     }
 
     public void setTombstonedAt(Instant tombstonedAt) {

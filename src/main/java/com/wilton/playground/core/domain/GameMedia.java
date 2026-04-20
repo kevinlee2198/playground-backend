@@ -18,7 +18,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
-import java.util.Optional;
 
 @Entity
 @Table(
@@ -132,64 +131,64 @@ public class GameMedia extends AbstractAuditingEntity<Long> {
         this.url = url;
     }
 
-    public Optional<String> getEmbedUrl() {
-        return Optional.ofNullable(embedUrl);
+    public String getEmbedUrl() {
+        return embedUrl;
     }
 
     public void setEmbedUrl(String embedUrl) {
         this.embedUrl = embedUrl;
     }
 
-    public Optional<Integer> getEmbedWidth() {
-        return Optional.ofNullable(embedWidth);
+    public Integer getEmbedWidth() {
+        return embedWidth;
     }
 
     public void setEmbedWidth(Integer embedWidth) {
         this.embedWidth = embedWidth;
     }
 
-    public Optional<Integer> getEmbedHeight() {
-        return Optional.ofNullable(embedHeight);
+    public Integer getEmbedHeight() {
+        return embedHeight;
     }
 
     public void setEmbedHeight(Integer embedHeight) {
         this.embedHeight = embedHeight;
     }
 
-    public Optional<String> getThumbnailUrl() {
-        return Optional.ofNullable(thumbnailUrl);
+    public String getThumbnailUrl() {
+        return thumbnailUrl;
     }
 
     public void setThumbnailUrl(String thumbnailUrl) {
         this.thumbnailUrl = thumbnailUrl;
     }
 
-    public Optional<String> getTitle() {
-        return Optional.ofNullable(title);
+    public String getTitle() {
+        return title;
     }
 
     public void setTitle(String title) {
         this.title = title;
     }
 
-    public Optional<String> getDescription() {
-        return Optional.ofNullable(description);
+    public String getDescription() {
+        return description;
     }
 
     public void setDescription(String description) {
         this.description = description;
     }
 
-    public Optional<ResourceMetadata> getResource() {
-        return Optional.ofNullable(resource);
+    public ResourceMetadata getResource() {
+        return resource;
     }
 
     public void setResource(ResourceMetadata resource) {
         this.resource = resource;
     }
 
-    public Optional<Instant> getLastHeartbeatAt() {
-        return Optional.ofNullable(lastHeartbeatAt);
+    public Instant getLastHeartbeatAt() {
+        return lastHeartbeatAt;
     }
 
     public void setLastHeartbeatAt(Instant lastHeartbeatAt) {

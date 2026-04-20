@@ -11,7 +11,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
-import java.util.Optional;
 
 /**
  * Baseball-specific game metadata.
@@ -55,8 +54,8 @@ public final class BaseballGameMetadata extends AbstractAuditingEntity<Long> imp
     }
 
     @Override
-    public Optional<Integer> getMaxTeamSize() {
-        return Optional.empty();
+    public Integer getMaxTeamSize() {
+        return null;
     }
 
     public Integer getInnings() {

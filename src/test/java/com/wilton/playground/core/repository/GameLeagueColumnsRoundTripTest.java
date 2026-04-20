@@ -48,8 +48,8 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
             entityManager.clear();
 
             Game reloaded = gameRepository.findById(saved.getId()).orElseThrow();
-            assertThat(reloaded.getSourceSeriesId()).contains(seriesId);
-            assertThat(reloaded.getSourceOccurrenceDate()).contains(LocalDate.of(2026, 5, 4));
+            assertThat(reloaded.getSourceSeriesId()).isEqualTo(seriesId);
+            assertThat(reloaded.getSourceOccurrenceDate()).isEqualTo(LocalDate.of(2026, 5, 4));
         }
 
         @Test
@@ -114,8 +114,8 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
 
             TeamInstance reloaded =
                     teamInstanceRepository.findById(saved.getId()).orElseThrow();
-            assertThat(reloaded.getColor()).contains("#FF0000");
-            assertThat(reloaded.getSourceTeamId()).contains(99L);
+            assertThat(reloaded.getColor()).isEqualTo("#FF0000");
+            assertThat(reloaded.getSourceTeamId()).isEqualTo(99L);
         }
     }
 

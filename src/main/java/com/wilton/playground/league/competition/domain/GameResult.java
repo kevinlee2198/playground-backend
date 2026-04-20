@@ -10,7 +10,6 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
-import java.util.Optional;
 import org.springframework.data.domain.Persistable;
 
 /**
@@ -96,48 +95,48 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
         this.reportedAt = reportedAt;
     }
 
-    public Optional<Long> getConfirmedById() {
-        return Optional.ofNullable(confirmedById);
+    public Long getConfirmedById() {
+        return confirmedById;
     }
 
     public void setConfirmedById(Long confirmedById) {
         this.confirmedById = confirmedById;
     }
 
-    public Optional<Instant> getConfirmedAt() {
-        return Optional.ofNullable(confirmedAt);
+    public Instant getConfirmedAt() {
+        return confirmedAt;
     }
 
     public void setConfirmedAt(Instant confirmedAt) {
         this.confirmedAt = confirmedAt;
     }
 
-    public Optional<Long> getDisputedById() {
-        return Optional.ofNullable(disputedById);
+    public Long getDisputedById() {
+        return disputedById;
     }
 
     public void setDisputedById(Long disputedById) {
         this.disputedById = disputedById;
     }
 
-    public Optional<Instant> getDisputedAt() {
-        return Optional.ofNullable(disputedAt);
+    public Instant getDisputedAt() {
+        return disputedAt;
     }
 
     public void setDisputedAt(Instant disputedAt) {
         this.disputedAt = disputedAt;
     }
 
-    public Optional<String> getDisputeNote() {
-        return Optional.ofNullable(disputeNote);
+    public String getDisputeNote() {
+        return disputeNote;
     }
 
     public void setDisputeNote(String disputeNote) {
         this.disputeNote = disputeNote;
     }
 
-    public Optional<Long> getForfeitWinnerTeamInstanceId() {
-        return Optional.ofNullable(forfeitWinnerTeamInstanceId);
+    public Long getForfeitWinnerTeamInstanceId() {
+        return forfeitWinnerTeamInstanceId;
     }
 
     public void setForfeitWinnerTeamInstanceId(Long forfeitWinnerTeamInstanceId) {

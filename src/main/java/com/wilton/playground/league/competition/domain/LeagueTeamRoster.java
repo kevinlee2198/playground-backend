@@ -10,7 +10,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
-import java.util.Optional;
 
 @Entity
 @Table(name = "league_team_roster")
@@ -72,8 +71,8 @@ public class LeagueTeamRoster extends AbstractAuditingEntity<Long> {
         this.addedAt = addedAt;
     }
 
-    public Optional<Instant> getRemovedAt() {
-        return Optional.ofNullable(removedAt);
+    public Instant getRemovedAt() {
+        return removedAt;
     }
 
     public void setRemovedAt(Instant removedAt) {

@@ -2,7 +2,6 @@ package com.wilton.playground.core.service.dto.sport;
 
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
-import java.util.Optional;
 
 public record VolleyballGameMetadataRequest(
         VolleyballFormat format, Integer bestOf, Integer pointsPerSet, Integer pointsPerFinalSet, Boolean winByTwo)
@@ -14,7 +13,7 @@ public record VolleyballGameMetadataRequest(
     }
 
     @Override
-    public Optional<Integer> getMaxTeamSize() {
+    public Integer getMaxTeamSize() {
         return format.getMaxTeamSize();
     }
 }

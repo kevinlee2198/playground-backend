@@ -11,7 +11,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import java.util.Optional;
 import org.locationtech.jts.geom.Point;
 
 @Entity
@@ -74,8 +73,8 @@ public class Location extends AbstractTimestampEntity<Long> {
         this.geo = geo;
     }
 
-    public Optional<String> getTimezone() {
-        return Optional.ofNullable(timezone);
+    public String getTimezone() {
+        return timezone;
     }
 
     public void setTimezone(String timezone) {

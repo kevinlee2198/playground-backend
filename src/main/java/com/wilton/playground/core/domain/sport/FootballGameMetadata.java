@@ -14,7 +14,6 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
-import java.util.Optional;
 
 /**
  * Football-specific game metadata.
@@ -70,7 +69,7 @@ public final class FootballGameMetadata extends AbstractAuditingEntity<Long> imp
     }
 
     @Override
-    public Optional<Integer> getMaxTeamSize() {
+    public Integer getMaxTeamSize() {
         return format.getMaxTeamSize();
     }
 

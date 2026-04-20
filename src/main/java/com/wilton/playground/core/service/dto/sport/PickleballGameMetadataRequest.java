@@ -3,7 +3,6 @@ package com.wilton.playground.core.service.dto.sport;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.sport.PickleballFormat;
 import com.wilton.playground.core.domain.sport.PickleballScoringType;
-import java.util.Optional;
 
 public record PickleballGameMetadataRequest(
         PickleballFormat format,
@@ -19,7 +18,7 @@ public record PickleballGameMetadataRequest(
     }
 
     @Override
-    public Optional<Integer> getMaxTeamSize() {
+    public Integer getMaxTeamSize() {
         return format.getMaxTeamSize();
     }
 }

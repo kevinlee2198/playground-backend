@@ -24,7 +24,6 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -227,40 +226,40 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.statEntryMode = statEntryMode;
     }
 
-    public Optional<Long> getLeagueId() {
-        return Optional.ofNullable(leagueId);
+    public Long getLeagueId() {
+        return leagueId;
     }
 
     public void setLeagueId(Long leagueId) {
         this.leagueId = leagueId;
     }
 
-    public Optional<Long> getGroupId() {
-        return Optional.ofNullable(groupId);
+    public Long getGroupId() {
+        return groupId;
     }
 
     public void setGroupId(Long groupId) {
         this.groupId = groupId;
     }
 
-    public Optional<Long> getSeasonId() {
-        return Optional.ofNullable(seasonId);
+    public Long getSeasonId() {
+        return seasonId;
     }
 
     public void setSeasonId(Long seasonId) {
         this.seasonId = seasonId;
     }
 
-    public Optional<Long> getSourceSeriesId() {
-        return Optional.ofNullable(sourceSeriesId);
+    public Long getSourceSeriesId() {
+        return sourceSeriesId;
     }
 
     public void setSourceSeriesId(Long sourceSeriesId) {
         this.sourceSeriesId = sourceSeriesId;
     }
 
-    public Optional<LocalDate> getSourceOccurrenceDate() {
-        return Optional.ofNullable(sourceOccurrenceDate);
+    public LocalDate getSourceOccurrenceDate() {
+        return sourceOccurrenceDate;
     }
 
     public void setSourceOccurrenceDate(LocalDate sourceOccurrenceDate) {

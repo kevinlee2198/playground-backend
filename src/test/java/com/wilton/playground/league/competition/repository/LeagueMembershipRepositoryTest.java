@@ -66,7 +66,7 @@ class LeagueMembershipRepositoryTest extends AbstractDataJpaTest {
             Optional<LeagueMembership> active =
                     leagueMembershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(leagueId, USER_A_ID);
             assertThat(active).isPresent();
-            assertThat(active.get().getDepartedAt()).isEmpty();
+            assertThat(active.get().getDepartedAt()).isNull();
         }
     }
 

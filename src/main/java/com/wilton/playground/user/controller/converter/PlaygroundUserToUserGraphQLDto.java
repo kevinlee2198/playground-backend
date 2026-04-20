@@ -16,9 +16,9 @@ public class PlaygroundUserToUserGraphQLDto implements Converter<PlaygroundUser,
         destination.setDisplayName(source.getDisplayName());
         destination.setBiography(source.getBiography());
         // Populate biometrics raw. Visibility gating is applied separately (see UserController).
-        destination.setBirthDate(source.getBirthDate().orElse(null));
-        destination.setHeight(source.getHeight().orElse(null));
-        destination.setWeight(source.getWeight().orElse(null));
+        destination.setBirthDate(source.getBirthDate());
+        destination.setHeight(source.getHeight());
+        destination.setWeight(source.getWeight());
         destination.setAthleticProfileVisibility(source.getAthleticProfileVisibility());
         return destination;
     }

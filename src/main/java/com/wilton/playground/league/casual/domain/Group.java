@@ -15,7 +15,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
-import java.util.Optional;
 
 @Entity
 @Table(name = "casual_group")
@@ -104,24 +103,24 @@ public class Group extends AbstractAuditingEntity<Long> implements InvitationOwn
         this.name = name;
     }
 
-    public Optional<SportType> getSportType() {
-        return Optional.ofNullable(sportType);
+    public SportType getSportType() {
+        return sportType;
     }
 
     public void setSportType(SportType sportType) {
         this.sportType = sportType;
     }
 
-    public Optional<String> getSportSubtype() {
-        return Optional.ofNullable(sportSubtype);
+    public String getSportSubtype() {
+        return sportSubtype;
     }
 
     public void setSportSubtype(String sportSubtype) {
         this.sportSubtype = sportSubtype;
     }
 
-    public Optional<String> getDescription() {
-        return Optional.ofNullable(description);
+    public String getDescription() {
+        return description;
     }
 
     public void setDescription(String description) {
@@ -160,8 +159,8 @@ public class Group extends AbstractAuditingEntity<Long> implements InvitationOwn
         this.chatRoomId = chatRoomId;
     }
 
-    public Optional<Long> getLogoResourceId() {
-        return Optional.ofNullable(logoResourceId);
+    public Long getLogoResourceId() {
+        return logoResourceId;
     }
 
     public void setLogoResourceId(Long logoResourceId) {

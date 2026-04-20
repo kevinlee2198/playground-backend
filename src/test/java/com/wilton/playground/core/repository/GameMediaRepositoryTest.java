@@ -177,8 +177,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             Optional<GameMedia> result = gameMediaRepository.findByResource_Id(resourceId);
 
             assertThat(result).isPresent();
-            assertThat(result.get().getResource()).isPresent();
-            assertThat(result.get().getResource().get().getId()).isEqualTo(resourceId);
+            assertThat(result.get().getResource().getId()).isEqualTo(resourceId);
         }
 
         @Test
@@ -283,7 +282,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             Window<GameMedia> videos = gameMediaRepository.findByGame_IdAndType(
                     gameId, MediaType.VIDEO, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
             assertThat(videos.getContent()).hasSize(1);
-            assertThat(videos.getContent().getFirst().getLastHeartbeatAt()).isEmpty();
+            assertThat(videos.getContent().getFirst().getLastHeartbeatAt()).isNull();
         }
 
         @Test
@@ -325,7 +324,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             Window<GameMedia> videos = gameMediaRepository.findByGame_IdAndType(
                     gameId, MediaType.VIDEO, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
             assertThat(videos.getContent()).hasSize(1);
-            assertThat(videos.getContent().getFirst().getLastHeartbeatAt()).isEmpty();
+            assertThat(videos.getContent().getFirst().getLastHeartbeatAt()).isNull();
         }
 
         @Test
@@ -397,8 +396,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
 
             Optional<GameMedia> reloaded = gameMediaRepository.findById(mediaId);
             assertThat(reloaded).isPresent();
-            assertThat(reloaded.get().getLastHeartbeatAt()).isPresent();
-            assertThat(reloaded.get().getLastHeartbeatAt().get()).isEqualTo(heartbeatTime);
+            assertThat(reloaded.get().getLastHeartbeatAt()).isEqualTo(heartbeatTime);
         }
 
         @Test

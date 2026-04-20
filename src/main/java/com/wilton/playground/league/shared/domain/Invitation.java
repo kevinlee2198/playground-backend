@@ -12,7 +12,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
-import java.util.Optional;
 
 @Entity
 @Table(name = "invitation")
@@ -96,16 +95,16 @@ public class Invitation extends AbstractAuditingEntity<Long> {
         this.ownerId = ownerId;
     }
 
-    public Optional<String> getEmail() {
-        return Optional.ofNullable(email);
+    public String getEmail() {
+        return email;
     }
 
     public void setEmail(String email) {
         this.email = email;
     }
 
-    public Optional<Long> getInviteeUserId() {
-        return Optional.ofNullable(inviteeUserId);
+    public Long getInviteeUserId() {
+        return inviteeUserId;
     }
 
     public void setInviteeUserId(Long inviteeUserId) {
@@ -168,8 +167,8 @@ public class Invitation extends AbstractAuditingEntity<Long> {
         this.lastEventAt = lastEventAt;
     }
 
-    public Optional<Long> getAcceptedByUserId() {
-        return Optional.ofNullable(acceptedByUserId);
+    public Long getAcceptedByUserId() {
+        return acceptedByUserId;
     }
 
     public void setAcceptedByUserId(Long acceptedByUserId) {

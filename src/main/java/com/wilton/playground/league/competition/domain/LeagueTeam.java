@@ -11,7 +11,6 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
-import java.util.Optional;
 
 @Entity
 @Table(name = "league_team")
@@ -68,24 +67,24 @@ public class LeagueTeam extends AbstractAuditingEntity<Long> {
         this.name = name;
     }
 
-    public Optional<String> getColor() {
-        return Optional.ofNullable(color);
+    public String getColor() {
+        return color;
     }
 
     public void setColor(String color) {
         this.color = color;
     }
 
-    public Optional<Long> getCaptainUserId() {
-        return Optional.ofNullable(captainUserId);
+    public Long getCaptainUserId() {
+        return captainUserId;
     }
 
     public void setCaptainUserId(Long captainUserId) {
         this.captainUserId = captainUserId;
     }
 
-    public Optional<Instant> getArchivedAt() {
-        return Optional.ofNullable(archivedAt);
+    public Instant getArchivedAt() {
+        return archivedAt;
     }
 
     public void setArchivedAt(Instant archivedAt) {

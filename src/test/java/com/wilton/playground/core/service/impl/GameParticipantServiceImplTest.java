@@ -329,7 +329,7 @@ class GameParticipantServiceImplTest {
             TeamInstance result = service.createTeamInstance(request, TestConstants.principal(1L));
 
             assertNotNull(result);
-            assertEquals("Team A", result.getName().orElse(null));
+            assertEquals("Team A", result.getName());
             verify(participantMetadataService).createTeamMetadata(result);
         }
 

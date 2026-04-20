@@ -13,7 +13,6 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
-import java.util.Optional;
 
 @Entity
 @Table(name = "season")
@@ -80,16 +79,16 @@ public class Season extends AbstractAuditingEntity<Long> {
         this.status = status;
     }
 
-    public Optional<LocalDate> getStartDate() {
-        return Optional.ofNullable(startDate);
+    public LocalDate getStartDate() {
+        return startDate;
     }
 
     public void setStartDate(LocalDate startDate) {
         this.startDate = startDate;
     }
 
-    public Optional<LocalDate> getEndDate() {
-        return Optional.ofNullable(endDate);
+    public LocalDate getEndDate() {
+        return endDate;
     }
 
     public void setEndDate(LocalDate endDate) {

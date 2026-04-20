@@ -1,7 +1,6 @@
 package com.wilton.playground.core.domain.sport;
 
 import com.wilton.playground.core.domain.ParticipationType;
-import java.util.Optional;
 
 /**
  * Sealed interface for sport-specific game metadata entities.
@@ -19,5 +18,5 @@ public sealed interface GameMetadataEntity
 
     ParticipationType getParticipationType();
 
-    Optional<Integer> getMaxTeamSize();
+    Integer getMaxTeamSize();
 }

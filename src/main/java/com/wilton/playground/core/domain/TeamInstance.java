@@ -17,7 +17,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.util.HashSet;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -82,8 +81,8 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
         this.game = game;
     }
 
-    public Optional<String> getName() {
-        return Optional.ofNullable(name);
+    public String getName() {
+        return name;
     }
 
     public void setName(String name) {
@@ -98,16 +97,16 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
         this.description = description;
     }
 
-    public Optional<Long> getSourceTeamId() {
-        return Optional.ofNullable(sourceTeamId);
+    public Long getSourceTeamId() {
+        return sourceTeamId;
     }
 
     public void setSourceTeamId(Long sourceTeamId) {
         this.sourceTeamId = sourceTeamId;
     }
 
-    public Optional<String> getColor() {
-        return Optional.ofNullable(color);
+    public String getColor() {
+        return color;
     }
 
     public void setColor(String color) {

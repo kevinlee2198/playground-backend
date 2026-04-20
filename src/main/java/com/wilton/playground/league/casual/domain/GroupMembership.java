@@ -13,7 +13,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
-import java.util.Optional;
 
 @Entity
 @Table(name = "group_membership")
@@ -83,32 +82,32 @@ public class GroupMembership extends AbstractAuditingEntity<Long> {
         this.role = role;
     }
 
-    public Optional<Long> getInvitedById() {
-        return Optional.ofNullable(invitedById);
+    public Long getInvitedById() {
+        return invitedById;
     }
 
     public void setInvitedById(Long invitedById) {
         this.invitedById = invitedById;
     }
 
-    public Optional<Instant> getAcceptedAt() {
-        return Optional.ofNullable(acceptedAt);
+    public Instant getAcceptedAt() {
+        return acceptedAt;
     }
 
     public void setAcceptedAt(Instant acceptedAt) {
         this.acceptedAt = acceptedAt;
     }
 
-    public Optional<Instant> getDepartedAt() {
-        return Optional.ofNullable(departedAt);
+    public Instant getDepartedAt() {
+        return departedAt;
     }
 
     public void setDepartedAt(Instant departedAt) {
         this.departedAt = departedAt;
     }
 
-    public Optional<DepartureReason> getDepartureReason() {
-        return Optional.ofNullable(departureReason);
+    public DepartureReason getDepartureReason() {
+        return departureReason;
     }
 
     public void setDepartureReason(DepartureReason departureReason) {

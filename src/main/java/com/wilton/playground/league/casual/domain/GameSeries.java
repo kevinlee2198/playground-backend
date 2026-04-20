@@ -16,7 +16,6 @@ import jakarta.validation.constraints.NotNull;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Optional;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.locationtech.jts.geom.Point;
 
@@ -93,8 +92,8 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
         this.groupId = groupId;
     }
 
-    public Optional<String> getName() {
-        return Optional.ofNullable(name);
+    public String getName() {
+        return name;
     }
 
     public void setName(String name) {
@@ -125,16 +124,16 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
         this.durationMinutes = durationMinutes;
     }
 
-    public Optional<String> getLocationName() {
-        return Optional.ofNullable(locationName);
+    public String getLocationName() {
+        return locationName;
     }
 
     public void setLocationName(String locationName) {
         this.locationName = locationName;
     }
 
-    public Optional<Point> getLocationGeo() {
-        return Optional.ofNullable(locationGeo);
+    public Point getLocationGeo() {
+        return locationGeo;
     }
 
     public void setLocationGeo(Point locationGeo) {
@@ -157,8 +156,8 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
         this.skipDates = skipDates;
     }
 
-    public Optional<Integer> getMaxParticipants() {
-        return Optional.ofNullable(maxParticipants);
+    public Integer getMaxParticipants() {
+        return maxParticipants;
     }
 
     public void setMaxParticipants(Integer maxParticipants) {

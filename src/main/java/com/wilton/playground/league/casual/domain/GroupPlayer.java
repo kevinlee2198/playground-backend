@@ -12,7 +12,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
-import java.util.Optional;
 
 @Entity
 @Table(name = "group_player")
@@ -56,8 +55,8 @@ public class GroupPlayer extends AbstractAuditingEntity<Long> {
         this.groupId = groupId;
     }
 
-    public Optional<Long> getUserId() {
-        return Optional.ofNullable(userId);
+    public Long getUserId() {
+        return userId;
     }
 
     public void setUserId(Long userId) {

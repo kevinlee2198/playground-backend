@@ -10,7 +10,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
-import java.util.Optional;
 
 @Entity
 @Table(name = "organization")
@@ -68,16 +67,16 @@ public class Organization extends AbstractAuditingEntity<Long> {
         this.name = name;
     }
 
-    public Optional<String> getDescription() {
-        return Optional.ofNullable(description);
+    public String getDescription() {
+        return description;
     }
 
     public void setDescription(String description) {
         this.description = description;
     }
 
-    public Optional<Long> getLogoResourceId() {
-        return Optional.ofNullable(logoResourceId);
+    public Long getLogoResourceId() {
+        return logoResourceId;
     }
 
     public void setLogoResourceId(Long logoResourceId) {

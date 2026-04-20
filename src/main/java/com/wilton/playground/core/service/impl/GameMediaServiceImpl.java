@@ -169,13 +169,14 @@ public class GameMediaServiceImpl implements GameMediaService {
         GameMedia gameMedia = findGameMediaOrThrow(id);
         authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.DELETE);
 
-        Optional<Long> resourceId = gameMedia.getSource() == MediaSource.UPLOAD
-                ? gameMedia.getResource().map(ResourceMetadata::getId)
-                : Optional.empty();
+        ResourceMetadata resource = gameMedia.getResource();
+        boolean shouldDeleteResource = gameMedia.getSource() == MediaSource.UPLOAD && resource != null;
 
         gameMediaRepository.delete(gameMedia);
 
-        resourceId.ifPresent(resId -> resourceService.deleteResource(resId, principal));
+        if (shouldDeleteResource) {
+            resourceService.deleteResource(resource.getId(), principal);
+        }
     }
 
     @Override

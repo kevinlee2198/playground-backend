@@ -2,7 +2,6 @@ package com.wilton.playground.core.service.dto.sport;
 
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
-import java.util.Optional;
 
 public record BasketballGameMetadataRequest(BasketballFormat format, Integer periods) implements GameMetadataRequest {
 
@@ -12,7 +11,7 @@ public record BasketballGameMetadataRequest(BasketballFormat format, Integer per
     }
 
     @Override
-    public Optional<Integer> getMaxTeamSize() {
+    public Integer getMaxTeamSize() {
         return format.getMaxTeamSize();
     }
 }

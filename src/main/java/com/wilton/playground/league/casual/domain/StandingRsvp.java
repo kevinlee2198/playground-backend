@@ -12,7 +12,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
-import java.util.Optional;
 
 @Entity
 @Table(name = "standing_rsvp")
@@ -72,8 +71,8 @@ public class StandingRsvp extends AbstractAuditingEntity<Long> {
         this.defaultStatus = defaultStatus;
     }
 
-    public Optional<LocalDate> getStartsFromDate() {
-        return Optional.ofNullable(startsFromDate);
+    public LocalDate getStartsFromDate() {
+        return startsFromDate;
     }
 
     public void setStartsFromDate(LocalDate startsFromDate) {

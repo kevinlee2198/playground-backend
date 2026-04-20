@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service.dto.sport;
 
 import com.wilton.playground.core.domain.ParticipationType;
-import java.util.Optional;
 
 public record BaseballGameMetadataRequest(Integer innings) implements GameMetadataRequest {
 
@@ -11,7 +10,7 @@ public record BaseballGameMetadataRequest(Integer innings) implements GameMetada
     }
 
     @Override
-    public Optional<Integer> getMaxTeamSize() {
-        return Optional.empty();
+    public Integer getMaxTeamSize() {
+        return null;
     }
 }

@@ -1,7 +1,6 @@
 package com.wilton.playground.core.domain.sport;
 
 import com.wilton.playground.core.domain.ParticipationType;
-import java.util.Optional;
 
 public enum FootballFormat {
     FLAG_FOOTBALL(ParticipationType.TEAM, null),
@@ -19,7 +18,7 @@ public enum FootballFormat {
         return participationType;
     }
 
-    public Optional<Integer> getMaxTeamSize() {
-        return Optional.ofNullable(maxTeamSize);
+    public Integer getMaxTeamSize() {
+        return maxTeamSize;
     }
 }
