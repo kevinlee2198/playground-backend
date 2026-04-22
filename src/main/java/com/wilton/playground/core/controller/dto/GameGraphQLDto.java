@@ -20,6 +20,9 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
     private GameVisibility visibility;
     private StatEntryMode statEntryMode;
     private Double distance;
+    private Long leagueId;
+    private Long seasonId;
+    private Long groupId;
 
     public Long getId() {
         return id;
@@ -107,5 +110,29 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
 
     public void setDistance(Double distance) {
         this.distance = distance;
+    }
+
+    public Long getLeagueId() {
+        return leagueId;
+    }
+
+    public void setLeagueId(Long leagueId) {
+        this.leagueId = leagueId;
+    }
+
+    public Long getSeasonId() {
+        return seasonId;
+    }
+
+    public void setSeasonId(Long seasonId) {
+        this.seasonId = seasonId;
+    }
+
+    public Long getGroupId() {
+        return groupId;
+    }
+
+    public void setGroupId(Long groupId) {
+        this.groupId = groupId;
     }
 }

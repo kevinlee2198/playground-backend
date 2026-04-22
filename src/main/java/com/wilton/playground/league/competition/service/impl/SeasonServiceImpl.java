@@ -150,6 +150,32 @@ public class SeasonServiceImpl implements SeasonService {
                 : seasonRepository.findByLeagueIdAndStatus(leagueId, status);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Window<Season> findByLeaguePaged(
+            Long leagueId, SeasonStatus status, com.wilton.playground.common.domain.Scrollable scrollable) {
+        return status == null
+                ? seasonRepository.findByLeagueId(
+                        leagueId, scrollable.position(), scrollable.limit(), scrollable.sort())
+                : seasonRepository.findByLeagueIdAndStatus(
+                        leagueId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<Season> findCurrentSeason(Long leagueId) {
+        return seasonRepository.findFirstByLeagueIdAndStatusOrderByIdDesc(leagueId, SeasonStatus.ACTIVE);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Season> findByLeaguesAndStatus(java.util.Collection<Long> leagueIds, SeasonStatus status) {
+        if (leagueIds.isEmpty()) {
+            return List.of();
+        }
+        return seasonRepository.findByLeagueIdInAndStatus(leagueIds, status);
+    }
+
     private League requireLeague(Long leagueId) {
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
     }

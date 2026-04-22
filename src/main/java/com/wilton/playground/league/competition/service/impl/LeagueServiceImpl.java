@@ -1,10 +1,12 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
@@ -33,6 +35,7 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +44,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -213,6 +218,69 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Transactional(readOnly = true)
     public Long getChatRoomId(long leagueId) {
         return leagueRepository.findById(leagueId).map(League::getChatRoomId).orElse(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<League> findAllByIds(Collection<Long> leagueIds) {
+        return leagueIds.isEmpty() ? List.of() : leagueRepository.findByIdIn(leagueIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<League> searchPublicLeagues(String nameContains, SportType sportType, Scrollable scrollable) {
+        if (nameContains != null && !nameContains.isBlank()) {
+            return leagueRepository.findByVisibilityAndStatusAndNameContainingIgnoreCase(
+                    LeagueVisibility.PUBLIC,
+                    LeagueStatus.ACTIVE,
+                    nameContains,
+                    scrollable.position(),
+                    scrollable.limit(),
+                    scrollable.sort());
+        }
+        if (sportType != null) {
+            return leagueRepository.findByVisibilityAndStatusAndSportType(
+                    LeagueVisibility.PUBLIC,
+                    LeagueStatus.ACTIVE,
+                    sportType,
+                    scrollable.position(),
+                    scrollable.limit(),
+                    scrollable.sort());
+        }
+        return leagueRepository.findByVisibilityAndStatus(
+                LeagueVisibility.PUBLIC,
+                LeagueStatus.ACTIVE,
+                scrollable.position(),
+                scrollable.limit(),
+                scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<League> findByOrganization(Long organizationId, Scrollable scrollable) {
+        return leagueRepository.findByOrganizationIdAndStatus(
+                organizationId, LeagueStatus.ACTIVE, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<League> findMyLeagues(PlaygroundPrincipal principal, LeagueRole role, Scrollable scrollable) {
+        List<LeagueMembership> memberships = role == null
+                ? membershipRepository.findByUserIdAndDepartedAtIsNull(principal.id())
+                : membershipRepository
+                        .findByUserIdAndRoleAndDepartedAtIsNull(
+                                principal.id(), role, ScrollPosition.keyset(), scrollable.limit(), scrollable.sort())
+                        .stream()
+                        .toList();
+        if (memberships.isEmpty()) {
+            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+        }
+        List<Long> leagueIds =
+                memberships.stream().map(LeagueMembership::getLeagueId).toList();
+        List<League> leagues = leagueRepository.findByIdIn(leagueIds).stream()
+                .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
+                .toList();
+        return Window.from(leagues, _ -> ScrollPosition.keyset(), false);
     }
 
     private Optional<League> tryResolveById(String idOrSlug) {

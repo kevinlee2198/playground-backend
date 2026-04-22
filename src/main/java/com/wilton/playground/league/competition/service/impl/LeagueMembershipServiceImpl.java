@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -19,6 +20,7 @@ import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -146,6 +149,37 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
     @Transactional(readOnly = true)
     public Optional<LeagueMembership> findActive(Long leagueId, Long userId) {
         return membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(leagueId, userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<LeagueMembership> findMembers(
+            Long leagueId, LeagueRole role, MembershipState state, Scrollable scrollable) {
+        if (state == MembershipState.DEPARTED) {
+            return membershipRepository.findByLeagueIdAndDepartedAtIsNotNull(
+                    leagueId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        }
+        if (role != null) {
+            return membershipRepository.findByLeagueIdAndRoleAndDepartedAtIsNull(
+                    leagueId, role, scrollable.position(), scrollable.limit(), scrollable.sort());
+        }
+        return membershipRepository.findByLeagueIdAndDepartedAtIsNull(
+                leagueId, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, LeagueMembership> findActiveForUserByLeagues(Collection<Long> leagueIds, Long userId) {
+        if (leagueIds.isEmpty()) {
+            return Map.of();
+        }
+        List<LeagueMembership> rows =
+                membershipRepository.findByLeagueIdInAndUserIdAndDepartedAtIsNull(leagueIds, userId);
+        Map<Long, LeagueMembership> result = new HashMap<>();
+        for (LeagueMembership row : rows) {
+            result.put(row.getLeagueId(), row);
+        }
+        return result;
     }
 
     private LeagueMembership changeRole(

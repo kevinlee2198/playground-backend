@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.service;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
@@ -7,6 +8,7 @@ import com.wilton.playground.league.competition.service.dto.AddOrganizationAdmin
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRequest;
 import java.util.Optional;
+import org.springframework.data.domain.Window;
 
 /**
  * CRUD for {@link Organization} plus admin-roster management. The Organization is the top-level
@@ -55,4 +57,13 @@ public interface OrganizationService {
 
     /** Strict id lookup — throws {@code OrganizationNotFoundException} when absent. */
     Organization requireById(Long organizationId);
+
+    /** Discovery — non-archived organizations, optionally filtered by name fragment. */
+    Window<Organization> searchOrganizations(String nameContains, Scrollable scrollable);
+
+    /** Organizations where the current principal has an active admin row. */
+    Window<Organization> findMyOrganizations(PlaygroundPrincipal principal, Scrollable scrollable);
+
+    /** Active admin roster for an Organization. */
+    Window<OrganizationAdmin> findActiveAdmins(Long organizationId, Scrollable scrollable);
 }

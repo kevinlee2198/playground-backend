@@ -25,4 +25,11 @@ public interface SeasonService {
     Season requireById(Long seasonId);
 
     List<Season> findByLeague(Long leagueId, SeasonStatus status);
+
+    org.springframework.data.domain.Window<Season> findByLeaguePaged(
+            Long leagueId, SeasonStatus status, com.wilton.playground.common.domain.Scrollable scrollable);
+
+    java.util.Optional<Season> findCurrentSeason(Long leagueId);
+
+    List<Season> findByLeaguesAndStatus(java.util.Collection<Long> leagueIds, SeasonStatus status);
 }

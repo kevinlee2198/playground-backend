@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -25,12 +26,15 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -230,6 +234,40 @@ public class OrganizationServiceImpl implements OrganizationService {
         return organizationRepository
                 .findById(organizationId)
                 .orElseThrow(() -> new OrganizationNotFoundException(organizationId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Organization> searchOrganizations(String nameContains, Scrollable scrollable) {
+        if (nameContains == null || nameContains.isBlank()) {
+            return organizationRepository.findByArchivedAtIsNull(
+                    scrollable.position(), scrollable.limit(), scrollable.sort());
+        }
+        return organizationRepository.findByArchivedAtIsNullAndNameContainingIgnoreCase(
+                nameContains, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Organization> findMyOrganizations(PlaygroundPrincipal principal, Scrollable scrollable) {
+        List<OrganizationAdmin> admins = organizationAdminRepository.findByUserIdAndDepartedAtIsNull(principal.id());
+        if (admins.isEmpty()) {
+            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+        }
+        List<Long> orgIds =
+                admins.stream().map(OrganizationAdmin::getOrganizationId).toList();
+        List<Organization> orgs = organizationRepository.findAllById(orgIds).stream()
+                .filter(o -> o.getArchivedAt() == null)
+                .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
+                .toList();
+        return Window.from(orgs, _ -> ScrollPosition.keyset(), false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<OrganizationAdmin> findActiveAdmins(Long organizationId, Scrollable scrollable) {
+        return organizationAdminRepository.findByOrganizationIdAndDepartedAtIsNull(
+                organizationId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     private OrganizationAdmin requireActiveAdmin(Long organizationId, Long userId) {

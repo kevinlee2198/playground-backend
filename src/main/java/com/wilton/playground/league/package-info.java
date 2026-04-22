@@ -1,6 +1,15 @@
 @ApplicationModule(
         displayName = "League",
-        allowedDependencies = {"common", "user :: domain", "notification :: domain", "notification :: service"})
+        allowedDependencies = {
+            "common",
+            "user :: domain",
+            "user :: service",
+            "user :: dto",
+            "notification :: domain",
+            "notification :: service",
+            "notification :: dto",
+            "core :: controller.dto"
+        })
 package com.wilton.playground.league;
 
 import org.springframework.modulith.ApplicationModule;

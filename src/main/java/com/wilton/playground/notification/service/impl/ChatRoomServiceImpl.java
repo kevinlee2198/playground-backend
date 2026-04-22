@@ -232,6 +232,10 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     public LeagueChatRoom createLeagueChatRoom(Long leagueId, Long creatorUserId) {
         LeagueChatRoom chatRoom = new LeagueChatRoom();
         chatRoom.setLeagueId(leagueId);
+        // chk_group_chat_has_name requires name IS NOT NULL for non-DM rooms. The leagues module
+        // doesn't (yet) expose per-aggregate chat-room naming, so we seed a stable placeholder that
+        // the UI can override once a rename surface is added.
+        chatRoom.setName("League " + leagueId);
         LeagueChatRoom saved = chatRoomRepository.save(chatRoom);
         createChatRoomMember(saved, ChatRoomRole.ADMIN, creatorUserId);
         log.debug("League chat room created for league {}", leagueId);
