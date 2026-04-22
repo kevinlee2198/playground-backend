@@ -1,8 +1,13 @@
 package com.wilton.playground.league.competition.repository;
 
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,9 +16,13 @@ public interface LeagueTeamRosterRepository extends JpaRepository<LeagueTeamRost
 
     List<LeagueTeamRoster> findByTeamIdAndRemovedAtIsNull(Long teamId);
 
+    Window<LeagueTeamRoster> findByTeamId(Long teamId, ScrollPosition position, Limit limit, Sort sort);
+
     Optional<LeagueTeamRoster> findByTeamIdAndPlayerIdAndRemovedAtIsNull(Long teamId, Long playerId);
 
     List<LeagueTeamRoster> findByPlayerIdAndRemovedAtIsNull(Long playerId);
+
+    List<LeagueTeamRoster> findByIdIn(Collection<Long> ids);
 
     long countByPlayerIdAndRemovedAtIsNull(Long playerId);
 
