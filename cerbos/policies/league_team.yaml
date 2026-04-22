@@ -1,0 +1,51 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - league_roles
+  resource: "league_team"
+  rules:
+    # System role can do everything.
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # Teams inherit visibility from the parent League. The service layer supplies
+    # R.attr.leagueVisibility when translating a LeagueTeam resource for Cerbos so
+    # anonymous / PUBLIC read mirrors league.yaml and season.yaml.
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+        - anonymous
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.leagueVisibility)
+            && request.resource.attr.leagueVisibility == "PUBLIC"
+
+    # Members of the owning League (and Org admins) can read teams regardless of visibility.
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_member
+        - league_admin
+
+    # All writes — create, update (incl. captain change + roster add/remove/swap), archive,
+    # delete — require league admin. copyTeamsFromPreviousSeason is a CREATE on the target
+    # season's teams; the service validates source/target season leagueId equality.
+    - actions:
+        - create
+        - update
+        - archive
+        - delete
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin
