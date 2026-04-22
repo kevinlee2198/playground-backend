@@ -19,6 +19,7 @@ import com.wilton.playground.league.competition.controller.dto.SwapLeagueTeamPla
 import com.wilton.playground.league.competition.controller.dto.SwapLeagueTeamPlayerResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.UpdateLeaguePlaceholderPlayerInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.UpdateLeaguePlaceholderPlayerResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.error.ArchivedLeagueTeamError;
 import com.wilton.playground.league.competition.controller.dto.error.CrossLeaguePlayerError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
@@ -33,6 +34,7 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.dto.CreateLeaguePlaceholderPlayerRequest;
 import com.wilton.playground.league.competition.service.dto.SwapLeagueTeamPlayerResult;
 import com.wilton.playground.league.competition.service.dto.UpdateLeaguePlaceholderPlayerRequest;
+import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
@@ -43,10 +45,8 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -155,6 +155,8 @@ public class LeaguePlayerController {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (CrossLeaguePlayerException e) {
             return new CrossLeaguePlayerError(e.getMessage(), e.getPlayerId(), e.getTeamLeagueId());
+        } catch (ArchivedLeagueTeamException e) {
+            return new ArchivedLeagueTeamError(e.getMessage(), e.getTeamId());
         }
     }
 
@@ -171,6 +173,8 @@ public class LeaguePlayerController {
             return new LeagueTeamNotFoundError(e.getMessage(), input.teamId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        } catch (ArchivedLeagueTeamException e) {
+            return new ArchivedLeagueTeamError(e.getMessage(), e.getTeamId());
         }
     }
 
@@ -192,6 +196,8 @@ public class LeaguePlayerController {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (CrossLeaguePlayerException e) {
             return new CrossLeaguePlayerError(e.getMessage(), e.getPlayerId(), e.getTeamLeagueId());
+        } catch (ArchivedLeagueTeamException e) {
+            return new ArchivedLeagueTeamError(e.getMessage(), e.getTeamId());
         }
     }
 
@@ -225,22 +231,17 @@ public class LeaguePlayerController {
 
     @BatchMapping(typeName = "LeaguePlayer", field = "league")
     public Map<LeaguePlayerGraphQLDto, LeagueGraphQLDto> leaguePlayerLeague(List<LeaguePlayerGraphQLDto> sources) {
-        Set<Long> leagueIds = new HashSet<>();
         Map<Long, List<LeaguePlayerGraphQLDto>> sourcesByLeagueId = new HashMap<>();
         for (LeaguePlayerGraphQLDto player : sources) {
-            leagueIds.add(player.getLeagueId());
             sourcesByLeagueId
                     .computeIfAbsent(player.getLeagueId(), _ -> new ArrayList<>())
                     .add(player);
         }
         Map<LeaguePlayerGraphQLDto, LeagueGraphQLDto> result = new HashMap<>();
-        for (League league : leagueService.findAllByIds(leagueIds)) {
+        for (League league : leagueService.findAllByIds(sourcesByLeagueId.keySet())) {
             LeagueGraphQLDto dto = conversionService.convert(league, LeagueGraphQLDto.class);
-            List<LeaguePlayerGraphQLDto> matching = sourcesByLeagueId.get(league.getId());
-            if (matching != null) {
-                for (LeaguePlayerGraphQLDto src : matching) {
-                    result.put(src, dto);
-                }
+            for (LeaguePlayerGraphQLDto src : sourcesByLeagueId.get(league.getId())) {
+                result.put(src, dto);
             }
         }
         for (LeaguePlayerGraphQLDto src : sources) {
@@ -261,22 +262,17 @@ public class LeaguePlayerController {
     @BatchMapping(typeName = "LeagueTeamRoster", field = "player")
     public Map<LeagueTeamRosterGraphQLDto, LeaguePlayerGraphQLDto> leagueTeamRosterPlayer(
             List<LeagueTeamRosterGraphQLDto> sources) {
-        Set<Long> playerIds = new HashSet<>();
         Map<Long, List<LeagueTeamRosterGraphQLDto>> sourcesByPlayerId = new HashMap<>();
         for (LeagueTeamRosterGraphQLDto entry : sources) {
-            playerIds.add(entry.getPlayerId());
             sourcesByPlayerId
                     .computeIfAbsent(entry.getPlayerId(), _ -> new ArrayList<>())
                     .add(entry);
         }
         Map<LeagueTeamRosterGraphQLDto, LeaguePlayerGraphQLDto> result = new HashMap<>();
-        for (LeaguePlayer player : leaguePlayerService.findAllByIds(playerIds)) {
+        for (LeaguePlayer player : leaguePlayerService.findAllByIds(sourcesByPlayerId.keySet())) {
             LeaguePlayerGraphQLDto dto = toPlayerDto(player);
-            List<LeagueTeamRosterGraphQLDto> matching = sourcesByPlayerId.get(player.getId());
-            if (matching != null) {
-                for (LeagueTeamRosterGraphQLDto src : matching) {
-                    result.put(src, dto);
-                }
+            for (LeagueTeamRosterGraphQLDto src : sourcesByPlayerId.get(player.getId())) {
+                result.put(src, dto);
             }
         }
         for (LeagueTeamRosterGraphQLDto src : sources) {

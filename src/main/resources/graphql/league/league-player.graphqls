@@ -134,11 +134,13 @@ union AddLeaguePlayerToTeamResult =
   | LeaguePlayerNotFoundError
   | InsufficientLeagueRoleError
   | CrossLeaguePlayerError
+  | ArchivedLeagueTeamError
 
 union RemoveLeaguePlayerFromTeamResult =
     RemoveLeaguePlayerFromTeamResponse
   | LeagueTeamNotFoundError
   | InsufficientLeagueRoleError
+  | ArchivedLeagueTeamError
 
 union SwapLeagueTeamPlayerResult =
     SwapLeagueTeamPlayerResponse
@@ -146,6 +148,7 @@ union SwapLeagueTeamPlayerResult =
   | LeaguePlayerNotFoundError
   | InsufficientLeagueRoleError
   | CrossLeaguePlayerError
+  | ArchivedLeagueTeamError
 
 union RemoveLeaguePlayerResult =
     RemoveLeaguePlayerResponse

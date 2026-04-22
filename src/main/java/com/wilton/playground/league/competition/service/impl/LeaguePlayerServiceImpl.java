@@ -23,6 +23,7 @@ import com.wilton.playground.league.competition.service.LeaguePlayerService;
 import com.wilton.playground.league.competition.service.dto.CreateLeaguePlaceholderPlayerRequest;
 import com.wilton.playground.league.competition.service.dto.SwapLeagueTeamPlayerResult;
 import com.wilton.playground.league.competition.service.dto.UpdateLeaguePlaceholderPlayerRequest;
+import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeaguePlayerNotFoundException;
@@ -34,7 +35,6 @@ import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -146,6 +146,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         League league = requireLeague(season.getLeagueId());
         permissionContext.assertAllowed(
                 principal, teamResource(team.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+        requireNotArchived(team);
 
         LeaguePlayer player = requireById(playerId);
         if (!player.getLeagueId().equals(league.getId())) {
@@ -177,6 +178,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         League league = requireLeague(season.getLeagueId());
         permissionContext.assertAllowed(
                 principal, teamResource(team.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+        requireNotArchived(team);
 
         LeagueTeamRoster entry = rosterRepository
                 .findByTeamIdAndPlayerIdAndRemovedAtIsNull(team.getId(), playerId)
@@ -205,6 +207,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         League league = requireLeague(season.getLeagueId());
         permissionContext.assertAllowed(
                 principal, teamResource(team.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+        requireNotArchived(team);
 
         LeaguePlayer toPlayer = requireById(toPlayerId);
         if (!toPlayer.getLeagueId().equals(league.getId())) {
@@ -319,6 +322,12 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         return teamRepository.findById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
     }
 
+    private void requireNotArchived(LeagueTeam team) {
+        if (team.getArchivedAt() != null) {
+            throw new ArchivedLeagueTeamException(team.getId());
+        }
+    }
+
     private Season requireSeason(Long seasonId) {
         return seasonRepository.findById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
     }
@@ -327,31 +336,29 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
     }
 
-    private PermissionResource playerResource(Long id, Map<String, PermissionAttribute> attrs) {
+    private PermissionResource resource(String kind, Long id, Map<String, PermissionAttribute> attrs) {
         return PermissionResource.builder()
-                .kind(LEAGUE_PLAYER_RESOURCE_KIND)
+                .kind(kind)
                 .id(id == null ? null : id.toString())
                 .attributes(attrs)
                 .build();
+    }
+
+    private PermissionResource playerResource(Long id, Map<String, PermissionAttribute> attrs) {
+        return resource(LEAGUE_PLAYER_RESOURCE_KIND, id, attrs);
     }
 
     private PermissionResource teamResource(Long id, Map<String, PermissionAttribute> attrs) {
-        return PermissionResource.builder()
-                .kind(LEAGUE_TEAM_RESOURCE_KIND)
-                .id(id == null ? null : id.toString())
-                .attributes(attrs)
-                .build();
+        return resource(LEAGUE_TEAM_RESOURCE_KIND, id, attrs);
     }
 
     private Map<String, PermissionAttribute> attrsFor(League league) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
-        attrs.put(
+        return Map.of(
+                "leagueId", PermissionAttribute.stringValue(league.getId().toString()),
                 "organizationId",
-                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put(
+                        PermissionAttribute.stringValue(
+                                league.getOrganizationId().toString()),
                 "leagueVisibility",
-                PermissionAttribute.stringValue(league.getVisibility().name()));
-        return attrs;
+                        PermissionAttribute.stringValue(league.getVisibility().name()));
     }
 }
