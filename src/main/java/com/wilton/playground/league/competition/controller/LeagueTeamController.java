@@ -46,10 +46,9 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -203,9 +202,15 @@ public class LeagueTeamController {
     @SchemaMapping(typeName = "League", field = "teams")
     public Window<LeagueTeamGraphQLDto> leagueTeams(
             LeagueGraphQLDto source, @Argument Long seasonId, ScrollSubrange subrange) {
-        // Schema requires seasonId non-null; source's League id isn't directly used because teams
-        // are season-scoped. We could validate season.leagueId == source.id but cross-league
-        // season ids are already rejected upstream.
+        // Visibility: teams live under a season under a league. A caller who reached this
+        // League via the visibility-gated `league(idOrSlug)` must not pivot to another
+        // league's seasons just by passing that league's seasonId here. Treat any seasonId
+        // that doesn't belong to this League as "0 teams" — indistinguishable from an
+        // empty season, so cross-league probes reveal nothing.
+        Optional<Season> season = seasonRepository.findById(seasonId);
+        if (season.isEmpty() || !season.get().getLeagueId().equals(source.getId())) {
+            return Window.from(List.of(), ScrollPosition::offset, false);
+        }
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
@@ -226,22 +231,17 @@ public class LeagueTeamController {
 
     @BatchMapping(typeName = "LeagueTeam", field = "season")
     public Map<LeagueTeamGraphQLDto, SeasonGraphQLDto> leagueTeamSeason(List<LeagueTeamGraphQLDto> sources) {
-        Set<Long> seasonIds = new HashSet<>();
         Map<Long, List<LeagueTeamGraphQLDto>> sourcesBySeasonId = new HashMap<>();
         for (LeagueTeamGraphQLDto team : sources) {
-            seasonIds.add(team.getSeasonId());
             sourcesBySeasonId
                     .computeIfAbsent(team.getSeasonId(), _ -> new ArrayList<>())
                     .add(team);
         }
         Map<LeagueTeamGraphQLDto, SeasonGraphQLDto> result = new HashMap<>();
-        for (Season season : seasonRepository.findAllById(seasonIds)) {
+        for (Season season : seasonRepository.findAllById(sourcesBySeasonId.keySet())) {
             SeasonGraphQLDto dto = conversionService.convert(season, SeasonGraphQLDto.class);
-            List<LeagueTeamGraphQLDto> matching = sourcesBySeasonId.get(season.getId());
-            if (matching != null) {
-                for (LeagueTeamGraphQLDto src : matching) {
-                    result.put(src, dto);
-                }
+            for (LeagueTeamGraphQLDto src : sourcesBySeasonId.get(season.getId())) {
+                result.put(src, dto);
             }
         }
         for (LeagueTeamGraphQLDto src : sources) {
@@ -262,22 +262,17 @@ public class LeagueTeamController {
     @BatchMapping(typeName = "LeagueTeamRoster", field = "team")
     public Map<LeagueTeamRosterGraphQLDto, LeagueTeamGraphQLDto> leagueTeamRosterTeam(
             List<LeagueTeamRosterGraphQLDto> sources) {
-        Set<Long> teamIds = new HashSet<>();
         Map<Long, List<LeagueTeamRosterGraphQLDto>> sourcesByTeamId = new HashMap<>();
         for (LeagueTeamRosterGraphQLDto entry : sources) {
-            teamIds.add(entry.getTeamId());
             sourcesByTeamId
                     .computeIfAbsent(entry.getTeamId(), _ -> new ArrayList<>())
                     .add(entry);
         }
         Map<LeagueTeamRosterGraphQLDto, LeagueTeamGraphQLDto> result = new HashMap<>();
-        for (LeagueTeam team : leagueTeamService.findAllByIds(teamIds)) {
+        for (LeagueTeam team : leagueTeamService.findAllByIds(sourcesByTeamId.keySet())) {
             LeagueTeamGraphQLDto dto = toTeamDto(team);
-            List<LeagueTeamRosterGraphQLDto> matching = sourcesByTeamId.get(team.getId());
-            if (matching != null) {
-                for (LeagueTeamRosterGraphQLDto src : matching) {
-                    result.put(src, dto);
-                }
+            for (LeagueTeamRosterGraphQLDto src : sourcesByTeamId.get(team.getId())) {
+                result.put(src, dto);
             }
         }
         for (LeagueTeamRosterGraphQLDto src : sources) {
