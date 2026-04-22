@@ -122,7 +122,7 @@ public class OrganizationController {
                     conversionService.convert(input, CreateOrganizationRequest.class), principal);
             return new CreateOrganizationResponseGraphQLDto(toDto(organization));
         } catch (SlugUnavailableException e) {
-            return new SlugUnavailableError(e.getMessage(), null);
+            return new SlugUnavailableError(e.getMessage(), e.getSlug());
         }
     }
 

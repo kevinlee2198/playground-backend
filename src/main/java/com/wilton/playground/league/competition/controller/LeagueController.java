@@ -99,7 +99,7 @@ public class LeagueController {
     }
 
     // ============================================================================
-    // Queries — Gap 14: readable without authentication for PUBLIC leagues
+    // Queries — readable without authentication for PUBLIC leagues
     // ============================================================================
 
     @QueryMapping
@@ -154,7 +154,7 @@ public class LeagueController {
         } catch (InvalidTimezoneException e) {
             return new InvalidTimezoneError(e.getMessage(), input.timezone());
         } catch (SlugUnavailableException e) {
-            return new SlugUnavailableError(e.getMessage(), null);
+            return new SlugUnavailableError(e.getMessage(), e.getSlug());
         } catch (AccessDeniedException e) {
             return new InsufficientOrganizationRoleError(e.getMessage(), input.organizationId());
         }
@@ -196,8 +196,8 @@ public class LeagueController {
     @MutationMapping
     public Object addLeagueMember(
             @Argument AddLeagueMemberInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        // Direct-add path only in PR 5 (the email path would delegate to invitation service but
-        // the schema still exposes SendInvitationsResponse in the result union for forward-compat).
+        // Direct-add path only. Email flow delegates to sendInvitations; the schema exposes
+        // SendInvitationsResponse in the result union for forward-compat.
         if (input.recipient() == null || input.recipient().userId() == null) {
             throw new UnsupportedOperationException("Email-based addLeagueMember must go through sendInvitations");
         }

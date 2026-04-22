@@ -14,6 +14,7 @@ import com.wilton.playground.league.competition.controller.dto.SetSeasonStatusRe
 import com.wilton.playground.league.competition.controller.dto.UpdateSeasonInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.UpdateSeasonResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
+import com.wilton.playground.league.competition.controller.dto.error.InvalidDateRangeError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.SeasonNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
@@ -23,6 +24,8 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.InvalidDateRangeException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
@@ -43,7 +46,6 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -77,8 +79,10 @@ public class SeasonController {
             return new CreateSeasonResponseGraphQLDto(toSeasonDto(season));
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), input.leagueId());
-        } catch (AccessDeniedException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), input.leagueId());
+        } catch (InvalidDateRangeException e) {
+            return new InvalidDateRangeError(e.getMessage());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
     }
 
@@ -92,8 +96,10 @@ public class SeasonController {
             return new UpdateSeasonResponseGraphQLDto(toSeasonDto(season));
         } catch (SeasonNotFoundException e) {
             return new SeasonNotFoundError(e.getMessage(), input.seasonId());
-        } catch (AccessDeniedException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), null);
+        } catch (InvalidDateRangeException e) {
+            return new InvalidDateRangeError(e.getMessage());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (StaleWriteException e) {
             return new StaleWriteError(e.getMessage(), "Season", input.seasonId());
         }
@@ -108,8 +114,8 @@ public class SeasonController {
             return new SetSeasonStatusResponseGraphQLDto(toSeasonDto(season));
         } catch (SeasonNotFoundException e) {
             return new SeasonNotFoundError(e.getMessage(), input.seasonId());
-        } catch (AccessDeniedException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), null);
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
     }
 
@@ -121,8 +127,8 @@ public class SeasonController {
             return new DeleteSeasonResponseGraphQLDto(seasonId);
         } catch (SeasonNotFoundException e) {
             return new SeasonNotFoundError(e.getMessage(), seasonId);
-        } catch (AccessDeniedException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), null);
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
     }
 
@@ -189,11 +195,7 @@ public class SeasonController {
         return result;
     }
 
-    /**
-     * Stub resolver for {@code Season.games} — returns an empty Window until PR 7 wires the
-     * schedule service and populates {@code Game.seasonId}. Readable without authentication to
-     * satisfy Gap 14's "PUBLIC League reads work anonymously" contract.
-     */
+    /** Stub: returns an empty Window until the schedule service populates {@code Game.seasonId}. */
     @SchemaMapping(typeName = "Season", field = "games")
     public Window<GameGraphQLDto> seasonGames(SeasonGraphQLDto source) {
         return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
