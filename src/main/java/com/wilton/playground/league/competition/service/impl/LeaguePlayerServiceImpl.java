@@ -21,6 +21,7 @@ import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepos
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeaguePlayerService;
 import com.wilton.playground.league.competition.service.dto.CreateLeaguePlaceholderPlayerRequest;
+import com.wilton.playground.league.competition.service.dto.SwapLeagueTeamPlayerResult;
 import com.wilton.playground.league.competition.service.dto.UpdateLeaguePlaceholderPlayerRequest;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
@@ -36,6 +37,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -189,8 +191,15 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
 
     @Override
     @Transactional
-    public List<LeagueTeamRoster> swapTeamPlayer(
+    public SwapLeagueTeamPlayerResult swapTeamPlayer(
             Long teamId, Long fromPlayerId, Long toPlayerId, PlaygroundPrincipal principal) {
+        // Self-swap would soft-remove and re-insert the same (team, player) active row in one tx.
+        // PostgreSQL evaluates the partial unique index per-statement, so even with flush ordering
+        // the INSERT sees the still-visible UPDATE of the same logical key and trips the index.
+        if (Objects.equals(fromPlayerId, toPlayerId)) {
+            throw new IllegalArgumentException("fromPlayerId and toPlayerId must differ (got " + fromPlayerId + ")");
+        }
+
         LeagueTeam team = requireTeam(teamId);
         Season season = requireSeason(team.getSeasonId());
         League league = requireLeague(season.getLeagueId());
@@ -222,7 +231,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
                 team.getId(), league.getId(), List.of(toPlayer.getId()), List.of(fromPlayerId), principal.id()));
         eventPublisher.publishEvent(new LeaguePlayerSwappedEvent(
                 team.getId(), league.getId(), fromPlayerId, toPlayer.getId(), principal.id()));
-        return List.of(removed, added);
+        return new SwapLeagueTeamPlayerResult(removed, added);
     }
 
     @Override
@@ -282,6 +291,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
 
     /** Facade bridge — PR-4 invitation accept flow delegates into the typed service method. */
     @Override
+    @Transactional
     public void createOrReactivate(long leagueId, long userId, String displayName) {
         createOrReactivatePlayer(leagueId, userId, displayName);
     }

@@ -166,28 +166,33 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
             return new DeleteLeagueTeamResult.HardDeleted(team.getId());
         }
 
-        if (team.getArchivedAt() == null) {
-            team.setArchivedAt(Instant.now());
-            team = teamRepository.save(team);
+        // Idempotent repeat-delete of an already-archived team skips the write AND the event.
+        if (team.getArchivedAt() != null) {
+            return new DeleteLeagueTeamResult.Archived(team);
         }
+        team.setArchivedAt(Instant.now());
+        LeagueTeam archived = teamRepository.save(team);
         eventPublisher.publishEvent(
-                new LeagueTeamDeletedEvent(team.getId(), season.getId(), league.getId(), false, principal.id()));
-        return new DeleteLeagueTeamResult.Archived(team);
+                new LeagueTeamDeletedEvent(archived.getId(), season.getId(), league.getId(), false, principal.id()));
+        return new DeleteLeagueTeamResult.Archived(archived);
     }
 
     @Override
     @Transactional
     public CopyTeamsResult copyTeamsFromPreviousSeason(CopyTeamsRequest request, PlaygroundPrincipal principal) {
-        Season source = requireSeason(request.sourceSeasonId());
+        // Authorize against the target league BEFORE any cross-league probe so the error shape
+        // doesn't leak whether two season ids belong to the same league to unauthorized callers.
         Season target = requireSeason(request.targetSeasonId());
+        League league = requireLeague(target.getLeagueId());
+        permissionContext.assertAllowed(principal, resource(null, attrsFor(league)), PlaygroundResourceAction.CREATE);
+
+        Season source = requireSeason(request.sourceSeasonId());
         if (!source.getLeagueId().equals(target.getLeagueId())) {
             // Different leagues would violate the (team.season.leagueId == player.leagueId)
             // invariant on roster insert. Surface as CrossLeaguePlayer for consistency — the
             // source team's players belong to a different league than the target.
             throw new CrossLeaguePlayerException(null, target.getLeagueId());
         }
-        League league = requireLeague(target.getLeagueId());
-        permissionContext.assertAllowed(principal, resource(null, attrsFor(league)), PlaygroundResourceAction.CREATE);
 
         List<LeagueTeam> sourceTeams = teamRepository.findBySeasonIdAndArchivedAtIsNull(source.getId());
         if (request.teamIds() != null && !request.teamIds().isEmpty()) {

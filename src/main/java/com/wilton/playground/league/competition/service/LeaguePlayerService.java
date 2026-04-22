@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.competition.domain.LeaguePlayer;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.service.dto.CreateLeaguePlaceholderPlayerRequest;
+import com.wilton.playground.league.competition.service.dto.SwapLeagueTeamPlayerResult;
 import com.wilton.playground.league.competition.service.dto.UpdateLeaguePlaceholderPlayerRequest;
 import java.util.Collection;
 import java.util.List;
@@ -26,8 +27,9 @@ public interface LeaguePlayerService {
      * Atomic soft-remove of {@code fromPlayerId} + insert of {@code toPlayerId} on the given team.
      * Writes are ordered remove-first-then-insert so the partial unique index on
      * {@code (team_id, player_id) WHERE removed_at IS NULL} cannot trip within the transaction.
+     * Self-swap ({@code fromPlayerId == toPlayerId}) is rejected before any writes.
      */
-    List<LeagueTeamRoster> swapTeamPlayer(
+    SwapLeagueTeamPlayerResult swapTeamPlayer(
             Long teamId, Long fromPlayerId, Long toPlayerId, PlaygroundPrincipal principal);
 
     LeaguePlayer removePlayer(Long playerId, PlaygroundPrincipal principal);
