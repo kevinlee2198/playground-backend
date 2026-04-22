@@ -33,7 +33,6 @@ import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -164,7 +163,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         entry.setAddedAt(Instant.now());
         LeagueTeamRoster saved = rosterRepository.save(entry);
         eventPublisher.publishEvent(new LeagueTeamRosterChangedEvent(
-                team.getId(), league.getId(), List.of(player.getId()), Collections.emptyList(), principal.id()));
+                team.getId(), league.getId(), List.of(player.getId()), List.of(), principal.id()));
         return saved;
     }
 
@@ -184,7 +183,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         entry.setRemovedAt(Instant.now());
         LeagueTeamRoster saved = rosterRepository.save(entry);
         eventPublisher.publishEvent(new LeagueTeamRosterChangedEvent(
-                team.getId(), league.getId(), Collections.emptyList(), List.of(playerId), principal.id()));
+                team.getId(), league.getId(), List.of(), List.of(playerId), principal.id()));
         return saved;
     }
 
@@ -245,11 +244,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
             entry.setRemovedAt(now);
             rosterRepository.save(entry);
             eventPublisher.publishEvent(new LeagueTeamRosterChangedEvent(
-                    entry.getTeamId(),
-                    league.getId(),
-                    Collections.emptyList(),
-                    List.of(player.getId()),
-                    principal.id()));
+                    entry.getTeamId(), league.getId(), List.of(), List.of(player.getId()), principal.id()));
         }
         player.setStatus(PlayerStatus.REMOVED);
         LeaguePlayer saved = playerRepository.save(player);
@@ -262,8 +257,9 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
     @Transactional
     public LeaguePlayer createOrReactivatePlayer(Long leagueId, Long userId, String displayName) {
         Optional<LeaguePlayer> existing = playerRepository.findByLeagueIdAndUserId(leagueId, userId);
+        LeaguePlayer player;
         if (existing.isPresent()) {
-            LeaguePlayer player = existing.get();
+            player = existing.get();
             if (player.getStatus() == PlayerStatus.ACTIVE) {
                 return player;
             }
@@ -271,16 +267,13 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
             if (displayName != null) {
                 player.setDisplayName(displayName);
             }
-            LeaguePlayer saved = playerRepository.save(player);
-            eventPublisher.publishEvent(
-                    new LeaguePlayerAddedEvent(saved.getId(), leagueId, userId, saved.getDisplayName(), userId));
-            return saved;
+        } else {
+            player = new LeaguePlayer();
+            player.setLeagueId(leagueId);
+            player.setUserId(userId);
+            player.setDisplayName(displayName);
+            player.setStatus(PlayerStatus.ACTIVE);
         }
-        LeaguePlayer player = new LeaguePlayer();
-        player.setLeagueId(leagueId);
-        player.setUserId(userId);
-        player.setDisplayName(displayName);
-        player.setStatus(PlayerStatus.ACTIVE);
         LeaguePlayer saved = playerRepository.save(player);
         eventPublisher.publishEvent(
                 new LeaguePlayerAddedEvent(saved.getId(), leagueId, userId, saved.getDisplayName(), userId));

@@ -34,7 +34,6 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -235,7 +234,7 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
             }
             if (!copiedPlayerIds.isEmpty()) {
                 eventPublisher.publishEvent(new LeagueTeamRosterChangedEvent(
-                        savedCopy.getId(), league.getId(), copiedPlayerIds, Collections.emptyList(), principal.id()));
+                        savedCopy.getId(), league.getId(), copiedPlayerIds, List.of(), principal.id()));
             }
 
             if (request.carryCaptains() && src.getCaptainUserId() != null) {
