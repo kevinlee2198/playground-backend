@@ -34,7 +34,6 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -167,14 +166,13 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         }
 
         // Idempotent repeat-delete of an already-archived team skips the write AND the event.
-        if (team.getArchivedAt() != null) {
-            return new DeleteLeagueTeamResult.Archived(team);
+        if (team.getArchivedAt() == null) {
+            team.setArchivedAt(Instant.now());
+            team = teamRepository.save(team);
+            eventPublisher.publishEvent(
+                    new LeagueTeamDeletedEvent(team.getId(), season.getId(), league.getId(), false, principal.id()));
         }
-        team.setArchivedAt(Instant.now());
-        LeagueTeam archived = teamRepository.save(team);
-        eventPublisher.publishEvent(
-                new LeagueTeamDeletedEvent(archived.getId(), season.getId(), league.getId(), false, principal.id()));
-        return new DeleteLeagueTeamResult.Archived(archived);
+        return new DeleteLeagueTeamResult.Archived(team);
     }
 
     @Override
@@ -194,12 +192,11 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
             throw new CrossLeaguePlayerException(null, target.getLeagueId());
         }
 
-        List<LeagueTeam> sourceTeams = teamRepository.findBySeasonIdAndArchivedAtIsNull(source.getId());
-        if (request.teamIds() != null && !request.teamIds().isEmpty()) {
-            sourceTeams = sourceTeams.stream()
-                    .filter(t -> request.teamIds().contains(t.getId()))
-                    .toList();
-        }
+        List<LeagueTeam> sourceTeams = teamRepository.findBySeasonIdAndArchivedAtIsNull(source.getId()).stream()
+                .filter(t -> request.teamIds() == null
+                        || request.teamIds().isEmpty()
+                        || request.teamIds().contains(t.getId()))
+                .toList();
 
         if (request.dryRun()) {
             List<CopyTeamsResult.Preview> previews = new ArrayList<>();
@@ -300,14 +297,12 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
     }
 
     private Map<String, PermissionAttribute> attrsFor(League league) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
-        attrs.put(
+        return Map.of(
+                "leagueId", PermissionAttribute.stringValue(league.getId().toString()),
                 "organizationId",
-                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put(
+                        PermissionAttribute.stringValue(
+                                league.getOrganizationId().toString()),
                 "leagueVisibility",
-                PermissionAttribute.stringValue(league.getVisibility().name()));
-        return attrs;
+                        PermissionAttribute.stringValue(league.getVisibility().name()));
     }
 }
