@@ -1,0 +1,220 @@
+# ============================================================================
+# LeagueTeam — season-scoped roster container. Teams do not persist across
+# seasons; `copyTeamsFromPreviousSeason` seeds new teams from a prior
+# season's rosters. `captainUserId` is a display field — no special Cerbos
+# role is granted by being a captain.
+# ============================================================================
+
+"""
+A team within a single Season. Teams are archived (soft-deleted) when they
+are referenced by a Game via `TeamInstance.sourceTeamId`; otherwise they
+can be hard-deleted.
+"""
+type LeagueTeam implements Node {
+  id: ID!
+  season: Season!
+  name: String!
+  color: String
+  """
+  The team's declared captain. Must correspond to a non-removed
+  `LeagueTeamRoster` entry whose backing `LeaguePlayer` is a real user.
+  Null when unset.
+  """
+  captain: User
+  """Active + departed roster entries. Filter client-side via `removedAt`."""
+  roster(first: Int, after: String, last: Int, before: String): LeagueTeamRosterConnection!
+  """
+  Set when the team was soft-archived (had Game references at delete time).
+  Null on live teams.
+  """
+  archivedAt: DateTime
+}
+
+type LeagueTeamEdge implements Edge {
+  cursor: String!
+  node: LeagueTeam!
+}
+
+type LeagueTeamConnection implements Connection {
+  edges: [LeagueTeamEdge!]!
+  pageInfo: PageInfo!
+}
+
+"""Join-row between a `LeagueTeam` and a `LeaguePlayer`."""
+type LeagueTeamRoster implements Node {
+  id: ID!
+  team: LeagueTeam!
+  player: LeaguePlayer!
+  addedAt: DateTime!
+  """Set when the player was removed from the team; null while active."""
+  removedAt: DateTime
+}
+
+type LeagueTeamRosterEdge implements Edge {
+  cursor: String!
+  node: LeagueTeamRoster!
+}
+
+type LeagueTeamRosterConnection implements Connection {
+  edges: [LeagueTeamRosterEdge!]!
+  pageInfo: PageInfo!
+}
+
+# ============================================================================
+# Query extensions
+# ============================================================================
+
+extend type Season {
+  """Active (non-archived) teams in this Season."""
+  teams(first: Int, after: String, last: Int, before: String): LeagueTeamConnection!
+}
+
+extend type League {
+  """
+  Active teams across the League filtered to one Season. `seasonId` is
+  required — team names collide across seasons so an unscoped `League.teams`
+  query is not useful.
+  """
+  teams(seasonId: ID!, first: Int, after: String, last: Int, before: String): LeagueTeamConnection!
+}
+
+# ============================================================================
+# Input types
+# ============================================================================
+
+input CreateLeagueTeamInput {
+  seasonId: ID!
+  name: String!
+  color: String
+}
+
+input UpdateLeagueTeamInput {
+  teamId: ID!
+  name: String
+  color: String
+  expectedVersion: Long
+}
+
+"""
+Set or clear the captain. Pass `captainUserId: null` to unset. The user
+must have a non-removed roster entry on the team.
+"""
+input SetLeagueTeamCaptainInput {
+  teamId: ID!
+  captainUserId: ID
+}
+
+input CopyTeamsFromPreviousSeasonInput {
+  sourceSeasonId: ID!
+  targetSeasonId: ID!
+  """When null/empty, copy every non-archived team from the source season."""
+  teamIds: [ID!]
+  carryCaptains: Boolean! = true
+  """
+  When true, do not persist — return a `PlannedCopyResponse` preview of
+  what the apply would produce. When false, actually create the teams.
+  """
+  dryRun: Boolean! = false
+}
+
+# ============================================================================
+# Response types
+# ============================================================================
+
+type CreateLeagueTeamResponse {
+  team: LeagueTeam!
+}
+
+type UpdateLeagueTeamResponse {
+  team: LeagueTeam!
+}
+
+type SetLeagueTeamCaptainResponse {
+  team: LeagueTeam!
+}
+
+"""Team was hard-deleted (had no `TeamInstance.sourceTeamId` references)."""
+type HardDeletedLeagueTeamResponse implements DeleteResponse {
+  id: ID!
+}
+
+"""Team had Game references and was soft-archived (`archivedAt` set)."""
+type ArchivedLeagueTeamResponse {
+  team: LeagueTeam!
+}
+
+"""One preview row per source team that `copyTeamsFromPreviousSeason` would create."""
+type PlannedTeamCopy {
+  sourceTeamId: ID!
+  name: String!
+  color: String
+  """Non-null only when `carryCaptains=true` and the source team had a captain."""
+  captainUserId: ID
+  rosterPlayerIds: [ID!]!
+}
+
+"""Dry-run result — no rows written."""
+type PlannedCopyResponse {
+  previews: [PlannedTeamCopy!]!
+}
+
+"""Apply result — the newly-created teams in the target season."""
+type AppliedCopyResponse {
+  createdTeams: [LeagueTeam!]!
+}
+
+# ============================================================================
+# Result unions
+# ============================================================================
+
+union CreateLeagueTeamResult =
+    CreateLeagueTeamResponse
+  | SeasonNotFoundError
+  | InsufficientLeagueRoleError
+
+union UpdateLeagueTeamResult =
+    UpdateLeagueTeamResponse
+  | LeagueTeamNotFoundError
+  | InsufficientLeagueRoleError
+  | StaleWriteError
+
+union SetLeagueTeamCaptainResult =
+    SetLeagueTeamCaptainResponse
+  | LeagueTeamNotFoundError
+  | InsufficientLeagueRoleError
+  | CaptainNotRosteredError
+
+union DeleteLeagueTeamResult =
+    HardDeletedLeagueTeamResponse
+  | ArchivedLeagueTeamResponse
+  | LeagueTeamNotFoundError
+  | InsufficientLeagueRoleError
+
+union CopyTeamsFromPreviousSeasonResult =
+    PlannedCopyResponse
+  | AppliedCopyResponse
+  | SeasonNotFoundError
+  | InsufficientLeagueRoleError
+  | CrossLeaguePlayerError
+
+# ============================================================================
+# Mutation extensions
+# ============================================================================
+
+extend type Mutation {
+  createLeagueTeam(input: CreateLeagueTeamInput!): CreateLeagueTeamResult!
+  updateLeagueTeam(input: UpdateLeagueTeamInput!): UpdateLeagueTeamResult!
+  setLeagueTeamCaptain(input: SetLeagueTeamCaptainInput!): SetLeagueTeamCaptainResult!
+  """
+  Hard-deletes the team when no Game references it via
+  `TeamInstance.sourceTeamId`; otherwise sets `archivedAt` (soft archive).
+  The returned union branch signals which path was taken.
+  """
+  deleteLeagueTeam(teamId: ID!): DeleteLeagueTeamResult!
+  """
+  Seeds teams in `targetSeasonId` from `sourceSeasonId`. Both seasons must
+  belong to the same League (else `CrossLeaguePlayerError`). With
+  `dryRun=true`, returns a planned preview and writes nothing.
+  """
+  copyTeamsFromPreviousSeason(input: CopyTeamsFromPreviousSeasonInput!): CopyTeamsFromPreviousSeasonResult!
+}
