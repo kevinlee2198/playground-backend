@@ -21,10 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * League-module contribution to the core-owned {@code Game} type. Resolves {@code Game.league} and
  * {@code Game.season} via batch mappings to avoid N+1 queries when a games connection is rendered.
- *
- * <p>{@code Game.group} is deferred to PR 8 (the {@code Group} type doesn't exist yet).
- * GameResult-backed resolvers ({@code Game.result}, {@code viewerCanReportResult}, etc.) are
- * deferred to PR 6.
  */
 @RestController
 public class GameContextLeagueContributor {

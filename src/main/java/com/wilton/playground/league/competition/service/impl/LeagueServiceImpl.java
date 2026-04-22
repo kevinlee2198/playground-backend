@@ -103,8 +103,9 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 OwnerType.LEAGUE,
                 candidate -> !leagueRepository.existsByOrganizationIdAndSlug(request.organizationId(), candidate));
 
-        // Step 1: insert League with NULL chat_room_id (nullable in DDL specifically for this
-        // two-phase flow — see V1__initial_schema.sql comment on league.chat_room_id).
+        // Insert League with NULL chat_room_id (nullable in DDL for this two-phase flow —
+        // see V1__initial_schema.sql on league.chat_room_id), then provision the chat room
+        // and backfill the FK.
         League league = new League();
         league.setOrganizationId(request.organizationId());
         league.setSlug(slug);
@@ -119,15 +120,13 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         league.setCreatedByUserId(principal.id());
         League saved = leagueRepository.save(league);
 
-        // Step 2: provision the LeagueChatRoom (notification module). The FK chat_room.league_id
-        // now resolves cleanly against the League row we just inserted.
         LeagueChatRoom chatRoom = chatRoomService.createLeagueChatRoom(saved.getId(), principal.id());
-
-        // Step 3: complete the circular FK.
         saved.setChatRoomId(chatRoom.getId());
         saved = leagueRepository.save(saved);
 
-        // Step 4: creator becomes the first league admin.
+        // Creator becomes the first league admin. createLeagueChatRoom already seeded the
+        // matching ChatRoomMember(ADMIN) row; the membership-change listener's add logic is
+        // idempotent so republishing here is safe.
         LeagueMembership creatorMembership = new LeagueMembership();
         creatorMembership.setLeagueId(saved.getId());
         creatorMembership.setUserId(principal.id());
@@ -136,10 +135,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         creatorMembership.setAcceptedAt(Instant.now());
         membershipRepository.save(creatorMembership);
 
-        // Step 5: publish events. PR 11's LeagueChatRoomSyncListener consumes the membership event
-        // to mirror the creator onto the ChatRoomMember table (though in this path the notification
-        // module's createLeagueChatRoom already seeded the admin row — the listener's add logic is
-        // idempotent so this is safe).
         eventPublisher.publishEvent(
                 new LeagueCreatedEvent(saved.getId(), saved.getOrganizationId(), chatRoom.getId(), principal.id()));
         eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
@@ -213,7 +208,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
     }
 
-    /** LeagueChatRoomLookup — exported for notification module's sync listener (PR 11). */
+    /** LeagueChatRoomLookup — exported for notification module's sync listener. */
     @Override
     @Transactional(readOnly = true)
     public Long getChatRoomId(long leagueId) {

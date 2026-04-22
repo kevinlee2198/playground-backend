@@ -15,8 +15,6 @@ public interface LeagueMembershipRepository extends JpaRepository<LeagueMembersh
 
     Optional<LeagueMembership> findByLeagueIdAndUserIdAndDepartedAtIsNull(Long leagueId, Long userId);
 
-    List<LeagueMembership> findByLeagueIdAndDepartedAtIsNull(Long leagueId);
-
     List<LeagueMembership> findByUserIdAndDepartedAtIsNull(Long userId);
 
     List<LeagueMembership> findByLeagueIdInAndUserIdAndDepartedAtIsNull(Collection<Long> leagueIds, Long userId);

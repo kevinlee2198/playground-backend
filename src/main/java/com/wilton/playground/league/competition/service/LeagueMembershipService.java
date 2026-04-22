@@ -5,8 +5,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import java.util.Collection;
-import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import org.springframework.data.domain.Window;
 
 public interface LeagueMembershipService {
@@ -26,10 +25,6 @@ public interface LeagueMembershipService {
 
     LeagueMembership leaveLeague(Long leagueId, PlaygroundPrincipal principal);
 
-    List<LeagueMembership> findActiveByLeague(Long leagueId);
-
-    Optional<LeagueMembership> findActive(Long leagueId, Long userId);
-
     /** Paginated member roster filtered by role + active/departed state. */
     Window<LeagueMembership> findMembers(Long leagueId, LeagueRole role, MembershipState state, Scrollable scrollable);
 
@@ -37,7 +32,7 @@ public interface LeagueMembershipService {
      * Batch lookup: for each league id, return the current principal's active membership row (if
      * any). Returns a map keyed by leagueId.
      */
-    java.util.Map<Long, LeagueMembership> findActiveForUserByLeagues(Collection<Long> leagueIds, Long userId);
+    Map<Long, LeagueMembership> findActiveForUserByLeagues(Collection<Long> leagueIds, Long userId);
 
     enum MembershipState {
         ACTIVE,

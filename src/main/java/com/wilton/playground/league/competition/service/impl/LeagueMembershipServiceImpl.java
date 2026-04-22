@@ -141,18 +141,6 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
 
     @Override
     @Transactional(readOnly = true)
-    public List<LeagueMembership> findActiveByLeague(Long leagueId) {
-        return membershipRepository.findByLeagueIdAndDepartedAtIsNull(leagueId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<LeagueMembership> findActive(Long leagueId, Long userId) {
-        return membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(leagueId, userId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Window<LeagueMembership> findMembers(
             Long leagueId, LeagueRole role, MembershipState state, Scrollable scrollable) {
         if (state == MembershipState.DEPARTED) {

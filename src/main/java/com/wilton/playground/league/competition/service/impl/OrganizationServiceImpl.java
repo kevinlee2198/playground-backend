@@ -152,9 +152,8 @@ public class OrganizationServiceImpl implements OrganizationService {
                 PlaygroundResourceAction.ADD);
 
         if (!request.isDirectAdd()) {
-            // Email flow belongs to the invitation service (PR 4). The controller routes to
-            // InvitationService.sendInvitations; this branch exists so exhaustive service-level
-            // tests still have a predictable result.
+            // Email flow goes through InvitationService.sendInvitations. This branch exists so
+            // exhaustive service-level tests still have a predictable result.
             throw new UnsupportedOperationException(
                     "Email-based admin adds must go through InvitationService.sendInvitations");
         }
