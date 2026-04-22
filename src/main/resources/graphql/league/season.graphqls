@@ -1,0 +1,180 @@
+# ============================================================================
+# Season — league-scoped time period. Seasons own the Games played within
+# them. A League can have multiple Seasons; date overlap is allowed.
+# ============================================================================
+
+"""
+Lifecycle status for a `Season`.
+
+- `ACTIVE`: games can be scheduled, played, and have results reported.
+- `COMPLETED`: terminal. Set either by admin call to `setSeasonStatus` or
+  by the `SeasonAutoTransitionJob` at end-of-day on `endDate` in the
+  league's timezone.
+"""
+enum SeasonStatus {
+  ACTIVE
+  COMPLETED
+}
+
+"""
+A time period within a League. Season date boundaries are informational —
+Games are not constrained to a Season's `startDate`/`endDate` window.
+"""
+type Season implements Node {
+  id: ID!
+  league: League!
+  name: String!
+  status: SeasonStatus!
+  """Optional start date. Informational — not enforced."""
+  startDate: Date
+  """
+  Optional end date. When set, the Quartz `SeasonAutoTransitionJob` flips
+  status from `ACTIVE` to `COMPLETED` at end-of-day on this date in the
+  owning League's timezone.
+  """
+  endDate: Date
+  """
+  Games scheduled under this Season. Filter by `status` and `sort`.
+  Readable without authentication for Games in PUBLIC Leagues; returns
+  empty for UNLISTED Leagues when the caller is not a member.
+  """
+  games(
+    status: GameStatus
+    first: Int
+    after: String
+    last: Int
+    before: String
+    sort: GameSort = SCHEDULED_AT_ASC
+  ): GameConnection!
+}
+
+type SeasonEdge implements Edge {
+  cursor: String!
+  node: Season!
+}
+
+type SeasonConnection implements Connection {
+  edges: [SeasonEdge!]!
+  pageInfo: PageInfo!
+}
+
+# ============================================================================
+# Input types
+# ============================================================================
+
+input CreateSeasonInput {
+  leagueId: ID!
+  name: String!
+  startDate: Date
+  endDate: Date
+}
+
+input UpdateSeasonInput {
+  seasonId: ID!
+  name: String
+  startDate: Date
+  endDate: Date
+  expectedVersion: Long
+}
+
+input SetSeasonStatusInput {
+  seasonId: ID!
+  status: SeasonStatus!
+}
+
+# ============================================================================
+# Response types
+# ============================================================================
+
+type CreateSeasonResponse {
+  season: Season!
+}
+
+type UpdateSeasonResponse {
+  season: Season!
+}
+
+type SetSeasonStatusResponse {
+  season: Season!
+}
+
+type DeleteSeasonResponse implements DeleteResponse {
+  id: ID!
+}
+
+# ============================================================================
+# Error types
+# ============================================================================
+
+type SeasonNotFoundError implements Error {
+  message: String!
+  seasonId: ID
+}
+
+"""
+The Season is terminal (`COMPLETED`) and cannot accept the requested
+mutation.
+"""
+type SeasonNotMutableError implements Error {
+  message: String!
+  seasonId: ID!
+  currentStatus: SeasonStatus!
+}
+
+"""
+The Season has Games referencing it via `Game.seasonId`. `deleteSeason`
+refuses to soft-delete a Season with live references; admins must move or
+delete the Games first.
+"""
+type SeasonHasReferencedGamesError implements Error {
+  message: String!
+  seasonId: ID!
+  referencedGameCount: Int!
+}
+
+# ============================================================================
+# Result unions
+# ============================================================================
+
+union CreateSeasonResult =
+    CreateSeasonResponse
+  | LeagueNotFoundError
+  | LeagueArchivedError
+  | InsufficientLeagueRoleError
+  | InvalidDateRangeError
+
+union UpdateSeasonResult =
+    UpdateSeasonResponse
+  | SeasonNotFoundError
+  | SeasonNotMutableError
+  | InsufficientLeagueRoleError
+  | InvalidDateRangeError
+  | StaleWriteError
+
+union SetSeasonStatusResult =
+    SetSeasonStatusResponse
+  | SeasonNotFoundError
+  | InsufficientLeagueRoleError
+
+union DeleteSeasonResult =
+    DeleteSeasonResponse
+  | SeasonNotFoundError
+  | SeasonHasReferencedGamesError
+  | InsufficientLeagueRoleError
+
+# ============================================================================
+# Mutation extensions
+# ============================================================================
+
+extend type Mutation {
+  createSeason(input: CreateSeasonInput!): CreateSeasonResult!
+  updateSeason(input: UpdateSeasonInput!): UpdateSeasonResult!
+  setSeasonStatus(input: SetSeasonStatusInput!): SetSeasonStatusResult!
+  """
+  Hard delete a Season. Fails with `SeasonHasReferencedGamesError` when any
+  Game references this Season via `Game.seasonId`. (That check becomes
+  active once PR 7 wires `Game.seasonId` from the schedule service; until
+  then `deleteSeason` succeeds unconditionally on authorized calls.)
+  """
+  deleteSeason(seasonId: ID!): DeleteSeasonResult!
+}
