@@ -1,0 +1,47 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - league_roles
+  resource: "league_membership"
+  rules:
+    # System role can do everything.
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # Membership rows are visible to any league member (and by extension, org admins
+    # via the league_admin/league_member derived roles).
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_member
+        - league_admin
+
+    # Add / remove / role-change actions require league admin.
+    - actions:
+        - add
+        - remove
+        - promote
+        - demote
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin
+
+    # Self-initiated leave — service layer enforces LastAdminError.
+    - actions:
+        - leave
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.userId)
+            && request.resource.attr.userId != null
+            && request.resource.attr.userId == request.principal.id

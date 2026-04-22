@@ -1,0 +1,392 @@
+# ============================================================================
+# League — organized competition aggregate (Organization → League → Season →
+# Team → Game). Each League owns its own `LeagueChatRoom` (notification
+# module), a roster of `LeagueMembership` rows, and a `LeaguePlayer` pool.
+# ============================================================================
+
+"""
+Role within a League membership row.
+
+- `ADMIN`: can manage the League — invite/remove members, schedule games,
+  archive the league, edit settings, create and manage Seasons.
+- `MEMBER`: standard participant — can view, RSVP, chat, be rostered.
+
+Org Admins implicitly hold League Admin rights on every League under the
+Organization. That implicit grant is enforced by Cerbos derived roles
+and is not stored on the `LeagueMembership` row.
+"""
+enum LeagueRole {
+  ADMIN
+  MEMBER
+}
+
+"""
+Discovery visibility for a League.
+
+- `PUBLIC`: discoverable via the `leagues` query and resolvable by slug to
+  any caller, including anonymous ones. Standings and schedules are
+  readable without authentication.
+- `UNLISTED`: not returned by discovery queries. Resolvable only to members
+  and Org admins; anonymous callers and non-members get null from
+  `league(idOrSlug)`.
+"""
+enum LeagueVisibility {
+  PUBLIC
+  UNLISTED
+}
+
+"""
+Lifecycle of a League.
+
+- `ACTIVE`: normal read/write state.
+- `ARCHIVED`: terminal write-freeze. The chat room remains readable but
+  accepts no new messages; schedule mutations are blocked; the league is
+  filtered from `myLeagues`/discovery unless the caller explicitly requests
+  archived rows.
+"""
+enum LeagueStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+"""
+A competition aggregate owned by an `Organization`. Tracks its own
+membership, player pool, seasons, teams, scheduled games, and a dedicated
+chat room.
+"""
+type League implements Node {
+  id: ID!
+  organization: Organization!
+  """Unique within `organization.id`. Immutable post-create."""
+  slug: String!
+  name: String!
+  """Sport played. Immutable post-create."""
+  sportType: SportType!
+  """Free-form sport subtype (e.g., `FIVE_ON_FIVE`). Immutable post-create."""
+  sportSubtype: String
+  description: String
+  visibility: LeagueVisibility!
+  status: LeagueStatus!
+  """IANA timezone id (e.g., `America/New_York`). Used for season end-of-day auto-transitions."""
+  timezone: String!
+  """Logo resource. Null when no logo is set."""
+  logoResourceId: ID
+  createdBy: User!
+  """
+  Dedicated chat room for league-wide discussion. Created atomically with
+  the League; role sync: League ADMIN → ChatRoom ADMIN, MEMBER → MEMBER.
+  """
+  chatRoom: ChatRoom!
+  """
+  Seasons in this League, newest first. Filter by `status` (defaults to
+  all). Cursor pagination.
+  """
+  seasons(
+    status: SeasonStatus
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): SeasonConnection!
+  """
+  The most recent `ACTIVE` Season, if any. Convenience accessor for
+  schedule and standings UIs.
+  """
+  currentSeason: Season
+  """
+  Active league memberships. Filter by `role` and `status` (departed vs
+  active). Cursor pagination.
+  """
+  members(
+    role: LeagueRole
+    status: LeagueMembershipStatus
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): LeagueMembershipConnection!
+  """Whether the viewer holds an active ADMIN membership on this League."""
+  viewerIsAdmin: Boolean!
+  """
+  The viewer's active membership on this League, or null if none. Returns
+  null for anonymous callers.
+  """
+  viewerMembership: LeagueMembership
+}
+
+"""
+Membership row on a `League`. Role sync to the League's chat room is
+event-driven (see requirements §3.3).
+"""
+type LeagueMembership implements Node {
+  id: ID!
+  league: League!
+  user: User!
+  role: LeagueRole!
+  """User who invited this member. Null for League-creator memberships (self-seeded)."""
+  invitedBy: User
+  """When the member accepted. Null until accept fires."""
+  acceptedAt: DateTime
+  """When the member left/was removed. Null for active memberships."""
+  departedAt: DateTime
+  """Why the member departed. Null for active memberships."""
+  departureReason: DepartureReason
+}
+
+"""Filter on `League.members` by active vs historical state."""
+enum LeagueMembershipStatus {
+  ACTIVE
+  DEPARTED
+}
+
+type LeagueEdge implements Edge {
+  cursor: String!
+  node: League!
+}
+
+type LeagueConnection implements Connection {
+  edges: [LeagueEdge!]!
+  pageInfo: PageInfo!
+}
+
+type LeagueMembershipEdge implements Edge {
+  cursor: String!
+  node: LeagueMembership!
+}
+
+type LeagueMembershipConnection implements Connection {
+  edges: [LeagueMembershipEdge!]!
+  pageInfo: PageInfo!
+}
+
+"""Filter for the `leagues` discovery query."""
+input LeagueFilterInput {
+  """Case-insensitive substring match on `League.name`."""
+  nameContains: String
+  sportType: SportType
+  organizationId: ID
+}
+
+# ============================================================================
+# Input types
+# ============================================================================
+
+input CreateLeagueInput {
+  organizationId: ID!
+  name: String!
+  sportType: SportType!
+  sportSubtype: String
+  description: String
+  visibility: LeagueVisibility = PUBLIC
+  """IANA timezone id. Required — drives season end-of-day transitions."""
+  timezone: String!
+  logoResourceId: ID
+}
+
+input UpdateLeagueInput {
+  leagueId: ID!
+  name: String
+  description: String
+  visibility: LeagueVisibility
+  timezone: String
+  logoResourceId: ID
+  expectedVersion: Long
+}
+
+"""Target user for a league membership mutation."""
+input LeagueMemberTargetInput {
+  leagueId: ID!
+  userId: ID!
+}
+
+input AddLeagueMemberInput {
+  leagueId: ID!
+  recipient: InvitationRecipientInput!
+  role: LeagueRole = MEMBER
+}
+
+# ============================================================================
+# Response types
+# ============================================================================
+
+type CreateLeagueResponse {
+  league: League!
+}
+
+type UpdateLeagueResponse {
+  league: League!
+}
+
+type ArchiveLeagueResponse {
+  league: League!
+}
+
+type AddLeagueMemberResponse {
+  """
+  Populated for direct-add (userId recipient) flow — the created or
+  reactivated membership row. Null for email-path adds (those return an
+  `Invitation` via the result union instead).
+  """
+  membership: LeagueMembership
+}
+
+type PromoteToLeagueAdminResponse {
+  membership: LeagueMembership!
+}
+
+type DemoteFromLeagueAdminResponse {
+  membership: LeagueMembership!
+}
+
+type RemoveLeagueMemberResponse {
+  membership: LeagueMembership!
+}
+
+type LeaveLeagueResponse {
+  membership: LeagueMembership!
+}
+
+# ============================================================================
+# Error types
+# ============================================================================
+
+type LeagueNotFoundError implements Error {
+  message: String!
+  leagueId: ID
+}
+
+type LeagueArchivedError implements Error {
+  message: String!
+  leagueId: ID!
+}
+
+type InsufficientLeagueRoleError implements Error {
+  message: String!
+  leagueId: ID!
+}
+
+"""
+Attempted to change an immutable League field (`sportType`, `sportSubtype`,
+`slug`). Returned from `updateLeague` if client violates the immutability
+contract (the mutation input doesn't expose these fields, so this is
+defense-in-depth).
+"""
+type SportTypeImmutableError implements Error {
+  message: String!
+  leagueId: ID!
+}
+
+# ============================================================================
+# Result unions
+# ============================================================================
+
+union CreateLeagueResult =
+    CreateLeagueResponse
+  | OrganizationNotFoundError
+  | OrganizationArchivedError
+  | SlugUnavailableError
+  | InvalidTimezoneError
+  | InsufficientOrganizationRoleError
+
+union UpdateLeagueResult =
+    UpdateLeagueResponse
+  | LeagueNotFoundError
+  | LeagueArchivedError
+  | InvalidTimezoneError
+  | InsufficientLeagueRoleError
+  | StaleWriteError
+
+union ArchiveLeagueResult =
+    ArchiveLeagueResponse
+  | LeagueNotFoundError
+  | InsufficientLeagueRoleError
+
+union AddLeagueMemberResult =
+    AddLeagueMemberResponse
+  | LeagueNotFoundError
+  | LeagueArchivedError
+  | InsufficientLeagueRoleError
+  | SendInvitationsResponse
+
+union PromoteToLeagueAdminResult =
+    PromoteToLeagueAdminResponse
+  | LeagueNotFoundError
+  | LeagueArchivedError
+  | InsufficientLeagueRoleError
+
+union DemoteFromLeagueAdminResult =
+    DemoteFromLeagueAdminResponse
+  | LeagueNotFoundError
+  | LeagueArchivedError
+  | InsufficientLeagueRoleError
+  | LastAdminError
+
+union RemoveLeagueMemberResult =
+    RemoveLeagueMemberResponse
+  | LeagueNotFoundError
+  | LeagueArchivedError
+  | InsufficientLeagueRoleError
+  | LastAdminError
+
+union LeaveLeagueResult =
+    LeaveLeagueResponse
+  | LeagueNotFoundError
+  | LastAdminError
+
+# ============================================================================
+# Query / Mutation extensions
+# ============================================================================
+
+extend type Query {
+  """
+  Resolve a single League. Accepts either a numeric id or the form
+  `{orgSlug}/{leagueSlug}`. Returns null for unknown ids/slugs and for
+  UNLISTED Leagues when the caller is unauthenticated or not a member.
+  Readable without authentication for PUBLIC Leagues.
+  """
+  league(idOrSlug: ID!): League
+  """
+  Paginated discovery query for PUBLIC Leagues. Archived Leagues are
+  filtered out. Readable without authentication.
+  """
+  leagues(
+    filter: LeagueFilterInput
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): LeagueConnection!
+  """
+  Leagues where the viewer has an active `LeagueMembership`. Optional
+  `role` filter restricts to ADMIN or MEMBER rows. Requires authentication.
+  """
+  myLeagues(
+    role: LeagueRole
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): LeagueConnection!
+}
+
+extend type Mutation {
+  """
+  Create a League. Atomic: League row + `LeagueChatRoom` + creator's
+  `LeagueMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
+  committed together, or rolled back together. Emits `LeagueCreatedEvent`
+  and `LeagueMembershipChangedEvent`.
+  """
+  createLeague(input: CreateLeagueInput!): CreateLeagueResult!
+  updateLeague(input: UpdateLeagueInput!): UpdateLeagueResult!
+  """Soft-archive a League. Terminal write-freeze — status becomes `ARCHIVED`."""
+  archiveLeague(leagueId: ID!): ArchiveLeagueResult!
+  """
+  Add a member. Direct-add creates the membership row immediately; email
+  path delegates to `sendInvitations` and returns `SendInvitationsResponse`.
+  """
+  addLeagueMember(input: AddLeagueMemberInput!): AddLeagueMemberResult!
+  promoteToLeagueAdmin(input: LeagueMemberTargetInput!): PromoteToLeagueAdminResult!
+  demoteFromLeagueAdmin(input: LeagueMemberTargetInput!): DemoteFromLeagueAdminResult!
+  removeLeagueMember(input: LeagueMemberTargetInput!): RemoveLeagueMemberResult!
+  leaveLeague(leagueId: ID!): LeaveLeagueResult!
+}

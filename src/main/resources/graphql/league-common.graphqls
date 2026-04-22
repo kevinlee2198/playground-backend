@@ -55,6 +55,40 @@ enum OwnerType {
   GROUP
 }
 
+# ============================================================================
+# Shared errors for the leagues module. Referenced by league/organization,
+# league/league, league/season schemas (and later by group/* in a future PR).
+# ============================================================================
+
+"""
+A slug conflicts with an existing row in the same scope (global for
+Organization, per-organization for League, global for Group).
+"""
+type SlugUnavailableError implements Error {
+  message: String!
+  slug: String!
+}
+
+"""
+Optimistic-concurrency write lost to a concurrent update. The caller should
+re-fetch the target entity and retry with the latest `version` in
+`expectedVersion`.
+"""
+type StaleWriteError implements Error {
+  message: String!
+  entityName: String!
+  entityId: ID!
+}
+
+"""
+The supplied IANA timezone id is not recognized by the JVM
+(`ZoneId.of(tz)` throws). Use a standard id like `America/New_York`.
+"""
+type InvalidTimezoneError implements Error {
+  message: String!
+  timezone: String
+}
+
 """
 Sort options for league/group game connections.
 

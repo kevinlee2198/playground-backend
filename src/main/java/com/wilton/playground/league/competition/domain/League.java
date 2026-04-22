@@ -63,7 +63,11 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
     @Column(name = "timezone")
     private String timezone;
 
-    @NotNull
+    /**
+     * Set atomically during {@code LeagueService.createLeague} — nullable in the DB only for the
+     * single-transaction ordering (League insert → ChatRoom insert → UPDATE League.chat_room_id).
+     * After create, application logic treats this as immutable and non-null.
+     */
     @Column(name = "chat_room_id")
     private Long chatRoomId;
 

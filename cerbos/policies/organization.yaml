@@ -1,0 +1,40 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - league_roles
+  resource: "organization"
+  rules:
+    # System role can do everything (maintenance, background jobs).
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # Organizations are publicly discoverable — any authenticated user or anonymous
+    # caller can read the surface metadata. Membership/admin details are gated on
+    # their own policies (organization_admin.yaml).
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+        - anonymous
+
+    # Any authenticated user can create an Organization.
+    - actions:
+        - create
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+
+    # Update and archive require an admin of the Organization.
+    - actions:
+        - update
+        - archive
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - org_admin

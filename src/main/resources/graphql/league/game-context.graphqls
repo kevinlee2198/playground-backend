@@ -1,0 +1,22 @@
+# ============================================================================
+# League contributions to the core-owned `Game` type. Resolvers live in
+# `league/competition/controller/GameContextLeagueContributor.java`.
+#
+# `Game.group` is deferred to PR 8 (requires the Group type, not yet
+# introduced). `Game.result`, `Game.viewerCan*ReportResult`,
+# `Game.viewerCanConfirmResult`, and `Game.viewerGameRole` GameResult-backed
+# resolvers are deferred to PR 6.
+# ============================================================================
+
+extend type Game {
+  """
+  The League this Game belongs to. Null for Group-owned or unassigned
+  Games.
+  """
+  league: League
+  """
+  The Season this Game is scheduled under. Always null when `league` is
+  null; may be null for Games scheduled in a League without a Season.
+  """
+  season: Season
+}

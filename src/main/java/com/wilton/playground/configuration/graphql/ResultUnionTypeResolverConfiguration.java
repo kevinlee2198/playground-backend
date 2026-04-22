@@ -104,6 +104,25 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("RequestUploadResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ConfirmUploadResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("DeleteResourceResult", b -> b.typeResolver(resolver));
+            // Organization / League / Season unions
+            wiringBuilder.type("CreateOrganizationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateOrganizationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("ArchiveOrganizationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddOrganizationAdminResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveOrganizationAdminResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("LeaveOrganizationResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("CreateLeagueResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateLeagueResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("ArchiveLeagueResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddLeagueMemberResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("PromoteToLeagueAdminResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DemoteFromLeagueAdminResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveLeagueMemberResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("LeaveLeagueResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("CreateSeasonResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateSeasonResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SetSeasonStatusResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeleteSeasonResult", b -> b.typeResolver(resolver));
             // League invitation / invite-link unions
             wiringBuilder.type("SendInvitationsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ResendInvitationResult", b -> b.typeResolver(resolver));

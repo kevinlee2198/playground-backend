@@ -27,7 +27,10 @@ public enum PlaygroundResourceAction {
     HEARTBEAT,
     REVOKE,
     ACCEPT,
-    REDEEM;
+    REDEEM,
+    LIST,
+    ARCHIVE,
+    SET_STATUS;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

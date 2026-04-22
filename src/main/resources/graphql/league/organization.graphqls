@@ -1,0 +1,277 @@
+# ============================================================================
+# Organization — top-level container for Leagues. Org admins implicitly hold
+# League admin on every League under the Org (Cerbos derived role
+# `org_derived_admin`).
+#
+# Organization membership for non-admins does not exist — regular participation
+# flows through League membership only (requirements §3.2).
+# ============================================================================
+
+"""
+A container that owns one or more `League` aggregates. Created by any
+authenticated user; the creator auto-becomes the sole `OrganizationAdmin`.
+
+Visibility: Organizations are globally readable. Discovery queries filter
+out archived organizations. Archived orgs remain resolvable by id/slug for
+historical deep-links.
+"""
+type Organization implements Node {
+  id: ID!
+  """Globally unique, URL-safe slug. Immutable post-create."""
+  slug: String!
+  name: String!
+  description: String
+  """Logo resource. Null when no logo is set."""
+  logoResourceId: ID
+  """
+  Soft-archive timestamp. Null when the Organization is active. Archived
+  orgs are filtered from discovery queries; their Leagues continue to
+  enforce their own archive state independently.
+  """
+  archivedAt: DateTime
+  """Creator of the Organization (the initial admin)."""
+  createdBy: User!
+  """Leagues owned by this Organization."""
+  leagues(first: Int, after: String, last: Int, before: String): LeagueConnection!
+  """Active admin roster."""
+  admins(first: Int, after: String, last: Int, before: String): OrganizationAdminConnection!
+  """Whether the viewer holds admin rights on this Organization."""
+  viewerIsAdmin: Boolean!
+}
+
+"""
+An admin membership on an `Organization`. Only admins are tracked — there is
+no `OrganizationMember` type (non-admin participation flows through
+`LeagueMembership`).
+"""
+type OrganizationAdmin implements Node {
+  id: ID!
+  organizationId: ID!
+  user: User!
+  """
+  User who added this admin. Null for the first admin (the Organization
+  creator self-seeded).
+  """
+  invitedBy: User
+  """
+  When the admin accepted the role. Equal to the direct-add creation
+  timestamp, or the `Invitation.acceptedAt` for email-path adds.
+  """
+  acceptedAt: DateTime
+}
+
+type OrganizationEdge implements Edge {
+  cursor: String!
+  node: Organization!
+}
+
+type OrganizationConnection implements Connection {
+  edges: [OrganizationEdge!]!
+  pageInfo: PageInfo!
+}
+
+type OrganizationAdminEdge implements Edge {
+  cursor: String!
+  node: OrganizationAdmin!
+}
+
+type OrganizationAdminConnection implements Connection {
+  edges: [OrganizationAdminEdge!]!
+  pageInfo: PageInfo!
+}
+
+"""Filter for the `organizations` discovery query."""
+input OrganizationFilterInput {
+  """Case-insensitive substring match on `Organization.name`."""
+  nameContains: String
+}
+
+# ============================================================================
+# Input types
+# ============================================================================
+
+input CreateOrganizationInput {
+  name: String!
+  description: String
+  logoResourceId: ID
+}
+
+input UpdateOrganizationInput {
+  organizationId: ID!
+  name: String
+  description: String
+  logoResourceId: ID
+  """Optimistic concurrency token."""
+  expectedVersion: Long
+}
+
+"""
+Identifies the target user of an Organization admin add. Exactly one field
+must be set. Email path delegates to `sendInvitations` — no admin row is
+created until the invitation is accepted.
+"""
+input AddOrganizationAdminRecipientInput @oneOf {
+  userId: ID
+  email: String
+}
+
+input AddOrganizationAdminInput {
+  organizationId: ID!
+  recipient: AddOrganizationAdminRecipientInput!
+}
+
+input RemoveOrganizationAdminInput {
+  organizationId: ID!
+  userId: ID!
+}
+
+# ============================================================================
+# Response types
+# ============================================================================
+
+type CreateOrganizationResponse {
+  organization: Organization!
+}
+
+type UpdateOrganizationResponse {
+  organization: Organization!
+}
+
+type ArchiveOrganizationResponse {
+  organization: Organization!
+}
+
+type AddOrganizationAdminResponse {
+  admin: OrganizationAdmin!
+}
+
+type RemoveOrganizationAdminResponse {
+  admin: OrganizationAdmin!
+}
+
+type LeaveOrganizationResponse {
+  admin: OrganizationAdmin!
+}
+
+# ============================================================================
+# Error types
+# ============================================================================
+
+type OrganizationNotFoundError implements Error {
+  message: String!
+  organizationId: ID
+}
+
+"""
+The Organization is archived and cannot accept the requested mutation.
+"""
+type OrganizationArchivedError implements Error {
+  message: String!
+  organizationId: ID!
+}
+
+"""Attempting to remove or leave the sole remaining admin."""
+type LastAdminError implements Error {
+  message: String!
+  organizationId: ID
+  leagueId: ID
+}
+
+"""
+The caller does not hold the role required for this Organization mutation.
+"""
+type InsufficientOrganizationRoleError implements Error {
+  message: String!
+  organizationId: ID!
+}
+
+# ============================================================================
+# Result unions
+# ============================================================================
+
+union CreateOrganizationResult =
+    CreateOrganizationResponse
+  | SlugUnavailableError
+
+union UpdateOrganizationResult =
+    UpdateOrganizationResponse
+  | OrganizationNotFoundError
+  | OrganizationArchivedError
+  | InsufficientOrganizationRoleError
+  | StaleWriteError
+
+union ArchiveOrganizationResult =
+    ArchiveOrganizationResponse
+  | OrganizationNotFoundError
+  | InsufficientOrganizationRoleError
+
+union AddOrganizationAdminResult =
+    AddOrganizationAdminResponse
+  | OrganizationNotFoundError
+  | InsufficientOrganizationRoleError
+  | SendInvitationsResponse
+
+union RemoveOrganizationAdminResult =
+    RemoveOrganizationAdminResponse
+  | OrganizationNotFoundError
+  | InsufficientOrganizationRoleError
+  | LastAdminError
+
+union LeaveOrganizationResult =
+    LeaveOrganizationResponse
+  | OrganizationNotFoundError
+  | LastAdminError
+
+# ============================================================================
+# Query / Mutation extensions
+# ============================================================================
+
+extend type Query {
+  """
+  Resolve a single Organization by numeric id or by slug. Returns null for
+  unknown or archived orgs. Readable without authentication — anonymous
+  callers get the same PUBLIC projection as signed-in non-members.
+  """
+  organization(idOrSlug: ID!): Organization
+  """
+  Paginated discovery query for Organizations. Archived orgs are filtered
+  out. Readable without authentication.
+  """
+  organizations(
+    filter: OrganizationFilterInput
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): OrganizationConnection!
+  """
+  Organizations where the current user holds an active `OrganizationAdmin`
+  row. Requires authentication.
+  """
+  myOrganizations(
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): OrganizationConnection!
+}
+
+extend type Mutation {
+  createOrganization(input: CreateOrganizationInput!): CreateOrganizationResult!
+  updateOrganization(input: UpdateOrganizationInput!): UpdateOrganizationResult!
+  """
+  Soft-archive an Organization. Sets `archivedAt = now`. Leagues under this
+  Organization are not implicitly archived — they continue to enforce their
+  own lifecycle.
+  """
+  archiveOrganization(organizationId: ID!): ArchiveOrganizationResult!
+  """
+  Add a new admin. Direct-add (userId) creates the admin row immediately;
+  email path delegates to the shared `sendInvitations` pipeline and returns
+  `SendInvitationsResponse` instead of `AddOrganizationAdminResponse`.
+  """
+  addOrganizationAdmin(input: AddOrganizationAdminInput!): AddOrganizationAdminResult!
+  removeOrganizationAdmin(input: RemoveOrganizationAdminInput!): RemoveOrganizationAdminResult!
+  """Self-initiated leave. `LastAdminError` when the caller is the sole remaining admin."""
+  leaveOrganization(organizationId: ID!): LeaveOrganizationResult!
+}

@@ -10,6 +10,7 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
 
 @Entity
 @Table(name = "organization")
@@ -34,6 +35,9 @@ public class Organization extends AbstractAuditingEntity<Long> {
 
     @Column(name = "logo_resource_id")
     private Long logoResourceId;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
 
     @NotNull
     @Column(name = "created_by_id")
@@ -81,6 +85,14 @@ public class Organization extends AbstractAuditingEntity<Long> {
 
     public void setLogoResourceId(Long logoResourceId) {
         this.logoResourceId = logoResourceId;
+    }
+
+    public Instant getArchivedAt() {
+        return archivedAt;
+    }
+
+    public void setArchivedAt(Instant archivedAt) {
+        this.archivedAt = archivedAt;
     }
 
     public Long getCreatedByUserId() {

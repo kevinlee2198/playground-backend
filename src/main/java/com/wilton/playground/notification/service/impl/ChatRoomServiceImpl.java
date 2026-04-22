@@ -20,6 +20,7 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
+import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.domain.SystemChatMessage;
 import com.wilton.playground.notification.domain.SystemChatMessageType;
 import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
@@ -224,6 +225,21 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         usersToAdd.forEach(member -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, member));
         log.debug("Group chat room created");
         return savedChatRoom;
+    }
+
+    @Override
+    @Transactional
+    public LeagueChatRoom createLeagueChatRoom(Long leagueId, Long creatorUserId) {
+        LeagueChatRoom chatRoom = new LeagueChatRoom();
+        chatRoom.setLeagueId(leagueId);
+        // chk_group_chat_has_name requires name IS NOT NULL for non-DM rooms. The leagues module
+        // doesn't (yet) expose per-aggregate chat-room naming, so we seed a stable placeholder that
+        // the UI can override once a rename surface is added.
+        chatRoom.setName("League " + leagueId);
+        LeagueChatRoom saved = chatRoomRepository.save(chatRoom);
+        createChatRoomMember(saved, ChatRoomRole.ADMIN, creatorUserId);
+        log.debug("League chat room created for league {}", leagueId);
+        return saved;
     }
 
     private Set<Long> filterUsersFromCreateChatRoomRequest(Set<Long> members, PlaygroundPrincipal principal) {

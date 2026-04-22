@@ -1,0 +1,50 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - league_roles
+  resource: "season"
+  rules:
+    # System role can do everything.
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # Seasons inherit visibility from the parent League. The service layer supplies
+    # R.attr.leagueVisibility when translating a Season resource for Cerbos so the
+    # anonymous / PUBLIC gate mirrors the league.yaml rule.
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+        - anonymous
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.leagueVisibility)
+            && request.resource.attr.leagueVisibility == "PUBLIC"
+
+    # Members of the owning League (and Org admins) can read any season regardless
+    # of visibility.
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_member
+        - league_admin
+
+    # All write actions require league admin.
+    - actions:
+        - create
+        - update
+        - set_status
+        - delete
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin
