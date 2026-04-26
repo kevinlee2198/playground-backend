@@ -8,6 +8,7 @@ public enum GameStatus {
         public GameStatus next(GameLifecycleEvent event) {
             return switch (event) {
                 case START -> IN_PROGRESS;
+                case CANCEL -> CANCELLED;
                 default -> throw new InvalidGameStatusTransitionException(this);
             };
         }
@@ -40,6 +41,12 @@ public enum GameStatus {
         }
     },
     FORFEITED {
+        @Override
+        public GameStatus next(GameLifecycleEvent event) {
+            throw new InvalidGameStatusTransitionException(this);
+        }
+    },
+    CANCELLED {
         @Override
         public GameStatus next(GameLifecycleEvent event) {
             throw new InvalidGameStatusTransitionException(this);

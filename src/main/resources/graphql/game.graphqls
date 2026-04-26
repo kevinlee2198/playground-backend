@@ -33,6 +33,7 @@ enum GameStatus {
   IN_PROGRESS
   COMPLETE
   FINALIZED
+  CANCELLED
 }
 
 """Controls who can discover, view, and join a game."""

@@ -329,6 +329,11 @@ public class GameServiceImpl implements GameService {
         gameToSave.setDescription(request.getDescription());
         gameToSave.setVisibility(request.getVisibility());
         gameToSave.setStatEntryMode(request.getStatEntryMode());
+        gameToSave.setLeagueId(request.getLeagueId());
+        gameToSave.setSeasonId(request.getSeasonId());
+        gameToSave.setGroupId(request.getGroupId());
+        gameToSave.setSourceSeriesId(request.getSourceSeriesId());
+        gameToSave.setSourceOccurrenceDate(request.getSourceOccurrenceDate());
 
         if (request.getLocation() != null) {
             gameToSave.setLocation(locationService.saveLocation(request.getLocation()));

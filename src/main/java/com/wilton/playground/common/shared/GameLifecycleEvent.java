@@ -4,5 +4,6 @@ public enum GameLifecycleEvent {
     START,
     FINISH,
     FINALIZE,
-    UNFINALIZE
+    UNFINALIZE,
+    CANCEL
 }
