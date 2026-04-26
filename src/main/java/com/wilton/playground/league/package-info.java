@@ -11,9 +11,9 @@
             "notification :: dto",
             "core :: controller.dto",
             "core :: domain",
+            "core :: dto",
             "core :: repository",
-            "core :: service",
-            "core :: service.dto"
+            "core :: service"
         })
 package com.wilton.playground.league;
 
