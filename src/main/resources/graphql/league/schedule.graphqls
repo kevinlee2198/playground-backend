@@ -1,0 +1,128 @@
+# ============================================================================
+# League scheduling — admin-driven Game lifecycle inside a League/Season.
+# Backed by `LeagueScheduleService`. The mutations here stamp `Game.leagueId`
+# (and optionally `seasonId`) on the core `Game` row, plus copy the source
+# `LeagueTeam` name + color + active roster onto the two `TeamInstance` rows
+# they create.
+# ============================================================================
+
+extend type Mutation {
+  """
+  Schedules a new Game between two LeagueTeams. The teams must belong to the
+  same League and (when `seasonId` is supplied) the same Season. Roster is
+  snapshotted from each team's currently-active LeagueTeamRoster (real users
+  only — placeholders are excluded). The caller must be a league admin.
+  """
+  createScheduledGame(input: CreateScheduledGameInput!): CreateScheduledGameResult!
+
+  """
+  Moves a SCHEDULED Game to a new start instant. Other states reject — once
+  a game starts, scheduling is no longer the right verb. League admins only.
+  """
+  rescheduleGame(input: RescheduleGameInput!): RescheduleGameResult!
+
+  """
+  Cancels a SCHEDULED Game (transitions to CANCELLED via the FSM). Only
+  SCHEDULED games may be cancelled; the FSM rejects other source states.
+  League admins only.
+  """
+  cancelGame(input: CancelGameInput!): CancelGameResult!
+
+  """
+  Admin-forced forfeit. Sets `gameStatus = FORFEITED` and atomically writes a
+  GameResult with the admin as both reporter and confirmer (bypassing the
+  participant report → confirm flow). The `winnerTeamInstanceId` must belong
+  to the game; the losing side is the other TeamInstance. Already-forfeited
+  or cancelled games cannot be forfeited again. League admins only.
+  """
+  forfeitGame(input: ForfeitGameInput!): ForfeitGameResult!
+
+  """
+  Re-copies the current LeagueTeam name + color + active roster onto a Game's
+  TeamInstance. Use when a team renames mid-season so freshly-rendered Games
+  reflect the change without rewriting historical Games. League admins only.
+  """
+  refreshTeamInstanceFromTeam(input: RefreshTeamInstanceInput!): RefreshTeamInstanceResult!
+}
+
+input CreateScheduledGameInput {
+  leagueId: ID!
+  seasonId: ID
+  homeTeamId: ID!
+  awayTeamId: ID!
+  startDate: DateTime!
+  description: String
+  location: LocationInput
+  visibility: GameVisibility
+}
+
+input RescheduleGameInput {
+  gameId: ID!
+  newStartDate: DateTime!
+}
+
+input CancelGameInput {
+  gameId: ID!
+}
+
+input ForfeitGameInput {
+  gameId: ID!
+  winnerTeamInstanceId: ID!
+}
+
+input RefreshTeamInstanceInput {
+  teamInstanceId: ID!
+}
+
+type CreateScheduledGameResponse {
+  game: Game!
+}
+
+type RescheduleGameResponse {
+  game: Game!
+}
+
+type CancelGameResponse {
+  game: Game!
+}
+
+type ForfeitGameResponse {
+  game: Game!
+}
+
+type RefreshTeamInstanceResponse {
+  teamInstance: TeamInstance!
+}
+
+union CreateScheduledGameResult =
+    CreateScheduledGameResponse
+  | LeagueNotFoundError
+  | LeagueArchivedError
+  | SeasonNotFoundError
+  | LeagueTeamNotFoundError
+  | ArchivedLeagueTeamError
+  | InsufficientLeagueRoleError
+
+union RescheduleGameResult =
+    RescheduleGameResponse
+  | GameNotFoundError
+  | InvalidGameStatusTransitionError
+  | InsufficientLeagueRoleError
+
+union CancelGameResult =
+    CancelGameResponse
+  | GameNotFoundError
+  | InvalidGameStatusTransitionError
+  | InsufficientLeagueRoleError
+
+union ForfeitGameResult =
+    ForfeitGameResponse
+  | GameNotFoundError
+  | TeamInstanceNotFoundError
+  | InsufficientLeagueRoleError
+
+union RefreshTeamInstanceResult =
+    RefreshTeamInstanceResponse
+  | TeamInstanceNotFoundError
+  | LeagueTeamNotFoundError
+  | InsufficientLeagueRoleError

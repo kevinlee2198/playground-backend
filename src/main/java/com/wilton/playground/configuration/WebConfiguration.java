@@ -42,6 +42,7 @@ import com.wilton.playground.league.competition.controller.converter.CreateLeagu
 import com.wilton.playground.league.competition.controller.converter.CreateLeaguePlaceholderPlayerInputGraphQLDtoToCreateRequest;
 import com.wilton.playground.league.competition.controller.converter.CreateLeagueTeamInputGraphQLDtoToCreateLeagueTeamRequest;
 import com.wilton.playground.league.competition.controller.converter.CreateOrganizationInputGraphQLDtoToCreateOrganizationRequest;
+import com.wilton.playground.league.competition.controller.converter.CreateScheduledGameInputGraphQLDtoToCreateScheduledGameRequest;
 import com.wilton.playground.league.competition.controller.converter.CreateSeasonInputGraphQLDtoToCreateSeasonRequest;
 import com.wilton.playground.league.competition.controller.converter.LeagueMembershipToLeagueMembershipGraphQLDto;
 import com.wilton.playground.league.competition.controller.converter.LeaguePlayerToLeaguePlayerGraphQLDto;
@@ -154,6 +155,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new CreateLeagueInputGraphQLDtoToCreateLeagueRequest());
         registry.addConverter(new CreateLeaguePlaceholderPlayerInputGraphQLDtoToCreateRequest());
         registry.addConverter(new CreateLeagueTeamInputGraphQLDtoToCreateLeagueTeamRequest());
+        registry.addConverter(new CreateScheduledGameInputGraphQLDtoToCreateScheduledGameRequest());
         registry.addConverter(new CreateOrganizationInputGraphQLDtoToCreateOrganizationRequest());
         registry.addConverter(new CreateSeasonInputGraphQLDtoToCreateSeasonRequest());
         registry.addConverter(new SeasonToSeasonGraphQLDto());
