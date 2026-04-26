@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,14 +31,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 
 class GameMemberServiceImplTest {
@@ -329,40 +325,6 @@ class GameMemberServiceImplTest {
 
             assertNull(result);
             verify(gameMemberRepository, never()).findByGameIdAndUserId(any(), any());
-        }
-    }
-
-    @Nested
-    class GetMembersByGameIds {
-
-        @Test
-        void returnsCorrectRolesForMultipleGames() {
-            Game game1 = createGame(1L, OWNER_1_ID);
-            game1.setId(1L);
-            Game game2 = createGame(2L, OWNER_1_ID);
-            game2.setId(2L);
-
-            GameMember member1 = createMember(game1, USER_1_ID, GameRole.OWNER);
-            GameMember member2 = createMember(game2, USER_1_ID, GameRole.EDITOR);
-
-            when(gameMemberRepository.findByGameIdInAndUserId(eq(Set.of(1L, 2L)), eq(USER_1_ID), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(member1, member2), p -> ScrollPosition.offset()));
-
-            Map<Long, GameRole> result = gameMemberService.getMembersByGameIds(Set.of(1L, 2L), USER_1_ID);
-
-            assertEquals(2, result.size());
-            assertEquals(GameRole.OWNER, result.get(1L));
-            assertEquals(GameRole.EDITOR, result.get(2L));
-        }
-
-        @Test
-        void returnsEmptyMap_whenNoMembershipsFound() {
-            when(gameMemberRepository.findByGameIdInAndUserId(eq(Set.of(1L, 2L)), eq(USER_1_ID), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
-
-            Map<Long, GameRole> result = gameMemberService.getMembersByGameIds(Set.of(1L, 2L), USER_1_ID);
-
-            assertEquals(0, result.size());
         }
     }
 

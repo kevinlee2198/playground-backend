@@ -2,7 +2,6 @@ package com.wilton.playground.core.repository;
 
 import com.wilton.playground.core.domain.GameMember;
 import java.util.Optional;
-import java.util.Set;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -16,14 +15,6 @@ public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
 
     @EntityGraph(attributePaths = "user")
     Window<GameMember> findWithUserByGameId(Long gameId, ScrollPosition position, Limit limit, Sort sort);
-
-    /**
-     * Batch lookup for @BatchMapping. Uses @EntityGraph to eagerly fetch the game association,
-     * avoiding N+1 lazy loads when mapping results by game ID.
-     */
-    @EntityGraph(attributePaths = "game")
-    Window<GameMember> findByGameIdInAndUserId(
-            Set<Long> gameIds, Long userId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<GameMember> findByGameId(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 }

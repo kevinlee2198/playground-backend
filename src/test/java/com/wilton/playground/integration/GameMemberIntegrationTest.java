@@ -300,11 +300,10 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
     class ViewerGameRole {
 
         private static final String OWNER_SUB = "owner-viewer-role-test";
-        private static final String EDITOR_SUB = "editor-viewer-role-test";
         private static final String NON_MEMBER_SUB = "non-member-viewer-role-test";
 
         @Test
-        void viewerGameRole_returnsOwnerForCreator() {
+        void viewerGameRole_nonLeagueGame_returnsSpectatorForAuthenticatedCreator() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
 
             String gameId = createBasketballGameAndGetId(ownerTester);
@@ -320,36 +319,11 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                     .execute()
                     .path("game.viewerGameRole")
                     .entity(String.class)
-                    .isEqualTo("OWNER");
+                    .isEqualTo("SPECTATOR");
         }
 
         @Test
-        void viewerGameRole_returnsEditorForEditor() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-e");
-            HttpGraphQlTester editorTester = authenticatedTester(EDITOR_SUB + "-e");
-
-            String gameId = createBasketballGameAndGetId(ownerTester);
-            provisionUser(editorTester);
-            Long editorId = getCurrentUserId(editorTester);
-
-            addGameEditorAndGetId(ownerTester, gameId, editorId);
-
-            editorTester
-                    .document("""
-                            query {
-                              game(id: %s) {
-                                viewerGameRole
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("game.viewerGameRole")
-                    .entity(String.class)
-                    .isEqualTo("EDITOR");
-        }
-
-        @Test
-        void viewerGameRole_returnsNullForNonMember() {
+        void viewerGameRole_nonLeagueGame_returnsSpectatorForAuthenticatedNonMember() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-nm");
             HttpGraphQlTester nonMemberTester = authenticatedTester(NON_MEMBER_SUB + "-nm");
 
@@ -365,7 +339,8 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                             """.formatted(gameId))
                     .execute()
                     .path("game.viewerGameRole")
-                    .valueIsNull();
+                    .entity(String.class)
+                    .isEqualTo("SPECTATOR");
         }
     }
 }

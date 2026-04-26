@@ -114,4 +114,18 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
      * {@code GameOutcomeService} to resolve winners across many games in one query.
      */
     List<TeamInstance> findByGame_IdIn(Collection<Long> gameIds);
+
+    /**
+     * Returns the subset of {@code gameIds} where the given user is a roster member of any
+     * {@code TeamInstance} in that game. Used by the {@code Game.viewerGameRole} batch resolver
+     * to compute PARTICIPANT membership across many games in a single query.
+     */
+    @Query("""
+            SELECT DISTINCT ti.game.id FROM TeamInstance ti
+            JOIN ti.roster u
+            WHERE ti.game.id IN :gameIds
+              AND u.id = :userId
+            """)
+    Set<Long> findGameIdsWhereUserIsRosterMember(
+            @Param("gameIds") Collection<Long> gameIds, @Param("userId") Long userId);
 }

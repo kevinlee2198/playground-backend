@@ -133,7 +133,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
         Game game = buildGame(gameId);
         when(gameService.getGameStrict(eq(gameId), eq(principal))).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
-        when(gameMemberService.getMembersByGameIds(any(), eq(principal.id()))).thenReturn(Map.of());
     }
 
     // =========================================================================

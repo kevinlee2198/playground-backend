@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameViewerRole;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -12,8 +13,10 @@ import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -44,6 +47,7 @@ public class GameResultSchemaContributor {
     private final LeagueRepository leagueRepository;
     private final TeamInstanceRepository teamInstanceRepository;
     private final LeaguePermissionContext permissionContext;
+    private final LeaguePrincipalAttributes principalAttributes;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
 
@@ -53,12 +57,14 @@ public class GameResultSchemaContributor {
             LeagueRepository leagueRepository,
             TeamInstanceRepository teamInstanceRepository,
             LeaguePermissionContext permissionContext,
+            LeaguePrincipalAttributes principalAttributes,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService) {
         this.gameResultRepository = gameResultRepository;
         this.leagueRepository = leagueRepository;
         this.teamInstanceRepository = teamInstanceRepository;
         this.permissionContext = permissionContext;
+        this.principalAttributes = principalAttributes;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
     }
@@ -76,6 +82,89 @@ public class GameResultSchemaContributor {
         }
         for (GameGraphQLDto game : games) {
             out.put(game, resultsById.get(game.getId()));
+        }
+        return out;
+    }
+
+    @BatchMapping(typeName = "Game", field = "viewerGameRole")
+    public Map<GameGraphQLDto, GameViewerRole> viewerGameRole(
+            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Map<GameGraphQLDto, GameViewerRole> out = new HashMap<>();
+        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+            for (GameGraphQLDto game : games) {
+                out.put(game, null);
+            }
+            return out;
+        }
+
+        Set<Long> leagueIds = new HashSet<>();
+        Set<Long> leagueGameIds = new HashSet<>();
+        for (GameGraphQLDto game : games) {
+            if (game.getLeagueId() != null) {
+                leagueIds.add(game.getLeagueId());
+                leagueGameIds.add(game.getId());
+            }
+        }
+
+        if (leagueGameIds.isEmpty()) {
+            for (GameGraphQLDto game : games) {
+                out.put(game, GameViewerRole.SPECTATOR);
+            }
+            return out;
+        }
+
+        Map<Long, League> leaguesById = new HashMap<>();
+        for (League league : leagueRepository.findAllById(leagueIds)) {
+            leaguesById.put(league.getId(), league);
+        }
+
+        Map<Long, List<Long>> sourceTeamIdsByGameId = new HashMap<>();
+        for (TeamInstance ti : teamInstanceRepository.findByGame_IdIn(leagueGameIds)) {
+            if (ti.getSourceTeamId() != null) {
+                sourceTeamIdsByGameId
+                        .computeIfAbsent(ti.getGame().getId(), _ -> new ArrayList<>())
+                        .add(ti.getSourceTeamId());
+            }
+        }
+
+        Set<Long> participantGameIds =
+                teamInstanceRepository.findGameIdsWhereUserIsRosterMember(leagueGameIds, principal.id());
+
+        Set<Long> orgAdminIds = principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS,
+                () -> principalAttributes.loadOrgAdminIds(principal.id()));
+        Map<Long, LeagueRole> leagueRoles = principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, () -> principalAttributes.loadLeagueRoles(principal.id()));
+        Set<Long> captainOfLeagueTeamIds = principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS,
+                () -> principalAttributes.loadCaptainOfLeagueTeamIds(principal.id()));
+
+        for (GameGraphQLDto game : games) {
+            if (game.getLeagueId() == null) {
+                out.put(game, GameViewerRole.SPECTATOR);
+                continue;
+            }
+            League league = leaguesById.get(game.getLeagueId());
+            if (league == null) {
+                out.put(game, GameViewerRole.SPECTATOR);
+                continue;
+            }
+            boolean isOrgAdmin = orgAdminIds.contains(league.getOrganizationId());
+            boolean isLeagueAdmin = LeagueRole.ADMIN == leagueRoles.get(league.getId());
+            if (isOrgAdmin || isLeagueAdmin) {
+                out.put(game, GameViewerRole.ADMIN);
+                continue;
+            }
+            List<Long> sourceTeamIds = sourceTeamIdsByGameId.getOrDefault(game.getId(), List.of());
+            if (sourceTeamIds.stream().anyMatch(captainOfLeagueTeamIds::contains)) {
+                out.put(game, GameViewerRole.CAPTAIN);
+                continue;
+            }
+            if (participantGameIds.contains(game.getId())) {
+                out.put(game, GameViewerRole.PARTICIPANT);
+                continue;
+            }
+            out.put(game, GameViewerRole.SPECTATOR);
         }
         return out;
     }

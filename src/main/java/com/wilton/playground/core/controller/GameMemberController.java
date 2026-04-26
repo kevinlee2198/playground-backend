@@ -8,7 +8,6 @@ import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.controller.dto.AddGameEditorInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameEditorResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -19,19 +18,12 @@ import com.wilton.playground.core.controller.dto.TransferGameOwnershipInputGraph
 import com.wilton.playground.core.controller.dto.TransferGameOwnershipResponseGraphQLDto;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.service.GameMemberService;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
-import org.springframework.graphql.data.method.annotation.BatchMapping;
-import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
@@ -46,27 +38,6 @@ public class GameMemberController {
     @Autowired
     public GameMemberController(GameMemberService gameMemberService) {
         this.gameMemberService = gameMemberService;
-    }
-
-    @BatchMapping(typeName = "Game", field = "viewerGameRole")
-    public Map<GameGraphQLDto, GameRole> viewerGameRole(
-            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        // Use imperative loop — Collectors.toMap throws NPE on null values
-        Map<GameGraphQLDto, GameRole> result = new HashMap<>();
-        if (principal == null) {
-            for (GameGraphQLDto game : games) {
-                result.put(game, null);
-            }
-            return result;
-        }
-
-        Set<Long> gameIds = games.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet());
-        var membersByGame = gameMemberService.getMembersByGameIds(gameIds, principal.id());
-
-        for (GameGraphQLDto game : games) {
-            result.put(game, membersByGame.get(game.getId()));
-        }
-        return result;
     }
 
     @SchemaMapping(typeName = "Game", field = "members")
