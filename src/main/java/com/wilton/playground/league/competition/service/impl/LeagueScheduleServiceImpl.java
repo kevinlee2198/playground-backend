@@ -4,7 +4,10 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameLifecycleEvent;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
@@ -15,6 +18,8 @@ import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
+import com.wilton.playground.league.competition.event.GameCancelledEvent;
+import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.repository.LeaguePlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -29,6 +34,7 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +60,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final LeagueTeamRepository teamRepository;
     private final LeagueTeamRosterRepository rosterRepository;
     private final LeaguePlayerRepository playerRepository;
+    private final GameRepository gameRepository;
     private final GameService gameService;
     private final GameParticipantService gameParticipantService;
     private final LeaguePermissionContext permissionContext;
@@ -66,6 +73,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             LeagueTeamRepository teamRepository,
             LeagueTeamRosterRepository rosterRepository,
             LeaguePlayerRepository playerRepository,
+            GameRepository gameRepository,
             GameService gameService,
             GameParticipantService gameParticipantService,
             LeaguePermissionContext permissionContext,
@@ -75,6 +83,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.teamRepository = teamRepository;
         this.rosterRepository = rosterRepository;
         this.playerRepository = playerRepository;
+        this.gameRepository = gameRepository;
         this.gameService = gameService;
         this.gameParticipantService = gameParticipantService;
         this.permissionContext = permissionContext;
@@ -133,6 +142,59 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 season != null ? season.getId() : null,
                 homeTeam.getId(),
                 awayTeam.getId());
+        return game;
+    }
+
+    @Override
+    @Transactional
+    public Game rescheduleGame(Long gameId, Instant newStartDate, PlaygroundPrincipal principal) {
+        Game game = requireLeagueGame(gameId);
+        if (game.getGameStatus() != GameStatus.SCHEDULED) {
+            throw new IllegalStateException(
+                    "Only SCHEDULED games may be rescheduled (was " + game.getGameStatus() + ")");
+        }
+        League league = leagueRepository
+                .findById(game.getLeagueId())
+                .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
+        permissionContext.assertAllowed(
+                principal, leagueResource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+
+        Instant oldStartDate = game.getStartDate();
+        game.setStartDate(newStartDate);
+        Game saved = gameRepository.save(game);
+        eventPublisher.publishEvent(
+                new GameRescheduledEvent(saved.getId(), league.getId(), oldStartDate, newStartDate, principal.id()));
+        log.debug("Rescheduled game {} from {} to {}", saved.getId(), oldStartDate, newStartDate);
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public Game cancelGame(Long gameId, PlaygroundPrincipal principal) {
+        Game game = requireLeagueGame(gameId);
+        League league = leagueRepository
+                .findById(game.getLeagueId())
+                .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
+        permissionContext.assertAllowed(
+                principal, leagueResource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+
+        // FSM enforces SCHEDULED → CANCELLED only; any other source state throws
+        // InvalidGameStatusTransitionException.
+        GameStatus next = game.getGameStatus().next(GameLifecycleEvent.CANCEL);
+        game.setGameStatus(next);
+        Game saved = gameRepository.save(game);
+        eventPublisher.publishEvent(new GameCancelledEvent(saved.getId(), league.getId(), principal.id()));
+        log.debug("Cancelled game {}", saved.getId());
+        return saved;
+    }
+
+    private Game requireLeagueGame(Long gameId) {
+        Game game = gameRepository
+                .findById(gameId)
+                .orElseThrow(() -> new IllegalArgumentException("Game " + gameId + " not found"));
+        if (game.getLeagueId() == null) {
+            throw new IllegalArgumentException("Game " + gameId + " is not a league-scoped game");
+        }
         return game;
     }
 
