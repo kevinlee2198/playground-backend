@@ -27,6 +27,7 @@ import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.InvitePreview;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
+import com.wilton.playground.user.service.PlaygroundUserService;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
@@ -72,6 +73,7 @@ public class InvitationServiceImpl implements InvitationService {
     private final GroupMembershipFacade groupMembershipFacade;
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
+    private final PlaygroundUserService playgroundUserService;
     private final SecureRandom secureRandom;
 
     @Autowired
@@ -82,7 +84,8 @@ public class InvitationServiceImpl implements InvitationService {
             LeagueMembershipFacade leagueMembershipFacade,
             GroupMembershipFacade groupMembershipFacade,
             LeaguePlayerFacade leaguePlayerFacade,
-            LeaguePermissionContext permissionContext) {
+            LeaguePermissionContext permissionContext,
+            PlaygroundUserService playgroundUserService) {
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
         this.rateLimiter = rateLimiter;
@@ -90,6 +93,7 @@ public class InvitationServiceImpl implements InvitationService {
         this.groupMembershipFacade = groupMembershipFacade;
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
+        this.playgroundUserService = playgroundUserService;
         this.secureRandom = new SecureRandom();
     }
 
@@ -219,7 +223,11 @@ public class InvitationServiceImpl implements InvitationService {
                     principal.id(),
                     toLeagueRole(invitation.getRole()),
                     invitation.getInvitedById());
-            leaguePlayerFacade.createOrReactivate(invitation.getOwnerId(), principal.id(), null);
+            String displayName = playgroundUserService
+                    .getUser(principal.id(), principal)
+                    .map(u -> u.getDisplayName())
+                    .orElse(null);
+            leaguePlayerFacade.createOrReactivate(invitation.getOwnerId(), principal.id(), displayName);
         } else {
             groupMembershipFacade.createOrReactivate(
                     invitation.getOwnerId(),

@@ -1676,6 +1676,8 @@ CREATE UNIQUE INDEX game_series_occurrence_uidx
 
 ALTER TABLE team_instance ADD COLUMN source_team_id BIGINT;  -- loose reference to league_team.id
 ALTER TABLE team_instance ADD COLUMN color          TEXT;
+CREATE INDEX team_instance_source_team_idx
+    ON team_instance(source_team_id) WHERE source_team_id IS NOT NULL;
 
 ALTER TABLE location ADD COLUMN timezone TEXT;
 

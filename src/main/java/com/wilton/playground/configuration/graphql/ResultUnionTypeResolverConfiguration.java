@@ -123,6 +123,19 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("UpdateSeasonResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("SetSeasonStatusResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("DeleteSeasonResult", b -> b.typeResolver(resolver));
+            // LeagueTeam / LeaguePlayer unions
+            wiringBuilder.type("CreateLeagueTeamResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateLeagueTeamResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SetLeagueTeamCaptainResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeleteLeagueTeamResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("CopyTeamsFromPreviousSeasonResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("CreateLeaguePlaceholderPlayerResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateLeaguePlaceholderPlayerResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeleteLeaguePlaceholderPlayerResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddLeaguePlayerToTeamResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveLeaguePlayerFromTeamResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("SwapLeagueTeamPlayerResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveLeaguePlayerResult", b -> b.typeResolver(resolver));
             // League invitation / invite-link unions
             wiringBuilder.type("SendInvitationsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ResendInvitationResult", b -> b.typeResolver(resolver));

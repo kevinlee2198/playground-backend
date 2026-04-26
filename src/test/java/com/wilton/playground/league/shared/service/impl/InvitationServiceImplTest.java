@@ -36,6 +36,7 @@ import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
+import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -78,6 +79,9 @@ class InvitationServiceImplTest {
     @Mock
     private LeaguePermissionContext permissionContext;
 
+    @Mock
+    private PlaygroundUserService playgroundUserService;
+
     private InvitationServiceImpl service;
 
     @BeforeEach
@@ -90,7 +94,8 @@ class InvitationServiceImplTest {
                 leagueMembershipFacade,
                 groupMembershipFacade,
                 leaguePlayerFacade,
-                permissionContext);
+                permissionContext,
+                playgroundUserService);
 
         // Default: repository save returns the argument unchanged so the service can read back
         // the persisted row. Tests override when a specific id is needed.

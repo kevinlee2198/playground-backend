@@ -1,0 +1,187 @@
+# ============================================================================
+# LeaguePlayer — league-scoped roster entry. Either backed by a real user
+# (`user` non-null) or a pure placeholder (`user` null, `displayName` held
+# in the row itself). Placeholders are permanent — no merge/claim path.
+# Real-user players are auto-created when a LEAGUE Invitation or InviteLink
+# is accepted (see `Invitation.accept` in the shared invite schema).
+# ============================================================================
+
+"""Lifecycle status of a `LeaguePlayer`."""
+enum PlayerStatus {
+  ACTIVE
+  REMOVED
+}
+
+type LeaguePlayer implements Node {
+  id: ID!
+  league: League!
+  """Non-null for real-user players; null for placeholders."""
+  user: User
+  displayName: String!
+  status: PlayerStatus!
+}
+
+type LeaguePlayerEdge implements Edge {
+  cursor: String!
+  node: LeaguePlayer!
+}
+
+type LeaguePlayerConnection implements Connection {
+  edges: [LeaguePlayerEdge!]!
+  pageInfo: PageInfo!
+}
+
+# ============================================================================
+# Query extensions
+# ============================================================================
+
+extend type League {
+  """Active LeaguePlayer roster (placeholder + real-user) for this League."""
+  players(first: Int, after: String, last: Int, before: String): LeaguePlayerConnection!
+}
+
+# ============================================================================
+# Input types
+# ============================================================================
+
+input CreateLeaguePlaceholderPlayerInput {
+  leagueId: ID!
+  displayName: String!
+}
+
+input UpdateLeaguePlaceholderPlayerInput {
+  playerId: ID!
+  displayName: String
+}
+
+input AddLeaguePlayerToTeamInput {
+  teamId: ID!
+  playerId: ID!
+}
+
+input RemoveLeaguePlayerFromTeamInput {
+  teamId: ID!
+  playerId: ID!
+}
+
+input SwapLeagueTeamPlayerInput {
+  teamId: ID!
+  fromPlayerId: ID!
+  toPlayerId: ID!
+}
+
+input RemoveLeaguePlayerInput {
+  playerId: ID!
+}
+
+# ============================================================================
+# Response types
+# ============================================================================
+
+type CreateLeaguePlaceholderPlayerResponse {
+  player: LeaguePlayer!
+}
+
+type UpdateLeaguePlaceholderPlayerResponse {
+  player: LeaguePlayer!
+}
+
+type DeleteLeaguePlaceholderPlayerResponse implements DeleteResponse {
+  id: ID!
+}
+
+type AddLeaguePlayerToTeamResponse {
+  rosterEntry: LeagueTeamRoster!
+}
+
+type RemoveLeaguePlayerFromTeamResponse {
+  rosterEntry: LeagueTeamRoster!
+}
+
+"""Both roster rows produced by a swap: the now-removed entry and the new active entry."""
+type SwapLeagueTeamPlayerResponse {
+  removedEntry: LeagueTeamRoster!
+  addedEntry: LeagueTeamRoster!
+}
+
+type RemoveLeaguePlayerResponse {
+  player: LeaguePlayer!
+}
+
+# ============================================================================
+# Result unions
+# ============================================================================
+
+union CreateLeaguePlaceholderPlayerResult =
+    CreateLeaguePlaceholderPlayerResponse
+  | LeagueNotFoundError
+  | InsufficientLeagueRoleError
+
+union UpdateLeaguePlaceholderPlayerResult =
+    UpdateLeaguePlaceholderPlayerResponse
+  | LeaguePlayerNotFoundError
+  | InsufficientLeagueRoleError
+
+union DeleteLeaguePlaceholderPlayerResult =
+    DeleteLeaguePlaceholderPlayerResponse
+  | LeaguePlayerNotFoundError
+  | InsufficientLeagueRoleError
+  | PlaceholderHasReferencesError
+
+union AddLeaguePlayerToTeamResult =
+    AddLeaguePlayerToTeamResponse
+  | LeagueTeamNotFoundError
+  | LeaguePlayerNotFoundError
+  | InsufficientLeagueRoleError
+  | CrossLeaguePlayerError
+  | ArchivedLeagueTeamError
+
+union RemoveLeaguePlayerFromTeamResult =
+    RemoveLeaguePlayerFromTeamResponse
+  | LeagueTeamNotFoundError
+  | InsufficientLeagueRoleError
+  | ArchivedLeagueTeamError
+
+union SwapLeagueTeamPlayerResult =
+    SwapLeagueTeamPlayerResponse
+  | LeagueTeamNotFoundError
+  | LeaguePlayerNotFoundError
+  | InsufficientLeagueRoleError
+  | CrossLeaguePlayerError
+  | ArchivedLeagueTeamError
+
+union RemoveLeaguePlayerResult =
+    RemoveLeaguePlayerResponse
+  | LeaguePlayerNotFoundError
+  | InsufficientLeagueRoleError
+
+# ============================================================================
+# Mutation extensions
+# ============================================================================
+
+extend type Mutation {
+  createLeaguePlaceholderPlayer(
+    input: CreateLeaguePlaceholderPlayerInput!
+  ): CreateLeaguePlaceholderPlayerResult!
+  updateLeaguePlaceholderPlayer(
+    input: UpdateLeaguePlaceholderPlayerInput!
+  ): UpdateLeaguePlaceholderPlayerResult!
+  """
+  Hard-delete a placeholder `LeaguePlayer`. Fails with
+  `PlaceholderHasReferencesError` when any `LeagueTeamRoster` references it.
+  Real-user players use `removeLeaguePlayer` (which flips status to REMOVED
+  and cascades roster removal).
+  """
+  deleteLeaguePlaceholderPlayer(playerId: ID!): DeleteLeaguePlaceholderPlayerResult!
+  addLeaguePlayerToTeam(input: AddLeaguePlayerToTeamInput!): AddLeaguePlayerToTeamResult!
+  removeLeaguePlayerFromTeam(
+    input: RemoveLeaguePlayerFromTeamInput!
+  ): RemoveLeaguePlayerFromTeamResult!
+  """Atomic soft-remove + insert. Rejects `fromPlayerId == toPlayerId`."""
+  swapLeagueTeamPlayer(input: SwapLeagueTeamPlayerInput!): SwapLeagueTeamPlayerResult!
+  """
+  Flip a real-user `LeaguePlayer` status to REMOVED and cascade soft-remove
+  of any active `LeagueTeamRoster` entries for the player.
+  """
+  removeLeaguePlayer(input: RemoveLeaguePlayerInput!): RemoveLeaguePlayerResult!
+}

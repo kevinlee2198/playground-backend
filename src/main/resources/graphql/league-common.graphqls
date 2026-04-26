@@ -90,6 +90,69 @@ type InvalidTimezoneError implements Error {
 }
 
 """
+A LeaguePlayer placeholder cannot be hard-deleted because one or more
+`LeagueTeamRoster` rows still reference it. Remove the player from all
+teams first, then retry.
+"""
+type PlaceholderHasReferencesError implements Error {
+  message: String!
+  playerId: ID!
+  referenceCount: Int!
+}
+
+"""
+A player was passed to a roster / copy operation whose `leagueId` does
+not match the target league. Players are league-scoped and cannot move
+between leagues.
+"""
+type CrossLeaguePlayerError implements Error {
+  message: String!
+  playerId: ID
+  leagueId: ID!
+}
+
+"""
+The captain user id does not correspond to an active real-user roster
+entry on the target team. Captains must be members of the team's active
+roster.
+"""
+type CaptainNotRosteredError implements Error {
+  message: String!
+  teamId: ID!
+  userId: ID!
+}
+
+"""
+The target `LeagueTeam` does not exist (or is not readable under the
+caller's visibility).
+"""
+type LeagueTeamNotFoundError implements Error {
+  message: String!
+  teamId: ID!
+}
+
+"""
+The target `LeaguePlayer` does not exist (or is not readable).
+"""
+type LeaguePlayerNotFoundError implements Error {
+  message: String!
+  playerId: ID!
+}
+
+"""
+The target `LeagueTeam` is archived (`archivedAt` is set) and cannot accept
+roster writes. Archived teams exist to preserve historical
+`TeamInstance.sourceTeamId` references on already-played games; they are
+read-only from the roster perspective. Hard-delete the team if it truly has
+no game references (the service decides archive-vs-hard-delete transparently
+in `deleteLeagueTeam`).
+"""
+type ArchivedLeagueTeamError implements Error {
+  message: String!
+  teamId: ID!
+}
+
+"""
 Sort options for league/group game connections.
 
 - `SCHEDULED_AT_ASC`: earliest start time first. Default for forward-looking

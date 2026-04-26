@@ -104,4 +104,6 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
             WHERE ti.game.id = :gameId
             """)
     Set<Long> findUserIdsByGameId(@Param("gameId") Long gameId);
+
+    long countBySourceTeamId(Long sourceTeamId);
 }

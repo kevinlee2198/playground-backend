@@ -1,0 +1,32 @@
+package com.wilton.playground.league.competition.service;
+
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.service.dto.CopyTeamsRequest;
+import com.wilton.playground.league.competition.service.dto.CopyTeamsResult;
+import com.wilton.playground.league.competition.service.dto.CreateLeagueTeamRequest;
+import com.wilton.playground.league.competition.service.dto.DeleteLeagueTeamResult;
+import com.wilton.playground.league.competition.service.dto.UpdateLeagueTeamRequest;
+import java.util.Collection;
+import java.util.List;
+import org.springframework.data.domain.Window;
+
+public interface LeagueTeamService {
+
+    LeagueTeam createTeam(CreateLeagueTeamRequest request, PlaygroundPrincipal principal);
+
+    LeagueTeam updateTeam(UpdateLeagueTeamRequest request, PlaygroundPrincipal principal);
+
+    LeagueTeam setCaptain(Long teamId, Long captainUserId, PlaygroundPrincipal principal);
+
+    DeleteLeagueTeamResult deleteTeam(Long teamId, PlaygroundPrincipal principal);
+
+    CopyTeamsResult copyTeamsFromPreviousSeason(CopyTeamsRequest request, PlaygroundPrincipal principal);
+
+    LeagueTeam requireById(Long teamId);
+
+    Window<LeagueTeam> findBySeason(Long seasonId, Scrollable scrollable);
+
+    List<LeagueTeam> findAllByIds(Collection<Long> ids);
+}
