@@ -2,6 +2,8 @@ package com.wilton.playground.core.repository;
 
 import com.wilton.playground.core.domain.TeamInstance;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Limit;
@@ -106,4 +108,10 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     Set<Long> findUserIdsByGameId(@Param("gameId") Long gameId);
 
     long countBySourceTeamId(Long sourceTeamId);
+
+    /**
+     * Batch lookup of all {@code TeamInstance} rows belonging to a set of games. Used by
+     * {@code GameOutcomeService} to resolve winners across many games in one query.
+     */
+    List<TeamInstance> findByGame_IdIn(Collection<Long> gameIds);
 }
