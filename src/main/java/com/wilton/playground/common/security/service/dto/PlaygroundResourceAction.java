@@ -30,7 +30,9 @@ public enum PlaygroundResourceAction {
     REDEEM,
     LIST,
     ARCHIVE,
-    SET_STATUS;
+    SET_STATUS,
+    REPORT,
+    DISPUTE;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);
