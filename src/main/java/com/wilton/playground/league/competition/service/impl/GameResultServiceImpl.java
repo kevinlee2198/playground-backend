@@ -86,22 +86,22 @@ public class GameResultServiceImpl implements GameResultService {
         permissionContext.assertAllowed(
                 principal, gameResultResource(gameId, game, league), PlaygroundResourceAction.REPORT);
 
-        gameResultRepository.findById(gameId).ifPresent(existing -> {
-            if (existing.getConfirmedAt() != null) {
-                throw new GameResultAlreadyConfirmedException(gameId);
-            }
+        // Pessimistic write lock: serialises against a concurrent confirm() on the same row so a
+        // re-report cannot wipe an already-committed confirmation by overwriting confirmedAt to null.
+        GameResult result = gameResultRepository.findWithLockById(gameId).orElseGet(() -> {
+            GameResult fresh = new GameResult();
+            fresh.setId(gameId);
+            return fresh;
         });
+        if (result.getConfirmedAt() != null) {
+            throw new GameResultAlreadyConfirmedException(gameId);
+        }
 
         if (gameOutcomeService.getGameWinner(gameId).isEmpty()) {
             throw new ScoreNotEnteredException(gameId);
         }
 
         Instant now = Instant.now();
-        GameResult result = gameResultRepository.findById(gameId).orElseGet(() -> {
-            GameResult fresh = new GameResult();
-            fresh.setId(gameId);
-            return fresh;
-        });
         result.setReportedById(principal.id());
         result.setReportedAt(now);
         // Re-report clears any prior unconfirmed report state — keeps the row consistent.
