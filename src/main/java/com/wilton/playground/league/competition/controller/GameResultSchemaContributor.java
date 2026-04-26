@@ -5,11 +5,15 @@ import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameOutcome;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameViewerRole;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
@@ -26,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -46,6 +51,7 @@ public class GameResultSchemaContributor {
     private final GameResultRepository gameResultRepository;
     private final LeagueRepository leagueRepository;
     private final TeamInstanceRepository teamInstanceRepository;
+    private final GameOutcomeService gameOutcomeService;
     private final LeaguePermissionContext permissionContext;
     private final LeaguePrincipalAttributes principalAttributes;
     private final PlaygroundUserService playgroundUserService;
@@ -56,6 +62,7 @@ public class GameResultSchemaContributor {
             GameResultRepository gameResultRepository,
             LeagueRepository leagueRepository,
             TeamInstanceRepository teamInstanceRepository,
+            GameOutcomeService gameOutcomeService,
             LeaguePermissionContext permissionContext,
             LeaguePrincipalAttributes principalAttributes,
             PlaygroundUserService playgroundUserService,
@@ -63,6 +70,7 @@ public class GameResultSchemaContributor {
         this.gameResultRepository = gameResultRepository;
         this.leagueRepository = leagueRepository;
         this.teamInstanceRepository = teamInstanceRepository;
+        this.gameOutcomeService = gameOutcomeService;
         this.permissionContext = permissionContext;
         this.principalAttributes = principalAttributes;
         this.playgroundUserService = playgroundUserService;
@@ -84,6 +92,72 @@ public class GameResultSchemaContributor {
             out.put(game, resultsById.get(game.getId()));
         }
         return out;
+    }
+
+    @BatchMapping(typeName = "Game", field = "sportAllowsDraws")
+    public Map<GameGraphQLDto, Boolean> sportAllowsDraws(List<GameGraphQLDto> games) {
+        Map<GameGraphQLDto, Boolean> out = new HashMap<>();
+        for (GameGraphQLDto game : games) {
+            out.put(game, isDrawCapable(game.getSportType()));
+        }
+        return out;
+    }
+
+    @BatchMapping(typeName = "Game", field = "outcome")
+    public Map<GameGraphQLDto, GameOutcome> outcome(List<GameGraphQLDto> games) {
+        Map<GameGraphQLDto, GameOutcome> out = new HashMap<>();
+
+        Set<Long> gameIds = new HashSet<>();
+        for (GameGraphQLDto game : games) {
+            gameIds.add(game.getId());
+        }
+
+        Map<Long, GameResult> resultsById = new HashMap<>();
+        for (GameResult row : gameResultRepository.findAllByIdIn(gameIds)) {
+            resultsById.put(row.getId(), row);
+        }
+
+        Map<Long, Optional<Long>> winnersByGameId = gameOutcomeService.getGameWinners(gameIds);
+
+        for (GameGraphQLDto game : games) {
+            if (game.getGameStatus() == GameStatus.FORFEITED) {
+                out.put(game, GameOutcome.FORFEITED);
+                continue;
+            }
+            GameResult result = resultsById.get(game.getId());
+            if (result == null) {
+                Optional<Long> winner = winnersByGameId.getOrDefault(game.getId(), Optional.empty());
+                out.put(game, winner.isPresent() ? GameOutcome.SCORE_ENTERED : GameOutcome.NOT_REPORTED);
+                continue;
+            }
+            if (result.getConfirmedAt() == null) {
+                out.put(game, GameOutcome.REPORTED_AWAITING_CONFIRM);
+                continue;
+            }
+            // Confirmed result. A confirmed row whose forfeitWinnerTeamInstanceId is set was
+            // produced by `forfeitGame`, but that path also sets gameStatus = FORFEITED, which
+            // is handled above. So a confirmed non-forfeit row carries a score-derived winner.
+            Optional<Long> winner = winnersByGameId.getOrDefault(game.getId(), Optional.empty());
+            if (winner.isPresent()) {
+                out.put(game, GameOutcome.CONFIRMED_WIN);
+            } else if (isDrawCapable(game.getSportType())) {
+                out.put(game, GameOutcome.CONFIRMED_DRAW);
+            } else {
+                // Non-draw sport with a confirmed row but no derivable winner — should not
+                // happen because `report` rejects ScoreNotEntered. Treat as CONFIRMED_WIN to
+                // avoid leaking an impossible state to clients.
+                out.put(game, GameOutcome.CONFIRMED_WIN);
+            }
+        }
+        return out;
+    }
+
+    private static boolean isDrawCapable(SportType sport) {
+        // None of the six currently implemented sports allow draws (D4 in PR 7 design).
+        // SOFTBALL and SWIM have no metadata yet; default to false until added.
+        return switch (sport) {
+            case BASKETBALL, FOOTBALL, BASEBALL, TENNIS, VOLLEYBALL, PICKLEBALL, SOFTBALL, SWIM -> false;
+        };
     }
 
     @BatchMapping(typeName = "Game", field = "viewerGameRole")
