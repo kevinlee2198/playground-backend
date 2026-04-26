@@ -7,11 +7,14 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
+import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeaguePlayer;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
@@ -19,8 +22,11 @@ import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.event.GameCancelledEvent;
+import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
+import com.wilton.playground.league.competition.event.TeamInstanceRefreshedFromTemplateEvent;
+import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeaguePlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -34,6 +40,8 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -61,8 +69,11 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final LeagueTeamRosterRepository rosterRepository;
     private final LeaguePlayerRepository playerRepository;
     private final GameRepository gameRepository;
+    private final TeamInstanceRepository teamInstanceRepository;
+    private final GameResultRepository gameResultRepository;
     private final GameService gameService;
     private final GameParticipantService gameParticipantService;
+    private final PlaygroundUserRepository playgroundUserRepository;
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -74,8 +85,11 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             LeagueTeamRosterRepository rosterRepository,
             LeaguePlayerRepository playerRepository,
             GameRepository gameRepository,
+            TeamInstanceRepository teamInstanceRepository,
+            GameResultRepository gameResultRepository,
             GameService gameService,
             GameParticipantService gameParticipantService,
+            PlaygroundUserRepository playgroundUserRepository,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher) {
         this.leagueRepository = leagueRepository;
@@ -84,8 +98,11 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.rosterRepository = rosterRepository;
         this.playerRepository = playerRepository;
         this.gameRepository = gameRepository;
+        this.teamInstanceRepository = teamInstanceRepository;
+        this.gameResultRepository = gameResultRepository;
         this.gameService = gameService;
         this.gameParticipantService = gameParticipantService;
+        this.playgroundUserRepository = playgroundUserRepository;
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
     }
@@ -185,6 +202,90 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         Game saved = gameRepository.save(game);
         eventPublisher.publishEvent(new GameCancelledEvent(saved.getId(), league.getId(), principal.id()));
         log.debug("Cancelled game {}", saved.getId());
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public Game forfeitGame(Long gameId, Long winnerTeamInstanceId, PlaygroundPrincipal principal) {
+        Game game = requireLeagueGame(gameId);
+        if (game.getGameStatus() == GameStatus.FORFEITED || game.getGameStatus() == GameStatus.CANCELLED) {
+            throw new IllegalStateException(
+                    "Game " + gameId + " cannot be forfeited from state " + game.getGameStatus());
+        }
+        League league = leagueRepository
+                .findById(game.getLeagueId())
+                .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
+        permissionContext.assertAllowed(
+                principal, leagueResource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+
+        TeamInstance winner = teamInstanceRepository
+                .findById(winnerTeamInstanceId)
+                .orElseThrow(() -> new IllegalArgumentException("TeamInstance " + winnerTeamInstanceId + " not found"));
+        if (winner.getGame() == null || !winner.getGame().getId().equals(gameId)) {
+            throw new IllegalArgumentException(
+                    "TeamInstance " + winnerTeamInstanceId + " does not belong to game " + gameId);
+        }
+
+        game.setGameStatus(GameStatus.FORFEITED);
+        Game saved = gameRepository.save(game);
+
+        Instant now = Instant.now();
+        GameResult result = new GameResult();
+        result.setId(saved.getId());
+        result.setReportedById(principal.id());
+        result.setReportedAt(now);
+        result.setConfirmedById(principal.id());
+        result.setConfirmedAt(now);
+        result.setForfeitWinnerTeamInstanceId(winnerTeamInstanceId);
+        gameResultRepository.save(result);
+
+        eventPublisher.publishEvent(
+                new GameForfeitedEvent(saved.getId(), league.getId(), winnerTeamInstanceId, principal.id()));
+        log.debug("Forfeited game {} with winner team_instance {}", saved.getId(), winnerTeamInstanceId);
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public TeamInstance refreshTeamInstanceFromTeam(Long teamInstanceId, PlaygroundPrincipal principal) {
+        TeamInstance teamInstance = teamInstanceRepository
+                .findById(teamInstanceId)
+                .orElseThrow(() -> new IllegalArgumentException("TeamInstance " + teamInstanceId + " not found"));
+        if (teamInstance.getSourceTeamId() == null) {
+            throw new IllegalArgumentException(
+                    "TeamInstance " + teamInstanceId + " has no sourceTeamId — not refreshable from a LeagueTeam");
+        }
+        if (teamInstance.getGame() == null || teamInstance.getGame().getLeagueId() == null) {
+            throw new IllegalArgumentException(
+                    "TeamInstance " + teamInstanceId + " does not belong to a league-scoped game");
+        }
+
+        Long leagueId = teamInstance.getGame().getLeagueId();
+        League league = leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
+        permissionContext.assertAllowed(
+                principal, leagueResource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+
+        LeagueTeam sourceTeam = teamRepository
+                .findById(teamInstance.getSourceTeamId())
+                .orElseThrow(() -> new LeagueTeamNotFoundException(teamInstance.getSourceTeamId()));
+
+        teamInstance.setName(sourceTeam.getName());
+        teamInstance.setColor(sourceTeam.getColor());
+        Set<Long> currentRosterUserIds = realUserIdsForTeam(sourceTeam.getId());
+        Set<PlaygroundUser> newRoster = currentRosterUserIds.stream()
+                .map(playgroundUserRepository::getReferenceById)
+                .collect(Collectors.toSet());
+        teamInstance.setRoster(newRoster);
+        TeamInstance saved = teamInstanceRepository.save(teamInstance);
+
+        eventPublisher.publishEvent(new TeamInstanceRefreshedFromTemplateEvent(
+                saved.getId(), sourceTeam.getId(), saved.getGame().getId(), principal.id()));
+        log.debug(
+                "Refreshed team_instance {} from league_team {} ({} roster members)",
+                saved.getId(),
+                sourceTeam.getId(),
+                newRoster.size());
         return saved;
     }
 

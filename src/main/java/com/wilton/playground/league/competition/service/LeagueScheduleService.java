@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.service;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import java.time.Instant;
 
@@ -28,4 +29,20 @@ public interface LeagueScheduleService {
      * Only games still in the {@code SCHEDULED} state may be cancelled.
      */
     Game cancelGame(Long gameId, PlaygroundPrincipal principal);
+
+    /**
+     * Admin-forced forfeit. Sets {@code Game.gameStatus = FORFEITED} and atomically writes a
+     * {@code GameResult} with the admin as both reporter and confirmer (bypassing the report /
+     * confirm two-step). The {@code winnerTeamInstanceId} must belong to the game; the losing
+     * side is the other {@code TeamInstance}. {@code FORFEITED} and {@code CANCELLED} games
+     * cannot be forfeited again.
+     */
+    Game forfeitGame(Long gameId, Long winnerTeamInstanceId, PlaygroundPrincipal principal);
+
+    /**
+     * Re-copies the current {@code LeagueTeam} name + color + active roster onto a Game's
+     * {@code TeamInstance}. Used after a team renames mid-season so freshly-rendered Games
+     * reflect the change without rewriting historical Games.
+     */
+    TeamInstance refreshTeamInstanceFromTeam(Long teamInstanceId, PlaygroundPrincipal principal);
 }

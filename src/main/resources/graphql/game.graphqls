@@ -34,6 +34,7 @@ enum GameStatus {
   COMPLETE
   FINALIZED
   CANCELLED
+  FORFEITED
 }
 
 """Controls who can discover, view, and join a game."""
