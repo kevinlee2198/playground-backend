@@ -1,0 +1,148 @@
+# ============================================================================
+# Two-step report → confirm flow for league game results, plus dispute and
+# the Game-extension fields the league module contributes (`result`,
+# `viewerCanReportResult`, `viewerCanConfirmResult`). Backed by
+# `GameResultService` + `GameResultSchemaContributor`. Forfeit lands via
+# `forfeitGame` in `league/schedule.graphqls`.
+# ============================================================================
+
+type GameResult implements Node {
+  id: ID!
+  reportedBy: User
+  reportedAt: DateTime!
+  confirmedBy: User
+  confirmedAt: DateTime
+  """
+  When non-null, the team awarded the win via admin forfeit. Score-based
+  winners are derived at standings time and not stored on this row — only
+  forfeits carry an explicit winner.
+  """
+  forfeitWinnerTeamInstance: TeamInstance
+}
+
+extend type Game {
+  """
+  Reported / confirmed result for this Game, or null when no result has been
+  recorded yet. A row exists only after `reportGameResult` (or `forfeitGame`).
+  Disputes hard-delete the row, returning to null.
+  """
+  result: GameResult
+  """
+  Whether the viewer may invoke `reportGameResult` for this Game. Computed
+  from Cerbos against `game_result:report` — true for league members,
+  league admins, and team captains.
+  """
+  viewerCanReportResult: Boolean!
+  """
+  Whether the viewer may invoke `confirmGameResult` for this Game. Computed
+  from Cerbos against `game_result:confirm` — true for opposing-team
+  captains and league admins. Self-confirm is blocked at service time.
+  """
+  viewerCanConfirmResult: Boolean!
+}
+
+extend type Mutation {
+  """
+  Records a reported result for the Game. The implied winner is derived
+  from sport-specific score fields via `GameOutcomeService`; when no winner
+  can be determined the call returns `ScoreNotEnteredError`. Re-report
+  overwrites an unconfirmed result; once confirmed,
+  `GameResultAlreadyConfirmedError` is returned.
+  """
+  reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
+
+  """
+  Confirms a previously reported result. Captains may not confirm their own
+  report (`SelfConfirmBlockedError`); league admins bypass that rule.
+  """
+  confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
+
+  """
+  Hard-deletes the GameResult row, returning the Game to "no result" so a
+  fresh report can land. Rate-limited 1 / 24h per (gameId, viewerUserId).
+  """
+  disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
+}
+
+input ReportGameResultInput {
+  gameId: ID!
+}
+
+input ConfirmGameResultInput {
+  gameId: ID!
+}
+
+input DisputeGameResultInput {
+  gameId: ID!
+  note: String
+}
+
+type ReportGameResultResponse {
+  result: GameResult!
+}
+
+type ConfirmGameResultResponse {
+  result: GameResult!
+}
+
+type DisputeGameResultResponse {
+  gameId: ID!
+}
+
+"""
+The Game has no entered score, so no winner can be derived. Enter sport-
+specific score values via the relevant `update*TeamMetadata` mutation
+before reporting.
+"""
+type ScoreNotEnteredError implements Error {
+  message: String!
+  gameId: ID!
+}
+
+"""
+The Game has no recorded result yet — `reportGameResult` must run first.
+"""
+type GameResultNotReportedError implements Error {
+  message: String!
+  gameId: ID!
+}
+
+"""
+The Game's result has already been confirmed. To re-report, dispute first.
+"""
+type GameResultAlreadyConfirmedError implements Error {
+  message: String!
+  gameId: ID!
+}
+
+"""
+The viewer reported the result and is not a league admin, so they cannot
+confirm it. The opposing team's captain (or any league admin) must confirm.
+"""
+type SelfConfirmBlockedError implements Error {
+  message: String!
+  gameId: ID!
+  userId: ID!
+}
+
+union ReportGameResultResult =
+    ReportGameResultResponse
+  | GameNotFoundError
+  | ScoreNotEnteredError
+  | GameResultAlreadyConfirmedError
+  | InsufficientLeagueRoleError
+
+union ConfirmGameResultResult =
+    ConfirmGameResultResponse
+  | GameNotFoundError
+  | GameResultNotReportedError
+  | GameResultAlreadyConfirmedError
+  | SelfConfirmBlockedError
+  | InsufficientLeagueRoleError
+
+union DisputeGameResultResult =
+    DisputeGameResultResponse
+  | GameNotFoundError
+  | GameResultNotReportedError
+  | InsufficientLeagueRoleError
+  | RateLimitError

@@ -142,6 +142,10 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("CancelGameResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ForfeitGameResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RefreshTeamInstanceResult", b -> b.typeResolver(resolver));
+            // League game-result unions
+            wiringBuilder.type("ReportGameResultResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("ConfirmGameResultResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DisputeGameResultResult", b -> b.typeResolver(resolver));
             // League invitation / invite-link unions
             wiringBuilder.type("SendInvitationsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ResendInvitationResult", b -> b.typeResolver(resolver));

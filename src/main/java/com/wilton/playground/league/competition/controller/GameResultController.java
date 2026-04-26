@@ -1,0 +1,113 @@
+package com.wilton.playground.league.competition.controller;
+
+import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.DisputeGameResultInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.DisputeGameResultResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.ReportGameResultInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.ReportGameResultResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.error.GameResultAlreadyConfirmedError;
+import com.wilton.playground.league.competition.controller.dto.error.GameResultNotReportedError;
+import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
+import com.wilton.playground.league.competition.controller.dto.error.ScoreNotEnteredError;
+import com.wilton.playground.league.competition.controller.dto.error.SelfConfirmBlockedError;
+import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.league.competition.service.GameResultService;
+import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
+import com.wilton.playground.league.exception.GameResultNotReportedException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.RateLimitException;
+import com.wilton.playground.league.exception.ScoreNotEnteredException;
+import com.wilton.playground.league.exception.SelfConfirmBlockedException;
+import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class GameResultController {
+
+    private final GameResultService gameResultService;
+    private final ConversionService conversionService;
+
+    @Autowired
+    public GameResultController(GameResultService gameResultService, ConversionService conversionService) {
+        this.gameResultService = gameResultService;
+        this.conversionService = conversionService;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object reportGameResult(
+            @Argument ReportGameResultInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            GameResult result = gameResultService.report(input.gameId(), principal);
+            return new ReportGameResultResponseGraphQLDto(toResultDto(result));
+        } catch (IllegalArgumentException e) {
+            return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (ScoreNotEnteredException e) {
+            return new ScoreNotEnteredError(e.getMessage(), input.gameId());
+        } catch (GameResultAlreadyConfirmedException e) {
+            return new GameResultAlreadyConfirmedError(e.getMessage(), input.gameId());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        }
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object confirmGameResult(
+            @Argument ConfirmGameResultInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            GameResult result = gameResultService.confirm(input.gameId(), principal);
+            return new ConfirmGameResultResponseGraphQLDto(toResultDto(result));
+        } catch (IllegalArgumentException e) {
+            return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (GameResultNotReportedException e) {
+            return new GameResultNotReportedError(e.getMessage(), input.gameId());
+        } catch (GameResultAlreadyConfirmedException e) {
+            return new GameResultAlreadyConfirmedError(e.getMessage(), input.gameId());
+        } catch (SelfConfirmBlockedException e) {
+            return new SelfConfirmBlockedError(e.getMessage(), e.getGameId(), e.getUserId());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        }
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object disputeGameResult(
+            @Argument DisputeGameResultInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            gameResultService.dispute(input.gameId(), input.note(), principal);
+            return new DisputeGameResultResponseGraphQLDto(input.gameId());
+        } catch (RateLimitException e) {
+            return toRateLimitError(e);
+        } catch (IllegalArgumentException e) {
+            return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (GameResultNotReportedException e) {
+            return new GameResultNotReportedError(e.getMessage(), input.gameId());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        }
+    }
+
+    private GameResultGraphQLDto toResultDto(GameResult result) {
+        return conversionService.convert(result, GameResultGraphQLDto.class);
+    }
+
+    private static RateLimitError toRateLimitError(RateLimitException e) {
+        long seconds = (long) Math.ceil(e.getRetryAfterNanos() / 1_000_000_000.0);
+        if (seconds < 1) {
+            seconds = 1;
+        }
+        return new RateLimitError(e.getMessage(), (int) seconds);
+    }
+}

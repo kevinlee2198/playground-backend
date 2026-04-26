@@ -3,9 +3,11 @@
 # `league/competition/controller/GameContextLeagueContributor.java`.
 #
 # `Game.group` is deferred to PR 8 (requires the Group type, not yet
-# introduced). `Game.result`, `Game.viewerCan*ReportResult`,
-# `Game.viewerCanConfirmResult`, and `Game.viewerGameRole` GameResult-backed
-# resolvers are deferred to PR 6.
+# introduced). `Game.result`, `Game.viewerCanReportResult`, and
+# `Game.viewerCanConfirmResult` are defined in `league/game-result.graphqls`
+# and resolved by `GameResultSchemaContributor` (PR 7). `Game.viewerGameRole`
+# is retyped to a league-aware `GameViewerRole` enum and resolved here in
+# PR 7 step H.
 # ============================================================================
 
 extend type Game {
