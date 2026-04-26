@@ -10,6 +10,7 @@
             "notification :: service",
             "notification :: dto",
             "core :: controller.dto",
+            "core :: controller.dto.error",
             "core :: domain",
             "core :: dto",
             "core :: repository",
