@@ -46,6 +46,26 @@ type Season implements Node {
     before: String
     sort: GameSort = SCHEDULED_AT_ASC
   ): GameConnection!
+  """
+  Standings for the season. One row per LeagueTeam that has played at
+  least one standings-counting game (confirmed result or forfeit).
+  Sorted by `winPct` descending, then `team.name` ascending.
+  """
+  standings: [StandingRow!]!
+}
+
+"""
+One row of `Season.standings`. Aggregated from confirmed `GameResult` rows
+plus any forfeited games. `winPct = wins / gamesPlayed` when
+`gamesPlayed > 0`, else `0.0`.
+"""
+type StandingRow {
+  team: LeagueTeam!
+  wins: Int!
+  losses: Int!
+  draws: Int!
+  gamesPlayed: Int!
+  winPct: Float!
 }
 
 type SeasonEdge implements Edge {
