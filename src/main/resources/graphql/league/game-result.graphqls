@@ -82,6 +82,18 @@ extend type Mutation {
   reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
 
   """
+  Atomic alternative to `reportGameResult` for clients that already have
+  the final score at report time. Validates the per-sport `scores` payload
+  against the game's sport and `TeamInstance` membership, writes the
+  aggregate score field on each team's metadata, then performs the same
+  report flow as `reportGameResult` (Cerbos check, winner derivation,
+  re-report-vs-confirmed guard, event publication). The two-step flow
+  (`update*TeamMetadata` then `reportGameResult`) remains available for
+  clients that enter scores incrementally.
+  """
+  reportGameResultWithScore(input: ReportGameResultWithScoreInput!): ReportGameResultWithScoreResult!
+
+  """
   Confirms a previously reported result. Captains may not confirm their own
   report (`SelfConfirmBlockedError`); league admins bypass that rule.
   """
@@ -96,6 +108,44 @@ extend type Mutation {
 
 input ReportGameResultInput {
   gameId: ID!
+}
+
+input ReportGameResultWithScoreInput {
+  gameId: ID!
+  scores: SportScoreInput!
+}
+
+"""
+Sport-specific score payload for `reportGameResultWithScore`. Exactly one
+field must be set, matching the game's sport (enforced by `@oneOf`). Each
+branch carries a list of two team-score entries — one per `TeamInstance`
+on the game.
+"""
+input SportScoreInput @oneOf {
+  basketball: TeamScoresInput
+  football: TeamScoresInput
+  baseball: TeamScoresInput
+  tennis: TeamScoresInput
+  volleyball: TeamScoresInput
+  pickleball: TeamScoresInput
+}
+
+"""
+Two team-score entries — one per `TeamInstance` on the game. The numeric
+value is interpreted per-sport: basketball / football / baseball use raw
+points, tennis / volleyball use sets won, pickleball uses games won.
+"""
+input TeamScoresInput {
+  teamScores: [TeamScoreEntryInput!]!
+}
+
+input TeamScoreEntryInput {
+  teamInstanceId: ID!
+  """
+  Sport-dependent value: basketball / football / baseball points,
+  tennis / volleyball setsWon, pickleball gamesWon. Must be >= 0.
+  """
+  value: Int!
 }
 
 input ConfirmGameResultInput {
@@ -155,9 +205,55 @@ type SelfConfirmBlockedError implements Error {
   userId: ID!
 }
 
+"""
+Discriminator for `ScoreValidationError` and `TeamScoreError`. Lets clients
+switch on a stable code instead of parsing messages.
+"""
+enum ScoreErrorCode {
+  """`SportScoreInput` branch chosen does not match the game's sport."""
+  SPORT_MISMATCH
+  """The score input did not provide exactly two team-score entries."""
+  WRONG_TEAM_COUNT
+  """Both team-score entries reference the same `teamInstanceId`."""
+  DUPLICATE_TEAM
+  """A `teamInstanceId` in the input does not belong to the target game."""
+  TEAM_NOT_ON_GAME
+  """A score value was negative."""
+  NEGATIVE_SCORE
+}
+
+"""
+Top-level validation failure for `reportGameResultWithScore` — issues that
+are not tied to a specific `teamInstanceId` (sport mismatch, wrong team
+count). Per-team issues use `TeamScoreError`.
+"""
+type ScoreValidationError implements Error {
+  message: String!
+  code: ScoreErrorCode!
+}
+
+"""
+Per-team validation failure for `reportGameResultWithScore`. Carries the
+offending `teamInstanceId` so clients can highlight the specific input row.
+"""
+type TeamScoreError implements Error {
+  message: String!
+  code: ScoreErrorCode!
+  teamInstanceId: ID!
+}
+
 union ReportGameResultResult =
     ReportGameResultResponse
   | GameNotFoundError
+  | ScoreNotEnteredError
+  | GameResultAlreadyConfirmedError
+  | InsufficientLeagueRoleError
+
+union ReportGameResultWithScoreResult =
+    ReportGameResultResponse
+  | GameNotFoundError
+  | ScoreValidationError
+  | TeamScoreError
   | ScoreNotEnteredError
   | GameResultAlreadyConfirmedError
   | InsufficientLeagueRoleError
