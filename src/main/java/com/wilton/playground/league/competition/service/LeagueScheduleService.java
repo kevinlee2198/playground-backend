@@ -4,7 +4,9 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
+import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Schedules league-scoped Games. Each scheduled Game is stamped with {@code leagueId} (and
@@ -17,6 +19,19 @@ import java.time.Instant;
 public interface LeagueScheduleService {
 
     Game createScheduledGame(CreateScheduledGameRequest request, PlaygroundPrincipal principal);
+
+    /**
+     * Bulk-schedules up to {@link #MAX_SCHEDULED_GAMES_BATCH} games in one call. Each row runs in
+     * its own {@code REQUIRES_NEW} transaction so a per-row failure surfaces as the row's
+     * {@code error} without aborting siblings. Returns one {@link CreateScheduledGamesServiceResult.Item}
+     * per input request, in the same order. Throws {@code BatchCapExceededException} when the
+     * input is empty or exceeds the cap.
+     */
+    CreateScheduledGamesServiceResult createScheduledGames(
+            List<CreateScheduledGameRequest> requests, PlaygroundPrincipal principal);
+
+    /** Server-enforced per-call cap for {@link #createScheduledGames}. */
+    int MAX_SCHEDULED_GAMES_BATCH = 50;
 
     /**
      * Moves a scheduled Game to a new start instant. Only games still in the {@code SCHEDULED}

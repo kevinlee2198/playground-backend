@@ -16,6 +16,16 @@ extend type Mutation {
   createScheduledGame(input: CreateScheduledGameInput!): CreateScheduledGameResult!
 
   """
+  Schedules up to 50 Games in a single call. Each row runs in its own
+  transaction (`REQUIRES_NEW`) so a per-row failure surfaces in that row's
+  `result` (as one of the same error variants the single-row mutation
+  returns) without aborting siblings. Empty input or > 50 rows returns
+  `BatchCapExceededError`. Caller must be a league admin for every league
+  referenced.
+  """
+  createScheduledGames(input: CreateScheduledGamesBatchInput!): CreateScheduledGamesBatchResult!
+
+  """
   Moves a SCHEDULED Game to a new start instant. Other states reject — once
   a game starts, scheduling is no longer the right verb. League admins only.
   """
@@ -56,6 +66,15 @@ input CreateScheduledGameInput {
   visibility: GameVisibility
 }
 
+"""
+Batch wrapper for `createScheduledGames`. Cap: 50 rows per call (server-
+enforced). Empty input is rejected with `BatchCapExceededError` so clients
+get a typed signal instead of a silent no-op.
+"""
+input CreateScheduledGamesBatchInput {
+  games: [CreateScheduledGameInput!]!
+}
+
 input RescheduleGameInput {
   gameId: ID!
   newStartDate: DateTime!
@@ -94,6 +113,37 @@ type RefreshTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
+"""
+Successful invocation of `createScheduledGames`. Per-row outcomes live in
+`results`, one entry per input row in the same order. A row's `result` is
+the same union the single-row `createScheduledGame` mutation returns.
+"""
+type CreateScheduledGamesBatchResponse {
+  results: [CreateScheduledGameRowResult!]!
+}
+
+"""
+One row's outcome inside `createScheduledGames`. `rowIndex` is the 0-based
+position in the input batch — clients use it to correlate failures with
+the originating input row.
+"""
+type CreateScheduledGameRowResult {
+  rowIndex: Int!
+  result: CreateScheduledGameResult!
+}
+
+"""
+A batch mutation was invoked with zero rows or with more rows than the
+server-side per-call cap allows.
+"""
+type BatchCapExceededError implements Error {
+  message: String!
+  """Number of rows the caller submitted."""
+  submittedCount: Int!
+  """Server-enforced maximum (currently 50 for `createScheduledGames`)."""
+  maxCount: Int!
+}
+
 union CreateScheduledGameResult =
     CreateScheduledGameResponse
   | LeagueNotFoundError
@@ -102,6 +152,10 @@ union CreateScheduledGameResult =
   | LeagueTeamNotFoundError
   | ArchivedLeagueTeamError
   | InsufficientLeagueRoleError
+
+union CreateScheduledGamesBatchResult =
+    CreateScheduledGamesBatchResponse
+  | BatchCapExceededError
 
 union RescheduleGameResult =
     RescheduleGameResponse

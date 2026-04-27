@@ -34,7 +34,9 @@ import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepos
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
+import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
+import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
@@ -43,6 +45,7 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +56,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -77,6 +82,10 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
 
+    // Self-reference resolved lazily so the per-row tx via REQUIRES_NEW on
+    // createScheduledGame is interception-aware when called from createScheduledGames.
+    private final LeagueScheduleService self;
+
     @Autowired
     public LeagueScheduleServiceImpl(
             LeagueRepository leagueRepository,
@@ -91,7 +100,8 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             GameParticipantService gameParticipantService,
             PlaygroundUserRepository playgroundUserRepository,
             LeaguePermissionContext permissionContext,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            @Lazy LeagueScheduleService self) {
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
         this.teamRepository = teamRepository;
@@ -105,10 +115,11 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
+        this.self = self;
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Game createScheduledGame(CreateScheduledGameRequest request, PlaygroundPrincipal principal) {
         if (request.getHomeTeamId().equals(request.getAwayTeamId())) {
             throw new IllegalArgumentException("Home and away teams must differ");
@@ -160,6 +171,26 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 homeTeam.getId(),
                 awayTeam.getId());
         return game;
+    }
+
+    @Override
+    public CreateScheduledGamesServiceResult createScheduledGames(
+            List<CreateScheduledGameRequest> requests, PlaygroundPrincipal principal) {
+        if (requests == null || requests.isEmpty() || requests.size() > MAX_SCHEDULED_GAMES_BATCH) {
+            int submitted = requests == null ? 0 : requests.size();
+            throw new BatchCapExceededException(submitted, MAX_SCHEDULED_GAMES_BATCH);
+        }
+        List<CreateScheduledGamesServiceResult.Item> items = new ArrayList<>(requests.size());
+        for (int i = 0; i < requests.size(); i++) {
+            CreateScheduledGameRequest row = requests.get(i);
+            try {
+                Game game = self.createScheduledGame(row, principal);
+                items.add(new CreateScheduledGamesServiceResult.Item(i, game, null));
+            } catch (Exception e) {
+                items.add(new CreateScheduledGamesServiceResult.Item(i, null, e));
+            }
+        }
+        return new CreateScheduledGamesServiceResult(items);
     }
 
     @Override
