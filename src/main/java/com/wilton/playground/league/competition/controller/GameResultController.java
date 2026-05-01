@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultResponseGraphQLDto;
@@ -56,7 +57,7 @@ public class GameResultController {
         try {
             GameResult result = gameResultService.report(input.gameId(), principal);
             return new ReportGameResultResponseGraphQLDto(toResultDto(result));
-        } catch (IllegalArgumentException e) {
+        } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (ScoreNotEnteredException e) {
             return new ScoreNotEnteredError(e.getMessage(), input.gameId());
@@ -76,12 +77,12 @@ public class GameResultController {
             ReportWithScoreInput scores = conversionService.convert(input.scores(), ReportWithScoreInput.class);
             GameResult result = gameResultService.reportWithScore(input.gameId(), scores, principal);
             return new ReportGameResultResponseGraphQLDto(toResultDto(result));
-        } catch (IllegalArgumentException e) {
+        } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (ScoreValidationException e) {
-            return new ScoreValidationError(e.getMessage(), e.getCode());
+            return new ScoreValidationError(e.getMessage(), e.getCode(), input.gameId());
         } catch (TeamScoreException e) {
-            return new TeamScoreError(e.getMessage(), e.getCode(), e.getTeamInstanceId());
+            return new TeamScoreError(e.getMessage(), e.getCode(), input.gameId(), e.getTeamInstanceId());
         } catch (ScoreNotEnteredException e) {
             return new ScoreNotEnteredError(e.getMessage(), input.gameId());
         } catch (GameResultAlreadyConfirmedException e) {
@@ -98,7 +99,7 @@ public class GameResultController {
         try {
             GameResult result = gameResultService.confirm(input.gameId(), principal);
             return new ConfirmGameResultResponseGraphQLDto(toResultDto(result));
-        } catch (IllegalArgumentException e) {
+        } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (GameResultNotReportedException e) {
             return new GameResultNotReportedError(e.getMessage(), input.gameId());
@@ -120,7 +121,7 @@ public class GameResultController {
             return new DisputeGameResultResponseGraphQLDto(input.gameId());
         } catch (RateLimitException e) {
             return toRateLimitError(e);
-        } catch (IllegalArgumentException e) {
+        } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (GameResultNotReportedException e) {
             return new GameResultNotReportedError(e.getMessage(), input.gameId());
@@ -134,10 +135,7 @@ public class GameResultController {
     }
 
     private static RateLimitError toRateLimitError(RateLimitException e) {
-        long seconds = (long) Math.ceil(e.getRetryAfterNanos() / 1_000_000_000.0);
-        if (seconds < 1) {
-            seconds = 1;
-        }
+        long seconds = Math.max(1L, (long) Math.ceil(e.getRetryAfterNanos() / 1_000_000_000.0));
         return new RateLimitError(e.getMessage(), (int) seconds);
     }
 }

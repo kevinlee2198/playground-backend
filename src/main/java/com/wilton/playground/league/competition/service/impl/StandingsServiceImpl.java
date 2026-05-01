@@ -1,9 +1,7 @@
 package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.core.service.GameOutcomeService;
-import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.StandingsRawRow;
 import com.wilton.playground.league.competition.service.StandingsService;
 import com.wilton.playground.league.competition.service.dto.StandingRow;
@@ -25,16 +23,11 @@ public class StandingsServiceImpl implements StandingsService {
     private static final String FORFEITED = "FORFEITED";
 
     private final GameResultRepository gameResultRepository;
-    private final LeagueTeamRepository teamRepository;
     private final GameOutcomeService gameOutcomeService;
 
     @Autowired
-    public StandingsServiceImpl(
-            GameResultRepository gameResultRepository,
-            LeagueTeamRepository teamRepository,
-            GameOutcomeService gameOutcomeService) {
+    public StandingsServiceImpl(GameResultRepository gameResultRepository, GameOutcomeService gameOutcomeService) {
         this.gameResultRepository = gameResultRepository;
-        this.teamRepository = teamRepository;
         this.gameOutcomeService = gameOutcomeService;
     }
 
@@ -71,13 +64,9 @@ public class StandingsServiceImpl implements StandingsService {
                 continue;
             }
 
-            Long winnerTeamInstanceId;
-            if (FORFEITED.equals(gameRows.get(0).getGameStatus())) {
-                winnerTeamInstanceId = gameRows.get(0).getForfeitWinnerTeamInstanceId();
-            } else {
-                winnerTeamInstanceId =
-                        winnersByGameId.getOrDefault(gameId, Optional.empty()).orElse(null);
-            }
+            Long winnerTeamInstanceId = FORFEITED.equals(gameRows.get(0).getGameStatus())
+                    ? gameRows.get(0).getForfeitWinnerTeamInstanceId()
+                    : winnersByGameId.getOrDefault(gameId, Optional.empty()).orElse(null);
 
             for (StandingsRawRow row : gameRows) {
                 Long sourceTeamId = row.getSourceTeamId();
@@ -95,31 +84,18 @@ public class StandingsServiceImpl implements StandingsService {
             }
         }
 
-        // Load team names in one round-trip.
-        Map<Long, String> teamNamesById = new HashMap<>();
-        for (LeagueTeam team : teamRepository.findAllById(statsByTeamId.keySet())) {
-            teamNamesById.put(team.getId(), team.getName());
-        }
-
         List<StandingRow> rows = new ArrayList<>(statsByTeamId.size());
         for (Map.Entry<Long, TeamStats> entry : statsByTeamId.entrySet()) {
             Long teamId = entry.getKey();
             TeamStats stats = entry.getValue();
             int played = stats.wins + stats.losses + stats.draws;
             double winPct = played == 0 ? 0.0 : (double) stats.wins / played;
-            rows.add(new StandingRow(
-                    teamId,
-                    teamNamesById.getOrDefault(teamId, ""),
-                    stats.wins,
-                    stats.losses,
-                    stats.draws,
-                    played,
-                    winPct));
+            rows.add(new StandingRow(teamId, stats.wins, stats.losses, stats.draws, played, winPct));
         }
 
         rows.sort(Comparator.comparingDouble(StandingRow::winPct)
                 .reversed()
-                .thenComparing(StandingRow::teamName, Comparator.naturalOrder()));
+                .thenComparing(StandingRow::teamId, Comparator.naturalOrder()));
         return rows;
     }
 

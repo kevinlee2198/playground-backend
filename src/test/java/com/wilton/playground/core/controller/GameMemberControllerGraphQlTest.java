@@ -17,6 +17,7 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMemberService;
@@ -37,6 +38,9 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameMemberService gameMemberService;
+
+    @MockitoBean
+    private GameMemberRepository gameMemberRepository;
 
     @MockitoBean
     private GameService gameService;

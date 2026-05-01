@@ -8,7 +8,6 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameOutcome;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameViewerRole;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -96,9 +95,11 @@ public class GameResultSchemaContributor {
 
     @BatchMapping(typeName = "Game", field = "sportAllowsDraws")
     public Map<GameGraphQLDto, Boolean> sportAllowsDraws(List<GameGraphQLDto> games) {
+        // No currently-implemented sport allows draws (D4 in PR 7 design). When a draw-capable
+        // sport is added, branch on game.getSportType() here.
         Map<GameGraphQLDto, Boolean> out = new HashMap<>();
         for (GameGraphQLDto game : games) {
-            out.put(game, isDrawCapable(game.getSportType()));
+            out.put(game, false);
         }
         return out;
     }
@@ -134,30 +135,11 @@ public class GameResultSchemaContributor {
                 out.put(game, GameOutcome.REPORTED_AWAITING_CONFIRM);
                 continue;
             }
-            // Confirmed result. A confirmed row whose forfeitWinnerTeamInstanceId is set was
-            // produced by `forfeitGame`, but that path also sets gameStatus = FORFEITED, which
-            // is handled above. So a confirmed non-forfeit row carries a score-derived winner.
-            Optional<Long> winner = winnersByGameId.getOrDefault(game.getId(), Optional.empty());
-            if (winner.isPresent()) {
-                out.put(game, GameOutcome.CONFIRMED_WIN);
-            } else if (isDrawCapable(game.getSportType())) {
-                out.put(game, GameOutcome.CONFIRMED_DRAW);
-            } else {
-                // Non-draw sport with a confirmed row but no derivable winner — should not
-                // happen because `report` rejects ScoreNotEntered. Treat as CONFIRMED_WIN to
-                // avoid leaking an impossible state to clients.
-                out.put(game, GameOutcome.CONFIRMED_WIN);
-            }
+            // Confirmed result: the row itself is the source of truth. Post-confirm score edits
+            // do not roll the outcome back, so we don't re-derive the winner here.
+            out.put(game, GameOutcome.CONFIRMED_WIN);
         }
         return out;
-    }
-
-    private static boolean isDrawCapable(SportType sport) {
-        // None of the six currently implemented sports allow draws (D4 in PR 7 design).
-        // SOFTBALL and SWIM have no metadata yet; default to false until added.
-        return switch (sport) {
-            case BASKETBALL, FOOTBALL, BASEBALL, TENNIS, VOLLEYBALL, PICKLEBALL, SOFTBALL, SWIM -> false;
-        };
     }
 
     @BatchMapping(typeName = "Game", field = "viewerGameRole")
@@ -314,14 +296,14 @@ public class GameResultSchemaContributor {
     public Map<GameResultGraphQLDto, UserGraphQLDto> reportedBy(
             List<GameResultGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         return BatchUserResolver.resolveBatch(
-                sources, GameResultGraphQLDto::getReportedById, principal, playgroundUserService, conversionService);
+                sources, GameResultGraphQLDto::reportedById, principal, playgroundUserService, conversionService);
     }
 
     @BatchMapping(typeName = "GameResult", field = "confirmedBy")
     public Map<GameResultGraphQLDto, UserGraphQLDto> confirmedBy(
             List<GameResultGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         return BatchUserResolver.resolveBatch(
-                sources, GameResultGraphQLDto::getConfirmedById, principal, playgroundUserService, conversionService);
+                sources, GameResultGraphQLDto::confirmedById, principal, playgroundUserService, conversionService);
     }
 
     @BatchMapping(typeName = "GameResult", field = "forfeitWinnerTeamInstance")
@@ -330,8 +312,8 @@ public class GameResultSchemaContributor {
         Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> out = new HashMap<>();
         Set<Long> tiIds = new HashSet<>();
         for (GameResultGraphQLDto source : sources) {
-            if (source.getForfeitWinnerTeamInstanceId() != null) {
-                tiIds.add(source.getForfeitWinnerTeamInstanceId());
+            if (source.forfeitWinnerTeamInstanceId() != null) {
+                tiIds.add(source.forfeitWinnerTeamInstanceId());
             }
         }
         Map<Long, TeamInstanceGraphQLDto> byId = new HashMap<>();
@@ -341,7 +323,7 @@ public class GameResultSchemaContributor {
             }
         }
         for (GameResultGraphQLDto source : sources) {
-            out.put(source, byId.get(source.getForfeitWinnerTeamInstanceId()));
+            out.put(source, byId.get(source.forfeitWinnerTeamInstanceId()));
         }
         return out;
     }

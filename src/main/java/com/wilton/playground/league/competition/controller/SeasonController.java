@@ -28,7 +28,6 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.StandingsService;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
-import com.wilton.playground.league.competition.service.dto.StandingRow;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidDateRangeException;
@@ -223,13 +222,10 @@ public class SeasonController {
 
     @SchemaMapping(typeName = "Season", field = "standings")
     public List<StandingRowGraphQLDto> seasonStandings(SeasonGraphQLDto source) {
-        List<StandingRow> rows = standingsService.standingsForSeason(source.getId());
-        List<StandingRowGraphQLDto> dtos = new ArrayList<>(rows.size());
-        for (StandingRow row : rows) {
-            dtos.add(new StandingRowGraphQLDto(
-                    row.teamId(), row.wins(), row.losses(), row.draws(), row.gamesPlayed(), row.winPct()));
-        }
-        return dtos;
+        return standingsService.standingsForSeason(source.getId()).stream()
+                .map(row -> new StandingRowGraphQLDto(
+                        row.teamId(), row.wins(), row.losses(), row.draws(), row.gamesPlayed(), row.winPct()))
+                .toList();
     }
 
     @BatchMapping(typeName = "StandingRow", field = "team")

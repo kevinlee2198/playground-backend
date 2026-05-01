@@ -54,19 +54,23 @@ extend type Game {
 
 """
 Coarse state of a Game's result, used by clients to drive UI states such as
-"needs score entered", "awaiting opponent confirmation", or "final".
+"needs score entered", "awaiting opponent confirmation", or "final". Once a
+GameResult row exists, that row is the source of truth — post-confirm score
+edits do not roll the state back.
 """
 enum GameOutcome {
-  """No GameResult row, no scores entered on any TeamInstance metadata."""
+  """No GameResult row and no derivable winner from currently-entered scores."""
   NOT_REPORTED
-  """Scores present on TeamInstance metadata but no GameResult row recorded."""
+  """
+  Sport-specific scores have been entered such that a winner can be derived
+  (i.e. unequal scores), but no GameResult row has been recorded yet. Drives
+  a "Report" affordance in the UI.
+  """
   SCORE_ENTERED
   """GameResult row exists with confirmedAt = null."""
   REPORTED_AWAITING_CONFIRM
-  """GameResult is confirmed and a winner can be derived from scores or forfeit."""
+  """GameResult is confirmed; winner derivable from the row at confirm time."""
   CONFIRMED_WIN
-  """GameResult is confirmed and the sport allows a draw with equal scores."""
-  CONFIRMED_DRAW
   """Game.gameStatus = FORFEITED — winner carried by GameResult.forfeitWinnerTeamInstanceId."""
   FORFEITED
 }
@@ -230,6 +234,7 @@ count). Per-team issues use `TeamScoreError`.
 type ScoreValidationError implements Error {
   message: String!
   code: ScoreErrorCode!
+  gameId: ID!
 }
 
 """
@@ -239,6 +244,7 @@ offending `teamInstanceId` so clients can highlight the specific input row.
 type TeamScoreError implements Error {
   message: String!
   code: ScoreErrorCode!
+  gameId: ID!
   teamInstanceId: ID!
 }
 

@@ -1,7 +1,9 @@
 package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
+import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
@@ -13,6 +15,7 @@ import com.wilton.playground.league.competition.controller.dto.CancelGameInputGr
 import com.wilton.playground.league.competition.controller.dto.CancelGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResult;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameRowResultGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchResponseGraphQLDto;
@@ -24,6 +27,7 @@ import com.wilton.playground.league.competition.controller.dto.RescheduleGameInp
 import com.wilton.playground.league.competition.controller.dto.RescheduleGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.ArchivedLeagueTeamError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
+import com.wilton.playground.league.competition.controller.dto.error.InvalidScheduleInputError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueTeamNotFoundError;
@@ -34,12 +38,12 @@ import com.wilton.playground.league.competition.service.dto.CreateScheduledGames
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.controller.dto.error.BatchCapExceededError;
-import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,14 +71,20 @@ public class LeagueScheduleController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public Object createScheduledGame(
+    public CreateScheduledGameResult createScheduledGame(
             @Argument CreateScheduledGameInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Game game = scheduleService.createScheduledGame(
                     conversionService.convert(input, CreateScheduledGameRequest.class), principal);
             return new CreateScheduledGameResponseGraphQLDto(toGameDto(game));
-        } catch (Exception e) {
+        } catch (LeagueNotFoundException
+                | LeagueArchivedException
+                | SeasonNotFoundException
+                | LeagueTeamNotFoundException
+                | ArchivedLeagueTeamException
+                | InsufficientLeagueRoleException
+                | InvalidScheduleInputException e) {
             return mapCreateScheduledGameError(e, input.leagueId(), input.seasonId());
         }
     }
@@ -86,28 +96,33 @@ public class LeagueScheduleController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         List<CreateScheduledGameInputGraphQLDto> rows = input.games();
         try {
-            List<CreateScheduledGameRequest> requests = new ArrayList<>(rows.size());
-            for (CreateScheduledGameInputGraphQLDto row : rows) {
-                requests.add(conversionService.convert(row, CreateScheduledGameRequest.class));
-            }
+            List<CreateScheduledGameRequest> requests = rows.stream()
+                    .map(row -> conversionService.convert(row, CreateScheduledGameRequest.class))
+                    .toList();
             CreateScheduledGamesServiceResult serviceResult = scheduleService.createScheduledGames(requests, principal);
 
-            List<CreateScheduledGameRowResultGraphQLDto> rowResults =
-                    new ArrayList<>(serviceResult.results().size());
-            for (CreateScheduledGamesServiceResult.Item item : serviceResult.results()) {
-                CreateScheduledGameInputGraphQLDto rowInput = rows.get(item.rowIndex());
-                Object rowVariant;
-                if (item.error() != null) {
-                    rowVariant = mapCreateScheduledGameError(item.error(), rowInput.leagueId(), rowInput.seasonId());
-                } else {
-                    rowVariant = new CreateScheduledGameResponseGraphQLDto(toGameDto(item.game()));
-                }
-                rowResults.add(new CreateScheduledGameRowResultGraphQLDto(item.rowIndex(), rowVariant));
-            }
+            List<CreateScheduledGameRowResultGraphQLDto> rowResults = serviceResult.results().stream()
+                    .map(item -> toRowResult(item, rows))
+                    .toList();
             return new CreateScheduledGamesBatchResponseGraphQLDto(rowResults);
         } catch (BatchCapExceededException e) {
             return new BatchCapExceededError(e.getMessage(), e.getSubmittedCount(), e.getMaxCount());
         }
+    }
+
+    private CreateScheduledGameRowResultGraphQLDto toRowResult(
+            CreateScheduledGamesServiceResult.Item item, List<CreateScheduledGameInputGraphQLDto> rows) {
+        return switch (item) {
+            case CreateScheduledGamesServiceResult.Item.Success success ->
+                new CreateScheduledGameRowResultGraphQLDto(
+                        success.rowIndex(), new CreateScheduledGameResponseGraphQLDto(toGameDto(success.game())));
+            case CreateScheduledGamesServiceResult.Item.Failure failure -> {
+                CreateScheduledGameInputGraphQLDto rowInput = rows.get(failure.rowIndex());
+                yield new CreateScheduledGameRowResultGraphQLDto(
+                        failure.rowIndex(),
+                        mapCreateScheduledGameError(failure.error(), rowInput.leagueId(), rowInput.seasonId()));
+            }
+        };
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -117,9 +132,9 @@ public class LeagueScheduleController {
         try {
             Game game = scheduleService.rescheduleGame(input.gameId(), input.newStartDate(), principal);
             return new RescheduleGameResponseGraphQLDto(toGameDto(game));
-        } catch (IllegalArgumentException e) {
+        } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
-        } catch (InvalidGameStatusTransitionException | IllegalStateException e) {
+        } catch (InvalidScheduleInputException | InvalidGameStatusTransitionException e) {
             return new InvalidGameStatusTransitionError(e.getMessage(), null);
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
@@ -133,10 +148,12 @@ public class LeagueScheduleController {
         try {
             Game game = scheduleService.cancelGame(input.gameId(), principal);
             return new CancelGameResponseGraphQLDto(toGameDto(game));
-        } catch (IllegalArgumentException e) {
+        } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (InvalidGameStatusTransitionException e) {
             return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
+        } catch (InvalidScheduleInputException e) {
+            return new InvalidGameStatusTransitionError(e.getMessage(), null);
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
@@ -149,12 +166,13 @@ public class LeagueScheduleController {
         try {
             Game game = scheduleService.forfeitGame(input.gameId(), input.winnerTeamInstanceId(), principal);
             return new ForfeitGameResponseGraphQLDto(toGameDto(game));
-        } catch (IllegalArgumentException e) {
-            // The service throws IAE for "game not found", "ti not on game", "winner ti missing" —
-            // most callers care about the gameId, so surface as GameNotFoundError. The TI-not-found
-            // case is a probe-style edge that controller tests cover separately.
+        } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
-        } catch (IllegalStateException e) {
+        } catch (TeamInstanceNotFoundException e) {
+            return new TeamInstanceNotFoundError(e.getMessage(), e.getTeamInstanceId());
+        } catch (InvalidGameStatusTransitionException e) {
+            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
+        } catch (InvalidScheduleInputException e) {
             return new InvalidGameStatusTransitionError(e.getMessage(), null);
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
@@ -169,7 +187,9 @@ public class LeagueScheduleController {
         try {
             TeamInstance teamInstance = scheduleService.refreshTeamInstanceFromTeam(input.teamInstanceId(), principal);
             return new RefreshTeamInstanceResponseGraphQLDto(toTeamInstanceDto(teamInstance));
-        } catch (IllegalArgumentException e) {
+        } catch (TeamInstanceNotFoundException e) {
+            return new TeamInstanceNotFoundError(e.getMessage(), e.getTeamInstanceId());
+        } catch (InvalidScheduleInputException e) {
             return new TeamInstanceNotFoundError(e.getMessage(), input.teamInstanceId());
         } catch (LeagueTeamNotFoundException e) {
             return new LeagueTeamNotFoundError(e.getMessage(), e.getTeamId());
@@ -190,10 +210,11 @@ public class LeagueScheduleController {
      * Maps the same set of exceptions {@code createScheduledGame} raises into the
      * {@code CreateScheduledGameResult} union variants. Reused per-row by
      * {@code createScheduledGames} so each row gets the same typed error surface as the
-     * single-row mutation. Unknown exceptions rethrow so the GraphQL error array carries them
-     * (rather than coercing into an arbitrary error variant).
+     * single-row mutation. An unrecognised exception is logged and surfaced as
+     * {@code InvalidScheduleInputError} so the per-row REQUIRES_NEW design is preserved (one bad
+     * row never aborts siblings).
      */
-    private Object mapCreateScheduledGameError(Exception e, Long leagueId, Long seasonId) {
+    private CreateScheduledGameResult mapCreateScheduledGameError(Exception e, Long leagueId, Long seasonId) {
         return switch (e) {
             case LeagueNotFoundException ex -> new LeagueNotFoundError(ex.getMessage(), leagueId);
             case LeagueArchivedException ex -> new LeagueArchivedError(ex.getMessage(), leagueId);
@@ -202,9 +223,11 @@ public class LeagueScheduleController {
             case ArchivedLeagueTeamException ex -> new ArchivedLeagueTeamError(ex.getMessage(), ex.getTeamId());
             case InsufficientLeagueRoleException ex ->
                 new InsufficientLeagueRoleError(ex.getMessage(), ex.getLeagueId());
+            case InvalidScheduleInputException ex -> new InvalidScheduleInputError(ex.getMessage());
             default -> {
                 log.error("Unexpected error scheduling game", e);
-                throw new RuntimeException("Unexpected error scheduling game", e);
+                yield new InvalidScheduleInputError(
+                        e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             }
         };
     }

@@ -26,8 +26,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.repository.CrudRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -131,27 +133,53 @@ public class GameOutcomeServiceImpl implements GameOutcomeService {
     private Map<Long, Integer> loadScores(SportType sport, Set<Long> teamInstanceIds) {
         return switch (sport) {
             case BASKETBALL ->
-                basketballRepo.findAllById(teamInstanceIds).stream()
-                        .collect(Collectors.toMap(BasketballTeamMetadata::getId, BasketballTeamMetadata::getScore));
+                collectScores(
+                        basketballRepo,
+                        teamInstanceIds,
+                        BasketballTeamMetadata::getId,
+                        BasketballTeamMetadata::getScore);
             case FOOTBALL ->
-                footballRepo.findAllById(teamInstanceIds).stream()
-                        .collect(Collectors.toMap(FootballTeamMetadata::getId, FootballTeamMetadata::getScore));
+                collectScores(
+                        footballRepo, teamInstanceIds, FootballTeamMetadata::getId, FootballTeamMetadata::getScore);
             case BASEBALL ->
-                baseballRepo.findAllById(teamInstanceIds).stream()
-                        .collect(Collectors.toMap(BaseballTeamMetadata::getId, BaseballTeamMetadata::getScore));
+                collectScores(
+                        baseballRepo, teamInstanceIds, BaseballTeamMetadata::getId, BaseballTeamMetadata::getScore);
             case TENNIS ->
-                tennisRepo.findAllById(teamInstanceIds).stream()
-                        .collect(Collectors.toMap(TennisTeamMetadata::getId, TennisTeamMetadata::getSetsWon));
+                collectScores(tennisRepo, teamInstanceIds, TennisTeamMetadata::getId, TennisTeamMetadata::getSetsWon);
             case VOLLEYBALL ->
-                volleyballRepo.findAllById(teamInstanceIds).stream()
-                        .collect(Collectors.toMap(VolleyballTeamMetadata::getId, VolleyballTeamMetadata::getSetsWon));
+                collectScores(
+                        volleyballRepo,
+                        teamInstanceIds,
+                        VolleyballTeamMetadata::getId,
+                        VolleyballTeamMetadata::getSetsWon);
             case PICKLEBALL ->
-                pickleballRepo.findAllById(teamInstanceIds).stream()
-                        .collect(Collectors.toMap(PickleballTeamMetadata::getId, PickleballTeamMetadata::getGamesWon));
+                collectScores(
+                        pickleballRepo,
+                        teamInstanceIds,
+                        PickleballTeamMetadata::getId,
+                        PickleballTeamMetadata::getGamesWon);
             // SOFTBALL and SWIM are declared in SportType but have no *TeamMetadata class yet.
             // Return empty so the game degrades to "no winner determinable" downstream — same
             // surface as a game where scores haven't been entered.
             case SOFTBALL, SWIM -> Map.of();
         };
+    }
+
+    /**
+     * Imperative collector that tolerates a null score on the metadata row (which would NPE
+     * {@link java.util.stream.Collectors#toMap}). A null score is treated as "no value" and the
+     * row is omitted from the returned map.
+     */
+    private static <T> Map<Long, Integer> collectScores(
+            CrudRepository<T, Long> repo, Set<Long> ids, Function<T, Long> idFn, ToIntFunction<T> scoreFn) {
+        Map<Long, Integer> out = new HashMap<>();
+        for (T row : repo.findAllById(ids)) {
+            Long id = idFn.apply(row);
+            if (id == null) {
+                continue;
+            }
+            out.put(id, scoreFn.applyAsInt(row));
+        }
+        return out;
     }
 }

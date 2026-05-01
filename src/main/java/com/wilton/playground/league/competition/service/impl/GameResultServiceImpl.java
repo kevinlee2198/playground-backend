@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -22,6 +23,7 @@ import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
+import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.ScoreErrorCode;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
@@ -38,7 +40,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,8 +94,68 @@ public class GameResultServiceImpl implements GameResultService {
     public GameResult report(Long gameId, PlaygroundPrincipal principal) {
         Game game = requireLeagueGame(gameId);
         League league = requireLeague(game.getLeagueId());
+        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
+        return doReport(game, league, teamInstances, principal);
+    }
+
+    @Override
+    @Transactional
+    public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
+        Game game = requireLeagueGame(gameId);
+        if (scores.sport() != game.getSportType()) {
+            throw new ScoreValidationException(
+                    ScoreErrorCode.SPORT_MISMATCH,
+                    "Score input sport " + scores.sport() + " does not match game sport " + game.getSportType());
+        }
+
+        List<ReportWithScoreInput.TeamScore> teamScores = scores.teamScores();
+        if (teamScores == null || teamScores.size() != 2) {
+            throw new ScoreValidationException(
+                    ScoreErrorCode.WRONG_TEAM_COUNT,
+                    "Expected exactly 2 team-score entries, got " + (teamScores == null ? 0 : teamScores.size()));
+        }
+
+        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
+        Set<Long> gameTeamInstanceIds = new HashSet<>();
+        for (TeamInstance ti : teamInstances) {
+            gameTeamInstanceIds.add(ti.getId());
+        }
+
+        // Validate (negative / duplicate / not-on-game) and write metadata in a single pass.
+        Set<Long> seenTeamInstanceIds = new HashSet<>();
+        for (ReportWithScoreInput.TeamScore entry : teamScores) {
+            if (entry.value() < 0) {
+                throw new TeamScoreException(
+                        ScoreErrorCode.NEGATIVE_SCORE,
+                        entry.teamInstanceId(),
+                        "Score value cannot be negative for team_instance " + entry.teamInstanceId());
+            }
+            if (!seenTeamInstanceIds.add(entry.teamInstanceId())) {
+                throw new TeamScoreException(
+                        ScoreErrorCode.DUPLICATE_TEAM,
+                        entry.teamInstanceId(),
+                        "team_instance " + entry.teamInstanceId() + " appears more than once");
+            }
+            if (!gameTeamInstanceIds.contains(entry.teamInstanceId())) {
+                throw new TeamScoreException(
+                        ScoreErrorCode.TEAM_NOT_ON_GAME,
+                        entry.teamInstanceId(),
+                        "team_instance " + entry.teamInstanceId() + " does not belong to game " + gameId);
+            }
+            participantMetadataService.updateTeamAggregateScore(entry.teamInstanceId(), scores.sport(), entry.value());
+        }
+
+        // Share the same Cerbos check + lock + winner derivation + event publish as report().
+        // teamInstances was just fetched — pass it through to avoid a second query.
+        League league = requireLeague(game.getLeagueId());
+        return doReport(game, league, teamInstances, principal);
+    }
+
+    private GameResult doReport(
+            Game game, League league, List<TeamInstance> teamInstances, PlaygroundPrincipal principal) {
+        Long gameId = game.getId();
         permissionContext.assertAllowed(
-                principal, gameResultResource(gameId, game, league), PlaygroundResourceAction.REPORT);
+                principal, gameResultResource(gameId, league, teamInstances), PlaygroundResourceAction.REPORT);
 
         // Pessimistic write lock: serialises against a concurrent confirm() on the same row so a
         // re-report cannot wipe an already-committed confirmation by overwriting confirmedAt to null.
@@ -126,70 +187,19 @@ public class GameResultServiceImpl implements GameResultService {
 
     @Override
     @Transactional
-    public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
-        Game game = requireLeagueGame(gameId);
-        if (scores.sport() != game.getSportType()) {
-            throw new ScoreValidationException(
-                    ScoreErrorCode.SPORT_MISMATCH,
-                    "Score input sport " + scores.sport() + " does not match game sport " + game.getSportType());
-        }
-
-        List<ReportWithScoreInput.TeamScore> teamScores = scores.teamScores();
-        if (teamScores == null || teamScores.size() != 2) {
-            throw new ScoreValidationException(
-                    ScoreErrorCode.WRONG_TEAM_COUNT,
-                    "Expected exactly 2 team-score entries, got " + (teamScores == null ? 0 : teamScores.size()));
-        }
-
-        Set<Long> seenTeamInstanceIds = new HashSet<>();
-        for (ReportWithScoreInput.TeamScore entry : teamScores) {
-            if (entry.value() < 0) {
-                throw new TeamScoreException(
-                        ScoreErrorCode.NEGATIVE_SCORE,
-                        entry.teamInstanceId(),
-                        "Score value cannot be negative for team_instance " + entry.teamInstanceId());
-            }
-            if (!seenTeamInstanceIds.add(entry.teamInstanceId())) {
-                throw new TeamScoreException(
-                        ScoreErrorCode.DUPLICATE_TEAM,
-                        entry.teamInstanceId(),
-                        "team_instance " + entry.teamInstanceId() + " appears more than once");
-            }
-        }
-
-        Set<Long> gameTeamInstanceIds = teamInstanceRepository.findByGame_IdIn(List.of(gameId)).stream()
-                .map(TeamInstance::getId)
-                .collect(Collectors.toSet());
-        for (ReportWithScoreInput.TeamScore entry : teamScores) {
-            if (!gameTeamInstanceIds.contains(entry.teamInstanceId())) {
-                throw new TeamScoreException(
-                        ScoreErrorCode.TEAM_NOT_ON_GAME,
-                        entry.teamInstanceId(),
-                        "team_instance " + entry.teamInstanceId() + " does not belong to game " + gameId);
-            }
-        }
-
-        for (ReportWithScoreInput.TeamScore entry : teamScores) {
-            participantMetadataService.updateTeamAggregateScore(entry.teamInstanceId(), scores.sport(), entry.value());
-        }
-
-        // Delegate to report() so we share its Cerbos check, pessimistic lock, winner derivation,
-        // confirmed-overwrite guard, and event publication. The score writes above already share
-        // this @Transactional, so a downstream failure (e.g. ScoreNotEnteredException — which
-        // would only happen for equal-score draws on non-draw sports) rolls everything back.
-        return report(gameId, principal);
-    }
-
-    @Override
-    @Transactional
     public GameResult confirm(Long gameId, PlaygroundPrincipal principal) {
         Game game = requireLeagueGame(gameId);
         League league = requireLeague(game.getLeagueId());
+        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
         permissionContext.assertAllowed(
-                principal, gameResultResource(gameId, game, league), PlaygroundResourceAction.CONFIRM);
+                principal, gameResultResource(gameId, league, teamInstances), PlaygroundResourceAction.CONFIRM);
 
-        GameResult result =
-                gameResultRepository.findById(gameId).orElseThrow(() -> new GameResultNotReportedException(gameId));
+        // Pessimistic write lock: serialises against a concurrent dispute() (which deletes the row)
+        // and a concurrent re-report — confirm reads, mutates, and writes a single row, and we want
+        // any other writer for that row to wait its turn rather than racing.
+        GameResult result = gameResultRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new GameResultNotReportedException(gameId));
         if (result.getConfirmedAt() != null) {
             throw new GameResultAlreadyConfirmedException(gameId);
         }
@@ -211,12 +221,15 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public void dispute(Long gameId, String note, PlaygroundPrincipal principal) {
-        rateLimiter.tryConsumeOrThrow("disputeGameResult:" + gameId + ":" + principal.id(), 1);
-
         Game game = requireLeagueGame(gameId);
         League league = requireLeague(game.getLeagueId());
+        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
         permissionContext.assertAllowed(
-                principal, gameResultResource(gameId, game, league), PlaygroundResourceAction.DISPUTE);
+                principal, gameResultResource(gameId, league, teamInstances), PlaygroundResourceAction.DISPUTE);
+
+        // Authorize first, then consume the per-(game, user) bucket — a non-member's misclicks
+        // shouldn't burn their own dispute quota for that game.
+        rateLimiter.tryConsumeOrThrow("disputeGameResult:" + gameId + ":" + principal.id(), 1);
 
         GameResult result = gameResultRepository
                 .findWithLockById(gameId)
@@ -228,11 +241,9 @@ public class GameResultServiceImpl implements GameResultService {
     }
 
     private Game requireLeagueGame(Long gameId) {
-        Game game = gameRepository
-                .findById(gameId)
-                .orElseThrow(() -> new IllegalArgumentException("Game " + gameId + " not found"));
+        Game game = gameRepository.findById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         if (game.getLeagueId() == null) {
-            throw new IllegalArgumentException("Game " + gameId + " is not a league-scoped game");
+            throw new InvalidScheduleInputException("Game " + gameId + " is not a league-scoped game");
         }
         return game;
     }
@@ -253,7 +264,7 @@ public class GameResultServiceImpl implements GameResultService {
         return LeagueRole.ADMIN == roles.get(league.getId());
     }
 
-    private PermissionResource gameResultResource(Long gameId, Game game, League league) {
+    private PermissionResource gameResultResource(Long gameId, League league, List<TeamInstance> teamInstances) {
         Map<String, PermissionAttribute> attrs = new HashMap<>();
         attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
         attrs.put(
@@ -265,7 +276,6 @@ public class GameResultServiceImpl implements GameResultService {
 
         // teamIds: LeagueTeam.id values (via TeamInstance.sourceTeamId), enabling the
         // team_captain_for_game derived role to match against principal.captainOfLeagueTeamIds.
-        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
         List<PermissionAttribute> sourceTeamIds = teamInstances.stream()
                 .map(TeamInstance::getSourceTeamId)
                 .filter(Objects::nonNull)

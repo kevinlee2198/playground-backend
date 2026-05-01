@@ -6,10 +6,15 @@ import java.util.List;
 /**
  * Per-row outcome of a {@code LeagueScheduleService.createScheduledGames} call. Each row in
  * {@code results} carries the input row index so clients can correlate failures back to their
- * batch entry. Exactly one of {@code game} / {@code error} is non-null per item; a successful
- * row has {@code error == null} and vice-versa.
+ * batch entry.
  */
 public record CreateScheduledGamesServiceResult(List<Item> results) {
 
-    public record Item(int rowIndex, Game game, Exception error) {}
+    public sealed interface Item {
+        int rowIndex();
+
+        record Success(int rowIndex, Game game) implements Item {}
+
+        record Failure(int rowIndex, Exception error) implements Item {}
+    }
 }

@@ -144,6 +144,17 @@ type BatchCapExceededError implements Error {
   maxCount: Int!
 }
 
+"""
+Input to a league schedule mutation is structurally well-formed but
+semantically inconsistent (e.g. home and away team are the same, season does
+not belong to the supplied league, a team is not part of the season, or a
+TeamInstance does not belong to the supplied game). Carries a human-readable
+`message` only; clients should surface it directly rather than parse it.
+"""
+type InvalidScheduleInputError implements Error {
+  message: String!
+}
+
 union CreateScheduledGameResult =
     CreateScheduledGameResponse
   | LeagueNotFoundError
@@ -152,6 +163,7 @@ union CreateScheduledGameResult =
   | LeagueTeamNotFoundError
   | ArchivedLeagueTeamError
   | InsufficientLeagueRoleError
+  | InvalidScheduleInputError
 
 union CreateScheduledGamesBatchResult =
     CreateScheduledGamesBatchResponse
@@ -161,22 +173,27 @@ union RescheduleGameResult =
     RescheduleGameResponse
   | GameNotFoundError
   | InvalidGameStatusTransitionError
+  | InvalidScheduleInputError
   | InsufficientLeagueRoleError
 
 union CancelGameResult =
     CancelGameResponse
   | GameNotFoundError
   | InvalidGameStatusTransitionError
+  | InvalidScheduleInputError
   | InsufficientLeagueRoleError
 
 union ForfeitGameResult =
     ForfeitGameResponse
   | GameNotFoundError
   | TeamInstanceNotFoundError
+  | InvalidGameStatusTransitionError
+  | InvalidScheduleInputError
   | InsufficientLeagueRoleError
 
 union RefreshTeamInstanceResult =
     RefreshTeamInstanceResponse
   | TeamInstanceNotFoundError
   | LeagueTeamNotFoundError
+  | InvalidScheduleInputError
   | InsufficientLeagueRoleError

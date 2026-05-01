@@ -9,13 +9,12 @@ public class GameResultToGameResultGraphQLDto implements Converter<GameResult, G
 
     @Override
     public @Nullable GameResultGraphQLDto convert(GameResult source) {
-        GameResultGraphQLDto dto = new GameResultGraphQLDto();
-        dto.setId(source.getId());
-        dto.setReportedById(source.getReportedById());
-        dto.setReportedAt(source.getReportedAt());
-        dto.setConfirmedById(source.getConfirmedById());
-        dto.setConfirmedAt(source.getConfirmedAt());
-        dto.setForfeitWinnerTeamInstanceId(source.getForfeitWinnerTeamInstanceId());
-        return dto;
+        return new GameResultGraphQLDto(
+                source.getId(),
+                source.getReportedById(),
+                source.getReportedAt(),
+                source.getConfirmedById(),
+                source.getConfirmedAt(),
+                source.getForfeitWinnerTeamInstanceId());
     }
 }

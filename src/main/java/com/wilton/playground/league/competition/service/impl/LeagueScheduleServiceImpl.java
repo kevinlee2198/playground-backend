@@ -1,5 +1,7 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -37,6 +39,7 @@ import com.wilton.playground.league.competition.service.dto.CreateScheduledGameR
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.BatchCapExceededException;
+import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
@@ -121,13 +124,13 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Game createScheduledGame(CreateScheduledGameRequest request, PlaygroundPrincipal principal) {
-        if (request.getHomeTeamId().equals(request.getAwayTeamId())) {
-            throw new IllegalArgumentException("Home and away teams must differ");
+        if (request.homeTeamId().equals(request.awayTeamId())) {
+            throw new InvalidScheduleInputException("Home and away teams must differ");
         }
 
         League league = leagueRepository
-                .findById(request.getLeagueId())
-                .orElseThrow(() -> new LeagueNotFoundException(request.getLeagueId()));
+                .findById(request.leagueId())
+                .orElseThrow(() -> new LeagueNotFoundException(request.leagueId()));
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
             throw new LeagueArchivedException(league.getId());
         }
@@ -135,39 +138,39 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 principal, leagueResource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
 
         Season season = null;
-        if (request.getSeasonId() != null) {
+        if (request.seasonId() != null) {
             season = seasonRepository
-                    .findById(request.getSeasonId())
-                    .orElseThrow(() -> new SeasonNotFoundException(request.getSeasonId()));
+                    .findById(request.seasonId())
+                    .orElseThrow(() -> new SeasonNotFoundException(request.seasonId()));
             if (!season.getLeagueId().equals(league.getId())) {
-                throw new IllegalArgumentException(
+                throw new InvalidScheduleInputException(
                         "Season " + season.getId() + " does not belong to league " + league.getId());
             }
         }
 
-        LeagueTeam homeTeam = requireTeam(request.getHomeTeamId(), season, league.getId());
-        LeagueTeam awayTeam = requireTeam(request.getAwayTeamId(), season, league.getId());
+        LeagueTeam homeTeam = requireTeam(request.homeTeamId(), season, league.getId());
+        LeagueTeam awayTeam = requireTeam(request.awayTeamId(), season, league.getId());
 
+        Long seasonId = season == null ? null : season.getId();
         CreateGameRequest gameRequest = new CreateGameRequest();
-        gameRequest.setStartDate(request.getStartDate());
+        gameRequest.setStartDate(request.startDate());
         gameRequest.setSportType(league.getSportType());
-        gameRequest.setDescription(request.getDescription());
-        gameRequest.setLocation(request.getLocation());
-        gameRequest.setVisibility(request.getVisibility());
+        gameRequest.setDescription(request.description());
+        gameRequest.setLocation(request.location());
+        gameRequest.setVisibility(request.visibility());
         gameRequest.setLeagueId(league.getId());
-        gameRequest.setSeasonId(season != null ? season.getId() : null);
+        gameRequest.setSeasonId(seasonId);
         Game game = gameService.createGame(gameRequest, principal);
 
         createTeamInstanceFor(game.getId(), homeTeam, principal);
         createTeamInstanceFor(game.getId(), awayTeam, principal);
 
-        eventPublisher.publishEvent(new GameScheduledEvent(
-                game.getId(), league.getId(), season != null ? season.getId() : null, principal.id()));
+        eventPublisher.publishEvent(new GameScheduledEvent(game.getId(), league.getId(), seasonId, principal.id()));
         log.debug(
                 "Scheduled game {} in league {} season {} between teams {}/{}",
                 game.getId(),
                 league.getId(),
-                season != null ? season.getId() : null,
+                seasonId,
                 homeTeam.getId(),
                 awayTeam.getId());
         return game;
@@ -185,9 +188,9 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             CreateScheduledGameRequest row = requests.get(i);
             try {
                 Game game = self.createScheduledGame(row, principal);
-                items.add(new CreateScheduledGamesServiceResult.Item(i, game, null));
+                items.add(new CreateScheduledGamesServiceResult.Item.Success(i, game));
             } catch (Exception e) {
-                items.add(new CreateScheduledGamesServiceResult.Item(i, null, e));
+                items.add(new CreateScheduledGamesServiceResult.Item.Failure(i, e));
             }
         }
         return new CreateScheduledGamesServiceResult(items);
@@ -198,7 +201,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     public Game rescheduleGame(Long gameId, Instant newStartDate, PlaygroundPrincipal principal) {
         Game game = requireLeagueGame(gameId);
         if (game.getGameStatus() != GameStatus.SCHEDULED) {
-            throw new IllegalStateException(
+            throw new InvalidScheduleInputException(
                     "Only SCHEDULED games may be rescheduled (was " + game.getGameStatus() + ")");
         }
         League league = leagueRepository
@@ -240,10 +243,6 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Transactional
     public Game forfeitGame(Long gameId, Long winnerTeamInstanceId, PlaygroundPrincipal principal) {
         Game game = requireLeagueGame(gameId);
-        if (game.getGameStatus() == GameStatus.FORFEITED || game.getGameStatus() == GameStatus.CANCELLED) {
-            throw new IllegalStateException(
-                    "Game " + gameId + " cannot be forfeited from state " + game.getGameStatus());
-        }
         League league = leagueRepository
                 .findById(game.getLeagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
@@ -252,18 +251,26 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
         TeamInstance winner = teamInstanceRepository
                 .findById(winnerTeamInstanceId)
-                .orElseThrow(() -> new IllegalArgumentException("TeamInstance " + winnerTeamInstanceId + " not found"));
+                .orElseThrow(() -> new TeamInstanceNotFoundException(winnerTeamInstanceId));
         if (winner.getGame() == null || !winner.getGame().getId().equals(gameId)) {
-            throw new IllegalArgumentException(
+            throw new InvalidScheduleInputException(
                     "TeamInstance " + winnerTeamInstanceId + " does not belong to game " + gameId);
         }
 
-        game.setGameStatus(GameStatus.FORFEITED);
+        // FSM enforces legal source states (SCHEDULED, IN_PROGRESS, COMPLETE → FORFEITED).
+        // FORFEITED, CANCELLED, FINALIZED reject.
+        GameStatus next = game.getGameStatus().next(GameLifecycleEvent.FORFEIT);
+        game.setGameStatus(next);
         Game saved = gameRepository.save(game);
 
+        // Upsert: pessimistic-lock the row if it already exists (e.g. someone reported but didn't
+        // confirm) so the admin forfeit overwrites cleanly without a PK violation.
         Instant now = Instant.now();
-        GameResult result = new GameResult();
-        result.setId(saved.getId());
+        GameResult result = gameResultRepository.findWithLockById(saved.getId()).orElseGet(() -> {
+            GameResult fresh = new GameResult();
+            fresh.setId(saved.getId());
+            return fresh;
+        });
         result.setReportedById(principal.id());
         result.setReportedAt(now);
         result.setConfirmedById(principal.id());
@@ -282,13 +289,13 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     public TeamInstance refreshTeamInstanceFromTeam(Long teamInstanceId, PlaygroundPrincipal principal) {
         TeamInstance teamInstance = teamInstanceRepository
                 .findById(teamInstanceId)
-                .orElseThrow(() -> new IllegalArgumentException("TeamInstance " + teamInstanceId + " not found"));
+                .orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
         if (teamInstance.getSourceTeamId() == null) {
-            throw new IllegalArgumentException(
+            throw new InvalidScheduleInputException(
                     "TeamInstance " + teamInstanceId + " has no sourceTeamId — not refreshable from a LeagueTeam");
         }
         if (teamInstance.getGame() == null || teamInstance.getGame().getLeagueId() == null) {
-            throw new IllegalArgumentException(
+            throw new InvalidScheduleInputException(
                     "TeamInstance " + teamInstanceId + " does not belong to a league-scoped game");
         }
 
@@ -321,11 +328,9 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     }
 
     private Game requireLeagueGame(Long gameId) {
-        Game game = gameRepository
-                .findById(gameId)
-                .orElseThrow(() -> new IllegalArgumentException("Game " + gameId + " not found"));
+        Game game = gameRepository.findById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         if (game.getLeagueId() == null) {
-            throw new IllegalArgumentException("Game " + gameId + " is not a league-scoped game");
+            throw new InvalidScheduleInputException("Game " + gameId + " is not a league-scoped game");
         }
         return game;
     }
@@ -336,7 +341,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             throw new ArchivedLeagueTeamException(teamId);
         }
         if (season != null && !team.getSeasonId().equals(season.getId())) {
-            throw new IllegalArgumentException("Team " + teamId + " does not belong to season " + season.getId());
+            throw new InvalidScheduleInputException("Team " + teamId + " does not belong to season " + season.getId());
         }
         // Even without a season filter, every team must belong to the same league as the request.
         // teams sit under seasons which sit under leagues — verify via the team's season.
@@ -344,7 +349,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 .findById(team.getSeasonId())
                 .orElseThrow(() -> new SeasonNotFoundException(team.getSeasonId()));
         if (!teamSeason.getLeagueId().equals(leagueId)) {
-            throw new IllegalArgumentException("Team " + teamId + " does not belong to league " + leagueId);
+            throw new InvalidScheduleInputException("Team " + teamId + " does not belong to league " + leagueId);
         }
         return team;
     }
@@ -366,12 +371,9 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
      * roster member, which is keyed by PlaygroundUser).
      */
     private Set<Long> realUserIdsForTeam(Long teamId) {
-        List<LeagueTeamRoster> rosterEntries = rosterRepository.findByTeamIdAndRemovedAtIsNull(teamId);
-        if (rosterEntries.isEmpty()) {
-            return Set.of();
-        }
-        List<Long> playerIds =
-                rosterEntries.stream().map(LeagueTeamRoster::getPlayerId).toList();
+        List<Long> playerIds = rosterRepository.findByTeamIdAndRemovedAtIsNull(teamId).stream()
+                .map(LeagueTeamRoster::getPlayerId)
+                .toList();
         return playerRepository.findByIdIn(playerIds).stream()
                 .map(LeaguePlayer::getUserId)
                 .filter(Objects::nonNull)

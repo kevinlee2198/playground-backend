@@ -1,3 +1,5 @@
 package com.wilton.playground.league.competition.controller.dto.error;
 
-public record InsufficientLeagueRoleError(String message, Long leagueId) {}
+import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResult;
+
+public record InsufficientLeagueRoleError(String message, Long leagueId) implements CreateScheduledGameResult {}

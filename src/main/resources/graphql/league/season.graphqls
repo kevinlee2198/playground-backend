@@ -49,7 +49,9 @@ type Season implements Node {
   """
   Standings for the season. One row per LeagueTeam that has played at
   least one standings-counting game (confirmed result or forfeit).
-  Sorted by `winPct` descending, then `team.name` ascending.
+  Sorted by `winPct` descending, then `team.id` ascending. Bounded by the
+  number of LeagueTeams in the season — no pagination. Clients that need
+  alphabetical tie-break can sort by `team.name` client-side.
   """
   standings: [StandingRow!]!
 }

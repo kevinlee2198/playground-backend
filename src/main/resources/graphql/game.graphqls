@@ -340,6 +340,13 @@ type Game implements Node & HasLocation {
   """
   viewerGameRole: GameViewerRole
   """
+  The current viewer's per-game management role (OWNER or EDITOR), or null
+  when they have no management role on this game. Independent from
+  `viewerGameRole`, which encodes league-derived viewing roles. A non-league
+  game owner sees `viewerManagementRole = OWNER` and `viewerGameRole = SPECTATOR`.
+  """
+  viewerManagementRole: GameRole
+  """
   Management members of this game (owner + editors). For the editor management screen.
   """
   members(
