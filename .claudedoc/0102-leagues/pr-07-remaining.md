@@ -1,12 +1,12 @@
 # PR 7 — Remaining Work
 
-**Branch:** `0102-leagues/pr-07-schedule-results` (20 commits ahead of `main`)
+**Branch:** `0102-leagues/pr-07-schedule-results` (22 commits ahead of `main`)
 **Issue:** [#105](https://github.com/kevinlee2198/playground-backend/issues/105)
-**Last commit:** `1e4e774` (review feedback — blockers + type design + simplifications)
+**Last commit:** `7b9e613` (H4 commit 1/5 — League.gameDefaults storage layer)
 
-Resume by reading `.claudedoc/0102-leagues/pr-07-progress.md` for the full sub-commit sequence, then pick up where step **I** left off below.
+Resume by reading **`.claudedoc/0102-leagues/pr-07-h4-plan.md`** (rev 4) for the H4 implementation plan, then `.claudedoc/0102-leagues/pr-07-progress.md` for the older sub-commit context. Pick up at **H4 commit 2/5** below.
 
-**Test-count note:** baseline was 1434. Step I has produced 8 new test files (uncommitted as of pause), totalling **~165 new tests** (all green individually — full-suite run not yet executed). New pending production fix: `ResultUnionTypeResolverConfiguration.java` gained two missing union registrations (`CreateScheduledGamesBatchResult`, `ReportGameResultWithScoreResult`) — would have caused runtime `UnresolvedTypeException` for `createScheduledGames` and `reportGameResultWithScore`.
+**Test-count note:** baseline was 1434 (pre-PR-7) → 1599 after step I unit/controller tests landed (`8f382a9`) → **1618** after H4 commit 1/5 added the JSONB smoke test. Currently 5 failures, all in `LeagueGameResultIntegrationTest` (uncommitted, blocked on H4 completion — see Step H4 below).
 
 ---
 
@@ -33,35 +33,42 @@ Resume by reading `.claudedoc/0102-leagues/pr-07-progress.md` for the full sub-c
 | H2 | `4786f6d` | `Game.sportAllowsDraws` (static false for all sports per D4) + `Game.outcome` (6-state enum derived from gameStatus + GameResult + GameOutcomeService) |
 | H3a | `748a223` | `LeagueScheduleService.createScheduledGames` batch mutation (cap 50, per-row `REQUIRES_NEW`, `CreateScheduledGameRowResult` union; `BatchCapExceededError` is whole-call only and carries `submittedCount` + `maxCount`) |
 | H3b | `2bf7782` | `reportGameResultWithScore` atomic mutation — sealed `ReportWithScoreInput` + `@oneOf SportScoreInput`, writes per-sport `*TeamMetadata` then calls `GameResultService.report`; new `ScoreValidationError` / `TeamScoreError` + `ScoreErrorCode` |
+| I (partial) | `8f382a9` | Step I unit + GraphQL controller tests (~165 tests across 8 new files) + ResultUnionTypeResolver missing-registration fix + test JVM heap bump 1g→2g |
+| H4 1/5 | `7b9e613` | `League.gameDefaults` storage layer — sealed `LeagueGameDefaults` (6 variants) + `@JdbcTypeCode(SqlTypes.JSON)` JSONB column + `Season.gameDefaultsOverride` future hook + module-boundary exposures (`core::dto.sport`, `core::domain.sport`) + JSONB round-trip smoke test (5 cases incl. forward-compat). Decision gate: Jackson record polymorphism over a sealed interface stored as JSONB works in this codebase. |
 
 ---
 
-## Remaining (finishing step I → J)
+## Remaining (finishing H4 → step I integration tests → step J)
 
-### I — Tests batch — **partially done, uncommitted**
+### H4 — League.gameDefaults (in progress, 1/5 commits done)
 
-**Done (uncommitted, 8 files):**
-- ✅ `GameResultServiceImplTest` — 26 tests across `Report`, `ReportWithScore`, `Confirm`, `Dispute`. Includes B4 pessimistic-lock regression and R5 dispute reorder regression (`InOrder` verification).
-- ✅ `LeagueScheduleServiceImplTest` — 33 tests across the six methods. Includes B1 forfeit-upsert regression (`isSameAs(existingResult)`), FSM rejections for FORFEITED/CANCELLED/FINALIZED, sealed `Item` Success/Failure split.
-- ✅ `StandingsServiceImplTest` — 9 tests covering forfeit + confirmed-score paths, mixed sources, sort tie-break (winPct desc → teamId asc), defensive skips.
-- ✅ `GameOutcomeServiceImplTest` — 16 tests, all 8 sports (incl. SOFTBALL/SWIM degrade-to-empty), tied-scores → empty, single-TI → empty.
-- ✅ `GameResultSchemaContributorTest` — 24 tests as a plain unit test (skipped `@GraphQlTest` complexity). Includes T6 regression (CONFIRMED_WIN unconditional post-confirm), S3 regression (sportAllowsDraws=false for all 8 sports), viewerGameRole 4-role resolution.
-- ✅ `LeagueScheduleControllerGraphQlTest` — 26 tests, every union branch including the new `InvalidScheduleInputError` and `TeamInstanceNotFoundError` reachability for `forfeitGame`.
-- ✅ `GameResultControllerGraphQlTest` — 24 tests, every union branch including T8 regression (`gameId` on `ScoreValidationError` and `TeamScoreError`).
-- ✅ `GameResultRepositoryTest` extension — 7 new tests in `@Nested class FindStandingsRawRows` covering forfeit-only, confirmed, unconfirmed-excluded, no-result-row-excluded, mixed.
+**Why H4 exists:** `LeagueScheduleServiceImpl.createScheduledGame` builds a `CreateGameRequest` without `metadata`, NPEing in `GameMetadataServiceImpl.createGameMetadata` for every league-scheduled game. Uncovered by `LeagueGameResultIntegrationTest` (uncommitted). H4 fixes by moving sport-format config onto `League` and snapshotting it onto each scheduled game.
 
-**Side fix uncovered during step I (uncommitted):**
-- `ResultUnionTypeResolverConfiguration.java` — registered `CreateScheduledGamesBatchResult` and `ReportGameResultWithScoreResult` (would have caused runtime `UnresolvedTypeException`).
+**Plan doc:** `.claudedoc/0102-leagues/pr-07-h4-plan.md` (rev 4 — five rounds of design review baked in, including DB and GraphQL specialist passes).
 
-**Still pending for step I:**
-- **Full-suite test run** — `./gradlew test` to confirm the 165 new tests + the existing 1434 + the merged ResultUnionTypeResolver fix all play together (sub-agents only ran their own classes individually).
-- **Integration test extensions** in `LeagueCompetitionIntegrationTest` (or a new `LeagueGameResultIntegrationTest` if the existing file gets too long):
-  - Forfeit bypasses `GameOutcomeService` — `forfeitGame` writes FORFEITED + GameResult; standings reflect winner without scores
-  - Dispute hard-deletes — re-report works after dispute
-  - Self-confirm blocked for non-admin captain; admin override succeeds
-  - End-to-end Rick journey: schedule → enter score via `updateTeamMetadata` → report → confirm → standings reflect correctly
-  - **Race regression test for `966a6dc`**: concurrent `report` and `confirm` on the same gameId — one wins, the other throws `GameResultAlreadyConfirmedException` (not silent wipe)
-- **Commit step I as one big commit** mirroring PR 6 `43fefd8` style, after integration tests land and the suite is green.
+**Done:**
+- ✅ **H4 1/5** (`7b9e613`) — storage layer: sealed `LeagueGameDefaults`, JPA fields on `League`/`Season`, V1 column edits, module boundaries, smoke test (5/5 green).
+
+**Pending:**
+- **H4 2/5** — `CreateLeagueRequest` gains `gameDefaults`; new exception classes (`LeagueGameDefaultsRequiredException`, `LeagueGameDefaultsNotSupportedException`, `LeagueGameDefaultsSportMismatchException`, `LeagueSportNotSchedulableException`); `ResultUnionTypeResolverConfiguration` registrations for the new errors. All inert until 3/5 ships the schema. Suite stays green.
+- **H4 3/5** — biggest commit. New schema file `src/main/resources/graphql/league/game-defaults.graphqls` (extends `League` and `CreateLeagueInput` with `gameDefaults`, reuses existing `GameMetadata`/`GameMetadataInput` — see plan §5). Per-sport league-side input DTOs + converter. `GameMetadataResponseFactory` in `core.controller.dto` (~50 LOC, 6 factory methods returning `Object` so league never imports per-sport DTOs). `LeagueController.gameDefaults` resolver. `LeagueServiceImpl.createLeague` validates required/not-supported/mismatched. `LeagueScheduleServiceImpl.createScheduledGame` reads gameDefaults via inline `toGameMetadataRequest` switch and throws `LeagueSportNotSchedulableException` for null. `defaultGameDefaultsGqlFor(SportType)` test helper. ALL existing `createLeague(input:` test callers updated via the helper IN THE SAME COMMIT (suite stays green). After 3/5, the previously-failing `LeagueGameResultIntegrationTest` passes.
+- **H4 4/5** — new service unit tests for the validation paths + GraphQL controller tests for the new union variants.
+- **H4 5/5** — final full-suite verification.
+
+**One open question carried into impl:** sport-default values in the test helper (`FIVE_ON_FIVE`, 4 periods, etc.) are guesses. Confirm by reading existing `Create*GameMetadataInput` test fixtures.
+
+### I (integration tests) — uncommitted, blocked on H4 completion
+
+The 5 integration scenarios from `LeagueGameResultIntegrationTest` are written and committed locally as an untracked file (`src/test/java/com/wilton/playground/integration/LeagueGameResultIntegrationTest.java`). They all currently fail with the H4 NPE. After H4 3/5 ships they should all pass.
+
+Scenarios:
+- Forfeit bypasses `GameOutcomeService` — writes FORFEITED + GameResult; standings reflect winner without scores
+- Dispute hard-deletes — re-report works after dispute
+- Self-confirm blocked for non-admin captain; admin override succeeds
+- Rick journey end-to-end: schedule → `reportGameResultWithScore` → opposing captain confirms → standings reflect win
+- Post-confirm guard regression for `966a6dc` — captain re-report after opposing captain's confirm returns `GameResultAlreadyConfirmedError` (not silent wipe)
+
+Commit these alongside H4 5/5, or as a separate commit after H4 lands.
 
 ### J — Cleanup + finalize
 
