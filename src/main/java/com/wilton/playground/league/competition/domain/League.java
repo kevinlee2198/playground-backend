@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.shared.domain.InvitationOwner;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import jakarta.persistence.Column;
@@ -15,6 +16,8 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "league")
@@ -77,6 +80,17 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
     @NotNull
     @Column(name = "created_by_id")
     private Long createdByUserId;
+
+    /**
+     * Sport-format defaults applied to every Game scheduled in this league. Null for SOFTBALL /
+     * SWIM leagues, which lack {@code *GameMetadata} entities and cannot be scheduled via the
+     * league API. Stored as JSONB; property names within the blob are snake_case because
+     * Spring's {@code SNAKE_CASE} naming strategy applies to the shared ObjectMapper used by
+     * Hibernate's JSONB FormatMapper.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "game_defaults", columnDefinition = "jsonb")
+    private LeagueGameDefaults gameDefaults;
 
     @Version
     @Column(name = "version")
@@ -190,6 +204,14 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
 
     public void setCreatedByUserId(Long createdByUserId) {
         this.createdByUserId = createdByUserId;
+    }
+
+    public LeagueGameDefaults getGameDefaults() {
+        return gameDefaults;
+    }
+
+    public void setGameDefaults(LeagueGameDefaults gameDefaults) {
+        this.gameDefaults = gameDefaults;
     }
 
     public Long getVersion() {

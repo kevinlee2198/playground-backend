@@ -12,7 +12,9 @@
             "core :: controller.dto",
             "core :: controller.dto.error",
             "core :: domain",
+            "core :: domain.sport",
             "core :: dto",
+            "core :: dto.sport",
             "core :: repository",
             "core :: service"
         })

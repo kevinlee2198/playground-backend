@@ -1341,6 +1341,11 @@ CREATE TABLE league (
     chat_room_id       BIGINT UNIQUE REFERENCES chat_room(id) ON DELETE RESTRICT,
     logo_resource_id   BIGINT,
     created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
+    -- Sport-format defaults (basketball format/periods, tennis bestOf, etc.) snapshotted onto
+    -- every Game scheduled in this league. NULL for SOFTBALL/SWIM leagues which lack metadata
+    -- entities and cannot be scheduled via the league API. {sport: ..., ...} discriminator JSON.
+    -- Property names are snake_case (Spring SNAKE_CASE strategy on the shared ObjectMapper).
+    game_defaults      JSONB,
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
@@ -1372,17 +1377,21 @@ CREATE INDEX league_membership_user_idx ON league_membership(user_id);
 
 -- 6. season
 CREATE TABLE season (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('season_seq'),
-    league_id          BIGINT NOT NULL REFERENCES league(id) ON DELETE CASCADE,
-    name               TEXT NOT NULL,
-    status             TEXT NOT NULL DEFAULT 'ACTIVE',
-    start_date         DATE,
-    end_date           DATE,
-    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_by         BIGINT,
-    last_modified_by   BIGINT,
-    version            BIGINT NOT NULL DEFAULT 0,
+    id                       BIGINT PRIMARY KEY DEFAULT nextval('season_seq'),
+    league_id                BIGINT NOT NULL REFERENCES league(id) ON DELETE CASCADE,
+    name                     TEXT NOT NULL,
+    status                   TEXT NOT NULL DEFAULT 'ACTIVE',
+    start_date               DATE,
+    end_date                 DATE,
+    -- Reserved for per-Season override of league.game_defaults. JPA-mapped, no service writes
+    -- yet (no resolver, no mutation). Migrating with the league.game_defaults column to avoid a
+    -- follow-up schema bump when the override path activates.
+    game_defaults_override   JSONB,
+    created_date             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by               BIGINT,
+    last_modified_by         BIGINT,
+    version                  BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT season_dates_order CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date)
 );
 CREATE INDEX season_league_idx ON season(league_id);
