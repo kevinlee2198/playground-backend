@@ -1,0 +1,803 @@
+package com.wilton.playground.league.competition.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
+import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.league.competition.service.GameResultService;
+import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
+import com.wilton.playground.league.exception.GameResultNotReportedException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.RateLimitException;
+import com.wilton.playground.league.exception.ScoreErrorCode;
+import com.wilton.playground.league.exception.ScoreNotEnteredException;
+import com.wilton.playground.league.exception.ScoreValidationException;
+import com.wilton.playground.league.exception.SelfConfirmBlockedException;
+import com.wilton.playground.league.exception.TeamScoreException;
+import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+@GraphQlTest(GameResultController.class)
+class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
+
+    private static final Long GAME_ID = 200L;
+    private static final Long LEAGUE_ID = 100L;
+    private static final Long TEAM_INSTANCE_ID = 300L;
+    private static final Long USER_ID = 1L;
+
+    @MockitoBean
+    private GameResultService gameResultService;
+
+    @MockitoBean
+    private ConversionService conversionService;
+
+    private GameResult buildGameResult(Long id) {
+        GameResult result = new GameResult();
+        result.setId(id);
+        result.setReportedById(USER_ID);
+        result.setReportedAt(Instant.parse("2026-05-01T18:00:00Z"));
+        return result;
+    }
+
+    private GameResultGraphQLDto buildGameResultDto(Long id) {
+        return new GameResultGraphQLDto(id, USER_ID, Instant.parse("2026-05-01T18:00:00Z"), null, null, null);
+    }
+
+    private void stubResultConverter(Long gameId) {
+        when(conversionService.convert(any(GameResult.class), eq(GameResultGraphQLDto.class)))
+                .thenAnswer(a -> buildGameResultDto(((GameResult) a.getArgument(0)).getId()));
+    }
+
+    private void stubScoresConverter() {
+        when(conversionService.convert(any(), eq(ReportWithScoreInput.class)))
+                .thenReturn(new ReportWithScoreInput.Basketball(
+                        List.of(new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_ID, 90))));
+    }
+
+    // =========================================================================
+    // reportGameResult
+    // =========================================================================
+
+    @Test
+    void reportGameResult_happyPath_returnsReportGameResultResponse() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubResultConverter(GAME_ID);
+        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenReturn(buildGameResult(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on ReportGameResultResponse { result { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("ReportGameResultResponse")
+                .path("reportGameResult.result.id")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void reportGameResult_gameNotFound_returnsGameNotFoundError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new GameNotFoundException(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameNotFoundError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotFoundError")
+                .path("reportGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void reportGameResult_scoreNotEntered_returnsScoreNotEnteredError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new ScoreNotEnteredException(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on ScoreNotEnteredError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("ScoreNotEnteredError")
+                .path("reportGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void reportGameResult_alreadyConfirmed_returnsGameResultAlreadyConfirmedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new GameResultAlreadyConfirmedException(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameResultAlreadyConfirmedError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameResultAlreadyConfirmedError")
+                .path("reportGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void reportGameResult_insufficientRole_returnsInsufficientLeagueRoleError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new InsufficientLeagueRoleException(LEAGUE_ID, "MEMBER"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on InsufficientLeagueRoleError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientLeagueRoleError")
+                .path("reportGameResult.leagueId")
+                .entity(String.class)
+                .isEqualTo("100");
+    }
+
+    // =========================================================================
+    // reportGameResultWithScore
+    // =========================================================================
+
+    @Test
+    void reportGameResultWithScore_happyPath_basketball_returnsReportGameResultResponse() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubScoresConverter();
+        stubResultConverter(GAME_ID);
+        when(gameResultService.reportWithScore(
+                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
+                .thenReturn(buildGameResult(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResultWithScore(input: {
+                            gameId: "200",
+                            scores: { basketball: { teamScores: [
+                              { teamInstanceId: "300", value: 90 },
+                              { teamInstanceId: "301", value: 85 }
+                            ] } }
+                          }) {
+                            __typename
+                            ... on ReportGameResultResponse { result { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("ReportGameResultResponse")
+                .path("reportGameResultWithScore.result.id")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void reportGameResultWithScore_sportMismatch_returnsScoreValidationError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubScoresConverter();
+        when(gameResultService.reportWithScore(
+                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new ScoreValidationException(ScoreErrorCode.SPORT_MISMATCH, "Sport mismatch"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResultWithScore(input: {
+                            gameId: "200",
+                            scores: { basketball: { teamScores: [
+                              { teamInstanceId: "300", value: 90 },
+                              { teamInstanceId: "301", value: 85 }
+                            ] } }
+                          }) {
+                            __typename
+                            ... on ScoreValidationError { message code gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("ScoreValidationError")
+                .path("reportGameResultWithScore.code")
+                .entity(String.class)
+                .isEqualTo("SPORT_MISMATCH")
+                .path("reportGameResultWithScore.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void reportGameResultWithScore_wrongTeamCount_returnsScoreValidationError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubScoresConverter();
+        when(gameResultService.reportWithScore(
+                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new ScoreValidationException(ScoreErrorCode.WRONG_TEAM_COUNT, "Need exactly 2 teams"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResultWithScore(input: {
+                            gameId: "200",
+                            scores: { basketball: { teamScores: [
+                              { teamInstanceId: "300", value: 90 }
+                            ] } }
+                          }) {
+                            __typename
+                            ... on ScoreValidationError { message code gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("ScoreValidationError")
+                .path("reportGameResultWithScore.code")
+                .entity(String.class)
+                .isEqualTo("WRONG_TEAM_COUNT")
+                .path("reportGameResultWithScore.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void reportGameResultWithScore_negativeScore_returnsTeamScoreError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubScoresConverter();
+        when(gameResultService.reportWithScore(
+                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(
+                        new TeamScoreException(ScoreErrorCode.NEGATIVE_SCORE, TEAM_INSTANCE_ID, "Score must be >= 0"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResultWithScore(input: {
+                            gameId: "200",
+                            scores: { basketball: { teamScores: [
+                              { teamInstanceId: "300", value: -1 },
+                              { teamInstanceId: "301", value: 85 }
+                            ] } }
+                          }) {
+                            __typename
+                            ... on TeamScoreError { message code gameId teamInstanceId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("TeamScoreError")
+                .path("reportGameResultWithScore.code")
+                .entity(String.class)
+                .isEqualTo("NEGATIVE_SCORE")
+                .path("reportGameResultWithScore.gameId")
+                .entity(String.class)
+                .isEqualTo("200")
+                .path("reportGameResultWithScore.teamInstanceId")
+                .entity(String.class)
+                .isEqualTo("300");
+    }
+
+    @Test
+    void reportGameResultWithScore_duplicateTeam_returnsTeamScoreError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubScoresConverter();
+        when(gameResultService.reportWithScore(
+                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new TeamScoreException(ScoreErrorCode.DUPLICATE_TEAM, TEAM_INSTANCE_ID, "Duplicate team"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResultWithScore(input: {
+                            gameId: "200",
+                            scores: { basketball: { teamScores: [
+                              { teamInstanceId: "300", value: 90 },
+                              { teamInstanceId: "300", value: 85 }
+                            ] } }
+                          }) {
+                            __typename
+                            ... on TeamScoreError { code gameId teamInstanceId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("TeamScoreError")
+                .path("reportGameResultWithScore.code")
+                .entity(String.class)
+                .isEqualTo("DUPLICATE_TEAM")
+                .path("reportGameResultWithScore.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void reportGameResultWithScore_teamNotOnGame_returnsTeamScoreError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubScoresConverter();
+        when(gameResultService.reportWithScore(
+                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(
+                        new TeamScoreException(ScoreErrorCode.TEAM_NOT_ON_GAME, TEAM_INSTANCE_ID, "Team not on game"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResultWithScore(input: {
+                            gameId: "200",
+                            scores: { basketball: { teamScores: [
+                              { teamInstanceId: "300", value: 90 },
+                              { teamInstanceId: "999", value: 85 }
+                            ] } }
+                          }) {
+                            __typename
+                            ... on TeamScoreError { code gameId teamInstanceId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("TeamScoreError")
+                .path("reportGameResultWithScore.code")
+                .entity(String.class)
+                .isEqualTo("TEAM_NOT_ON_GAME")
+                .path("reportGameResultWithScore.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void reportGameResultWithScore_scoreNotEntered_returnsScoreNotEnteredError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubScoresConverter();
+        when(gameResultService.reportWithScore(
+                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new ScoreNotEnteredException(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResultWithScore(input: {
+                            gameId: "200",
+                            scores: { basketball: { teamScores: [
+                              { teamInstanceId: "300", value: 90 },
+                              { teamInstanceId: "301", value: 90 }
+                            ] } }
+                          }) {
+                            __typename
+                            ... on ScoreNotEnteredError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("ScoreNotEnteredError")
+                .path("reportGameResultWithScore.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void reportGameResultWithScore_alreadyConfirmed_returnsGameResultAlreadyConfirmedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubScoresConverter();
+        when(gameResultService.reportWithScore(
+                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new GameResultAlreadyConfirmedException(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResultWithScore(input: {
+                            gameId: "200",
+                            scores: { basketball: { teamScores: [
+                              { teamInstanceId: "300", value: 90 },
+                              { teamInstanceId: "301", value: 85 }
+                            ] } }
+                          }) {
+                            __typename
+                            ... on GameResultAlreadyConfirmedError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("GameResultAlreadyConfirmedError")
+                .path("reportGameResultWithScore.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    // =========================================================================
+    // confirmGameResult
+    // =========================================================================
+
+    @Test
+    void confirmGameResult_happyPath_returnsConfirmGameResultResponse() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubResultConverter(GAME_ID);
+        when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenReturn(buildGameResult(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on ConfirmGameResultResponse { result { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("ConfirmGameResultResponse")
+                .path("confirmGameResult.result.id")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void confirmGameResult_gameNotFound_returnsGameNotFoundError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new GameNotFoundException(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameNotFoundError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotFoundError")
+                .path("confirmGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void confirmGameResult_notReported_returnsGameResultNotReportedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new GameResultNotReportedException(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameResultNotReportedError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameResultNotReportedError")
+                .path("confirmGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void confirmGameResult_alreadyConfirmed_returnsGameResultAlreadyConfirmedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new GameResultAlreadyConfirmedException(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameResultAlreadyConfirmedError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameResultAlreadyConfirmedError")
+                .path("confirmGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void confirmGameResult_selfConfirmBlocked_returnsSelfConfirmBlockedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new SelfConfirmBlockedException(GAME_ID, USER_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on SelfConfirmBlockedError { message gameId userId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("SelfConfirmBlockedError")
+                .path("confirmGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200")
+                .path("confirmGameResult.userId")
+                .entity(String.class)
+                .isEqualTo("1");
+    }
+
+    @Test
+    void confirmGameResult_insufficientRole_returnsInsufficientLeagueRoleError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new InsufficientLeagueRoleException(LEAGUE_ID, "MEMBER"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on InsufficientLeagueRoleError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientLeagueRoleError")
+                .path("confirmGameResult.leagueId")
+                .entity(String.class)
+                .isEqualTo("100");
+    }
+
+    // =========================================================================
+    // disputeGameResult
+    // =========================================================================
+
+    @Test
+    void disputeGameResult_happyPath_returnsDisputeGameResultResponse() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doNothing().when(gameResultService).dispute(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          disputeGameResult(input: { gameId: "200", note: "Score was wrong" }) {
+                            __typename
+                            ... on DisputeGameResultResponse { gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("disputeGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("DisputeGameResultResponse")
+                .path("disputeGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void disputeGameResult_rateLimited_returnsRateLimitError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        long retryAfterNanos = TimeUnit.SECONDS.toNanos(30);
+        doThrow(new RateLimitException("Rate limit exceeded", retryAfterNanos))
+                .when(gameResultService)
+                .dispute(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          disputeGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on RateLimitError { message retryAfterSeconds }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("disputeGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("RateLimitError")
+                .path("disputeGameResult.retryAfterSeconds")
+                .entity(Integer.class)
+                .isEqualTo(30);
+    }
+
+    @Test
+    void disputeGameResult_gameNotFound_returnsGameNotFoundError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new GameNotFoundException(GAME_ID))
+                .when(gameResultService)
+                .dispute(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          disputeGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameNotFoundError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("disputeGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotFoundError")
+                .path("disputeGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void disputeGameResult_notReported_returnsGameResultNotReportedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new GameResultNotReportedException(GAME_ID))
+                .when(gameResultService)
+                .dispute(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          disputeGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameResultNotReportedError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("disputeGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameResultNotReportedError")
+                .path("disputeGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void disputeGameResult_insufficientRole_returnsInsufficientLeagueRoleError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new InsufficientLeagueRoleException(LEAGUE_ID, "MEMBER"))
+                .when(gameResultService)
+                .dispute(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          disputeGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on InsufficientLeagueRoleError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("disputeGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientLeagueRoleError")
+                .path("disputeGameResult.leagueId")
+                .entity(String.class)
+                .isEqualTo("100");
+    }
+}

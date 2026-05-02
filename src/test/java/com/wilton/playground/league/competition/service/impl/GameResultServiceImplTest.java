@@ -1,0 +1,639 @@
+package com.wilton.playground.league.competition.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameOutcomeService;
+import com.wilton.playground.core.service.ParticipantMetadataService;
+import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
+import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
+import com.wilton.playground.league.competition.event.GameResultReportedEvent;
+import com.wilton.playground.league.competition.repository.GameResultRepository;
+import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
+import com.wilton.playground.league.exception.GameResultNotReportedException;
+import com.wilton.playground.league.exception.InvalidScheduleInputException;
+import com.wilton.playground.league.exception.RateLimitException;
+import com.wilton.playground.league.exception.ScoreErrorCode;
+import com.wilton.playground.league.exception.ScoreNotEnteredException;
+import com.wilton.playground.league.exception.ScoreValidationException;
+import com.wilton.playground.league.exception.SelfConfirmBlockedException;
+import com.wilton.playground.league.exception.TeamScoreException;
+import com.wilton.playground.league.security.LeaguePrincipalAttributes;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
+class GameResultServiceImplTest {
+
+    private static final Long USER_ID = 10L;
+    private static final Long OTHER_USER_ID = 20L;
+    private static final Long GAME_ID = 100L;
+    private static final Long LEAGUE_ID = 200L;
+    private static final Long ORG_ID = 300L;
+    private static final Long TEAM_INSTANCE_1_ID = 401L;
+    private static final Long TEAM_INSTANCE_2_ID = 402L;
+
+    @Mock
+    private GameRepository gameRepository;
+
+    @Mock
+    private GameResultRepository gameResultRepository;
+
+    @Mock
+    private TeamInstanceRepository teamInstanceRepository;
+
+    @Mock
+    private LeagueRepository leagueRepository;
+
+    @Mock
+    private GameOutcomeService gameOutcomeService;
+
+    @Mock
+    private ParticipantMetadataService participantMetadataService;
+
+    @Mock
+    private LeaguePermissionContext permissionContext;
+
+    @Mock
+    private LeaguePrincipalAttributes principalAttributes;
+
+    @Mock
+    private LeagueRateLimiter rateLimiter;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    private GameResultServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        service = new GameResultServiceImpl(
+                gameRepository,
+                gameResultRepository,
+                teamInstanceRepository,
+                leagueRepository,
+                gameOutcomeService,
+                participantMetadataService,
+                permissionContext,
+                principalAttributes,
+                rateLimiter,
+                eventPublisher);
+        doNothing().when(permissionContext).assertAllowed(any(), any(), any());
+        when(gameResultRepository.save(any(GameResult.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private static PlaygroundPrincipal principal() {
+        return new PlaygroundPrincipal(
+                USER_ID,
+                "user10",
+                "u10@example.com",
+                "First",
+                "Last",
+                "User 10",
+                Set.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Locale.US,
+                new ConcurrentHashMap<>());
+    }
+
+    private static PlaygroundPrincipal principalWithId(Long id) {
+        return new PlaygroundPrincipal(
+                id,
+                "user-" + id,
+                "u" + id + "@example.com",
+                "First",
+                "Last",
+                "User " + id,
+                Set.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Locale.US,
+                new ConcurrentHashMap<>());
+    }
+
+    private Game leagueGame() {
+        Game game = new Game();
+        game.setId(GAME_ID);
+        game.setSportType(SportType.BASKETBALL);
+        game.setGameStatus(GameStatus.SCHEDULED);
+        game.setStartDate(Instant.parse("2026-06-01T18:00:00Z"));
+        game.setLeagueId(LEAGUE_ID);
+        return game;
+    }
+
+    private League league() {
+        League l = new League();
+        l.setId(LEAGUE_ID);
+        l.setOrganizationId(ORG_ID);
+        l.setSlug("test-league");
+        l.setName("Test League");
+        l.setSportType(SportType.BASKETBALL);
+        l.setVisibility(LeagueVisibility.PUBLIC);
+        l.setTimezone("UTC");
+        l.setCreatedByUserId(USER_ID);
+        return l;
+    }
+
+    private TeamInstance teamInstance(Long id) {
+        TeamInstance ti = new TeamInstance();
+        ti.setId(id);
+        return ti;
+    }
+
+    private List<TeamInstance> twoTeamInstances() {
+        return List.of(teamInstance(TEAM_INSTANCE_1_ID), teamInstance(TEAM_INSTANCE_2_ID));
+    }
+
+    private void stubLeagueGame() {
+        when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(leagueGame()));
+        when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+        when(teamInstanceRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(twoTeamInstances());
+    }
+
+    @Nested
+    class Report {
+
+        @Test
+        void happyPath_savesResultAndPublishesEvent() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.of(TEAM_INSTANCE_1_ID));
+
+            GameResult result = service.report(GAME_ID, principal());
+
+            assertThat(result.getReportedById()).isEqualTo(USER_ID);
+            assertThat(result.getReportedAt()).isNotNull();
+            assertThat(result.getConfirmedById()).isNull();
+            assertThat(result.getConfirmedAt()).isNull();
+
+            ArgumentCaptor<GameResultReportedEvent> captor = ArgumentCaptor.forClass(GameResultReportedEvent.class);
+            verify(eventPublisher).publishEvent(captor.capture());
+            GameResultReportedEvent event = captor.getValue();
+            assertThat(event.gameId()).isEqualTo(GAME_ID);
+            assertThat(event.leagueId()).isEqualTo(LEAGUE_ID);
+            assertThat(event.reportedById()).isEqualTo(USER_ID);
+        }
+
+        @Test
+        void gameNotFound_throwsGameNotFoundException() {
+            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(GameNotFoundException.class);
+
+            verify(gameResultRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void gameNotLeagueScoped_throwsInvalidScheduleInputException() {
+            Game nonLeagueGame = new Game();
+            nonLeagueGame.setId(GAME_ID);
+            nonLeagueGame.setSportType(SportType.BASKETBALL);
+            nonLeagueGame.setGameStatus(GameStatus.SCHEDULED);
+            nonLeagueGame.setStartDate(Instant.parse("2026-06-01T18:00:00Z"));
+            // leagueId is null
+            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(nonLeagueGame));
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal()))
+                    .isInstanceOf(InvalidScheduleInputException.class);
+
+            verify(gameResultRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void cerbosDenial_propagatesAccessDeniedWithoutWrite() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(AccessDeniedException.class);
+
+            verify(gameResultRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void alreadyConfirmed_throwsGameResultAlreadyConfirmedException() {
+            stubLeagueGame();
+            GameResult confirmed = new GameResult();
+            confirmed.setId(GAME_ID);
+            confirmed.setReportedById(OTHER_USER_ID);
+            confirmed.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            confirmed.setConfirmedAt(Instant.parse("2026-06-02T10:00:00Z"));
+            confirmed.setConfirmedById(OTHER_USER_ID);
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(confirmed));
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal()))
+                    .isInstanceOf(GameResultAlreadyConfirmedException.class);
+
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void noWinnerDerivable_throwsScoreNotEnteredException() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(ScoreNotEnteredException.class);
+
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void reReportClearsConfirmedFields() {
+            stubLeagueGame();
+            GameResult existing = new GameResult();
+            existing.setId(GAME_ID);
+            existing.setReportedById(OTHER_USER_ID);
+            existing.setReportedAt(Instant.parse("2026-06-01T19:00:00Z"));
+            // Not confirmed yet
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(existing));
+            when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.of(TEAM_INSTANCE_1_ID));
+
+            GameResult result = service.report(GAME_ID, principal());
+
+            assertThat(result.getReportedById()).isEqualTo(USER_ID);
+            assertThat(result.getConfirmedById()).isNull();
+            assertThat(result.getConfirmedAt()).isNull();
+            verify(gameResultRepository).save(existing);
+        }
+    }
+
+    @Nested
+    class ReportWithScore {
+
+        private List<ReportWithScoreInput.TeamScore> twoValidTeamScores() {
+            return List.of(
+                    new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_1_ID, 80),
+                    new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_2_ID, 75));
+        }
+
+        @Test
+        void sportMismatch_throwsScoreValidationExceptionWithSportMismatchCode() {
+            Game game = leagueGame(); // BASKETBALL
+            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game));
+            // FOOTBALL input vs BASKETBALL game
+            ReportWithScoreInput scores = new ReportWithScoreInput.Football(twoValidTeamScores());
+
+            assertThatThrownBy(() -> service.reportWithScore(GAME_ID, scores, principal()))
+                    .isInstanceOf(ScoreValidationException.class)
+                    .satisfies(ex -> assertThat(((ScoreValidationException) ex).getCode())
+                            .isEqualTo(ScoreErrorCode.SPORT_MISMATCH));
+
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void wrongTeamCount_oneEntry_throwsScoreValidationExceptionWithWrongTeamCountCode() {
+            stubLeagueGame();
+            ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(
+                    List.of(new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_1_ID, 80)));
+
+            assertThatThrownBy(() -> service.reportWithScore(GAME_ID, scores, principal()))
+                    .isInstanceOf(ScoreValidationException.class)
+                    .satisfies(ex -> assertThat(((ScoreValidationException) ex).getCode())
+                            .isEqualTo(ScoreErrorCode.WRONG_TEAM_COUNT));
+
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void wrongTeamCount_threeEntries_throwsScoreValidationExceptionWithWrongTeamCountCode() {
+            stubLeagueGame();
+            ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(List.of(
+                    new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_1_ID, 80),
+                    new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_2_ID, 75),
+                    new ReportWithScoreInput.TeamScore(999L, 60)));
+
+            assertThatThrownBy(() -> service.reportWithScore(GAME_ID, scores, principal()))
+                    .isInstanceOf(ScoreValidationException.class)
+                    .satisfies(ex -> assertThat(((ScoreValidationException) ex).getCode())
+                            .isEqualTo(ScoreErrorCode.WRONG_TEAM_COUNT));
+        }
+
+        @Test
+        void negativeScore_throwsTeamScoreExceptionWithNegativeScoreCode() {
+            stubLeagueGame();
+            ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(List.of(
+                    new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_1_ID, -1),
+                    new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_2_ID, 75)));
+
+            assertThatThrownBy(() -> service.reportWithScore(GAME_ID, scores, principal()))
+                    .isInstanceOf(TeamScoreException.class)
+                    .satisfies(ex -> {
+                        TeamScoreException tse = (TeamScoreException) ex;
+                        assertThat(tse.getCode()).isEqualTo(ScoreErrorCode.NEGATIVE_SCORE);
+                        assertThat(tse.getTeamInstanceId()).isEqualTo(TEAM_INSTANCE_1_ID);
+                    });
+        }
+
+        @Test
+        void duplicateTeam_throwsTeamScoreExceptionWithDuplicateTeamCode() {
+            stubLeagueGame();
+            ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(List.of(
+                    new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_1_ID, 80),
+                    new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_1_ID, 75)));
+
+            assertThatThrownBy(() -> service.reportWithScore(GAME_ID, scores, principal()))
+                    .isInstanceOf(TeamScoreException.class)
+                    .satisfies(ex ->
+                            assertThat(((TeamScoreException) ex).getCode()).isEqualTo(ScoreErrorCode.DUPLICATE_TEAM));
+        }
+
+        @Test
+        void teamNotOnGame_throwsTeamScoreExceptionWithTeamNotOnGameCode() {
+            stubLeagueGame();
+            Long unknownTeamInstanceId = 999L;
+            ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(List.of(
+                    new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_1_ID, 80),
+                    new ReportWithScoreInput.TeamScore(unknownTeamInstanceId, 75)));
+
+            assertThatThrownBy(() -> service.reportWithScore(GAME_ID, scores, principal()))
+                    .isInstanceOf(TeamScoreException.class)
+                    .satisfies(ex -> {
+                        TeamScoreException tse = (TeamScoreException) ex;
+                        assertThat(tse.getCode()).isEqualTo(ScoreErrorCode.TEAM_NOT_ON_GAME);
+                        assertThat(tse.getTeamInstanceId()).isEqualTo(unknownTeamInstanceId);
+                    });
+        }
+
+        @Test
+        void happyPath_updatesMetadataForEachTeamAndPerformsReport() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.of(TEAM_INSTANCE_1_ID));
+
+            ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(twoValidTeamScores());
+
+            GameResult result = service.reportWithScore(GAME_ID, scores, principal());
+
+            verify(participantMetadataService).updateTeamAggregateScore(TEAM_INSTANCE_1_ID, SportType.BASKETBALL, 80);
+            verify(participantMetadataService).updateTeamAggregateScore(TEAM_INSTANCE_2_ID, SportType.BASKETBALL, 75);
+
+            assertThat(result.getReportedById()).isEqualTo(USER_ID);
+            assertThat(result.getReportedAt()).isNotNull();
+            verify(eventPublisher).publishEvent(any(GameResultReportedEvent.class));
+        }
+    }
+
+    @Nested
+    class Confirm {
+
+        @Test
+        void happyPath_savesConfirmedByAndPublishesEvent() {
+            stubLeagueGame();
+            GameResult reported = new GameResult();
+            reported.setId(GAME_ID);
+            reported.setReportedById(OTHER_USER_ID);
+            reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
+
+            // Principal is not the reporter, and not an admin
+            PlaygroundPrincipal confirmer = principalWithId(USER_ID);
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+
+            GameResult result = service.confirm(GAME_ID, confirmer);
+
+            assertThat(result.getConfirmedById()).isEqualTo(USER_ID);
+            assertThat(result.getConfirmedAt()).isNotNull();
+
+            ArgumentCaptor<GameResultConfirmedEvent> captor = ArgumentCaptor.forClass(GameResultConfirmedEvent.class);
+            verify(eventPublisher).publishEvent(captor.capture());
+            assertThat(captor.getValue().gameId()).isEqualTo(GAME_ID);
+            assertThat(captor.getValue().leagueId()).isEqualTo(LEAGUE_ID);
+            assertThat(captor.getValue().confirmedById()).isEqualTo(USER_ID);
+        }
+
+        @Test
+        void noReportYet_throwsGameResultNotReportedException() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
+                    .isInstanceOf(GameResultNotReportedException.class);
+
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void alreadyConfirmed_throwsGameResultAlreadyConfirmedException() {
+            stubLeagueGame();
+            GameResult confirmed = new GameResult();
+            confirmed.setId(GAME_ID);
+            confirmed.setReportedById(OTHER_USER_ID);
+            confirmed.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            confirmed.setConfirmedById(OTHER_USER_ID);
+            confirmed.setConfirmedAt(Instant.parse("2026-06-02T10:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(confirmed));
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
+                    .isInstanceOf(GameResultAlreadyConfirmedException.class);
+
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void selfConfirmBlocked_throwsSelfConfirmBlockedException() {
+            stubLeagueGame();
+            GameResult reported = new GameResult();
+            reported.setId(GAME_ID);
+            reported.setReportedById(USER_ID); // same as confirmer
+            reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
+
+            PlaygroundPrincipal selfConfirmer = principal(); // USER_ID
+            // Not an org admin, no admin league role
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, selfConfirmer))
+                    .isInstanceOf(SelfConfirmBlockedException.class);
+
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void adminOverrideAllowsSelfConfirm_viaOrgAdmin() {
+            stubLeagueGame();
+            GameResult reported = new GameResult();
+            reported.setId(GAME_ID);
+            reported.setReportedById(USER_ID);
+            reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
+
+            PlaygroundPrincipal admin = principal(); // USER_ID, same as reporter
+            // Is an org admin for the league's organization
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of(ORG_ID));
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+
+            GameResult result = service.confirm(GAME_ID, admin);
+
+            assertThat(result.getConfirmedById()).isEqualTo(USER_ID);
+            verify(gameResultRepository).save(any());
+        }
+
+        @Test
+        void adminOverrideAllowsSelfConfirm_viaLeagueAdminRole() {
+            stubLeagueGame();
+            GameResult reported = new GameResult();
+            reported.setId(GAME_ID);
+            reported.setReportedById(USER_ID);
+            reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
+
+            PlaygroundPrincipal admin = principal(); // USER_ID, same as reporter
+            // Has ADMIN league role for this league
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.ADMIN));
+
+            GameResult result = service.confirm(GAME_ID, admin);
+
+            assertThat(result.getConfirmedById()).isEqualTo(USER_ID);
+            verify(gameResultRepository).save(any());
+        }
+
+        @Test
+        void usesPessimisticLock_callsFindWithLockByIdNotFindById() {
+            stubLeagueGame();
+            GameResult reported = new GameResult();
+            reported.setId(GAME_ID);
+            reported.setReportedById(OTHER_USER_ID);
+            reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
+
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+
+            service.confirm(GAME_ID, principal());
+
+            verify(gameResultRepository).findWithLockById(GAME_ID);
+            verify(gameResultRepository, never()).findById(GAME_ID);
+        }
+    }
+
+    @Nested
+    class Dispute {
+
+        @Test
+        void happyPath_deletesRowAndPublishesEvent() {
+            stubLeagueGame();
+            GameResult reported = new GameResult();
+            reported.setId(GAME_ID);
+            reported.setReportedById(OTHER_USER_ID);
+            reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
+
+            service.dispute(GAME_ID, "bad call", principal());
+
+            verify(gameResultRepository).delete(reported);
+
+            ArgumentCaptor<GameResultDisputedEvent> captor = ArgumentCaptor.forClass(GameResultDisputedEvent.class);
+            verify(eventPublisher).publishEvent(captor.capture());
+            GameResultDisputedEvent event = captor.getValue();
+            assertThat(event.gameId()).isEqualTo(GAME_ID);
+            assertThat(event.leagueId()).isEqualTo(LEAGUE_ID);
+            assertThat(event.disputedById()).isEqualTo(USER_ID);
+            assertThat(event.note()).isEqualTo("bad call");
+        }
+
+        @Test
+        void cerbosCalledBeforeRateLimiter_inOrder() {
+            stubLeagueGame();
+            GameResult reported = new GameResult();
+            reported.setId(GAME_ID);
+            reported.setReportedById(OTHER_USER_ID);
+            reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
+
+            service.dispute(GAME_ID, null, principal());
+
+            InOrder order = inOrder(permissionContext, rateLimiter);
+            order.verify(permissionContext).assertAllowed(any(), any(), any());
+            order.verify(rateLimiter).tryConsumeOrThrow(any(), eq(1));
+        }
+
+        @Test
+        void noReportYet_throwsGameResultNotReportedException() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))
+                    .isInstanceOf(GameResultNotReportedException.class);
+
+            verify(gameResultRepository, never()).delete(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void rateLimited_propagatesRateLimitExceptionWithoutDelete() {
+            stubLeagueGame();
+            doThrow(new RateLimitException("rate limit exceeded", 3_600_000_000_000L))
+                    .when(rateLimiter)
+                    .tryConsumeOrThrow(any(), eq(1));
+
+            assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))
+                    .isInstanceOf(RateLimitException.class);
+
+            verify(gameResultRepository, never()).delete(any());
+            verify(eventPublisher, never()).publishEvent(any());
+            // Cerbos was called before rate limiter
+            InOrder order = inOrder(permissionContext, rateLimiter);
+            order.verify(permissionContext).assertAllowed(any(), any(), any());
+            order.verify(rateLimiter).tryConsumeOrThrow(any(), eq(1));
+        }
+
+        @Test
+        void cerbosDenial_noRateLimitConsumedAndNoDelete() {
+            stubLeagueGame();
+            doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            InOrder order = inOrder(permissionContext, rateLimiter);
+            order.verify(permissionContext).assertAllowed(any(), any(), any());
+            // Rate limiter must never be called after Cerbos denial
+            verify(rateLimiter, never()).tryConsumeOrThrow(any(), eq(1));
+            verify(gameResultRepository, never()).delete(any());
+        }
+    }
+}

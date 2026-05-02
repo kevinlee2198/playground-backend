@@ -99,7 +99,7 @@ tasks.named<Jar>("jar") {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
-	maxHeapSize = "1g"
+	maxHeapSize = "2g"
 }
 
 spotless {

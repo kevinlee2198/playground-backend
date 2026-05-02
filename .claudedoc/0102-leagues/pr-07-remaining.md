@@ -1,12 +1,12 @@
 # PR 7 — Remaining Work
 
-**Branch:** `0102-leagues/pr-07-schedule-results` (19 commits ahead of `main`, 1434 tests green)
+**Branch:** `0102-leagues/pr-07-schedule-results` (20 commits ahead of `main`)
 **Issue:** [#105](https://github.com/kevinlee2198/playground-backend/issues/105)
-**Last commit:** `2bf7782` (H3b — `reportGameResultWithScore` atomic mutation)
+**Last commit:** `1e4e774` (review feedback — blockers + type design + simplifications)
 
-Resume by reading `.claudedoc/0102-leagues/pr-07-progress.md` for the full sub-commit sequence, then pick up at step **I** below.
+Resume by reading `.claudedoc/0102-leagues/pr-07-progress.md` for the full sub-commit sequence, then pick up where step **I** left off below.
 
-**Test-count note:** total dropped from 1438 → 1434 in H1 because four OWNER/EDITOR-semantic tests on the old `Game.viewerGameRole` resolver were removed (their contract no longer exists). Replacement league-aware coverage lands in step I.
+**Test-count note:** baseline was 1434. Step I has produced 8 new test files (uncommitted as of pause), totalling **~165 new tests** (all green individually — full-suite run not yet executed). New pending production fix: `ResultUnionTypeResolverConfiguration.java` gained two missing union registrations (`CreateScheduledGamesBatchResult`, `ReportGameResultWithScoreResult`) — would have caused runtime `UnresolvedTypeException` for `createScheduledGames` and `reportGameResultWithScore`.
 
 ---
 
@@ -36,19 +36,32 @@ Resume by reading `.claudedoc/0102-leagues/pr-07-progress.md` for the full sub-c
 
 ---
 
-## Remaining (steps I → J)
+## Remaining (finishing step I → J)
 
-### I — Tests batch (single big commit, mirror PR 6 Batch E) — **next up**
+### I — Tests batch — **partially done, uncommitted**
 
-- **Unit:** `GameResultServiceImplTest`, `LeagueScheduleServiceImplTest`, `StandingsServiceImplTest`, `GameOutcomeServiceImplTest` (per-sport winner derivation), `GameResultSchemaContributorTest`
-- **GraphQL controller:** `LeagueScheduleControllerGraphQlTest`, `GameResultControllerGraphQlTest` — every union branch including self-confirm and admin override
-- **Integration** (extend PR 6's `LeagueCompetitionIntegrationTest`):
+**Done (uncommitted, 8 files):**
+- ✅ `GameResultServiceImplTest` — 26 tests across `Report`, `ReportWithScore`, `Confirm`, `Dispute`. Includes B4 pessimistic-lock regression and R5 dispute reorder regression (`InOrder` verification).
+- ✅ `LeagueScheduleServiceImplTest` — 33 tests across the six methods. Includes B1 forfeit-upsert regression (`isSameAs(existingResult)`), FSM rejections for FORFEITED/CANCELLED/FINALIZED, sealed `Item` Success/Failure split.
+- ✅ `StandingsServiceImplTest` — 9 tests covering forfeit + confirmed-score paths, mixed sources, sort tie-break (winPct desc → teamId asc), defensive skips.
+- ✅ `GameOutcomeServiceImplTest` — 16 tests, all 8 sports (incl. SOFTBALL/SWIM degrade-to-empty), tied-scores → empty, single-TI → empty.
+- ✅ `GameResultSchemaContributorTest` — 24 tests as a plain unit test (skipped `@GraphQlTest` complexity). Includes T6 regression (CONFIRMED_WIN unconditional post-confirm), S3 regression (sportAllowsDraws=false for all 8 sports), viewerGameRole 4-role resolution.
+- ✅ `LeagueScheduleControllerGraphQlTest` — 26 tests, every union branch including the new `InvalidScheduleInputError` and `TeamInstanceNotFoundError` reachability for `forfeitGame`.
+- ✅ `GameResultControllerGraphQlTest` — 24 tests, every union branch including T8 regression (`gameId` on `ScoreValidationError` and `TeamScoreError`).
+- ✅ `GameResultRepositoryTest` extension — 7 new tests in `@Nested class FindStandingsRawRows` covering forfeit-only, confirmed, unconfirmed-excluded, no-result-row-excluded, mixed.
+
+**Side fix uncovered during step I (uncommitted):**
+- `ResultUnionTypeResolverConfiguration.java` — registered `CreateScheduledGamesBatchResult` and `ReportGameResultWithScoreResult` (would have caused runtime `UnresolvedTypeException`).
+
+**Still pending for step I:**
+- **Full-suite test run** — `./gradlew test` to confirm the 165 new tests + the existing 1434 + the merged ResultUnionTypeResolver fix all play together (sub-agents only ran their own classes individually).
+- **Integration test extensions** in `LeagueCompetitionIntegrationTest` (or a new `LeagueGameResultIntegrationTest` if the existing file gets too long):
   - Forfeit bypasses `GameOutcomeService` — `forfeitGame` writes FORFEITED + GameResult; standings reflect winner without scores
   - Dispute hard-deletes — re-report works after dispute
   - Self-confirm blocked for non-admin captain; admin override succeeds
   - End-to-end Rick journey: schedule → enter score via `updateTeamMetadata` → report → confirm → standings reflect correctly
   - **Race regression test for `966a6dc`**: concurrent `report` and `confirm` on the same gameId — one wins, the other throws `GameResultAlreadyConfirmedException` (not silent wipe)
-- **Repository:** `GameResultRepository.findStandingsRawRows` correctness with mixed FORFEITED/confirmed/unconfirmed games
+- **Commit step I as one big commit** mirroring PR 6 `43fefd8` style, after integration tests land and the suite is green.
 
 ### J — Cleanup + finalize
 
