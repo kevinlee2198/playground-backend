@@ -35,6 +35,7 @@ Resume by reading **`.claudedoc/0102-leagues/pr-07-h4-plan.md`** (rev 4) for the
 | H3b | `2bf7782` | `reportGameResultWithScore` atomic mutation — sealed `ReportWithScoreInput` + `@oneOf SportScoreInput`, writes per-sport `*TeamMetadata` then calls `GameResultService.report`; new `ScoreValidationError` / `TeamScoreError` + `ScoreErrorCode` |
 | I (partial) | `8f382a9` | Step I unit + GraphQL controller tests (~165 tests across 8 new files) + ResultUnionTypeResolver missing-registration fix + test JVM heap bump 1g→2g |
 | H4 1/5 | `7b9e613` | `League.gameDefaults` storage layer — sealed `LeagueGameDefaults` (6 variants) + `@JdbcTypeCode(SqlTypes.JSON)` JSONB column + `Season.gameDefaultsOverride` future hook + module-boundary exposures (`core::dto.sport`, `core::domain.sport`) + JSONB round-trip smoke test (5 cases incl. forward-compat). Decision gate: Jackson record polymorphism over a sealed interface stored as JSONB works in this codebase. |
+| H4 2/5 | _this commit_ | `CreateLeagueRequest.gameDefaults` field + four exception classes (`LeagueGameDefaultsRequired/NotSupported/SportMismatchException`, `LeagueSportNotSchedulableException`, each carrying typed context for the error responses). Converter + 4 `LeagueServiceImplTest` callers pass `null` (real wiring lands 3/5). **Resolver finding:** no `ResultUnionTypeResolverConfiguration` change needed — `CreateLeagueResult` and `CreateScheduledGameResult` are already registered, and the resolver is union-keyed (dispatches by error simple-name → type), so the new errors resolve automatically once 3/5 adds them to the schema unions. All inert; suite green. |
 
 ---
 
@@ -48,9 +49,9 @@ Resume by reading **`.claudedoc/0102-leagues/pr-07-h4-plan.md`** (rev 4) for the
 
 **Done:**
 - ✅ **H4 1/5** (`7b9e613`) — storage layer: sealed `LeagueGameDefaults`, JPA fields on `League`/`Season`, V1 column edits, module boundaries, smoke test (5/5 green).
+- ✅ **H4 2/5** — `CreateLeagueRequest.gameDefaults` + four exception classes (no throw sites yet); converter + 4 test callers pass `null`. Resolver needed no edits (both unions already registered; union-keyed dispatch). Suite green.
 
 **Pending:**
-- **H4 2/5** — `CreateLeagueRequest` gains `gameDefaults`; new exception classes (`LeagueGameDefaultsRequiredException`, `LeagueGameDefaultsNotSupportedException`, `LeagueGameDefaultsSportMismatchException`, `LeagueSportNotSchedulableException`); `ResultUnionTypeResolverConfiguration` registrations for the new errors. All inert until 3/5 ships the schema. Suite stays green.
 - **H4 3/5** — biggest commit. New schema file `src/main/resources/graphql/league/game-defaults.graphqls` (extends `League` and `CreateLeagueInput` with `gameDefaults`, reuses existing `GameMetadata`/`GameMetadataInput` — see plan §5). Per-sport league-side input DTOs + converter. `GameMetadataResponseFactory` in `core.controller.dto` (~50 LOC, 6 factory methods returning `Object` so league never imports per-sport DTOs). `LeagueController.gameDefaults` resolver. `LeagueServiceImpl.createLeague` validates required/not-supported/mismatched. `LeagueScheduleServiceImpl.createScheduledGame` reads gameDefaults via inline `toGameMetadataRequest` switch and throws `LeagueSportNotSchedulableException` for null. `defaultGameDefaultsGqlFor(SportType)` test helper. ALL existing `createLeague(input:` test callers updated via the helper IN THE SAME COMMIT (suite stays green). After 3/5, the previously-failing `LeagueGameResultIntegrationTest` passes.
 - **H4 4/5** — new service unit tests for the validation paths + GraphQL controller tests for the new union variants.
 - **H4 5/5** — final full-suite verification.

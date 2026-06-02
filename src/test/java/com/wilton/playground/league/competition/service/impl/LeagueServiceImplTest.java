@@ -121,6 +121,7 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
+                    null,
                     null);
 
             League result = service.createLeague(request, principal());
@@ -147,6 +148,7 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
+                    null,
                     null);
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
@@ -159,7 +161,15 @@ class LeagueServiceImplTest {
         @Test
         void invalidTimezone_throwsInvalidTimezone() {
             CreateLeagueRequest request = new CreateLeagueRequest(
-                    ORG_ID, "My League", SportType.BASKETBALL, null, null, LeagueVisibility.PUBLIC, "Not/A/Zone", null);
+                    ORG_ID,
+                    "My League",
+                    SportType.BASKETBALL,
+                    null,
+                    null,
+                    LeagueVisibility.PUBLIC,
+                    "Not/A/Zone",
+                    null,
+                    null);
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(InvalidTimezoneException.class);
@@ -185,6 +195,7 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
+                    null,
                     null);
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
