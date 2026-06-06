@@ -11,6 +11,7 @@ import com.wilton.playground.league.competition.controller.dto.GameResultGraphQL
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultWithScoreInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.error.GameNotReportableError;
 import com.wilton.playground.league.competition.controller.dto.error.GameResultAlreadyConfirmedError;
 import com.wilton.playground.league.competition.controller.dto.error.GameResultNotReportedError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
@@ -21,6 +22,7 @@ import com.wilton.playground.league.competition.controller.dto.error.TeamScoreEr
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
@@ -59,6 +61,8 @@ public class GameResultController {
             return new ReportGameResultResponseGraphQLDto(toResultDto(result));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (GameNotReportableException e) {
+            return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
         } catch (ScoreNotEnteredException e) {
             return new ScoreNotEnteredError(e.getMessage(), input.gameId());
         } catch (GameResultAlreadyConfirmedException e) {
@@ -79,6 +83,8 @@ public class GameResultController {
             return new ReportGameResultResponseGraphQLDto(toResultDto(result));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (GameNotReportableException e) {
+            return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
         } catch (ScoreValidationException e) {
             return new ScoreValidationError(e.getMessage(), e.getCode(), input.gameId());
         } catch (TeamScoreException e) {
@@ -101,6 +107,8 @@ public class GameResultController {
             return new ConfirmGameResultResponseGraphQLDto(toResultDto(result));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (GameNotReportableException e) {
+            return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
         } catch (GameResultNotReportedException e) {
             return new GameResultNotReportedError(e.getMessage(), input.gameId());
         } catch (GameResultAlreadyConfirmedException e) {

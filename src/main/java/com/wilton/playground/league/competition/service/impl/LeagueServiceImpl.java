@@ -318,7 +318,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
      */
     private static void validateGameDefaults(SportType sport, LeagueGameDefaults defaults) {
         if (defaults == null) {
-            throw new LeagueGameDefaultsRequiredException(sport, LeagueGameDefaults.SCHEDULABLE_SPORTS);
+            throw new LeagueGameDefaultsRequiredException(sport, LeagueGameDefaults.SUPPORTED_SPORTS);
         }
         if (defaults.sport() != sport) {
             throw new LeagueGameDefaultsSportMismatchException(sport, defaults.sport());

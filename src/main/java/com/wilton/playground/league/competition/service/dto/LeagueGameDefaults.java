@@ -47,11 +47,12 @@ import java.util.Set;
 public sealed interface LeagueGameDefaults {
 
     /**
-     * Sports that have a {@code *GameMetadata} variant and therefore require gameDefaults at
-     * league-create time and can be scheduled via the league API. Single source of truth: matches
-     * the six record variants below.
+     * Sports that can back a league: each has a {@code *GameMetadata} variant and a
+     * {@code GameMetadataInput} branch to supply it. Every league must provide gameDefaults at
+     * create time, so only these six sports are creatable as leagues. Single source of truth —
+     * matches the six record variants below.
      */
-    Set<SportType> SCHEDULABLE_SPORTS = Collections.unmodifiableSet(EnumSet.of(
+    Set<SportType> SUPPORTED_SPORTS = Collections.unmodifiableSet(EnumSet.of(
             SportType.BASKETBALL,
             SportType.FOOTBALL,
             SportType.BASEBALL,

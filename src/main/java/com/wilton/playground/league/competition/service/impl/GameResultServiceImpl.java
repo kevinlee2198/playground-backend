@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
@@ -21,8 +22,10 @@ import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.ScoreErrorCode;
@@ -44,6 +47,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -93,6 +97,7 @@ public class GameResultServiceImpl implements GameResultService {
     @Transactional
     public GameResult report(Long gameId, PlaygroundPrincipal principal) {
         Game game = requireLeagueGame(gameId);
+        requireReportableStatus(game);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
         return doReport(game, league, teamInstances, principal);
@@ -102,6 +107,7 @@ public class GameResultServiceImpl implements GameResultService {
     @Transactional
     public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
         Game game = requireLeagueGame(gameId);
+        requireReportableStatus(game);
         if (scores.sport() != game.getSportType()) {
             throw new ScoreValidationException(
                     ScoreErrorCode.SPORT_MISMATCH,
@@ -154,8 +160,11 @@ public class GameResultServiceImpl implements GameResultService {
     private GameResult doReport(
             Game game, League league, List<TeamInstance> teamInstances, PlaygroundPrincipal principal) {
         Long gameId = game.getId();
-        permissionContext.assertAllowed(
-                principal, gameResultResource(gameId, league, teamInstances), PlaygroundResourceAction.REPORT);
+        assertGameResultAllowed(
+                principal,
+                gameResultResource(gameId, league, teamInstances),
+                league.getId(),
+                PlaygroundResourceAction.REPORT);
 
         // Pessimistic write lock: serialises against a concurrent confirm() on the same row so a
         // re-report cannot wipe an already-committed confirmation by overwriting confirmedAt to null.
@@ -189,10 +198,14 @@ public class GameResultServiceImpl implements GameResultService {
     @Transactional
     public GameResult confirm(Long gameId, PlaygroundPrincipal principal) {
         Game game = requireLeagueGame(gameId);
+        requireReportableStatus(game);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
-        permissionContext.assertAllowed(
-                principal, gameResultResource(gameId, league, teamInstances), PlaygroundResourceAction.CONFIRM);
+        assertGameResultAllowed(
+                principal,
+                gameResultResource(gameId, league, teamInstances),
+                league.getId(),
+                PlaygroundResourceAction.CONFIRM);
 
         // Pessimistic write lock: serialises against a concurrent dispute() (which deletes the row)
         // and a concurrent re-report — confirm reads, mutates, and writes a single row, and we want
@@ -224,8 +237,11 @@ public class GameResultServiceImpl implements GameResultService {
         Game game = requireLeagueGame(gameId);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
-        permissionContext.assertAllowed(
-                principal, gameResultResource(gameId, league, teamInstances), PlaygroundResourceAction.DISPUTE);
+        assertGameResultAllowed(
+                principal,
+                gameResultResource(gameId, league, teamInstances),
+                league.getId(),
+                PlaygroundResourceAction.DISPUTE);
 
         // Authorize first, then consume the per-(game, user) bucket — a non-member's misclicks
         // shouldn't burn their own dispute quota for that game.
@@ -250,6 +266,32 @@ public class GameResultServiceImpl implements GameResultService {
 
     private League requireLeague(Long leagueId) {
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
+    }
+
+    private static void requireReportableStatus(Game game) {
+        // CANCELLED is terminal — a cancelled game cannot accept report/confirm actions. FORFEITED
+        // is intentionally not listed: it already self-rejects via the confirmed-result guard.
+        if (game.getGameStatus() == GameStatus.CANCELLED) {
+            throw new GameNotReportableException(game.getId(), game.getGameStatus());
+        }
+    }
+
+    /**
+     * Runs the Cerbos check and translates a denial into a typed {@link
+     * InsufficientLeagueRoleException} (carrying the leagueId) so the controller maps it to the
+     * {@code InsufficientLeagueRoleError} union member, instead of a raw {@code AccessDeniedException}
+     * escaping as a top-level FORBIDDEN error outside the result union.
+     */
+    private void assertGameResultAllowed(
+            PlaygroundPrincipal principal,
+            PermissionResource resource,
+            Long leagueId,
+            PlaygroundResourceAction action) {
+        try {
+            permissionContext.assertAllowed(principal, resource, action);
+        } catch (AccessDeniedException e) {
+            throw new InsufficientLeagueRoleException(leagueId, "LEAGUE_CAPTAIN_OR_ADMIN");
+        }
     }
 
     private boolean isLeagueAdmin(PlaygroundPrincipal principal, League league) {

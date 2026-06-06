@@ -125,6 +125,10 @@ public class GameResultSchemaContributor {
                 out.put(game, GameOutcome.FORFEITED);
                 continue;
             }
+            if (game.getGameStatus() == GameStatus.CANCELLED) {
+                out.put(game, GameOutcome.CANCELLED);
+                continue;
+            }
             GameResult result = resultsById.get(game.getId());
             if (result == null) {
                 Optional<Long> winner = winnersByGameId.getOrDefault(game.getId(), Optional.empty());
@@ -153,38 +157,18 @@ public class GameResultSchemaContributor {
             return out;
         }
 
-        Set<Long> leagueIds = new HashSet<>();
-        Set<Long> leagueGameIds = new HashSet<>();
-        for (GameGraphQLDto game : games) {
-            if (game.getLeagueId() != null) {
-                leagueIds.add(game.getLeagueId());
-                leagueGameIds.add(game.getId());
-            }
-        }
-
-        if (leagueGameIds.isEmpty()) {
+        LeagueGameContext ctx = loadLeagueGameContext(games);
+        if (ctx.leagueGameIds().isEmpty()) {
             for (GameGraphQLDto game : games) {
                 out.put(game, GameViewerRole.SPECTATOR);
             }
             return out;
         }
-
-        Map<Long, League> leaguesById = new HashMap<>();
-        for (League league : leagueRepository.findAllById(leagueIds)) {
-            leaguesById.put(league.getId(), league);
-        }
-
-        Map<Long, List<Long>> sourceTeamIdsByGameId = new HashMap<>();
-        for (TeamInstance ti : teamInstanceRepository.findByGame_IdIn(leagueGameIds)) {
-            if (ti.getSourceTeamId() != null) {
-                sourceTeamIdsByGameId
-                        .computeIfAbsent(ti.getGame().getId(), _ -> new ArrayList<>())
-                        .add(ti.getSourceTeamId());
-            }
-        }
+        Map<Long, League> leaguesById = ctx.leaguesById();
+        Map<Long, List<Long>> sourceTeamIdsByGameId = ctx.sourceTeamIdsByGameId();
 
         Set<Long> participantGameIds =
-                teamInstanceRepository.findGameIdsWhereUserIsRosterMember(leagueGameIds, principal.id());
+                teamInstanceRepository.findGameIdsWhereUserIsRosterMember(ctx.leagueGameIds(), principal.id());
 
         Set<Long> orgAdminIds = principal.getAttribute(
                 LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS,
@@ -252,28 +236,9 @@ public class GameResultSchemaContributor {
             return out;
         }
 
-        Set<Long> leagueIds = new HashSet<>();
-        Set<Long> gameIdsForLeagueGames = new HashSet<>();
-        for (GameGraphQLDto game : games) {
-            if (game.getLeagueId() != null) {
-                leagueIds.add(game.getLeagueId());
-                gameIdsForLeagueGames.add(game.getId());
-            }
-        }
-
-        Map<Long, League> leaguesById = new HashMap<>();
-        for (League league : leagueRepository.findAllById(leagueIds)) {
-            leaguesById.put(league.getId(), league);
-        }
-
-        Map<Long, List<Long>> sourceTeamIdsByGameId = new HashMap<>();
-        for (TeamInstance ti : teamInstanceRepository.findByGame_IdIn(gameIdsForLeagueGames)) {
-            if (ti.getSourceTeamId() != null) {
-                sourceTeamIdsByGameId
-                        .computeIfAbsent(ti.getGame().getId(), _ -> new ArrayList<>())
-                        .add(ti.getSourceTeamId());
-            }
-        }
+        LeagueGameContext ctx = loadLeagueGameContext(games);
+        Map<Long, League> leaguesById = ctx.leaguesById();
+        Map<Long, List<Long>> sourceTeamIdsByGameId = ctx.sourceTeamIdsByGameId();
 
         for (GameGraphQLDto game : games) {
             if (game.getLeagueId() == null) {
@@ -326,6 +291,41 @@ public class GameResultSchemaContributor {
             out.put(source, byId.get(source.forfeitWinnerTeamInstanceId()));
         }
         return out;
+    }
+
+    /** Bulk-loaded league context shared by {@code viewerGameRole} and {@code checkAction}. */
+    private record LeagueGameContext(
+            Set<Long> leagueGameIds, Map<Long, League> leaguesById, Map<Long, List<Long>> sourceTeamIdsByGameId) {}
+
+    /**
+     * Two queries: load the Leagues referenced by the batch's league-scoped games, and the
+     * source-team ids per game (via TeamInstance.sourceTeamId, for the captain-derived role).
+     */
+    private LeagueGameContext loadLeagueGameContext(List<GameGraphQLDto> games) {
+        Set<Long> leagueIds = new HashSet<>();
+        Set<Long> leagueGameIds = new HashSet<>();
+        for (GameGraphQLDto game : games) {
+            if (game.getLeagueId() != null) {
+                leagueIds.add(game.getLeagueId());
+                leagueGameIds.add(game.getId());
+            }
+        }
+
+        Map<Long, League> leaguesById = new HashMap<>();
+        for (League league : leagueRepository.findAllById(leagueIds)) {
+            leaguesById.put(league.getId(), league);
+        }
+
+        Map<Long, List<Long>> sourceTeamIdsByGameId = new HashMap<>();
+        for (TeamInstance ti : teamInstanceRepository.findByGame_IdIn(leagueGameIds)) {
+            if (ti.getSourceTeamId() != null) {
+                sourceTeamIdsByGameId
+                        .computeIfAbsent(ti.getGame().getId(), _ -> new ArrayList<>())
+                        .add(ti.getSourceTeamId());
+            }
+        }
+
+        return new LeagueGameContext(leagueGameIds, leaguesById, sourceTeamIdsByGameId);
     }
 
     private PermissionResource gameResultResource(Long gameId, League league, List<Long> sourceTeamIds) {

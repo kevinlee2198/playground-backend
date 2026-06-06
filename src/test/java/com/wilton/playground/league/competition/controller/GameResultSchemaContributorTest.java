@@ -173,6 +173,17 @@ class GameResultSchemaContributorTest {
         }
 
         @Test
+        void cancelled_returnsCANCELLED() {
+            GameGraphQLDto game = game(GAME_ID, GameStatus.CANCELLED, LEAGUE_ID);
+            when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
+            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
+
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game));
+
+            assertThat(result).containsEntry(game, GameOutcome.CANCELLED);
+        }
+
+        @Test
         void noResult_noScores_returnsNOT_REPORTED() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());

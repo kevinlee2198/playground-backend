@@ -46,6 +46,7 @@ import com.wilton.playground.league.competition.service.dto.CreateScheduledGames
 import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.BatchCapExceededException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
@@ -296,7 +297,9 @@ class LeagueScheduleServiceImplTest {
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
 
             assertThatThrownBy(() -> service.createScheduledGame(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InsufficientLeagueRoleException.class)
+                    .satisfies(thrown -> assertThat(((InsufficientLeagueRoleException) thrown).getLeagueId())
+                            .isEqualTo(LEAGUE_ID));
 
             verify(gameService, never()).createGame(any(), any());
         }
@@ -535,7 +538,7 @@ class LeagueScheduleServiceImplTest {
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
 
             assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_START_DATE, principal()))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
 
             verify(gameRepository, never()).save(any());
         }
@@ -853,7 +856,7 @@ class LeagueScheduleServiceImplTest {
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
 
             assertThatThrownBy(() -> service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal()))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
 
             verify(teamInstanceRepository, never()).save(any());
         }

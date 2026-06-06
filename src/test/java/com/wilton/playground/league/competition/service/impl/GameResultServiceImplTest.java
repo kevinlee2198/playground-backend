@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
@@ -31,8 +32,10 @@ import com.wilton.playground.league.competition.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.exception.ScoreErrorCode;
@@ -238,12 +241,30 @@ class GameResultServiceImplTest {
         }
 
         @Test
-        void cerbosDenial_propagatesAccessDeniedWithoutWrite() {
+        void cerbosDenial_throwsInsufficientLeagueRoleWithoutWrite() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
             doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
 
-            assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> service.report(GAME_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class)
+                    .satisfies(thrown -> assertThat(((InsufficientLeagueRoleException) thrown).getLeagueId())
+                            .isEqualTo(LEAGUE_ID));
+
+            verify(gameResultRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void cancelledGame_throwsGameNotReportableWithoutWrite() {
+            Game cancelled = leagueGame();
+            cancelled.setGameStatus(GameStatus.CANCELLED);
+            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(cancelled));
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal()))
+                    .isInstanceOf(GameNotReportableException.class)
+                    .satisfies(thrown -> assertThat(((GameNotReportableException) thrown).getGameStatus())
+                            .isEqualTo(GameStatus.CANCELLED));
 
             verify(gameResultRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
@@ -318,6 +339,20 @@ class GameResultServiceImplTest {
                     .satisfies(ex -> assertThat(((ScoreValidationException) ex).getCode())
                             .isEqualTo(ScoreErrorCode.SPORT_MISMATCH));
 
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void cancelledGame_throwsGameNotReportableBeforeAnyScoreWrite() {
+            Game cancelled = leagueGame();
+            cancelled.setGameStatus(GameStatus.CANCELLED);
+            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(cancelled));
+            ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(twoValidTeamScores());
+
+            assertThatThrownBy(() -> service.reportWithScore(GAME_ID, scores, principal()))
+                    .isInstanceOf(GameNotReportableException.class);
+
+            verifyNoInteractions(participantMetadataService);
             verify(gameResultRepository, never()).save(any());
         }
 
@@ -452,6 +487,19 @@ class GameResultServiceImplTest {
                     .isInstanceOf(GameResultNotReportedException.class);
 
             verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void cancelledGame_throwsGameNotReportableWithoutWrite() {
+            Game cancelled = leagueGame();
+            cancelled.setGameStatus(GameStatus.CANCELLED);
+            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(cancelled));
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
+                    .isInstanceOf(GameNotReportableException.class);
+
+            verify(gameResultRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
@@ -627,7 +675,7 @@ class GameResultServiceImplTest {
             doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
 
             assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
 
             InOrder order = inOrder(permissionContext, rateLimiter);
             order.verify(permissionContext).assertAllowed(any(), any(), any());

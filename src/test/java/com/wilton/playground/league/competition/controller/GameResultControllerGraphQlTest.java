@@ -9,11 +9,13 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
@@ -201,6 +203,35 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("reportGameResult.leagueId")
                 .entity(String.class)
                 .isEqualTo("100");
+    }
+
+    @Test
+    void reportGameResult_cancelledGame_returnsGameNotReportableError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new GameNotReportableException(GAME_ID, GameStatus.CANCELLED));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameNotReportableError { message gameId gameStatus }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotReportableError")
+                .path("reportGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200")
+                .path("reportGameResult.gameStatus")
+                .entity(String.class)
+                .isEqualTo("CANCELLED");
     }
 
     // =========================================================================

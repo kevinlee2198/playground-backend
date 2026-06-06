@@ -73,6 +73,8 @@ enum GameOutcome {
   CONFIRMED_WIN
   """Game.gameStatus = FORFEITED — winner carried by GameResult.forfeitWinnerTeamInstanceId."""
   FORFEITED
+  """Game.gameStatus = CANCELLED — terminal; the game cannot be reported, confirmed, or won."""
+  CANCELLED
 }
 
 extend type Mutation {
@@ -248,11 +250,22 @@ type TeamScoreError implements Error {
   teamInstanceId: ID!
 }
 
+"""
+The game's status (e.g. CANCELLED) does not allow result actions. Clients should not
+surface report/confirm affordances for a game in this state.
+"""
+type GameNotReportableError implements Error {
+  message: String!
+  gameId: ID!
+  gameStatus: GameStatus!
+}
+
 union ReportGameResultResult =
     ReportGameResultResponse
   | GameNotFoundError
   | ScoreNotEnteredError
   | GameResultAlreadyConfirmedError
+  | GameNotReportableError
   | InsufficientLeagueRoleError
 
 union ReportGameResultWithScoreResult =
@@ -262,6 +275,7 @@ union ReportGameResultWithScoreResult =
   | TeamScoreError
   | ScoreNotEnteredError
   | GameResultAlreadyConfirmedError
+  | GameNotReportableError
   | InsufficientLeagueRoleError
 
 union ConfirmGameResultResult =
@@ -270,6 +284,7 @@ union ConfirmGameResultResult =
   | GameResultNotReportedError
   | GameResultAlreadyConfirmedError
   | SelfConfirmBlockedError
+  | GameNotReportableError
   | InsufficientLeagueRoleError
 
 union DisputeGameResultResult =

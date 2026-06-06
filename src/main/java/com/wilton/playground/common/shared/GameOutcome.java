@@ -22,5 +22,7 @@ public enum GameOutcome {
     /** GameResult is confirmed with a derivable winner (or admin forfeit). */
     CONFIRMED_WIN,
     /** Game.gameStatus = FORFEITED — winner carried by GameResult.forfeitWinnerTeamInstanceId. */
-    FORFEITED
+    FORFEITED,
+    /** Game.gameStatus = CANCELLED — terminal; the game cannot be reported, confirmed, or won. */
+    CANCELLED
 }

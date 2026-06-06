@@ -47,6 +47,7 @@ import com.wilton.playground.league.competition.service.dto.CreateScheduledGames
 import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.BatchCapExceededException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
@@ -68,6 +69,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -142,8 +144,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
             throw new LeagueArchivedException(league.getId());
         }
-        permissionContext.assertAllowed(
-                principal, leagueResource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+        assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
 
         Season season = null;
         if (request.seasonId() != null) {
@@ -224,8 +225,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         League league = leagueRepository
                 .findById(game.getLeagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
-        permissionContext.assertAllowed(
-                principal, leagueResource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+        assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
 
         Instant oldStartDate = game.getStartDate();
         game.setStartDate(newStartDate);
@@ -243,8 +243,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         League league = leagueRepository
                 .findById(game.getLeagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
-        permissionContext.assertAllowed(
-                principal, leagueResource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+        assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
 
         // FSM enforces SCHEDULED → CANCELLED only; any other source state throws
         // InvalidGameStatusTransitionException.
@@ -263,8 +262,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         League league = leagueRepository
                 .findById(game.getLeagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
-        permissionContext.assertAllowed(
-                principal, leagueResource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+        assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
 
         TeamInstance winner = teamInstanceRepository
                 .findById(winnerTeamInstanceId)
@@ -318,8 +316,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
         Long leagueId = teamInstance.getGame().getLeagueId();
         League league = leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
-        permissionContext.assertAllowed(
-                principal, leagueResource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+        assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
 
         LeagueTeam sourceTeam = teamRepository
                 .findById(teamInstance.getSourceTeamId())
@@ -417,6 +414,20 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 .map(LeaguePlayer::getUserId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+    }
+
+    /**
+     * Runs the Cerbos check and translates a denial into a typed {@link
+     * InsufficientLeagueRoleException} (carrying the leagueId) so the controller maps it to the
+     * {@code InsufficientLeagueRoleError} union member, instead of a raw {@code AccessDeniedException}
+     * escaping as a top-level FORBIDDEN error outside the result union.
+     */
+    private void assertLeagueAllowed(PlaygroundPrincipal principal, League league, PlaygroundResourceAction action) {
+        try {
+            permissionContext.assertAllowed(principal, leagueResource(league.getId(), attrsFor(league)), action);
+        } catch (AccessDeniedException e) {
+            throw new InsufficientLeagueRoleException(league.getId(), "LEAGUE_ADMIN");
+        }
     }
 
     private PermissionResource leagueResource(Long id, Map<String, PermissionAttribute> attrs) {

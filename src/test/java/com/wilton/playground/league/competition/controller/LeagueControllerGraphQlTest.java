@@ -68,7 +68,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
         stubCreateRequestConverter(SportType.BASKETBALL);
         when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
                 .thenThrow(new LeagueGameDefaultsRequiredException(
-                        SportType.BASKETBALL, LeagueGameDefaults.SCHEDULABLE_SPORTS));
+                        SportType.BASKETBALL, LeagueGameDefaults.SUPPORTED_SPORTS));
 
         graphQlTester
                 .document("""
