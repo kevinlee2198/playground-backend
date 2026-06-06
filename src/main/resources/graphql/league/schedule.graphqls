@@ -1,0 +1,199 @@
+# ============================================================================
+# League scheduling — admin-driven Game lifecycle inside a League/Season.
+# Backed by `LeagueScheduleService`. The mutations here stamp `Game.leagueId`
+# (and optionally `seasonId`) on the core `Game` row, plus copy the source
+# `LeagueTeam` name + color + active roster onto the two `TeamInstance` rows
+# they create.
+# ============================================================================
+
+extend type Mutation {
+  """
+  Schedules a new Game between two LeagueTeams. The teams must belong to the
+  same League and (when `seasonId` is supplied) the same Season. Roster is
+  snapshotted from each team's currently-active LeagueTeamRoster (real users
+  only — placeholders are excluded). The caller must be a league admin.
+  """
+  createScheduledGame(input: CreateScheduledGameInput!): CreateScheduledGameResult!
+
+  """
+  Schedules up to 50 Games in a single call. Each row runs in its own
+  transaction (`REQUIRES_NEW`) so a per-row failure surfaces in that row's
+  `result` (as one of the same error variants the single-row mutation
+  returns) without aborting siblings. Empty input or > 50 rows returns
+  `BatchCapExceededError`. Caller must be a league admin for every league
+  referenced.
+  """
+  createScheduledGames(input: CreateScheduledGamesBatchInput!): CreateScheduledGamesBatchResult!
+
+  """
+  Moves a SCHEDULED Game to a new start instant. Other states reject — once
+  a game starts, scheduling is no longer the right verb. League admins only.
+  """
+  rescheduleGame(input: RescheduleGameInput!): RescheduleGameResult!
+
+  """
+  Cancels a SCHEDULED Game (transitions to CANCELLED via the FSM). Only
+  SCHEDULED games may be cancelled; the FSM rejects other source states.
+  League admins only.
+  """
+  cancelGame(input: CancelGameInput!): CancelGameResult!
+
+  """
+  Admin-forced forfeit. Sets `gameStatus = FORFEITED` and atomically writes a
+  GameResult with the admin as both reporter and confirmer (bypassing the
+  participant report → confirm flow). The `winnerTeamInstanceId` must belong
+  to the game; the losing side is the other TeamInstance. Already-forfeited
+  or cancelled games cannot be forfeited again. League admins only.
+  """
+  forfeitGame(input: ForfeitGameInput!): ForfeitGameResult!
+
+  """
+  Re-copies the current LeagueTeam name + color + active roster onto a Game's
+  TeamInstance. Use when a team renames mid-season so freshly-rendered Games
+  reflect the change without rewriting historical Games. League admins only.
+  """
+  refreshTeamInstanceFromTeam(input: RefreshTeamInstanceInput!): RefreshTeamInstanceResult!
+}
+
+input CreateScheduledGameInput {
+  leagueId: ID!
+  seasonId: ID
+  homeTeamId: ID!
+  awayTeamId: ID!
+  startDate: DateTime!
+  description: String
+  location: LocationInput
+  visibility: GameVisibility
+}
+
+"""
+Batch wrapper for `createScheduledGames`. Cap: 50 rows per call (server-
+enforced). Empty input is rejected with `BatchCapExceededError` so clients
+get a typed signal instead of a silent no-op.
+"""
+input CreateScheduledGamesBatchInput {
+  games: [CreateScheduledGameInput!]!
+}
+
+input RescheduleGameInput {
+  gameId: ID!
+  newStartDate: DateTime!
+}
+
+input CancelGameInput {
+  gameId: ID!
+}
+
+input ForfeitGameInput {
+  gameId: ID!
+  winnerTeamInstanceId: ID!
+}
+
+input RefreshTeamInstanceInput {
+  teamInstanceId: ID!
+}
+
+type CreateScheduledGameResponse {
+  game: Game!
+}
+
+type RescheduleGameResponse {
+  game: Game!
+}
+
+type CancelGameResponse {
+  game: Game!
+}
+
+type ForfeitGameResponse {
+  game: Game!
+}
+
+type RefreshTeamInstanceResponse {
+  teamInstance: TeamInstance!
+}
+
+"""
+Successful invocation of `createScheduledGames`. Per-row outcomes live in
+`results`, one entry per input row in the same order. A row's `result` is
+the same union the single-row `createScheduledGame` mutation returns.
+"""
+type CreateScheduledGamesBatchResponse {
+  results: [CreateScheduledGameRowResult!]!
+}
+
+"""
+One row's outcome inside `createScheduledGames`. `rowIndex` is the 0-based
+position in the input batch — clients use it to correlate failures with
+the originating input row.
+"""
+type CreateScheduledGameRowResult {
+  rowIndex: Int!
+  result: CreateScheduledGameResult!
+}
+
+"""
+A batch mutation was invoked with zero rows or with more rows than the
+server-side per-call cap allows.
+"""
+type BatchCapExceededError implements Error {
+  message: String!
+  """Number of rows the caller submitted."""
+  submittedCount: Int!
+  """Server-enforced maximum (currently 50 for `createScheduledGames`)."""
+  maxCount: Int!
+}
+
+"""
+Input to a league schedule mutation is structurally well-formed but
+semantically inconsistent (e.g. home and away team are the same, season does
+not belong to the supplied league, a team is not part of the season, or a
+TeamInstance does not belong to the supplied game). Carries a human-readable
+`message` only; clients should surface it directly rather than parse it.
+"""
+type InvalidScheduleInputError implements Error {
+  message: String!
+}
+
+union CreateScheduledGameResult =
+    CreateScheduledGameResponse
+  | LeagueNotFoundError
+  | LeagueArchivedError
+  | SeasonNotFoundError
+  | LeagueTeamNotFoundError
+  | ArchivedLeagueTeamError
+  | InsufficientLeagueRoleError
+  | InvalidScheduleInputError
+
+union CreateScheduledGamesBatchResult =
+    CreateScheduledGamesBatchResponse
+  | BatchCapExceededError
+
+union RescheduleGameResult =
+    RescheduleGameResponse
+  | GameNotFoundError
+  | InvalidGameStatusTransitionError
+  | InvalidScheduleInputError
+  | InsufficientLeagueRoleError
+
+union CancelGameResult =
+    CancelGameResponse
+  | GameNotFoundError
+  | InvalidGameStatusTransitionError
+  | InvalidScheduleInputError
+  | InsufficientLeagueRoleError
+
+union ForfeitGameResult =
+    ForfeitGameResponse
+  | GameNotFoundError
+  | TeamInstanceNotFoundError
+  | InvalidGameStatusTransitionError
+  | InvalidScheduleInputError
+  | InsufficientLeagueRoleError
+
+union RefreshTeamInstanceResult =
+    RefreshTeamInstanceResponse
+  | TeamInstanceNotFoundError
+  | LeagueTeamNotFoundError
+  | InvalidScheduleInputError
+  | InsufficientLeagueRoleError

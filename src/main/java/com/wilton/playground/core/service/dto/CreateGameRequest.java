@@ -6,6 +6,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import java.time.Instant;
+import java.time.LocalDate;
 
 public class CreateGameRequest {
     private Instant startDate;
@@ -15,6 +16,11 @@ public class CreateGameRequest {
     private Location location;
     private GameVisibility visibility = GameVisibility.PUBLIC;
     private StatEntryMode statEntryMode = StatEntryMode.OPEN;
+    private Long leagueId;
+    private Long seasonId;
+    private Long groupId;
+    private Long sourceSeriesId;
+    private LocalDate sourceOccurrenceDate;
 
     public Instant getStartDate() {
         return startDate;
@@ -70,5 +76,45 @@ public class CreateGameRequest {
 
     public void setStatEntryMode(StatEntryMode statEntryMode) {
         this.statEntryMode = statEntryMode;
+    }
+
+    public Long getLeagueId() {
+        return leagueId;
+    }
+
+    public void setLeagueId(Long leagueId) {
+        this.leagueId = leagueId;
+    }
+
+    public Long getSeasonId() {
+        return seasonId;
+    }
+
+    public void setSeasonId(Long seasonId) {
+        this.seasonId = seasonId;
+    }
+
+    public Long getGroupId() {
+        return groupId;
+    }
+
+    public void setGroupId(Long groupId) {
+        this.groupId = groupId;
+    }
+
+    public Long getSourceSeriesId() {
+        return sourceSeriesId;
+    }
+
+    public void setSourceSeriesId(Long sourceSeriesId) {
+        this.sourceSeriesId = sourceSeriesId;
+    }
+
+    public LocalDate getSourceOccurrenceDate() {
+        return sourceOccurrenceDate;
+    }
+
+    public void setSourceOccurrenceDate(LocalDate sourceOccurrenceDate) {
+        this.sourceOccurrenceDate = sourceOccurrenceDate;
     }
 }

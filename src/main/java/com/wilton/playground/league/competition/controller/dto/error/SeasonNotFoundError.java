@@ -1,3 +1,5 @@
 package com.wilton.playground.league.competition.controller.dto.error;
 
-public record SeasonNotFoundError(String message, Long seasonId) {}
+import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResult;
+
+public record SeasonNotFoundError(String message, Long seasonId) implements CreateScheduledGameResult {}

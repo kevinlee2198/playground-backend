@@ -8,9 +8,11 @@ import com.wilton.playground.league.competition.controller.dto.CreateSeasonInput
 import com.wilton.playground.league.competition.controller.dto.CreateSeasonResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.DeleteSeasonResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SetSeasonStatusInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SetSeasonStatusResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.StandingRowGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.UpdateSeasonInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.UpdateSeasonResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
@@ -18,10 +20,13 @@ import com.wilton.playground.league.competition.controller.dto.error.InvalidDate
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.SeasonNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
+import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.SeasonService;
+import com.wilton.playground.league.competition.service.StandingsService;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
@@ -55,13 +60,21 @@ public class SeasonController {
 
     private final SeasonService seasonService;
     private final LeagueService leagueService;
+    private final StandingsService standingsService;
+    private final LeagueTeamRepository leagueTeamRepository;
     private final ConversionService conversionService;
 
     @Autowired
     public SeasonController(
-            SeasonService seasonService, LeagueService leagueService, ConversionService conversionService) {
+            SeasonService seasonService,
+            LeagueService leagueService,
+            StandingsService standingsService,
+            LeagueTeamRepository leagueTeamRepository,
+            ConversionService conversionService) {
         this.seasonService = seasonService;
         this.leagueService = leagueService;
+        this.standingsService = standingsService;
+        this.leagueTeamRepository = leagueTeamRepository;
         this.conversionService = conversionService;
     }
 
@@ -195,10 +208,41 @@ public class SeasonController {
         return result;
     }
 
-    /** Stub: returns an empty Window until the schedule service populates {@code Game.seasonId}. */
+    /**
+     * Stub: still returns an empty Window. The schedule service populates {@code Game.seasonId}
+     * (PR 7 step D), but exposing a paginated {@code Game} connection scoped by seasonId requires
+     * pagination plumbing on {@code GameRepository} that is out of scope for the initial PR 7
+     * cut. Tracked as a follow-up; until then, clients can query games via the unscoped
+     * {@code games} root query and filter on {@code seasonId} client-side.
+     */
     @SchemaMapping(typeName = "Season", field = "games")
     public Window<GameGraphQLDto> seasonGames(SeasonGraphQLDto source) {
         return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+    }
+
+    @SchemaMapping(typeName = "Season", field = "standings")
+    public List<StandingRowGraphQLDto> seasonStandings(SeasonGraphQLDto source) {
+        return standingsService.standingsForSeason(source.getId()).stream()
+                .map(row -> new StandingRowGraphQLDto(
+                        row.teamId(), row.wins(), row.losses(), row.draws(), row.gamesPlayed(), row.winPct()))
+                .toList();
+    }
+
+    @BatchMapping(typeName = "StandingRow", field = "team")
+    public Map<StandingRowGraphQLDto, LeagueTeamGraphQLDto> standingRowTeam(List<StandingRowGraphQLDto> sources) {
+        Map<StandingRowGraphQLDto, LeagueTeamGraphQLDto> result = new HashMap<>();
+        Set<Long> teamIds = new HashSet<>();
+        for (StandingRowGraphQLDto row : sources) {
+            teamIds.add(row.teamId());
+        }
+        Map<Long, LeagueTeamGraphQLDto> byId = new HashMap<>();
+        for (LeagueTeam team : leagueTeamRepository.findAllById(teamIds)) {
+            byId.put(team.getId(), conversionService.convert(team, LeagueTeamGraphQLDto.class));
+        }
+        for (StandingRowGraphQLDto row : sources) {
+            result.put(row, byId.get(row.teamId()));
+        }
+        return result;
     }
 
     private SeasonGraphQLDto toSeasonDto(Season season) {

@@ -3,13 +3,20 @@
         allowedDependencies = {
             "common",
             "user :: domain",
+            "user :: repository",
             "user :: service",
             "user :: dto",
             "notification :: domain",
             "notification :: service",
             "notification :: dto",
             "core :: controller.dto",
-            "core :: repository"
+            "core :: controller.dto.error",
+            "core :: domain",
+            "core :: domain.sport",
+            "core :: dto",
+            "core :: dto.sport",
+            "core :: repository",
+            "core :: service"
         })
 package com.wilton.playground.league;
 

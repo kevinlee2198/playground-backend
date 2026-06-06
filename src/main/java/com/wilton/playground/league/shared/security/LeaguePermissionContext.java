@@ -83,13 +83,23 @@ public class LeaguePermissionContext {
      */
     public void assertAllowed(
             PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
-        PermissionPrincipal permPrincipal = buildPrincipal(principal);
-        Map<PlaygroundResourceAction, Boolean> result =
-                permissionService.hasPermission(permPrincipal, new PermissionActionsOnResource(resource, action));
-        if (!Boolean.TRUE.equals(result.get(action))) {
+        if (!isAllowed(principal, resource, action)) {
             throw new AccessDeniedException(
                     "User " + principal.id() + " is not permitted to " + action + " on " + resource.getKind());
         }
+    }
+
+    /**
+     * Non-throwing variant. Used by viewer-scoped batch mappings (e.g. {@code
+     * Game.viewerCanReportResult}) where the answer needs to be a boolean rather than an
+     * exception.
+     */
+    public boolean isAllowed(
+            PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
+        PermissionPrincipal permPrincipal = buildPrincipal(principal);
+        Map<PlaygroundResourceAction, Boolean> result =
+                permissionService.hasPermission(permPrincipal, new PermissionActionsOnResource(resource, action));
+        return Boolean.TRUE.equals(result.get(action));
     }
 
     /**

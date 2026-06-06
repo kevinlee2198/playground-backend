@@ -1,0 +1,46 @@
+# ============================================================================
+# League game defaults — sport-format config set at league-create time and
+# snapshotted onto every Game scheduled in the league. Reuses the existing
+# `GameMetadata` union (output) and `GameMetadataInput @oneOf` (input) from
+# game.graphqls rather than introducing parallel league-specific types.
+# Backed by `League.gameDefaults` (JSONB) and applied by
+# `LeagueScheduleService.createScheduledGame`.
+# ============================================================================
+
+extend type League {
+  """
+  Sport-format defaults applied to every Game scheduled in this league.
+  Snapshotted onto each scheduled Game's per-sport metadata row at schedule time —
+  changing this field later does not affect already-scheduled Games.
+  """
+  gameDefaults: GameMetadata
+}
+
+extend input CreateLeagueInput {
+  """
+  Sport-format defaults applied to every Game scheduled in this league. Required
+  for every league; the set branch must match the chosen `sportType`.
+  """
+  gameDefaults: GameMetadataInput
+}
+
+"""
+The league's sport requires gameDefaults to be set, but createLeague did not
+provide them. `supportedSports` lists the sports that require defaults, so clients
+can render an "enter rules for sport X" form without hardcoding the list.
+"""
+type LeagueGameDefaultsRequiredError implements Error {
+  message: String!
+  sportType: SportType!
+  supportedSports: [SportType!]!
+}
+
+"""
+The gameDefaults branch chosen does not match the league's `sportType`. Clients
+should re-render the input with the matching sport branch selected.
+"""
+type LeagueGameDefaultsSportMismatchError implements Error {
+  message: String!
+  expectedSport: SportType!
+  providedSport: SportType!
+}

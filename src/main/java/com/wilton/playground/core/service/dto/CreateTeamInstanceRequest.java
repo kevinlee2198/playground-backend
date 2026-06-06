@@ -8,6 +8,8 @@ public class CreateTeamInstanceRequest {
     private String description;
     private Long gameId;
     private Set<Long> userIds = new HashSet<>();
+    private Long sourceTeamId;
+    private String color;
 
     public String getName() {
         return name;
@@ -39,5 +41,21 @@ public class CreateTeamInstanceRequest {
 
     public void setUserIds(Set<Long> userIds) {
         this.userIds = userIds;
+    }
+
+    public Long getSourceTeamId() {
+        return sourceTeamId;
+    }
+
+    public void setSourceTeamId(Long sourceTeamId) {
+        this.sourceTeamId = sourceTeamId;
+    }
+
+    public String getColor() {
+        return color;
+    }
+
+    public void setColor(String color) {
+        this.color = color;
     }
 }

@@ -1,0 +1,295 @@
+# ============================================================================
+# Two-step report → confirm flow for league game results, plus dispute and
+# the Game-extension fields the league module contributes (`result`,
+# `viewerCanReportResult`, `viewerCanConfirmResult`). Backed by
+# `GameResultService` + `GameResultSchemaContributor`. Forfeit lands via
+# `forfeitGame` in `league/schedule.graphqls`.
+# ============================================================================
+
+type GameResult implements Node {
+  id: ID!
+  reportedBy: User
+  reportedAt: DateTime!
+  confirmedBy: User
+  confirmedAt: DateTime
+  """
+  When non-null, the team awarded the win via admin forfeit. Score-based
+  winners are derived at standings time and not stored on this row — only
+  forfeits carry an explicit winner.
+  """
+  forfeitWinnerTeamInstance: TeamInstance
+}
+
+extend type Game {
+  """
+  Reported / confirmed result for this Game, or null when no result has been
+  recorded yet. A row exists only after `reportGameResult` (or `forfeitGame`).
+  Disputes hard-delete the row, returning to null.
+  """
+  result: GameResult
+  """
+  Whether the viewer may invoke `reportGameResult` for this Game. Computed
+  from Cerbos against `game_result:report` — true for league members,
+  league admins, and team captains.
+  """
+  viewerCanReportResult: Boolean!
+  """
+  Whether the viewer may invoke `confirmGameResult` for this Game. Computed
+  from Cerbos against `game_result:confirm` — true for opposing-team
+  captains and league admins. Self-confirm is blocked at service time.
+  """
+  viewerCanConfirmResult: Boolean!
+  """
+  Whether the Game's sport permits a draw outcome (equal scores). Static per
+  sport. None of the currently implemented sports allow draws.
+  """
+  sportAllowsDraws: Boolean!
+  """
+  Coarse state of the Game's result derived from `gameStatus`, the optional
+  `GameResult` row, and sport-specific score presence. See `GameOutcome` for
+  the state machine. Never persisted.
+  """
+  outcome: GameOutcome!
+}
+
+"""
+Coarse state of a Game's result, used by clients to drive UI states such as
+"needs score entered", "awaiting opponent confirmation", or "final". Once a
+GameResult row exists, that row is the source of truth — post-confirm score
+edits do not roll the state back.
+"""
+enum GameOutcome {
+  """No GameResult row and no derivable winner from currently-entered scores."""
+  NOT_REPORTED
+  """
+  Sport-specific scores have been entered such that a winner can be derived
+  (i.e. unequal scores), but no GameResult row has been recorded yet. Drives
+  a "Report" affordance in the UI.
+  """
+  SCORE_ENTERED
+  """GameResult row exists with confirmedAt = null."""
+  REPORTED_AWAITING_CONFIRM
+  """GameResult is confirmed; winner derivable from the row at confirm time."""
+  CONFIRMED_WIN
+  """Game.gameStatus = FORFEITED — winner carried by GameResult.forfeitWinnerTeamInstanceId."""
+  FORFEITED
+  """Game.gameStatus = CANCELLED — terminal; the game cannot be reported, confirmed, or won."""
+  CANCELLED
+}
+
+extend type Mutation {
+  """
+  Records a reported result for the Game. The implied winner is derived
+  from sport-specific score fields via `GameOutcomeService`; when no winner
+  can be determined the call returns `ScoreNotEnteredError`. Re-report
+  overwrites an unconfirmed result; once confirmed,
+  `GameResultAlreadyConfirmedError` is returned.
+  """
+  reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
+
+  """
+  Atomic alternative to `reportGameResult` for clients that already have
+  the final score at report time. Validates the per-sport `scores` payload
+  against the game's sport and `TeamInstance` membership, writes the
+  aggregate score field on each team's metadata, then performs the same
+  report flow as `reportGameResult` (Cerbos check, winner derivation,
+  re-report-vs-confirmed guard, event publication). The two-step flow
+  (`update*TeamMetadata` then `reportGameResult`) remains available for
+  clients that enter scores incrementally.
+  """
+  reportGameResultWithScore(input: ReportGameResultWithScoreInput!): ReportGameResultWithScoreResult!
+
+  """
+  Confirms a previously reported result. Captains may not confirm their own
+  report (`SelfConfirmBlockedError`); league admins bypass that rule.
+  """
+  confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
+
+  """
+  Hard-deletes the GameResult row, returning the Game to "no result" so a
+  fresh report can land. Rate-limited 1 / 24h per (gameId, viewerUserId).
+  """
+  disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
+}
+
+input ReportGameResultInput {
+  gameId: ID!
+}
+
+input ReportGameResultWithScoreInput {
+  gameId: ID!
+  scores: SportScoreInput!
+}
+
+"""
+Sport-specific score payload for `reportGameResultWithScore`. Exactly one
+field must be set, matching the game's sport (enforced by `@oneOf`). Each
+branch carries a list of two team-score entries — one per `TeamInstance`
+on the game.
+"""
+input SportScoreInput @oneOf {
+  basketball: TeamScoresInput
+  football: TeamScoresInput
+  baseball: TeamScoresInput
+  tennis: TeamScoresInput
+  volleyball: TeamScoresInput
+  pickleball: TeamScoresInput
+}
+
+"""
+Two team-score entries — one per `TeamInstance` on the game. The numeric
+value is interpreted per-sport: basketball / football / baseball use raw
+points, tennis / volleyball use sets won, pickleball uses games won.
+"""
+input TeamScoresInput {
+  teamScores: [TeamScoreEntryInput!]!
+}
+
+input TeamScoreEntryInput {
+  teamInstanceId: ID!
+  """
+  Sport-dependent value: basketball / football / baseball points,
+  tennis / volleyball setsWon, pickleball gamesWon. Must be >= 0.
+  """
+  value: Int!
+}
+
+input ConfirmGameResultInput {
+  gameId: ID!
+}
+
+input DisputeGameResultInput {
+  gameId: ID!
+  note: String
+}
+
+type ReportGameResultResponse {
+  result: GameResult!
+}
+
+type ConfirmGameResultResponse {
+  result: GameResult!
+}
+
+type DisputeGameResultResponse {
+  gameId: ID!
+}
+
+"""
+The Game has no entered score, so no winner can be derived. Enter sport-
+specific score values via the relevant `update*TeamMetadata` mutation
+before reporting.
+"""
+type ScoreNotEnteredError implements Error {
+  message: String!
+  gameId: ID!
+}
+
+"""
+The Game has no recorded result yet — `reportGameResult` must run first.
+"""
+type GameResultNotReportedError implements Error {
+  message: String!
+  gameId: ID!
+}
+
+"""
+The Game's result has already been confirmed. To re-report, dispute first.
+"""
+type GameResultAlreadyConfirmedError implements Error {
+  message: String!
+  gameId: ID!
+}
+
+"""
+The viewer reported the result and is not a league admin, so they cannot
+confirm it. The opposing team's captain (or any league admin) must confirm.
+"""
+type SelfConfirmBlockedError implements Error {
+  message: String!
+  gameId: ID!
+  userId: ID!
+}
+
+"""
+Discriminator for `ScoreValidationError` and `TeamScoreError`. Lets clients
+switch on a stable code instead of parsing messages.
+"""
+enum ScoreErrorCode {
+  """`SportScoreInput` branch chosen does not match the game's sport."""
+  SPORT_MISMATCH
+  """The score input did not provide exactly two team-score entries."""
+  WRONG_TEAM_COUNT
+  """Both team-score entries reference the same `teamInstanceId`."""
+  DUPLICATE_TEAM
+  """A `teamInstanceId` in the input does not belong to the target game."""
+  TEAM_NOT_ON_GAME
+  """A score value was negative."""
+  NEGATIVE_SCORE
+}
+
+"""
+Top-level validation failure for `reportGameResultWithScore` — issues that
+are not tied to a specific `teamInstanceId` (sport mismatch, wrong team
+count). Per-team issues use `TeamScoreError`.
+"""
+type ScoreValidationError implements Error {
+  message: String!
+  code: ScoreErrorCode!
+  gameId: ID!
+}
+
+"""
+Per-team validation failure for `reportGameResultWithScore`. Carries the
+offending `teamInstanceId` so clients can highlight the specific input row.
+"""
+type TeamScoreError implements Error {
+  message: String!
+  code: ScoreErrorCode!
+  gameId: ID!
+  teamInstanceId: ID!
+}
+
+"""
+The game's status (e.g. CANCELLED) does not allow result actions. Clients should not
+surface report/confirm affordances for a game in this state.
+"""
+type GameNotReportableError implements Error {
+  message: String!
+  gameId: ID!
+  gameStatus: GameStatus!
+}
+
+union ReportGameResultResult =
+    ReportGameResultResponse
+  | GameNotFoundError
+  | ScoreNotEnteredError
+  | GameResultAlreadyConfirmedError
+  | GameNotReportableError
+  | InsufficientLeagueRoleError
+
+union ReportGameResultWithScoreResult =
+    ReportGameResultResponse
+  | GameNotFoundError
+  | ScoreValidationError
+  | TeamScoreError
+  | ScoreNotEnteredError
+  | GameResultAlreadyConfirmedError
+  | GameNotReportableError
+  | InsufficientLeagueRoleError
+
+union ConfirmGameResultResult =
+    ConfirmGameResultResponse
+  | GameNotFoundError
+  | GameResultNotReportedError
+  | GameResultAlreadyConfirmedError
+  | SelfConfirmBlockedError
+  | GameNotReportableError
+  | InsufficientLeagueRoleError
+
+union DisputeGameResultResult =
+    DisputeGameResultResponse
+  | GameNotFoundError
+  | GameResultNotReportedError
+  | InsufficientLeagueRoleError
+  | RateLimitError

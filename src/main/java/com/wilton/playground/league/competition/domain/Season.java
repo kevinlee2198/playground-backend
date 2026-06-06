@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -13,6 +14,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "season")
@@ -42,6 +45,15 @@ public class Season extends AbstractAuditingEntity<Long> {
 
     @Column(name = "end_date")
     private LocalDate endDate;
+
+    /**
+     * Per-Season override of {@code League.gameDefaults}. Reserved field — no service writes
+     * this PR; ships now to avoid a follow-up Flyway bump when the override path activates.
+     * Same JSONB / SNAKE_CASE caveats as {@code League.gameDefaults}.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "game_defaults_override", columnDefinition = "jsonb")
+    private LeagueGameDefaults gameDefaultsOverride;
 
     @Version
     @Column(name = "version")
@@ -93,6 +105,14 @@ public class Season extends AbstractAuditingEntity<Long> {
 
     public void setEndDate(LocalDate endDate) {
         this.endDate = endDate;
+    }
+
+    public LeagueGameDefaults getGameDefaultsOverride() {
+        return gameDefaultsOverride;
+    }
+
+    public void setGameDefaultsOverride(LeagueGameDefaults gameDefaultsOverride) {
+        this.gameDefaultsOverride = gameDefaultsOverride;
     }
 
     public Long getVersion() {

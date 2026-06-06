@@ -4,8 +4,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.domain.GameMember;
-import java.util.Map;
-import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface GameMemberService {
@@ -18,10 +16,4 @@ public interface GameMemberService {
     Window<GameMember> getMembers(Long gameId, Scrollable scrollable);
 
     GameRole getViewerRole(Long gameId, Long userId);
-
-    /**
-     * Batch lookup for @BatchMapping — returns the viewer's role per game ID.
-     * Uses a single query via GameMemberRepository.findByGameIdInAndUserId().
-     */
-    Map<Long, GameRole> getMembersByGameIds(Set<Long> gameIds, Long userId);
 }

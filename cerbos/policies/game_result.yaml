@@ -1,0 +1,70 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - league_roles
+  resource: "game_result"
+  rules:
+    # System role can do everything (used by forfeit-bypass path inside LeagueScheduleService).
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # Public-league results are readable by anyone, mirroring league.yaml's PUBLIC gate.
+    # The service supplies R.attr.leagueVisibility from the parent League.
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+        - anonymous
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.leagueVisibility)
+            && request.resource.attr.leagueVisibility == "PUBLIC"
+
+    # League members and admins can read results regardless of visibility.
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_member
+        - league_admin
+
+    # Reporting a result requires either league membership (any participant) or being a captain
+    # of one of the game's teams. The service layer enforces "score must be entered" and the
+    # rate-limit on dispute paths; Cerbos only gates who may attempt the action.
+    - actions:
+        - report
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_member
+        - league_admin
+        - team_captain_for_game
+
+    # Confirming a reported result is restricted to the opposing team's captain or a league
+    # admin. team_captain_for_game matches any captain in the game; the service layer enforces
+    # confirmedById != reportedById except for league admins (SelfConfirmBlockedException).
+    - actions:
+        - confirm
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin
+        - team_captain_for_game
+
+    # Disputing hard-deletes the GameResult row and is rate-limited 1/24h per (gameId, userId)
+    # by LeagueRateLimiter. Open to any league member or captain — re-report is the recovery
+    # path.
+    - actions:
+        - dispute
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_member
+        - league_admin
+        - team_captain_for_game

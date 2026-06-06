@@ -2,6 +2,8 @@ package com.wilton.playground.core.repository;
 
 import com.wilton.playground.core.domain.TeamInstance;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Limit;
@@ -106,4 +108,24 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     Set<Long> findUserIdsByGameId(@Param("gameId") Long gameId);
 
     long countBySourceTeamId(Long sourceTeamId);
+
+    /**
+     * Batch lookup of all {@code TeamInstance} rows belonging to a set of games. Used by
+     * {@code GameOutcomeService} to resolve winners across many games in one query.
+     */
+    List<TeamInstance> findByGame_IdIn(Collection<Long> gameIds);
+
+    /**
+     * Returns the subset of {@code gameIds} where the given user is a roster member of any
+     * {@code TeamInstance} in that game. Used by the {@code Game.viewerGameRole} batch resolver
+     * to compute PARTICIPANT membership across many games in a single query.
+     */
+    @Query("""
+            SELECT DISTINCT ti.game.id FROM TeamInstance ti
+            JOIN ti.roster u
+            WHERE ti.game.id IN :gameIds
+              AND u.id = :userId
+            """)
+    Set<Long> findGameIdsWhereUserIsRosterMember(
+            @Param("gameIds") Collection<Long> gameIds, @Param("userId") Long userId);
 }

@@ -362,6 +362,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 .map(playgroundUserRepository::getReferenceById)
                 .collect(Collectors.toSet()));
         teamInstance.setGame(game);
+        teamInstance.setSourceTeamId(request.getSourceTeamId());
+        teamInstance.setColor(request.getColor());
         return teamInstance;
     }
 

@@ -1,0 +1,334 @@
+package com.wilton.playground.league.competition.service.impl;
+
+import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameOutcomeService;
+import com.wilton.playground.core.service.ParticipantMetadataService;
+import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
+import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
+import com.wilton.playground.league.competition.event.GameResultReportedEvent;
+import com.wilton.playground.league.competition.repository.GameResultRepository;
+import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.service.GameResultService;
+import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import com.wilton.playground.league.exception.GameNotReportableException;
+import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
+import com.wilton.playground.league.exception.GameResultNotReportedException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.InvalidScheduleInputException;
+import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.ScoreErrorCode;
+import com.wilton.playground.league.exception.ScoreNotEnteredException;
+import com.wilton.playground.league.exception.ScoreValidationException;
+import com.wilton.playground.league.exception.SelfConfirmBlockedException;
+import com.wilton.playground.league.exception.TeamScoreException;
+import com.wilton.playground.league.security.LeaguePrincipalAttributes;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class GameResultServiceImpl implements GameResultService {
+
+    private static final Logger log = LoggerFactory.getLogger(GameResultServiceImpl.class);
+
+    static final String GAME_RESULT_RESOURCE_KIND = "game_result";
+
+    private final GameRepository gameRepository;
+    private final GameResultRepository gameResultRepository;
+    private final TeamInstanceRepository teamInstanceRepository;
+    private final LeagueRepository leagueRepository;
+    private final GameOutcomeService gameOutcomeService;
+    private final ParticipantMetadataService participantMetadataService;
+    private final LeaguePermissionContext permissionContext;
+    private final LeaguePrincipalAttributes principalAttributes;
+    private final LeagueRateLimiter rateLimiter;
+    private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    public GameResultServiceImpl(
+            GameRepository gameRepository,
+            GameResultRepository gameResultRepository,
+            TeamInstanceRepository teamInstanceRepository,
+            LeagueRepository leagueRepository,
+            GameOutcomeService gameOutcomeService,
+            ParticipantMetadataService participantMetadataService,
+            LeaguePermissionContext permissionContext,
+            LeaguePrincipalAttributes principalAttributes,
+            LeagueRateLimiter rateLimiter,
+            ApplicationEventPublisher eventPublisher) {
+        this.gameRepository = gameRepository;
+        this.gameResultRepository = gameResultRepository;
+        this.teamInstanceRepository = teamInstanceRepository;
+        this.leagueRepository = leagueRepository;
+        this.gameOutcomeService = gameOutcomeService;
+        this.participantMetadataService = participantMetadataService;
+        this.permissionContext = permissionContext;
+        this.principalAttributes = principalAttributes;
+        this.rateLimiter = rateLimiter;
+        this.eventPublisher = eventPublisher;
+    }
+
+    @Override
+    @Transactional
+    public GameResult report(Long gameId, PlaygroundPrincipal principal) {
+        Game game = requireLeagueGame(gameId);
+        requireReportableStatus(game);
+        League league = requireLeague(game.getLeagueId());
+        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
+        return doReport(game, league, teamInstances, principal);
+    }
+
+    @Override
+    @Transactional
+    public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
+        Game game = requireLeagueGame(gameId);
+        requireReportableStatus(game);
+        if (scores.sport() != game.getSportType()) {
+            throw new ScoreValidationException(
+                    ScoreErrorCode.SPORT_MISMATCH,
+                    "Score input sport " + scores.sport() + " does not match game sport " + game.getSportType());
+        }
+
+        List<ReportWithScoreInput.TeamScore> teamScores = scores.teamScores();
+        if (teamScores == null || teamScores.size() != 2) {
+            throw new ScoreValidationException(
+                    ScoreErrorCode.WRONG_TEAM_COUNT,
+                    "Expected exactly 2 team-score entries, got " + (teamScores == null ? 0 : teamScores.size()));
+        }
+
+        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
+        Set<Long> gameTeamInstanceIds = new HashSet<>();
+        for (TeamInstance ti : teamInstances) {
+            gameTeamInstanceIds.add(ti.getId());
+        }
+
+        // Validate (negative / duplicate / not-on-game) and write metadata in a single pass.
+        Set<Long> seenTeamInstanceIds = new HashSet<>();
+        for (ReportWithScoreInput.TeamScore entry : teamScores) {
+            if (entry.value() < 0) {
+                throw new TeamScoreException(
+                        ScoreErrorCode.NEGATIVE_SCORE,
+                        entry.teamInstanceId(),
+                        "Score value cannot be negative for team_instance " + entry.teamInstanceId());
+            }
+            if (!seenTeamInstanceIds.add(entry.teamInstanceId())) {
+                throw new TeamScoreException(
+                        ScoreErrorCode.DUPLICATE_TEAM,
+                        entry.teamInstanceId(),
+                        "team_instance " + entry.teamInstanceId() + " appears more than once");
+            }
+            if (!gameTeamInstanceIds.contains(entry.teamInstanceId())) {
+                throw new TeamScoreException(
+                        ScoreErrorCode.TEAM_NOT_ON_GAME,
+                        entry.teamInstanceId(),
+                        "team_instance " + entry.teamInstanceId() + " does not belong to game " + gameId);
+            }
+            participantMetadataService.updateTeamAggregateScore(entry.teamInstanceId(), scores.sport(), entry.value());
+        }
+
+        // Share the same Cerbos check + lock + winner derivation + event publish as report().
+        // teamInstances was just fetched — pass it through to avoid a second query.
+        League league = requireLeague(game.getLeagueId());
+        return doReport(game, league, teamInstances, principal);
+    }
+
+    private GameResult doReport(
+            Game game, League league, List<TeamInstance> teamInstances, PlaygroundPrincipal principal) {
+        Long gameId = game.getId();
+        assertGameResultAllowed(
+                principal,
+                gameResultResource(gameId, league, teamInstances),
+                league.getId(),
+                PlaygroundResourceAction.REPORT);
+
+        // Pessimistic write lock: serialises against a concurrent confirm() on the same row so a
+        // re-report cannot wipe an already-committed confirmation by overwriting confirmedAt to null.
+        GameResult result = gameResultRepository.findWithLockById(gameId).orElseGet(() -> {
+            GameResult fresh = new GameResult();
+            fresh.setId(gameId);
+            return fresh;
+        });
+        if (result.getConfirmedAt() != null) {
+            throw new GameResultAlreadyConfirmedException(gameId);
+        }
+
+        if (gameOutcomeService.getGameWinner(gameId).isEmpty()) {
+            throw new ScoreNotEnteredException(gameId);
+        }
+
+        Instant now = Instant.now();
+        result.setReportedById(principal.id());
+        result.setReportedAt(now);
+        // Re-report clears any prior unconfirmed report state — keeps the row consistent.
+        result.setConfirmedById(null);
+        result.setConfirmedAt(null);
+        GameResult saved = gameResultRepository.save(result);
+
+        eventPublisher.publishEvent(new GameResultReportedEvent(gameId, saved.getId(), league.getId(), principal.id()));
+        log.debug("Reported result for game {} by user {}", gameId, principal.id());
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public GameResult confirm(Long gameId, PlaygroundPrincipal principal) {
+        Game game = requireLeagueGame(gameId);
+        requireReportableStatus(game);
+        League league = requireLeague(game.getLeagueId());
+        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
+        assertGameResultAllowed(
+                principal,
+                gameResultResource(gameId, league, teamInstances),
+                league.getId(),
+                PlaygroundResourceAction.CONFIRM);
+
+        // Pessimistic write lock: serialises against a concurrent dispute() (which deletes the row)
+        // and a concurrent re-report — confirm reads, mutates, and writes a single row, and we want
+        // any other writer for that row to wait its turn rather than racing.
+        GameResult result = gameResultRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new GameResultNotReportedException(gameId));
+        if (result.getConfirmedAt() != null) {
+            throw new GameResultAlreadyConfirmedException(gameId);
+        }
+        if (Objects.equals(result.getReportedById(), principal.id()) && !isLeagueAdmin(principal, league)) {
+            throw new SelfConfirmBlockedException(gameId, principal.id());
+        }
+
+        Instant now = Instant.now();
+        result.setConfirmedById(principal.id());
+        result.setConfirmedAt(now);
+        GameResult saved = gameResultRepository.save(result);
+
+        eventPublisher.publishEvent(
+                new GameResultConfirmedEvent(gameId, saved.getId(), league.getId(), principal.id()));
+        log.debug("Confirmed result for game {} by user {}", gameId, principal.id());
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public void dispute(Long gameId, String note, PlaygroundPrincipal principal) {
+        Game game = requireLeagueGame(gameId);
+        League league = requireLeague(game.getLeagueId());
+        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
+        assertGameResultAllowed(
+                principal,
+                gameResultResource(gameId, league, teamInstances),
+                league.getId(),
+                PlaygroundResourceAction.DISPUTE);
+
+        // Authorize first, then consume the per-(game, user) bucket — a non-member's misclicks
+        // shouldn't burn their own dispute quota for that game.
+        rateLimiter.tryConsumeOrThrow("disputeGameResult:" + gameId + ":" + principal.id(), 1);
+
+        GameResult result = gameResultRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new GameResultNotReportedException(gameId));
+        gameResultRepository.delete(result);
+
+        eventPublisher.publishEvent(new GameResultDisputedEvent(gameId, league.getId(), principal.id(), note));
+        log.debug("Disputed result for game {} by user {}", gameId, principal.id());
+    }
+
+    private Game requireLeagueGame(Long gameId) {
+        Game game = gameRepository.findById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        if (game.getLeagueId() == null) {
+            throw new InvalidScheduleInputException("Game " + gameId + " is not a league-scoped game");
+        }
+        return game;
+    }
+
+    private League requireLeague(Long leagueId) {
+        return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
+    }
+
+    private static void requireReportableStatus(Game game) {
+        // CANCELLED is terminal — a cancelled game cannot accept report/confirm actions. FORFEITED
+        // is intentionally not listed: it already self-rejects via the confirmed-result guard.
+        if (game.getGameStatus() == GameStatus.CANCELLED) {
+            throw new GameNotReportableException(game.getId(), game.getGameStatus());
+        }
+    }
+
+    /**
+     * Runs the Cerbos check and translates a denial into a typed {@link
+     * InsufficientLeagueRoleException} (carrying the leagueId) so the controller maps it to the
+     * {@code InsufficientLeagueRoleError} union member, instead of a raw {@code AccessDeniedException}
+     * escaping as a top-level FORBIDDEN error outside the result union.
+     */
+    private void assertGameResultAllowed(
+            PlaygroundPrincipal principal,
+            PermissionResource resource,
+            Long leagueId,
+            PlaygroundResourceAction action) {
+        try {
+            permissionContext.assertAllowed(principal, resource, action);
+        } catch (AccessDeniedException e) {
+            throw new InsufficientLeagueRoleException(leagueId, "LEAGUE_CAPTAIN_OR_ADMIN");
+        }
+    }
+
+    private boolean isLeagueAdmin(PlaygroundPrincipal principal, League league) {
+        Set<Long> orgAdminIds = principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS,
+                () -> principalAttributes.loadOrgAdminIds(principal.id()));
+        if (orgAdminIds.contains(league.getOrganizationId())) {
+            return true;
+        }
+        Map<Long, LeagueRole> roles = principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, () -> principalAttributes.loadLeagueRoles(principal.id()));
+        return LeagueRole.ADMIN == roles.get(league.getId());
+    }
+
+    private PermissionResource gameResultResource(Long gameId, League league, List<TeamInstance> teamInstances) {
+        Map<String, PermissionAttribute> attrs = new HashMap<>();
+        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
+        attrs.put(
+                "organizationId",
+                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
+        attrs.put(
+                "leagueVisibility",
+                PermissionAttribute.stringValue(league.getVisibility().name()));
+
+        // teamIds: LeagueTeam.id values (via TeamInstance.sourceTeamId), enabling the
+        // team_captain_for_game derived role to match against principal.captainOfLeagueTeamIds.
+        List<PermissionAttribute> sourceTeamIds = teamInstances.stream()
+                .map(TeamInstance::getSourceTeamId)
+                .filter(Objects::nonNull)
+                .map(id -> PermissionAttribute.stringValue(id.toString()))
+                .toList();
+        attrs.put("teamIds", PermissionAttribute.listValue(sourceTeamIds));
+
+        return PermissionResource.builder()
+                .kind(GAME_RESULT_RESOURCE_KIND)
+                .id(gameId.toString())
+                .attributes(attrs)
+                .build();
+    }
+}

@@ -17,9 +17,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameMemberService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
@@ -153,13 +150,5 @@ public class GameMemberServiceImpl implements GameMemberService {
                 .findByGameIdAndUserId(gameId, userId)
                 .map(GameMember::getRole)
                 .orElse(null);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Map<Long, GameRole> getMembersByGameIds(Set<Long> gameIds, Long userId) {
-        var s = Scrollable.ofSize(gameIds.size());
-        return gameMemberRepository.findByGameIdInAndUserId(gameIds, userId, s.position(), s.limit(), s.sort()).stream()
-                .collect(Collectors.toMap(m -> m.getGame().getId(), GameMember::getRole));
     }
 }

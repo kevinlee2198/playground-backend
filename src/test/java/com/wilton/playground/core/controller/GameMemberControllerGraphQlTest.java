@@ -17,6 +17,7 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMemberService;
@@ -25,7 +26,6 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -38,6 +38,9 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameMemberService gameMemberService;
+
+    @MockitoBean
+    private GameMemberRepository gameMemberRepository;
 
     @MockitoBean
     private GameService gameService;
@@ -95,7 +98,6 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameMemberService.getMembers(eq(1L), any(Scrollable.class))).thenReturn(membersWindow);
-        when(gameMemberService.getMembersByGameIds(any(), eq(1L))).thenReturn(Map.of());
 
         graphQlTester
                 .document("""
@@ -119,49 +121,6 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("game.members.edges[0].node.role")
                 .entity(String.class)
                 .isEqualTo("EDITOR");
-    }
-
-    // =========================================================================
-    // BatchMapping: Game.viewerGameRole
-    // =========================================================================
-
-    @Test
-    void viewerGameRole_returnsRole() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-
-        Game game = new Game();
-        game.setId(1L);
-        game.setSportType(SportType.BASKETBALL);
-        game.setGameStatus(GameStatus.SCHEDULED);
-        game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
-        game.setVisibility(GameVisibility.PUBLIC);
-        game.setStatEntryMode(StatEntryMode.OPEN);
-
-        GameGraphQLDto gameDto = new GameGraphQLDto();
-        gameDto.setId(1L);
-        gameDto.setSportType(SportType.BASKETBALL);
-        gameDto.setGameStatus(GameStatus.SCHEDULED);
-        gameDto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
-        gameDto.setVisibility(GameVisibility.PUBLIC);
-        gameDto.setStatEntryMode(StatEntryMode.OPEN);
-
-        when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
-        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
-        when(gameMemberService.getMembersByGameIds(any(), eq(1L))).thenReturn(Map.of(1L, GameRole.OWNER));
-
-        graphQlTester
-                .document("""
-                        query {
-                          game(id: 1) {
-                            viewerGameRole
-                          }
-                        }
-                        """)
-                .execute()
-                .path("game.viewerGameRole")
-                .entity(String.class)
-                .isEqualTo("OWNER");
     }
 
     // =========================================================================
