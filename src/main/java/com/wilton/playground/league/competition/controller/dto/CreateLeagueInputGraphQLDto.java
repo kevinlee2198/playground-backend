@@ -11,4 +11,5 @@ public record CreateLeagueInputGraphQLDto(
         String description,
         LeagueVisibility visibility,
         String timezone,
-        Long logoResourceId) {}
+        Long logoResourceId,
+        LeagueGameDefaultsInputGraphQLDto gameDefaults) {}

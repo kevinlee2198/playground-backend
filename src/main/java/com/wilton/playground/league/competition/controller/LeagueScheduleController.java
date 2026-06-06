@@ -30,6 +30,7 @@ import com.wilton.playground.league.competition.controller.dto.error.Insufficien
 import com.wilton.playground.league.competition.controller.dto.error.InvalidScheduleInputError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
+import com.wilton.playground.league.competition.controller.dto.error.LeagueSportNotSchedulableError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueTeamNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.SeasonNotFoundError;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
@@ -41,6 +42,7 @@ import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.LeagueSportNotSchedulableException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.controller.dto.error.BatchCapExceededError;
@@ -84,7 +86,8 @@ public class LeagueScheduleController {
                 | LeagueTeamNotFoundException
                 | ArchivedLeagueTeamException
                 | InsufficientLeagueRoleException
-                | InvalidScheduleInputException e) {
+                | InvalidScheduleInputException
+                | LeagueSportNotSchedulableException e) {
             return mapCreateScheduledGameError(e, input.leagueId(), input.seasonId());
         }
     }
@@ -224,6 +227,12 @@ public class LeagueScheduleController {
             case InsufficientLeagueRoleException ex ->
                 new InsufficientLeagueRoleError(ex.getMessage(), ex.getLeagueId());
             case InvalidScheduleInputException ex -> new InvalidScheduleInputError(ex.getMessage());
+            case LeagueSportNotSchedulableException ex ->
+                new LeagueSportNotSchedulableError(
+                        ex.getMessage(),
+                        ex.getLeagueId(),
+                        ex.getSportType(),
+                        ex.getSupportedSports().stream().sorted().toList());
             default -> {
                 log.error("Unexpected error scheduling game", e);
                 yield new InvalidScheduleInputError(

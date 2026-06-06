@@ -16,6 +16,13 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
+import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeaguePlayer;
@@ -37,11 +44,13 @@ import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
+import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.LeagueSportNotSchedulableException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -148,6 +157,14 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             }
         }
 
+        LeagueGameDefaults defaults = league.getGameDefaults();
+        if (defaults == null) {
+            // SOFTBALL/SWIM leagues have no metadata to snapshot — without it
+            // GameMetadataServiceImpl.createGameMetadata cannot build a per-game metadata row.
+            throw new LeagueSportNotSchedulableException(
+                    league.getId(), league.getSportType(), LeagueGameDefaults.SCHEDULABLE_SPORTS);
+        }
+
         LeagueTeam homeTeam = requireTeam(request.homeTeamId(), season, league.getId());
         LeagueTeam awayTeam = requireTeam(request.awayTeamId(), season, league.getId());
 
@@ -160,6 +177,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         gameRequest.setVisibility(request.visibility());
         gameRequest.setLeagueId(league.getId());
         gameRequest.setSeasonId(seasonId);
+        gameRequest.setMetadata(toGameMetadataRequest(defaults));
         Game game = gameService.createGame(gameRequest, principal);
 
         createTeamInstanceFor(game.getId(), homeTeam, principal);
@@ -325,6 +343,28 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 sourceTeam.getId(),
                 newRoster.size());
         return saved;
+    }
+
+    /**
+     * Snapshots the league's stored {@link LeagueGameDefaults} into the core
+     * {@link GameMetadataRequest} variant that {@code GameService.createGame} writes onto the new
+     * game's per-sport metadata row. Exhaustive over the six sealed variants — the compiler enforces
+     * completeness, so no {@code default} branch.
+     */
+    private static GameMetadataRequest toGameMetadataRequest(LeagueGameDefaults defaults) {
+        return switch (defaults) {
+            case LeagueGameDefaults.Basketball b -> new BasketballGameMetadataRequest(b.format(), b.periods());
+            case LeagueGameDefaults.Football f -> new FootballGameMetadataRequest(f.format(), f.periods());
+            case LeagueGameDefaults.Baseball b -> new BaseballGameMetadataRequest(b.innings());
+            case LeagueGameDefaults.Tennis t ->
+                new TennisGameMetadataRequest(t.format(), t.bestOf(), t.tiebreakFinalSet());
+            case LeagueGameDefaults.Volleyball v ->
+                new VolleyballGameMetadataRequest(
+                        v.format(), v.bestOf(), v.pointsPerSet(), v.pointsPerFinalSet(), v.winByTwo());
+            case LeagueGameDefaults.Pickleball p ->
+                new PickleballGameMetadataRequest(
+                        p.format(), p.bestOf(), p.pointsPerGame(), p.winByTwo(), p.scoringType());
+        };
     }
 
     private Game requireLeagueGame(Long gameId) {

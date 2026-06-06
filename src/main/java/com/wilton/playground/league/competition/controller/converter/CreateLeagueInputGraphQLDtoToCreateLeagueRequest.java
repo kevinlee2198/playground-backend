@@ -19,7 +19,6 @@ public class CreateLeagueInputGraphQLDtoToCreateLeagueRequest
                 source.visibility(),
                 source.timezone(),
                 source.logoResourceId(),
-                // gameDefaults conversion wired in H4 3/5 alongside the schema additions.
-                null);
+                LeagueGameDefaultsInputGraphQLDtoToLeagueGameDefaults.toLeagueGameDefaults(source.gameDefaults()));
     }
 }

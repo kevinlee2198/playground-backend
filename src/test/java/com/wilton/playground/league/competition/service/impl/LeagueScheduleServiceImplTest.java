@@ -18,6 +18,7 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -42,6 +43,7 @@ import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
+import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
@@ -173,6 +175,7 @@ class LeagueScheduleServiceImplTest {
         l.setVisibility(LeagueVisibility.PUBLIC);
         l.setStatus(status);
         l.setTimezone("America/New_York");
+        l.setGameDefaults(new LeagueGameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
         return l;
     }
 

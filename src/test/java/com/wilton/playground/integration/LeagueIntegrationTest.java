@@ -102,6 +102,7 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                             organizationId: %d,
                             name: "Unlisted League",
                             sportType: BASKETBALL,
+                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
                             visibility: UNLISTED,
                             timezone: "America/New_York"
                           }) {
@@ -142,6 +143,7 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                             organizationId: %d,
                             name: "Unauthorized League",
                             sportType: BASKETBALL,
+                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
                             timezone: "UTC"
                           }) {
                             __typename
@@ -179,6 +181,7 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                             organizationId: %d,
                             name: "%s",
                             sportType: BASKETBALL,
+                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
                             visibility: PUBLIC,
                             timezone: "America/New_York"
                           }) {

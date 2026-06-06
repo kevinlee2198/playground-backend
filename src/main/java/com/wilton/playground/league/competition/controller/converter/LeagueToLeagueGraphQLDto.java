@@ -24,6 +24,7 @@ public class LeagueToLeagueGraphQLDto implements Converter<League, LeagueGraphQL
         dto.setLogoResourceId(source.getLogoResourceId());
         dto.setCreatedByUserId(source.getCreatedByUserId());
         dto.setVersion(source.getVersion());
+        dto.setGameDefaults(source.getGameDefaults());
         return dto;
     }
 }

@@ -5,6 +5,8 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.league.competition.controller.dto.AddLeagueMemberInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.AddLeagueMemberResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ArchiveLeagueResponseGraphQLDto;
@@ -25,6 +27,9 @@ import com.wilton.playground.league.competition.controller.dto.error.Insufficien
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientOrganizationRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidTimezoneError;
 import com.wilton.playground.league.competition.controller.dto.error.LastAdminError;
+import com.wilton.playground.league.competition.controller.dto.error.LeagueGameDefaultsNotSupportedError;
+import com.wilton.playground.league.competition.controller.dto.error.LeagueGameDefaultsRequiredError;
+import com.wilton.playground.league.competition.controller.dto.error.LeagueGameDefaultsSportMismatchError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.OrganizationNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.SlugUnavailableError;
@@ -37,9 +42,13 @@ import com.wilton.playground.league.competition.service.LeagueMembershipService.
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LastAdminException;
+import com.wilton.playground.league.exception.LeagueGameDefaultsNotSupportedException;
+import com.wilton.playground.league.exception.LeagueGameDefaultsRequiredException;
+import com.wilton.playground.league.exception.LeagueGameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.SlugUnavailableException;
@@ -81,6 +90,7 @@ public class LeagueController {
     private final ChatRoomService chatRoomService;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
+    private final GameMetadataResponseFactory gameMetadataResponseFactory;
 
     @Autowired
     public LeagueController(
@@ -89,13 +99,15 @@ public class LeagueController {
             OrganizationService organizationService,
             ChatRoomService chatRoomService,
             PlaygroundUserService playgroundUserService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            GameMetadataResponseFactory gameMetadataResponseFactory) {
         this.leagueService = leagueService;
         this.leagueMembershipService = leagueMembershipService;
         this.organizationService = organizationService;
         this.chatRoomService = chatRoomService;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
+        this.gameMetadataResponseFactory = gameMetadataResponseFactory;
     }
 
     // ============================================================================
@@ -153,6 +165,14 @@ public class LeagueController {
             return new OrganizationNotFoundError(e.getMessage(), input.organizationId());
         } catch (InvalidTimezoneException e) {
             return new InvalidTimezoneError(e.getMessage(), input.timezone());
+        } catch (LeagueGameDefaultsRequiredException e) {
+            return new LeagueGameDefaultsRequiredError(
+                    e.getMessage(), e.getSportType(), sortedSports(e.getSupportedSports()));
+        } catch (LeagueGameDefaultsNotSupportedException e) {
+            return new LeagueGameDefaultsNotSupportedError(
+                    e.getMessage(), e.getSportType(), sortedSports(e.getUnsupportedSports()));
+        } catch (LeagueGameDefaultsSportMismatchException e) {
+            return new LeagueGameDefaultsSportMismatchError(e.getMessage(), e.getExpectedSport(), e.getProvidedSport());
         } catch (SlugUnavailableException e) {
             return new SlugUnavailableError(e.getMessage(), e.getSlug());
         } catch (AccessDeniedException e) {
@@ -278,6 +298,33 @@ public class LeagueController {
     // ============================================================================
     // Field resolvers — League
     // ============================================================================
+
+    /**
+     * Renders {@code League.gameDefaults} as the reused {@code GameMetadata} union by dispatching the
+     * stored {@link LeagueGameDefaults} through {@link GameMetadataResponseFactory}, which returns
+     * the per-sport DTO instances the union's type resolver recognises. Null for SOFTBALL/SWIM.
+     */
+    @SchemaMapping(typeName = "League", field = "gameDefaults")
+    public Object gameDefaults(LeagueGraphQLDto source) {
+        LeagueGameDefaults defaults = source.getGameDefaults();
+        if (defaults == null) {
+            return null;
+        }
+        return switch (defaults) {
+            case LeagueGameDefaults.Basketball b ->
+                gameMetadataResponseFactory.basketballMetadata(b.format(), b.periods());
+            case LeagueGameDefaults.Football f -> gameMetadataResponseFactory.footballMetadata(f.format(), f.periods());
+            case LeagueGameDefaults.Baseball b -> gameMetadataResponseFactory.baseballMetadata(b.innings());
+            case LeagueGameDefaults.Tennis t ->
+                gameMetadataResponseFactory.tennisMetadata(t.format(), t.bestOf(), t.tiebreakFinalSet());
+            case LeagueGameDefaults.Volleyball v ->
+                gameMetadataResponseFactory.volleyballMetadata(
+                        v.format(), v.bestOf(), v.pointsPerSet(), v.pointsPerFinalSet(), v.winByTwo());
+            case LeagueGameDefaults.Pickleball p ->
+                gameMetadataResponseFactory.pickleballMetadata(
+                        p.format(), p.bestOf(), p.pointsPerGame(), p.winByTwo(), p.scoringType());
+        };
+    }
 
     @SchemaMapping(typeName = "League", field = "members")
     public Window<LeagueMembershipGraphQLDto> leagueMembers(
@@ -467,6 +514,11 @@ public class LeagueController {
 
     private LeagueGraphQLDto toLeagueDto(League league) {
         return conversionService.convert(league, LeagueGraphQLDto.class);
+    }
+
+    /** Stable (enum-declaration) ordering for the {@code [SportType!]!} fields on the new errors. */
+    private static List<SportType> sortedSports(Set<SportType> sports) {
+        return sports.stream().sorted().toList();
     }
 
     private LeagueMembershipGraphQLDto toMembershipDto(LeagueMembership membership) {

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
@@ -21,6 +22,7 @@ import com.wilton.playground.league.competition.repository.LeagueMembershipRepos
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -122,7 +124,7 @@ class LeagueServiceImplTest {
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
                     null,
-                    null);
+                    new LeagueGameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
 
             League result = service.createLeague(request, principal());
 
@@ -196,7 +198,7 @@ class LeagueServiceImplTest {
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
                     null,
-                    null);
+                    new LeagueGameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(RuntimeException.class)

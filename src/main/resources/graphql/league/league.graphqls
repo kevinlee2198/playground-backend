@@ -287,6 +287,9 @@ union CreateLeagueResult =
   | SlugUnavailableError
   | InvalidTimezoneError
   | InsufficientOrganizationRoleError
+  | LeagueGameDefaultsRequiredError
+  | LeagueGameDefaultsNotSupportedError
+  | LeagueGameDefaultsSportMismatchError
 
 union UpdateLeagueResult =
     UpdateLeagueResponse

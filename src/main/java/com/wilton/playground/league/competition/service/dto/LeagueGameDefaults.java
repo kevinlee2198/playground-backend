@@ -10,6 +10,9 @@ import com.wilton.playground.core.domain.sport.PickleballFormat;
 import com.wilton.playground.core.domain.sport.PickleballScoringType;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * Sport-format defaults stored on {@code League.gameDefaults} and snapshotted onto every Game
@@ -41,6 +44,22 @@ import com.wilton.playground.core.domain.sport.VolleyballFormat;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public sealed interface LeagueGameDefaults {
+
+    /**
+     * Sports that have a {@code *GameMetadata} variant and therefore require gameDefaults at
+     * league-create time and can be scheduled via the league API. Single source of truth: matches
+     * the six record variants below.
+     */
+    Set<SportType> SCHEDULABLE_SPORTS = Collections.unmodifiableSet(EnumSet.of(
+            SportType.BASKETBALL,
+            SportType.FOOTBALL,
+            SportType.BASEBALL,
+            SportType.TENNIS,
+            SportType.VOLLEYBALL,
+            SportType.PICKLEBALL));
+
+    /** Sports with no metadata variant — gameDefaults must be omitted and scheduling is rejected. */
+    Set<SportType> UNSCHEDULABLE_SPORTS = Collections.unmodifiableSet(EnumSet.of(SportType.SOFTBALL, SportType.SWIM));
 
     SportType sport();
 
