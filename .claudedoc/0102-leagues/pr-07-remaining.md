@@ -1,7 +1,7 @@
 # PR 7 — Remaining Work
 
 **Branch:** `0102-leagues/pr-07-schedule-results` (25 commits ahead of `main`, plus the pivot + step J commits)
-**Issue:** [#105](https://github.com/kevinlee2198/playground-backend/issues/105)
+**Issue:** [#108](https://github.com/kevinlee2198/playground-backend/issues/108) — PR 7: Competition — Schedule + Forfeit + GameResult + Standings
 **Last committed:** `9a43912` (H4 commit 3/5 — wire `League.gameDefaults` end-to-end)
 
 **Test-count note:** baseline 1434 (pre-PR-7) → 1599 after step I unit/controller tests (`8f382a9`) → 1618 after H4 1/5 JSONB smoke test. H4 is fully landed and `LeagueGameResultIntegrationTest` is committed and green.
