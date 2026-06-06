@@ -1,6 +1,13 @@
 # PR 7 — Step H4: League-level game defaults (rev 4)
 
-**Status:** Plan, ready to implement
+> **⚠️ SUPERSEDED IN PART (post-impl pivot).** H4 shipped as planned, then the SOFTBALL/SWIM
+> special-casing described below was removed. `createLeague` now requires `gameDefaults` for
+> **every** league; those two sports (no `GameMetadataInput` branch) simply can't back a league
+> and are surfaced via `LeagueGameDefaultsRequiredError`. The `LeagueGameDefaultsNotSupported*`
+> and `LeagueSportNotSchedulable*` error/exception types this plan introduced are deleted. See
+> `pr-07-remaining.md` → "Design pivot" for the current state.
+
+**Status:** Implemented (with the pivot noted above)
 **Driver:** Integration tests in `LeagueGameResultIntegrationTest` (uncommitted) all fail with NPE at `GameMetadataServiceImpl.createGameMetadata:136` because `LeagueScheduleServiceImpl.createScheduledGame` builds a `CreateGameRequest` without `metadata`. Real production bug uncovered by the new tests, not test-side. Existing unit tests didn't catch it because they mock `GameService.createGame`.
 
 ## Changes from rev 3

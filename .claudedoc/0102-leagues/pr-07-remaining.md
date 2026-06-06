@@ -1,12 +1,18 @@
 # PR 7 — Remaining Work
 
-**Branch:** `0102-leagues/pr-07-schedule-results` (22 commits ahead of `main`)
+**Branch:** `0102-leagues/pr-07-schedule-results` (25 commits ahead of `main`, plus the pivot + step J commits)
 **Issue:** [#105](https://github.com/kevinlee2198/playground-backend/issues/105)
-**Last commit:** `7b9e613` (H4 commit 1/5 — League.gameDefaults storage layer)
+**Last committed:** `9a43912` (H4 commit 3/5 — wire `League.gameDefaults` end-to-end)
 
-Resume by reading **`.claudedoc/0102-leagues/pr-07-h4-plan.md`** (rev 4) for the H4 implementation plan, then `.claudedoc/0102-leagues/pr-07-progress.md` for the older sub-commit context. Pick up at **H4 commit 2/5** below.
+**Test-count note:** baseline 1434 (pre-PR-7) → 1599 after step I unit/controller tests (`8f382a9`) → 1618 after H4 1/5 JSONB smoke test. H4 is fully landed and `LeagueGameResultIntegrationTest` is committed and green.
 
-**Test-count note:** baseline was 1434 (pre-PR-7) → 1599 after step I unit/controller tests landed (`8f382a9`) → **1618** after H4 commit 1/5 added the JSONB smoke test. Currently 5 failures, all in `LeagueGameResultIntegrationTest` (uncommitted, blocked on H4 completion — see Step H4 below).
+## Design pivot — SOFTBALL/SWIM special-casing removed
+
+After H4 landed, the SOFTBALL/SWIM special-casing was pulled out. The original design let those two sports create a league with `null` gameDefaults and rejected them at schedule time via two dedicated error types. Both are deleted:
+
+- **Removed:** `LeagueGameDefaultsNotSupportedError` / `…Exception`, `LeagueSportNotSchedulableError` / `…Exception`, `LeagueGameDefaults.UNSCHEDULABLE_SPORTS`, and their union members in `game-defaults.graphqls` / `league.graphqls` / `schedule.graphqls`.
+- **Now:** `createLeague` requires `gameDefaults` for **every** league. `GameMetadataInput @oneOf` has no SOFTBALL/SWIM branch, so those sports cannot supply defaults → they are simply not creatable as leagues (surfaced via the existing `LeagueGameDefaultsRequiredError`, whose `supportedSports` lists the six). The schedule-time null check is now a defensive `IllegalStateException` (invariant: a created league always has defaults).
+- **Tests:** `LeagueServiceImplTest` (required + mismatch), `LeagueScheduleServiceImplTest` (defensive null → IllegalState), new `LeagueControllerGraphQlTest` (the two surviving union variants). Full suite green; spotless clean.
 
 ---
 
@@ -39,43 +45,28 @@ Resume by reading **`.claudedoc/0102-leagues/pr-07-h4-plan.md`** (rev 4) for the
 
 ---
 
-## Remaining (finishing H4 → step I integration tests → step J)
+## Remaining
 
-### H4 — League.gameDefaults (in progress, 1/5 commits done)
+### H4 — League.gameDefaults ✅ DONE
 
-**Why H4 exists:** `LeagueScheduleServiceImpl.createScheduledGame` builds a `CreateGameRequest` without `metadata`, NPEing in `GameMetadataServiceImpl.createGameMetadata` for every league-scheduled game. Uncovered by `LeagueGameResultIntegrationTest` (uncommitted). H4 fixes by moving sport-format config onto `League` and snapshotting it onto each scheduled game.
+**Why H4 existed:** `LeagueScheduleServiceImpl.createScheduledGame` built a `CreateGameRequest` without `metadata`, NPEing in `GameMetadataServiceImpl.createGameMetadata` for every league-scheduled game. H4 fixed it by moving sport-format config onto `League` and snapshotting it onto each scheduled game.
 
-**Plan doc:** `.claudedoc/0102-leagues/pr-07-h4-plan.md` (rev 4 — five rounds of design review baked in, including DB and GraphQL specialist passes).
+- ✅ **H4 1/5** (`7b9e613`) — storage layer: sealed `LeagueGameDefaults`, JPA fields on `League`/`Season`, V1 column edits, module boundaries, JSONB smoke test.
+- ✅ **H4 2/5** (`efea076`) — `CreateLeagueRequest.gameDefaults` + exception classes; converter + test callers pass `null`.
+- ✅ **H4 3/5** (`9a43912`) — schema (`gameDefaults` on `CreateLeagueInput`/`League` reusing `GameMetadata`/`GameMetadataInput`), `LeagueGameDefaultsInputGraphQLDto` + converter, `GameMetadataResponseFactory` in `core.controller.dto`, `LeagueController.gameDefaults` resolver, `createLeague` validation, schedule-time snapshot wiring. `LeagueGameResultIntegrationTest` green from here.
+- ✅ **Pivot** — SOFTBALL/SWIM special-casing removed (see "Design pivot" above). `createLeague` now requires defaults for every league; the dedicated not-supported / not-schedulable error types are deleted.
+- ✅ **Tests** — `LeagueServiceImplTest` + `LeagueScheduleServiceImplTest` extended, new `LeagueControllerGraphQlTest`.
 
-**Done:**
-- ✅ **H4 1/5** (`7b9e613`) — storage layer: sealed `LeagueGameDefaults`, JPA fields on `League`/`Season`, V1 column edits, module boundaries, smoke test (5/5 green).
-- ✅ **H4 2/5** — `CreateLeagueRequest.gameDefaults` + four exception classes (no throw sites yet); converter + 4 test callers pass `null`. Resolver needed no edits (both unions already registered; union-keyed dispatch). Suite green.
+### I (integration tests) ✅ DONE
 
-**Pending:**
-- **H4 3/5** — biggest commit. New schema file `src/main/resources/graphql/league/game-defaults.graphqls` (extends `League` and `CreateLeagueInput` with `gameDefaults`, reuses existing `GameMetadata`/`GameMetadataInput` — see plan §5). Per-sport league-side input DTOs + converter. `GameMetadataResponseFactory` in `core.controller.dto` (~50 LOC, 6 factory methods returning `Object` so league never imports per-sport DTOs). `LeagueController.gameDefaults` resolver. `LeagueServiceImpl.createLeague` validates required/not-supported/mismatched. `LeagueScheduleServiceImpl.createScheduledGame` reads gameDefaults via inline `toGameMetadataRequest` switch and throws `LeagueSportNotSchedulableException` for null. `defaultGameDefaultsGqlFor(SportType)` test helper. ALL existing `createLeague(input:` test callers updated via the helper IN THE SAME COMMIT (suite stays green). After 3/5, the previously-failing `LeagueGameResultIntegrationTest` passes.
-- **H4 4/5** — new service unit tests for the validation paths + GraphQL controller tests for the new union variants.
-- **H4 5/5** — final full-suite verification.
-
-**One open question carried into impl:** sport-default values in the test helper (`FIVE_ON_FIVE`, 4 periods, etc.) are guesses. Confirm by reading existing `Create*GameMetadataInput` test fixtures.
-
-### I (integration tests) — uncommitted, blocked on H4 completion
-
-The 5 integration scenarios from `LeagueGameResultIntegrationTest` are written and committed locally as an untracked file (`src/test/java/com/wilton/playground/integration/LeagueGameResultIntegrationTest.java`). They all currently fail with the H4 NPE. After H4 3/5 ships they should all pass.
-
-Scenarios:
-- Forfeit bypasses `GameOutcomeService` — writes FORFEITED + GameResult; standings reflect winner without scores
-- Dispute hard-deletes — re-report works after dispute
-- Self-confirm blocked for non-admin captain; admin override succeeds
-- Rick journey end-to-end: schedule → `reportGameResultWithScore` → opposing captain confirms → standings reflect win
-- Post-confirm guard regression for `966a6dc` — captain re-report after opposing captain's confirm returns `GameResultAlreadyConfirmedError` (not silent wipe)
-
-Commit these alongside H4 5/5, or as a separate commit after H4 lands.
+`LeagueGameResultIntegrationTest` is committed (landed with H4 3/5, `9a43912`) and green. Covers: forfeit bypasses `GameOutcomeService`; dispute hard-delete + re-report; self-confirm blocked for non-admin captain / admin override; full schedule→report→confirm→standings journey; post-confirm guard regression for `966a6dc`.
 
 ### J — Cleanup + finalize
 
-- Delete `src/main/java/com/wilton/playground/statistic/listener/BasketballGameListener.java` and any tests pinned to it (design risk §7.1 — deprecated score-from-stats writer, replaced by direct `*TeamMetadata` reads via `GameOutcomeService`)
-- Update `pr-07-progress.md` — move scoping sections into "done", document deferred follow-ups
-- Draft PR description from this doc + the progress doc
+- ✅ Deleted `statistic/listener/BasketballGameListener.java` (deprecated score-from-stats writer; both handlers were already `@EventListener`-disabled, no test refs).
+- ⬜ Update `pr-07-progress.md` — move scoping sections into "done", document deferred follow-ups.
+- ⬜ PR description — draft saved at `.claudedoc/0102-leagues/pr-07-pr-description.md`.
+- ⬜ Open the PR against `main` (no PR exists yet).
 
 ---
 
