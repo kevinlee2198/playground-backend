@@ -16,9 +16,10 @@ import java.util.Set;
 
 /**
  * Sport-format defaults stored on {@code League.gameDefaults} and snapshotted onto every Game
- * scheduled in the league via {@code LeagueScheduleServiceImpl.createScheduledGame}. Six variants,
- * one per sport with {@code *GameMetadata} support; SOFTBALL / SWIM leagues store {@code null}
- * because those sports lack metadata entities and cannot be scheduled via the league API.
+ * scheduled in the league via {@code LeagueScheduleServiceImpl.createScheduledGame}. One variant
+ * per sport with {@code *GameMetadata} support. {@code createLeague} requires defaults for every
+ * league and {@code GameMetadataInput} has no SOFTBALL / SWIM branch, so those two sports cannot
+ * back a league at all.
  *
  * <p>Mirrors the {@code core.service.dto.sport.*GameMetadataRequest} record shapes — the league-
  * side translator in {@code LeagueScheduleServiceImpl} converts each variant into the matching
@@ -57,9 +58,6 @@ public sealed interface LeagueGameDefaults {
             SportType.TENNIS,
             SportType.VOLLEYBALL,
             SportType.PICKLEBALL));
-
-    /** Sports with no metadata variant — gameDefaults must be omitted and scheduling is rejected. */
-    Set<SportType> UNSCHEDULABLE_SPORTS = Collections.unmodifiableSet(EnumSet.of(SportType.SOFTBALL, SportType.SWIM));
 
     SportType sport();
 

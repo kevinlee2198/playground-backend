@@ -82,11 +82,11 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
     private Long createdByUserId;
 
     /**
-     * Sport-format defaults applied to every Game scheduled in this league. Null for SOFTBALL /
-     * SWIM leagues, which lack {@code *GameMetadata} entities and cannot be scheduled via the
-     * league API. Stored as JSONB; property names within the blob are snake_case because
-     * Spring's {@code SNAKE_CASE} naming strategy applies to the shared ObjectMapper used by
-     * Hibernate's JSONB FormatMapper.
+     * Sport-format defaults applied to every Game scheduled in this league. {@code createLeague}
+     * requires defaults for every league, so this is non-null for any league created through the
+     * API; the null branch downstream is defensive only. Stored as JSONB; property names within
+     * the blob are snake_case because Spring's {@code SNAKE_CASE} naming strategy applies to the
+     * shared ObjectMapper used by Hibernate's JSONB FormatMapper.
      */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "game_defaults", columnDefinition = "jsonb")

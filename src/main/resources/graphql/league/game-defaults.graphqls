@@ -9,8 +9,7 @@
 
 extend type League {
   """
-  Sport-format defaults applied to every Game scheduled in this league. Null for
-  SOFTBALL / SWIM leagues, which cannot currently be scheduled via the league API.
+  Sport-format defaults applied to every Game scheduled in this league.
   Snapshotted onto each scheduled Game's per-sport metadata row at schedule time —
   changing this field later does not affect already-scheduled Games.
   """
@@ -20,9 +19,7 @@ extend type League {
 extend input CreateLeagueInput {
   """
   Sport-format defaults applied to every Game scheduled in this league. Required
-  for sports that have a metadata variant (BASKETBALL, FOOTBALL, BASEBALL, TENNIS,
-  VOLLEYBALL, PICKLEBALL); must be omitted for SOFTBALL / SWIM. The set branch
-  must match the chosen `sportType`.
+  for every league; the set branch must match the chosen `sportType`.
   """
   gameDefaults: GameMetadataInput
 }
@@ -39,17 +36,6 @@ type LeagueGameDefaultsRequiredError implements Error {
 }
 
 """
-The league's sport (SOFTBALL / SWIM) does not currently support gameDefaults, but
-createLeague provided them. `unsupportedSports` lists the sports that must omit
-defaults.
-"""
-type LeagueGameDefaultsNotSupportedError implements Error {
-  message: String!
-  sportType: SportType!
-  unsupportedSports: [SportType!]!
-}
-
-"""
 The gameDefaults branch chosen does not match the league's `sportType`. Clients
 should re-render the input with the matching sport branch selected.
 """
@@ -57,16 +43,4 @@ type LeagueGameDefaultsSportMismatchError implements Error {
   message: String!
   expectedSport: SportType!
   providedSport: SportType!
-}
-
-"""
-The league's sport (SOFTBALL / SWIM) cannot be scheduled via the league API yet —
-those sports lack `*GameMetadata` entities. `supportedSports` lists the schedulable
-sports so clients can guide users toward a different league or sport.
-"""
-type LeagueSportNotSchedulableError implements Error {
-  message: String!
-  leagueId: ID!
-  sportType: SportType!
-  supportedSports: [SportType!]!
 }

@@ -50,7 +50,6 @@ import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
-import com.wilton.playground.league.exception.LeagueSportNotSchedulableException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -159,10 +158,10 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
         LeagueGameDefaults defaults = league.getGameDefaults();
         if (defaults == null) {
-            // SOFTBALL/SWIM leagues have no metadata to snapshot — without it
-            // GameMetadataServiceImpl.createGameMetadata cannot build a per-game metadata row.
-            throw new LeagueSportNotSchedulableException(
-                    league.getId(), league.getSportType(), LeagueGameDefaults.SCHEDULABLE_SPORTS);
+            // Invariant: createLeague requires gameDefaults for every league sport, so this is
+            // non-null for any league created through the API. Guard defensively so a malformed
+            // league row fails fast instead of NPEing in GameMetadataServiceImpl.createGameMetadata.
+            throw new IllegalStateException("League " + league.getId() + " has no gameDefaults to schedule with");
         }
 
         LeagueTeam homeTeam = requireTeam(request.homeTeamId(), season, league.getId());

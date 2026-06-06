@@ -27,7 +27,6 @@ import com.wilton.playground.league.competition.controller.dto.error.Insufficien
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientOrganizationRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidTimezoneError;
 import com.wilton.playground.league.competition.controller.dto.error.LastAdminError;
-import com.wilton.playground.league.competition.controller.dto.error.LeagueGameDefaultsNotSupportedError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueGameDefaultsRequiredError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueGameDefaultsSportMismatchError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
@@ -46,7 +45,6 @@ import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LastAdminException;
-import com.wilton.playground.league.exception.LeagueGameDefaultsNotSupportedException;
 import com.wilton.playground.league.exception.LeagueGameDefaultsRequiredException;
 import com.wilton.playground.league.exception.LeagueGameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
@@ -168,9 +166,6 @@ public class LeagueController {
         } catch (LeagueGameDefaultsRequiredException e) {
             return new LeagueGameDefaultsRequiredError(
                     e.getMessage(), e.getSportType(), sortedSports(e.getSupportedSports()));
-        } catch (LeagueGameDefaultsNotSupportedException e) {
-            return new LeagueGameDefaultsNotSupportedError(
-                    e.getMessage(), e.getSportType(), sortedSports(e.getUnsupportedSports()));
         } catch (LeagueGameDefaultsSportMismatchException e) {
             return new LeagueGameDefaultsSportMismatchError(e.getMessage(), e.getExpectedSport(), e.getProvidedSport());
         } catch (SlugUnavailableException e) {
@@ -302,7 +297,9 @@ public class LeagueController {
     /**
      * Renders {@code League.gameDefaults} as the reused {@code GameMetadata} union by dispatching the
      * stored {@link LeagueGameDefaults} through {@link GameMetadataResponseFactory}, which returns
-     * the per-sport DTO instances the union's type resolver recognises. Null for SOFTBALL/SWIM.
+     * the per-sport DTO instances the union's type resolver recognises. Returns null only
+     * defensively — createLeague requires gameDefaults, so any league created through the API has
+     * them.
      */
     @SchemaMapping(typeName = "League", field = "gameDefaults")
     public Object gameDefaults(LeagueGraphQLDto source) {

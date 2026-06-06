@@ -21,7 +21,7 @@ public class LeagueGraphQLDto {
     private Long createdByUserId;
     private Long version;
     // Carried from the entity so the gameDefaults field resolver can render the GameMetadata union
-    // without re-fetching the League. Null for SOFTBALL/SWIM leagues.
+    // without re-fetching the League. Non-null for any league created through the API.
     private LeagueGameDefaults gameDefaults;
 
     public Long getId() {

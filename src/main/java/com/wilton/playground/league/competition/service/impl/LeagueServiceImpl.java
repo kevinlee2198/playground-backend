@@ -24,7 +24,6 @@ import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
-import com.wilton.playground.league.exception.LeagueGameDefaultsNotSupportedException;
 import com.wilton.playground.league.exception.LeagueGameDefaultsRequiredException;
 import com.wilton.playground.league.exception.LeagueGameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
@@ -314,19 +313,14 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     }
 
     /**
-     * Enforces the league/gameDefaults contract: schedulable sports must supply defaults,
-     * unschedulable sports (SOFTBALL/SWIM) must omit them, and a supplied branch must match the
-     * league's sport. The schema can't express this cross-field rule, so the service owns it.
+     * Enforces the league/gameDefaults contract: every league must supply defaults whose branch
+     * matches its sport. The schema can't express this cross-field rule, so the service owns it.
      */
     private static void validateGameDefaults(SportType sport, LeagueGameDefaults defaults) {
-        boolean schedulable = LeagueGameDefaults.SCHEDULABLE_SPORTS.contains(sport);
-        if (schedulable && defaults == null) {
+        if (defaults == null) {
             throw new LeagueGameDefaultsRequiredException(sport, LeagueGameDefaults.SCHEDULABLE_SPORTS);
         }
-        if (!schedulable && defaults != null) {
-            throw new LeagueGameDefaultsNotSupportedException(sport, LeagueGameDefaults.UNSCHEDULABLE_SPORTS);
-        }
-        if (defaults != null && defaults.sport() != sport) {
+        if (defaults.sport() != sport) {
             throw new LeagueGameDefaultsSportMismatchException(sport, defaults.sport());
         }
     }

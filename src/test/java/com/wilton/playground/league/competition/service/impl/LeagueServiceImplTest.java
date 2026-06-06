@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
@@ -24,6 +25,8 @@ import com.wilton.playground.league.competition.repository.OrganizationRepositor
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
+import com.wilton.playground.league.exception.LeagueGameDefaultsRequiredException;
+import com.wilton.playground.league.exception.LeagueGameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
@@ -206,6 +209,52 @@ class LeagueServiceImplTest {
 
             verify(membershipRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void schedulableSportWithoutDefaults_throwsGameDefaultsRequired() {
+            CreateLeagueRequest request = new CreateLeagueRequest(
+                    ORG_ID,
+                    "My League",
+                    SportType.BASKETBALL,
+                    null,
+                    null,
+                    LeagueVisibility.PUBLIC,
+                    "America/New_York",
+                    null,
+                    null);
+
+            assertThatThrownBy(() -> service.createLeague(request, principal()))
+                    .isInstanceOf(LeagueGameDefaultsRequiredException.class)
+                    .satisfies(thrown -> assertThat(((LeagueGameDefaultsRequiredException) thrown).getSportType())
+                            .isEqualTo(SportType.BASKETBALL));
+
+            verify(leagueRepository, never()).save(any());
+            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+        }
+
+        @Test
+        void mismatchedDefaultsBranch_throwsGameDefaultsSportMismatch() {
+            CreateLeagueRequest request = new CreateLeagueRequest(
+                    ORG_ID,
+                    "My League",
+                    SportType.BASKETBALL,
+                    null,
+                    null,
+                    LeagueVisibility.PUBLIC,
+                    "America/New_York",
+                    null,
+                    new LeagueGameDefaults.Tennis(TennisFormat.SINGLES, 3, true));
+
+            assertThatThrownBy(() -> service.createLeague(request, principal()))
+                    .isInstanceOf(LeagueGameDefaultsSportMismatchException.class)
+                    .satisfies(thrown -> {
+                        LeagueGameDefaultsSportMismatchException ex = (LeagueGameDefaultsSportMismatchException) thrown;
+                        assertThat(ex.getExpectedSport()).isEqualTo(SportType.BASKETBALL);
+                        assertThat(ex.getProvidedSport()).isEqualTo(SportType.TENNIS);
+                    });
+
+            verify(leagueRepository, never()).save(any());
         }
     }
 }

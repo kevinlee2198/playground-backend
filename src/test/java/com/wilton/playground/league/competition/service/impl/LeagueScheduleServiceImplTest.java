@@ -367,6 +367,22 @@ class LeagueScheduleServiceImplTest {
             assertThatThrownBy(() -> service.createScheduledGame(noSeasonRequest, principal()))
                     .isInstanceOf(InvalidScheduleInputException.class);
         }
+
+        @Test
+        void nullGameDefaults_throwsIllegalState() {
+            // Defensive invariant: createLeague requires gameDefaults for every league, so a null
+            // here means a malformed row. The schedule path fails fast instead of NPEing downstream.
+            League malformedLeague = league(LEAGUE_ID, LeagueStatus.ACTIVE);
+            malformedLeague.setGameDefaults(null);
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(malformedLeague));
+            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
+
+            assertThatThrownBy(() -> service.createScheduledGame(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
+                    .isInstanceOf(IllegalStateException.class);
+
+            verify(gameService, never()).createGame(any(), any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
     }
 
     // -------------------------------------------------------------------------

@@ -1,0 +1,129 @@
+package com.wilton.playground.league.competition.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
+import com.wilton.playground.league.competition.service.LeagueMembershipService;
+import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.competition.service.OrganizationService;
+import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
+import com.wilton.playground.league.exception.LeagueGameDefaultsRequiredException;
+import com.wilton.playground.league.exception.LeagueGameDefaultsSportMismatchException;
+import com.wilton.playground.notification.service.ChatRoomService;
+import com.wilton.playground.user.service.PlaygroundUserService;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/**
+ * Controller-level coverage for {@code createLeague}'s gameDefaults validation errors: {@code
+ * LeagueGameDefaultsRequiredError} (a sport submitted without defaults) and {@code
+ * LeagueGameDefaultsSportMismatchError} (the defaults branch not matching the sport).
+ */
+@GraphQlTest(LeagueController.class)
+class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
+
+    private static final Long ORG_ID = 42L;
+
+    @MockitoBean
+    private LeagueService leagueService;
+
+    @MockitoBean
+    private LeagueMembershipService leagueMembershipService;
+
+    @MockitoBean
+    private OrganizationService organizationService;
+
+    @MockitoBean
+    private ChatRoomService chatRoomService;
+
+    @MockitoBean
+    private PlaygroundUserService playgroundUserService;
+
+    @MockitoBean
+    private ConversionService conversionService;
+
+    @MockitoBean
+    private GameMetadataResponseFactory gameMetadataResponseFactory;
+
+    private void stubCreateRequestConverter(SportType sportType) {
+        when(conversionService.convert(any(), eq(CreateLeagueRequest.class)))
+                .thenAnswer(a -> new CreateLeagueRequest(
+                        ORG_ID, "My League", sportType, null, null, null, "America/New_York", null, null));
+    }
+
+    @Test
+    void createLeague_schedulableSportWithoutDefaults_returnsGameDefaultsRequiredError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubCreateRequestConverter(SportType.BASKETBALL);
+        when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueGameDefaultsRequiredException(
+                        SportType.BASKETBALL, LeagueGameDefaults.SCHEDULABLE_SPORTS));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          createLeague(input: {
+                            organizationId: "42", name: "My League",
+                            sportType: BASKETBALL, timezone: "America/New_York"
+                          }) {
+                            __typename
+                            ... on LeagueGameDefaultsRequiredError { message sportType supportedSports }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueGameDefaultsRequiredError")
+                .path("createLeague.sportType")
+                .entity(String.class)
+                .isEqualTo("BASKETBALL")
+                .path("createLeague.supportedSports")
+                .entityList(String.class)
+                .contains("BASKETBALL");
+    }
+
+    @Test
+    void createLeague_mismatchedDefaultsBranch_returnsGameDefaultsSportMismatchError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubCreateRequestConverter(SportType.BASKETBALL);
+        when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueGameDefaultsSportMismatchException(SportType.BASKETBALL, SportType.TENNIS));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          createLeague(input: {
+                            organizationId: "42", name: "My League",
+                            sportType: BASKETBALL, timezone: "America/New_York"
+                          }) {
+                            __typename
+                            ... on LeagueGameDefaultsSportMismatchError { message expectedSport providedSport }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueGameDefaultsSportMismatchError")
+                .path("createLeague.expectedSport")
+                .entity(String.class)
+                .isEqualTo("BASKETBALL")
+                .path("createLeague.providedSport")
+                .entity(String.class)
+                .isEqualTo("TENNIS");
+    }
+}
