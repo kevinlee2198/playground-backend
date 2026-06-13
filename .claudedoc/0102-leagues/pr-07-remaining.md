@@ -72,19 +72,23 @@ After H4 landed, the SOFTBALL/SWIM special-casing was pulled out. The original d
 
 ## Deferred follow-ups (NOT in PR 7 scope, but documented for the next round)
 
-These were intentionally not addressed during PR 7. Most either match PR 6's existing accepted state or require touching code outside PR 7's scope:
+**Status:** Items 1–6 resolved on branch `0102-leagues/pr-07-followups` (commits `6b5b33b` refactors 3–6, `510ffd0` item 1, `f1a42bb` item 2). Items 7–9 remain deferred — the reasons below still hold. Item 5's premise was corrected during the work: each Cerbos policy read exactly the attr name its service emitted (not "both"), so it was a naming inconsistency rather than a functional bug; unified to `leagueVisibility` per the user's call.
 
-| # | Item | Why deferred |
+| # | Item | Status / why deferred |
 |---|---|---|
-| 1 | Services throw raw `AccessDeniedException` instead of typed `InsufficientLeagueRoleException` on Cerbos denial | PR 6 has the same gap. Mirror PR 5's `SeasonServiceImpl.assertLeagueAllowed` wrapper across `LeagueScheduleServiceImpl`, `GameResultServiceImpl`, and PR 6's services in one pass. |
-| 2 | `Season.games` returns empty Window stub | Needs keyset pagination plumbing on `GameRepository` (`findBySeasonId` window with status filter and sort). Out of scope for the initial PR 7 cut. Clients can filter the unscoped `games` query client-side until landed. |
-| 3 | `gameResultResource(...)` duplicated between `GameResultServiceImpl` and `GameResultSchemaContributor` | ~25 LOC of duplicated `PermissionResource` builder. Best extracted to a static helper on `LeaguePermissionContext` *with* a fix for the `visibility` vs `leagueVisibility` attr-name drift (item 5 below) so the two land together. |
-| 4 | `toRateLimitError` duplicated in `GameResultController` + `InvitationController` | Promote to static factory on `RateLimitError` itself, update all three callers (Invitation, InviteLink, GameResult). Touches PR 4 code so deferred. |
-| 5 | Cerbos attr-name drift: `LeagueServiceImpl` emits `"visibility"`, PR 5 `SeasonServiceImpl` + PR 6 impls + PR 7 emit `"leagueVisibility"`. Cerbos policies read both. | Same follow-up bucket as PR 6. Unify across all services in one pass. |
-| 6 | `LEAGUE_TEAM_RESOURCE_KIND` / `GAME_RESULT_RESOURCE_KIND` string literals duplicated across services | Same follow-up bucket as PR 6 — extract to `ResourceKinds` constants class. |
-| 7 | No `@Version` on `core.Game` entity (no optimistic locking on schedule mutations) | Adding requires a Flyway change. Plan calls it out but it's not currently a real-world contention concern. Surface if scheduling concurrency becomes real. |
-| 8 | `LeagueScheduleServiceImpl.requireTeam` does 4 queries for 2 teams (LeagueTeam + Season per team) | Performance, not clarity. Could batch-load with `findAllById` if profiling shows it matters. |
-| 9 | `GameResultSchemaContributor` `viewerCanReportResult` / `viewerCanConfirmResult` are 1+N Cerbos calls per batch | Acknowledged in code comment. Future optimisation when the SDK exposes a multi-resource Cerbos call. |
+| 1 | Services throw raw `AccessDeniedException` instead of typed `InsufficientLeagueRoleException` on Cerbos denial | ✅ Done. `LeagueTeamServiceImpl` + `LeaguePlayerServiceImpl` now wrap denials into `InsufficientLeagueRoleException` (their controllers already caught the typed type, so the union error was previously unreachable). League/Org/Membership intentionally left as-is — their controllers catch `AccessDeniedException` directly and already map to the typed union error. |
+| 2 | `Season.games` returns empty Window stub | ✅ Done. `GameRepository.findBySeasonId` / `findBySeasonIdAndGameStatus` window queries + `GameSort` enum; `SeasonService.findGamesForSeason` visibility-gated via the season read Cerbos policy. |
+| 3 | `gameResultResource(...)` duplicated between `GameResultServiceImpl` and `GameResultSchemaContributor` | ✅ Done. Extracted to `LeaguePermissionContext.gameResultResource`; both call sites delegate. |
+| 4 | `toRateLimitError` duplicated in `GameResultController` + `InvitationController` | ✅ Done. Promoted to static `RateLimitError.from(RateLimitException)`; all three callers updated. |
+| 5 | Cerbos attr-name drift: `LeagueServiceImpl` emits `"visibility"`, PR 5 `SeasonServiceImpl` + PR 6 impls + PR 7 emit `"leagueVisibility"` | ✅ Done. Unified to `leagueVisibility` (LeagueServiceImpl + LeagueScheduleServiceImpl emissions + `league.yaml` read). |
+| 6 | `LEAGUE_TEAM_RESOURCE_KIND` / `GAME_RESULT_RESOURCE_KIND` string literals duplicated across services | ✅ Done. Centralized in `ResourceKinds`; every service/contributor references it. |
+| 7 | No `@Version` on `core.Game` entity (no optimistic locking on schedule mutations) | ⬜ Deferred. Adding requires a Flyway change. Plan calls it out but it's not currently a real-world contention concern. Surface if scheduling concurrency becomes real. |
+| 8 | `LeagueScheduleServiceImpl.requireTeam` does 4 queries for 2 teams (LeagueTeam + Season per team) | ⬜ Deferred. Performance, not clarity. Could batch-load with `findAllById` if profiling shows it matters. |
+| 9 | `GameResultSchemaContributor` `viewerCanReportResult` / `viewerCanConfirmResult` are 1+N Cerbos calls per batch | ⬜ Deferred. Acknowledged in code comment. Future optimisation when the SDK exposes a multi-resource Cerbos call. |
+
+### New observation surfaced during followup work (not addressed)
+
+- **`addLeagueMember` / `LeagueMembershipService.createOrReactivate` performs no Cerbos authorization.** The `addLeagueMember` mutation is `@PreAuthorize("isAuthenticated()")` only, and `createOrReactivate` (also the invitation-accept facade path) inserts the membership without a `permissionContext.assertAllowed` check — so any authenticated user appears able to add members to any league directly. The controller even has a now-dead `catch (AccessDeniedException)` that implies an auth check was intended. Left untouched (out of the raw→typed scope); flagged for a dedicated authorization fix.
 
 ---
 
