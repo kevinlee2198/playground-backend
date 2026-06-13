@@ -5,6 +5,9 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
@@ -31,6 +34,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
@@ -46,6 +50,7 @@ public class SeasonServiceImpl implements SeasonService {
 
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
+    private final GameRepository gameRepository;
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -53,10 +58,12 @@ public class SeasonServiceImpl implements SeasonService {
     public SeasonServiceImpl(
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
+            GameRepository gameRepository,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher) {
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
+        this.gameRepository = gameRepository;
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
     }
@@ -161,6 +168,24 @@ public class SeasonServiceImpl implements SeasonService {
             return List.of();
         }
         return seasonRepository.findByLeagueIdInAndStatus(leagueIds, status);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Game> findGamesForSeason(
+            Long seasonId, Long leagueId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
+        League league = requireLeague(leagueId);
+        // Reuse the season read policy (PUBLIC -> anyone; UNLISTED -> members + org admins) so a
+        // non-member never sees an UNLISTED league's schedule. Denied callers get an empty Window
+        // rather than a top-level authorization error, matching the Season.games schema contract.
+        if (!permissionContext.isAllowed(
+                principal, resource(seasonId, leagueAttrs(league)), PlaygroundResourceAction.READ)) {
+            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+        }
+        return status == null
+                ? gameRepository.findBySeasonId(seasonId, scrollable.position(), scrollable.limit(), scrollable.sort())
+                : gameRepository.findBySeasonIdAndGameStatus(
+                        seasonId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     private League requireLeague(Long leagueId) {
