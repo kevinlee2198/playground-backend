@@ -37,7 +37,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.core.convert.ConversionService;
@@ -401,28 +400,28 @@ class GameResultSchemaContributorTest {
         }
 
         @Test
-        void leagueGame_callsCerbosWithCorrectAttrs_andReturnsTrue() {
+        void leagueGame_delegatesResourceToPermissionContext_andReturnsCerbosVerdict() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
             League l = league(LEAGUE_ID, ORG_ID);
+            // Resource construction now lives in LeaguePermissionContext.gameResultResource (covered by
+            // LeaguePermissionContextTest); here we only verify the contributor delegates and forwards
+            // the resulting resource into the Cerbos check.
+            PermissionResource resource = PermissionResource.builder()
+                    .kind("game_result")
+                    .id(GAME_ID.toString())
+                    .build();
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(l));
             when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
-            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.REPORT)))
+            when(permissionContext.gameResultResource(eq(GAME_ID), any(), any()))
+                    .thenReturn(resource);
+            when(permissionContext.isAllowed(any(), eq(resource), eq(PlaygroundResourceAction.REPORT)))
                     .thenReturn(true);
 
             Map<GameGraphQLDto, Boolean> result = contributor.viewerCanReportResult(List.of(game), principal());
 
             assertThat(result).containsEntry(game, true);
-
-            ArgumentCaptor<PermissionResource> resourceCaptor = ArgumentCaptor.forClass(PermissionResource.class);
-            verify(permissionContext).isAllowed(any(), resourceCaptor.capture(), eq(PlaygroundResourceAction.REPORT));
-            PermissionResource captured = resourceCaptor.getValue();
-            assertThat(captured.getKind()).isEqualTo("game_result");
-            assertThat(captured.getId()).isEqualTo(GAME_ID.toString());
-            assertThat(captured.getAttributes()).containsKey("leagueId");
-            assertThat(captured.getAttributes()).containsKey("organizationId");
-            assertThat(captured.getAttributes()).containsKey("leagueVisibility");
-            assertThat(captured.getAttributes()).containsKey("teamIds");
+            verify(permissionContext).isAllowed(any(), eq(resource), eq(PlaygroundResourceAction.REPORT));
         }
 
         @Test

@@ -33,6 +33,7 @@ import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -52,8 +53,8 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
 
     private static final Logger log = LoggerFactory.getLogger(LeaguePlayerServiceImpl.class);
 
-    static final String LEAGUE_PLAYER_RESOURCE_KIND = "league_player";
-    static final String LEAGUE_TEAM_RESOURCE_KIND = "league_team";
+    static final String LEAGUE_PLAYER_RESOURCE_KIND = ResourceKinds.LEAGUE_PLAYER;
+    static final String LEAGUE_TEAM_RESOURCE_KIND = ResourceKinds.LEAGUE_TEAM;
 
     private final LeaguePlayerRepository playerRepository;
     private final LeagueTeamRepository teamRepository;

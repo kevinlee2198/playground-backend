@@ -21,6 +21,7 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
@@ -41,7 +42,7 @@ public class SeasonServiceImpl implements SeasonService {
 
     private static final Logger log = LoggerFactory.getLogger(SeasonServiceImpl.class);
 
-    static final String SEASON_RESOURCE_KIND = "season";
+    static final String SEASON_RESOURCE_KIND = ResourceKinds.SEASON;
 
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;

@@ -21,6 +21,7 @@ import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
@@ -52,7 +53,7 @@ public class InvitationServiceImpl implements InvitationService {
     private static final Logger log = LoggerFactory.getLogger(InvitationServiceImpl.class);
 
     /** Cerbos resource kind — mirrors {@code cerbos/policies/invitation.yaml}. */
-    static final String INVITATION_RESOURCE_KIND = "invitation";
+    static final String INVITATION_RESOURCE_KIND = ResourceKinds.INVITATION;
 
     /** Per requirements §3.16 / schema: max 200 recipients per sendInvitations call. */
     static final int MAX_BATCH_RECIPIENTS = 200;

@@ -18,6 +18,7 @@ import com.wilton.playground.league.shared.controller.dto.error.InviteLinkExhaus
 import com.wilton.playground.league.shared.controller.dto.error.InviteLinkExpiredError;
 import com.wilton.playground.league.shared.controller.dto.error.InviteLinkNotFoundError;
 import com.wilton.playground.league.shared.controller.dto.error.InviteLinkRevokedError;
+import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
 import com.wilton.playground.league.shared.domain.InviteLink;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
@@ -54,7 +55,7 @@ public class InviteLinkController {
         } catch (InvitationOwnerNotFoundException e) {
             return new InvitationOwnerNotFoundError(e.getMessage(), e.getOwnerType(), e.getOwnerId());
         } catch (RateLimitException e) {
-            return InvitationController.toRateLimitError(e);
+            return RateLimitError.from(e);
         }
     }
 

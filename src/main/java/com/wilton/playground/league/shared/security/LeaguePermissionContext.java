@@ -14,6 +14,7 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -133,6 +134,34 @@ public class LeaguePermissionContext {
             attrs.put("groupId", PermissionAttribute.stringValue(ownerId.toString()));
         }
         return attrs;
+    }
+
+    /**
+     * Builds the {@code game_result} permission resource shared by the write path ({@code
+     * GameResultServiceImpl}) and the viewer-can-* batch reads ({@code GameResultSchemaContributor}),
+     * so the attribute set lives in exactly one place. {@code sourceTeamIds} are the {@code
+     * LeagueTeam.id} values behind the game's team instances — the {@code team_captain_for_game}
+     * derived role matches them against {@code principal.captainOfLeagueTeamIds}.
+     */
+    public PermissionResource gameResultResource(Long gameId, League league, List<Long> sourceTeamIds) {
+        Map<String, PermissionAttribute> attrs = new HashMap<>();
+        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
+        attrs.put(
+                "organizationId",
+                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
+        attrs.put(
+                "leagueVisibility",
+                PermissionAttribute.stringValue(league.getVisibility().name()));
+        List<PermissionAttribute> teamIdAttrs = sourceTeamIds.stream()
+                .filter(Objects::nonNull)
+                .map(id -> PermissionAttribute.stringValue(id.toString()))
+                .toList();
+        attrs.put("teamIds", PermissionAttribute.listValue(teamIdAttrs));
+        return PermissionResource.builder()
+                .kind(ResourceKinds.GAME_RESULT)
+                .id(gameId.toString())
+                .attributes(attrs)
+                .build();
     }
 
     private static PermissionAttribute idListAttr(Set<Long> ids) {

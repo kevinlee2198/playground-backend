@@ -31,6 +31,7 @@ import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -51,7 +52,7 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueTeamServiceImpl.class);
 
-    static final String LEAGUE_TEAM_RESOURCE_KIND = "league_team";
+    static final String LEAGUE_TEAM_RESOURCE_KIND = ResourceKinds.LEAGUE_TEAM;
 
     private final LeagueTeamRepository teamRepository;
     private final LeagueTeamRosterRepository rosterRepository;

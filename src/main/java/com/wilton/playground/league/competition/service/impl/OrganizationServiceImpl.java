@@ -23,6 +23,7 @@ import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import java.time.Instant;
 import java.util.HashMap;
@@ -44,8 +45,8 @@ public class OrganizationServiceImpl implements OrganizationService {
 
     private static final Logger log = LoggerFactory.getLogger(OrganizationServiceImpl.class);
 
-    static final String ORGANIZATION_RESOURCE_KIND = "organization";
-    static final String ORGANIZATION_ADMIN_RESOURCE_KIND = "organization_admin";
+    static final String ORGANIZATION_RESOURCE_KIND = ResourceKinds.ORGANIZATION;
+    static final String ORGANIZATION_ADMIN_RESOURCE_KIND = ResourceKinds.ORGANIZATION_ADMIN;
 
     private final OrganizationRepository organizationRepository;
     private final OrganizationAdminRepository organizationAdminRepository;

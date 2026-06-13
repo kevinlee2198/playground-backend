@@ -19,6 +19,7 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -38,7 +39,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
 
     private static final Logger log = LoggerFactory.getLogger(LeagueMembershipServiceImpl.class);
 
-    static final String MEMBERSHIP_RESOURCE_KIND = "league_membership";
+    static final String MEMBERSHIP_RESOURCE_KIND = ResourceKinds.LEAGUE_MEMBERSHIP;
 
     private final LeagueMembershipRepository membershipRepository;
     private final LeagueRepository leagueRepository;

@@ -16,7 +16,9 @@ resourcePolicy:
     # Public leagues are readable by any user (authenticated or anonymous).
     # Gap 14 (requirements §4.1 + design §6.5): the query(idOrSlug) resolver uses
     # @PreAuthorize("permitAll()") and relies on this Cerbos rule to gate anonymous
-    # reads on the visibility field.
+    # reads on the leagueVisibility field. The service layer emits leagueVisibility
+    # for the league resource and every league-derived child resource (season, team,
+    # player, game_result) for a single consistent attribute name.
     - actions:
         - read
         - list
@@ -27,8 +29,8 @@ resourcePolicy:
       condition:
         match:
           expr: |
-            has(request.resource.attr.visibility)
-            && request.resource.attr.visibility == "PUBLIC"
+            has(request.resource.attr.leagueVisibility)
+            && request.resource.attr.leagueVisibility == "PUBLIC"
 
     # UNLISTED leagues are readable by members and by admins of the owning Org.
     - actions:

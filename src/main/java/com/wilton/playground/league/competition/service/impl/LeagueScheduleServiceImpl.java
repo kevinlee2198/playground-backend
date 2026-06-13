@@ -54,6 +54,7 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
@@ -79,7 +80,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueScheduleServiceImpl.class);
 
-    static final String LEAGUE_RESOURCE_KIND = "league";
+    static final String LEAGUE_RESOURCE_KIND = ResourceKinds.LEAGUE;
 
     private final LeagueRepository leagueRepository;
     private final SeasonRepository seasonRepository;
@@ -445,7 +446,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 "organizationId",
                 PermissionAttribute.stringValue(league.getOrganizationId().toString()));
         attrs.put(
-                "visibility",
+                "leagueVisibility",
                 PermissionAttribute.stringValue(league.getVisibility().name()));
         return attrs;
     }

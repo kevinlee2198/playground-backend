@@ -128,7 +128,7 @@ public class GameResultController {
             gameResultService.dispute(input.gameId(), input.note(), principal);
             return new DisputeGameResultResponseGraphQLDto(input.gameId());
         } catch (RateLimitException e) {
-            return toRateLimitError(e);
+            return RateLimitError.from(e);
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (GameResultNotReportedException e) {
@@ -140,10 +140,5 @@ public class GameResultController {
 
     private GameResultGraphQLDto toResultDto(GameResult result) {
         return conversionService.convert(result, GameResultGraphQLDto.class);
-    }
-
-    private static RateLimitError toRateLimitError(RateLimitException e) {
-        long seconds = Math.max(1L, (long) Math.ceil(e.getRetryAfterNanos() / 1_000_000_000.0));
-        return new RateLimitError(e.getMessage(), (int) seconds);
     }
 }
