@@ -26,6 +26,7 @@ import com.wilton.playground.league.competition.service.dto.DeleteLeagueTeamResu
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueTeamRequest;
 import com.wilton.playground.league.exception.CaptainNotRosteredException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
@@ -44,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,7 +87,8 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
     public LeagueTeam createTeam(CreateLeagueTeamRequest request, PlaygroundPrincipal principal) {
         Season season = requireSeason(request.seasonId());
         League league = requireLeague(season.getLeagueId());
-        permissionContext.assertAllowed(principal, resource(null, attrsFor(league)), PlaygroundResourceAction.CREATE);
+        assertLeagueAllowed(
+                principal, resource(null, attrsFor(league)), league.getId(), PlaygroundResourceAction.CREATE);
 
         LeagueTeam team = new LeagueTeam();
         team.setSeasonId(season.getId());
@@ -104,8 +107,8 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         LeagueTeam team = requireById(request.teamId());
         Season season = requireSeason(team.getSeasonId());
         League league = requireLeague(season.getLeagueId());
-        permissionContext.assertAllowed(
-                principal, resource(team.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+        assertLeagueAllowed(
+                principal, resource(team.getId(), attrsFor(league)), league.getId(), PlaygroundResourceAction.UPDATE);
 
         if (request.expectedVersion() != null && !request.expectedVersion().equals(team.getVersion())) {
             throw new StaleWriteException("LeagueTeam", team.getId());
@@ -130,8 +133,8 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         LeagueTeam team = requireById(teamId);
         Season season = requireSeason(team.getSeasonId());
         League league = requireLeague(season.getLeagueId());
-        permissionContext.assertAllowed(
-                principal, resource(team.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+        assertLeagueAllowed(
+                principal, resource(team.getId(), attrsFor(league)), league.getId(), PlaygroundResourceAction.UPDATE);
 
         if (captainUserId != null
                 && !rosterRepository.existsActiveRosterByTeamIdAndUserId(team.getId(), captainUserId)) {
@@ -155,8 +158,8 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         LeagueTeam team = requireById(teamId);
         Season season = requireSeason(team.getSeasonId());
         League league = requireLeague(season.getLeagueId());
-        permissionContext.assertAllowed(
-                principal, resource(team.getId(), attrsFor(league)), PlaygroundResourceAction.DELETE);
+        assertLeagueAllowed(
+                principal, resource(team.getId(), attrsFor(league)), league.getId(), PlaygroundResourceAction.DELETE);
 
         long gameRefs = teamInstanceRepository.countBySourceTeamId(team.getId());
         if (gameRefs == 0) {
@@ -183,7 +186,8 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         // doesn't leak whether two season ids belong to the same league to unauthorized callers.
         Season target = requireSeason(request.targetSeasonId());
         League league = requireLeague(target.getLeagueId());
-        permissionContext.assertAllowed(principal, resource(null, attrsFor(league)), PlaygroundResourceAction.CREATE);
+        assertLeagueAllowed(
+                principal, resource(null, attrsFor(league)), league.getId(), PlaygroundResourceAction.CREATE);
 
         Season source = requireSeason(request.sourceSeasonId());
         if (!source.getLeagueId().equals(target.getLeagueId())) {
@@ -287,6 +291,24 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
 
     private League requireLeague(Long leagueId) {
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
+    }
+
+    /**
+     * Runs the Cerbos check and translates a denial into a typed {@link InsufficientLeagueRoleException}
+     * (carrying the leagueId) so {@code LeagueTeamController} maps it to the {@code
+     * InsufficientLeagueRoleError} union member instead of letting a raw {@code AccessDeniedException}
+     * escape as a top-level FORBIDDEN error outside the result union.
+     */
+    private void assertLeagueAllowed(
+            PlaygroundPrincipal principal,
+            PermissionResource resource,
+            Long leagueId,
+            PlaygroundResourceAction action) {
+        try {
+            permissionContext.assertAllowed(principal, resource, action);
+        } catch (AccessDeniedException e) {
+            throw new InsufficientLeagueRoleException(leagueId, "LEAGUE_ADMIN");
+        }
     }
 
     private PermissionResource resource(Long id, Map<String, PermissionAttribute> attrs) {

@@ -36,6 +36,7 @@ import com.wilton.playground.league.competition.service.dto.DeleteLeagueTeamResu
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueTeamRequest;
 import com.wilton.playground.league.exception.CaptainNotRosteredException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -193,7 +194,7 @@ class LeagueTeamServiceImplTest {
         }
 
         @Test
-        void cerbosDenial_propagatesAccessDeniedAndSkipsWrite() {
+        void cerbosDenial_mapsToInsufficientLeagueRoleAndSkipsWrite() {
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
             doThrow(new AccessDeniedException("nope"))
@@ -202,8 +203,10 @@ class LeagueTeamServiceImplTest {
 
             CreateLeagueTeamRequest request = new CreateLeagueTeamRequest(SEASON_ID, "Reds", "red");
 
+            // The service wraps the Cerbos denial into the typed exception the controller maps to the
+            // InsufficientLeagueRoleError union member (raw AccessDeniedException would escape it).
             assertThatThrownBy(() -> service.createTeam(request, principal()))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
 
             verify(teamRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
@@ -489,7 +492,7 @@ class LeagueTeamServiceImplTest {
             CopyTeamsRequest request = new CopyTeamsRequest(SOURCE_SEASON_ID, SEASON_ID, null, false, false);
 
             assertThatThrownBy(() -> service.copyTeamsFromPreviousSeason(request, principal()))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
 
             verify(seasonRepository, never()).findById(SOURCE_SEASON_ID);
             verify(teamRepository, never()).save(any());
