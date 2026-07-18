@@ -3,10 +3,13 @@ package com.wilton.playground.league.competition.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateSeasonInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateSeasonResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.DeleteSeasonResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.GameSort;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
@@ -48,6 +51,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
@@ -209,15 +213,37 @@ public class SeasonController {
     }
 
     /**
-     * Stub: still returns an empty Window. The schedule service populates {@code Game.seasonId}
-     * (PR 7 step D), but exposing a paginated {@code Game} connection scoped by seasonId requires
-     * pagination plumbing on {@code GameRepository} that is out of scope for the initial PR 7
-     * cut. Tracked as a follow-up; until then, clients can query games via the unscoped
-     * {@code games} root query and filter on {@code seasonId} client-side.
+     * Games scheduled under this Season, keyset-windowed. Visibility is enforced in the service
+     * (reuses the {@code season} read policy): a non-member querying an UNLISTED league's season
+     * receives an empty Window rather than the schedule. {@code sort} defaults to
+     * {@code SCHEDULED_AT_ASC}; {@code id} is the same-direction secondary key.
      */
     @SchemaMapping(typeName = "Season", field = "games")
-    public Window<GameGraphQLDto> seasonGames(SeasonGraphQLDto source) {
-        return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+    public Window<GameGraphQLDto> seasonGames(
+            SeasonGraphQLDto source,
+            @Argument GameStatus status,
+            @Argument GameSort sort,
+            ScrollSubrange subrange,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+        Scrollable scrollable = new Scrollable(position, limit, toGameSort(sort));
+        return seasonService
+                .findGamesForSeason(source.getId(), source.getLeagueId(), status, scrollable, effective)
+                .map(game -> conversionService.convert(game, GameGraphQLDto.class));
+    }
+
+    private static Sort toGameSort(GameSort sort) {
+        GameSort effective = sort == null ? GameSort.SCHEDULED_AT_ASC : sort;
+        return switch (effective) {
+            case SCHEDULED_AT_ASC ->
+                Sort.by("startDate").ascending().and(Sort.by("id").ascending());
+            case SCHEDULED_AT_DESC ->
+                Sort.by("startDate").descending().and(Sort.by("id").descending());
+            case CREATED_AT_DESC ->
+                Sort.by("createdDate").descending().and(Sort.by("id").descending());
+        };
     }
 
     @SchemaMapping(typeName = "Season", field = "standings")

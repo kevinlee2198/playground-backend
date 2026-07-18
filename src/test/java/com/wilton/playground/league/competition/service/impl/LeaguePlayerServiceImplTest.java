@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -32,6 +33,7 @@ import com.wilton.playground.league.competition.service.dto.SwapLeagueTeamPlayer
 import com.wilton.playground.league.competition.service.dto.UpdateLeaguePlaceholderPlayerRequest;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.PlaceholderHasReferencesException;
 import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -48,6 +50,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class LeaguePlayerServiceImplTest {
@@ -206,6 +209,20 @@ class LeaguePlayerServiceImplTest {
             verify(eventPublisher).publishEvent(captor.capture());
             assertThat(captor.getValue().userId()).isNull();
             assertThat(captor.getValue().leagueId()).isEqualTo(LEAGUE_ID);
+        }
+
+        @Test
+        void cerbosDenial_mapsToInsufficientLeagueRoleAndSkipsWrite() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+            CreateLeaguePlaceholderPlayerRequest request =
+                    new CreateLeaguePlaceholderPlayerRequest(LEAGUE_ID, "Ghost 42");
+
+            // Raw Cerbos denial must surface as the typed exception LeaguePlayerController maps to the
+            // InsufficientLeagueRoleError union member (a raw AccessDeniedException would escape it).
+            assertThatThrownBy(() -> service.createPlaceholder(request, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+            verify(playerRepository, never()).save(any());
         }
     }
 

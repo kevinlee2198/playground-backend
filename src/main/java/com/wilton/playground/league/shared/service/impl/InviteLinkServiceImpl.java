@@ -21,6 +21,7 @@ import com.wilton.playground.league.shared.repository.InviteLinkRedemptionReposi
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
@@ -42,7 +43,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     private static final Logger log = LoggerFactory.getLogger(InviteLinkServiceImpl.class);
 
     /** Cerbos resource kind — mirrors {@code cerbos/policies/invite_link.yaml}. */
-    static final String INVITE_LINK_RESOURCE_KIND = "invite_link";
+    static final String INVITE_LINK_RESOURCE_KIND = ResourceKinds.INVITE_LINK;
 
     private static final int TOKEN_BYTES = 32;
 

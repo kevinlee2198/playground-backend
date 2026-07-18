@@ -218,8 +218,8 @@ public class LeagueController {
         }
         try {
             LeagueRole role = input.role() == null ? LeagueRole.MEMBER : input.role();
-            LeagueMembership membership = leagueMembershipService.createOrReactivate(
-                    input.leagueId(), input.recipient().userId(), role, principal.id());
+            LeagueMembership membership = leagueMembershipService.addMember(
+                    input.leagueId(), input.recipient().userId(), role, principal);
             return new AddLeagueMemberResponseGraphQLDto(toMembershipDto(membership));
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), input.leagueId());

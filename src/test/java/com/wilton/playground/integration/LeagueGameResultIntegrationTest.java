@@ -343,6 +343,42 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         assert queryBasketballScore(bluesTeamInstanceId) == 80 : "Confirmed Blues score must not be overwritten";
     }
 
+    @Test
+    void seasonGames_returnsScheduledGamesPagedAndStatusFiltered() {
+        HttpGraphQlTester admin = authenticatedTester("season-games-admin");
+        provisionUser(admin);
+
+        Long orgId = Long.parseLong(createOrganization(admin, "Season Games Org"));
+        Long leagueId = Long.parseLong(createLeague(admin, orgId, "Season Games League"));
+        Long seasonId = Long.parseLong(createSeason(admin, leagueId, "2026"));
+        Long redsTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Reds"));
+        Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
+        Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId));
+
+        // Season.games now returns the scheduled game (was an empty stub before this followup).
+        admin.document("""
+                        query { league(idOrSlug: "%d") { currentSeason {
+                          games(first: 10, sort: SCHEDULED_AT_ASC) { edges { node { id gameStatus } } }
+                        } } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("league.currentSeason.games.edges[*].node.id")
+                .entityList(String.class)
+                .containsExactly(String.valueOf(gameId));
+
+        // The status filter narrows by game status: the SCHEDULED game is excluded when asking for
+        // COMPLETE.
+        admin.document("""
+                        query { league(idOrSlug: "%d") { currentSeason {
+                          games(first: 10, status: COMPLETE) { edges { node { id } } }
+                        } } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("league.currentSeason.games.edges")
+                .entityList(Object.class)
+                .hasSize(0);
+    }
+
     // -------------------------------------------------------------------------
     // Helpers — GraphQL seeds
     // -------------------------------------------------------------------------

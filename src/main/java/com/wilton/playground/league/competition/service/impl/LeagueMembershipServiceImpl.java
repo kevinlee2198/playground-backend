@@ -19,6 +19,7 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -38,7 +39,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
 
     private static final Logger log = LoggerFactory.getLogger(LeagueMembershipServiceImpl.class);
 
-    static final String MEMBERSHIP_RESOURCE_KIND = "league_membership";
+    static final String MEMBERSHIP_RESOURCE_KIND = ResourceKinds.LEAGUE_MEMBERSHIP;
 
     private final LeagueMembershipRepository membershipRepository;
     private final LeagueRepository leagueRepository;
@@ -91,6 +92,17 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
                 leagueId, List.of(new MembershipAdded(userId, role)), List.of(), List.of()));
         log.debug("Membership added: league={}, user={}, role={}", leagueId, userId, role);
         return saved;
+    }
+
+    @Override
+    @Transactional
+    public LeagueMembership addMember(Long leagueId, Long userId, LeagueRole role, PlaygroundPrincipal principal) {
+        League league = requireLeague(leagueId);
+        // Admin gate: only league admins (or owning-org admins) may add members directly. The
+        // invitation-accept flow does NOT come through here — it calls createOrReactivate via the
+        // facade, where the invitee is authorized by the invitation token, not by an admin role.
+        permissionContext.assertAllowed(principal, addMembershipResource(userId, league), PlaygroundResourceAction.ADD);
+        return createOrReactivate(leagueId, userId, role, principal.id());
     }
 
     @Override
@@ -205,17 +217,32 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         }
     }
 
-    private PermissionResource membershipResource(LeagueMembership member, League league) {
+    private Map<String, PermissionAttribute> membershipAttributes(Long userId, League league) {
         Map<String, PermissionAttribute> attrs = new HashMap<>();
         attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
         attrs.put(
                 "organizationId",
                 PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put("userId", PermissionAttribute.stringValue(member.getUserId().toString()));
+        attrs.put("userId", PermissionAttribute.stringValue(userId.toString()));
+        return attrs;
+    }
+
+    private PermissionResource membershipResource(LeagueMembership member, League league) {
         return PermissionResource.builder()
                 .kind(MEMBERSHIP_RESOURCE_KIND)
                 .id(member.getId().toString())
-                .attributes(attrs)
+                .attributes(membershipAttributes(member.getUserId(), league))
+                .build();
+    }
+
+    /**
+     * Resource for the {@code add} action — no membership row exists yet, so there is no id. Carries
+     * {@code leagueId} + {@code organizationId} so the {@code league_admin} derived role resolves.
+     */
+    private PermissionResource addMembershipResource(Long userId, League league) {
+        return PermissionResource.builder()
+                .kind(MEMBERSHIP_RESOURCE_KIND)
+                .attributes(membershipAttributes(userId, league))
                 .build();
     }
 }

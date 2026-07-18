@@ -2,7 +2,6 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -37,7 +36,6 @@ import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,8 +53,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class GameResultServiceImpl implements GameResultService {
 
     private static final Logger log = LoggerFactory.getLogger(GameResultServiceImpl.class);
-
-    static final String GAME_RESULT_RESOURCE_KIND = "game_result";
 
     private final GameRepository gameRepository;
     private final GameResultRepository gameResultRepository;
@@ -307,28 +303,12 @@ public class GameResultServiceImpl implements GameResultService {
     }
 
     private PermissionResource gameResultResource(Long gameId, League league, List<TeamInstance> teamInstances) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
-        attrs.put(
-                "organizationId",
-                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put(
-                "leagueVisibility",
-                PermissionAttribute.stringValue(league.getVisibility().name()));
-
         // teamIds: LeagueTeam.id values (via TeamInstance.sourceTeamId), enabling the
         // team_captain_for_game derived role to match against principal.captainOfLeagueTeamIds.
-        List<PermissionAttribute> sourceTeamIds = teamInstances.stream()
+        List<Long> sourceTeamIds = teamInstances.stream()
                 .map(TeamInstance::getSourceTeamId)
                 .filter(Objects::nonNull)
-                .map(id -> PermissionAttribute.stringValue(id.toString()))
                 .toList();
-        attrs.put("teamIds", PermissionAttribute.listValue(sourceTeamIds));
-
-        return PermissionResource.builder()
-                .kind(GAME_RESULT_RESOURCE_KIND)
-                .id(gameId.toString())
-                .attributes(attrs)
-                .build();
+        return permissionContext.gameResultResource(gameId, league, sourceTeamIds);
     }
 }

@@ -2,6 +2,8 @@ package com.wilton.playground.league.competition.service;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
@@ -30,4 +32,12 @@ public interface SeasonService {
     Window<Season> findByLeaguePaged(Long leagueId, SeasonStatus status, Scrollable scrollable);
 
     List<Season> findByLeaguesAndStatus(Collection<Long> leagueIds, SeasonStatus status);
+
+    /**
+     * Games scheduled under a Season, page-windowed and visibility-gated. Reuses the {@code season}
+     * read policy: callers who cannot read the Season (e.g. an UNLISTED league's non-member) get an
+     * empty Window rather than the schedule. {@code status} optionally filters by game status.
+     */
+    Window<Game> findGamesForSeason(
+            Long seasonId, Long leagueId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal);
 }

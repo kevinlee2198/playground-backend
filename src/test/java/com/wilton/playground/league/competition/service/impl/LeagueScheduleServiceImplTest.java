@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -263,6 +264,40 @@ class LeagueScheduleServiceImplTest {
             assertThat(event.leagueId()).isEqualTo(LEAGUE_ID);
             assertThat(event.seasonId()).isEqualTo(SEASON_ID);
             assertThat(event.scheduledById()).isEqualTo(CREATOR_ID);
+        }
+
+        @Test
+        void pinnedSeason_reusedForBothTeams_noRedundantSeasonFetch() {
+            stubLeagueAndSeason();
+            stubTeams();
+            when(gameService.createGame(any(), any()))
+                    .thenReturn(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
+
+            service.createScheduledGame(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
+
+            // The request pins a season, so it is loaded and league-checked exactly once. requireTeam
+            // reuses that already-validated season for both home and away rather than re-fetching it
+            // per team (previously 3 findById calls: 1 for the request + 2 inside requireTeam).
+            verify(seasonRepository, times(1)).findById(SEASON_ID);
+        }
+
+        @Test
+        void unpinnedSeason_sharedByBothTeams_fetchedOnce() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            // Request pins no season, so requireTeam loads each team's own season to league-check it.
+            // Home and away share a season, so the shared computeIfAbsent cache fetches the row once
+            // (home loads it; away reuses the cached instance) instead of twice.
+            when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(team(HOME_TEAM_ID, SEASON_ID)));
+            when(teamRepository.findById(AWAY_TEAM_ID)).thenReturn(Optional.of(team(AWAY_TEAM_ID, SEASON_ID)));
+            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
+            when(gameService.createGame(any(), any()))
+                    .thenReturn(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
+
+            CreateScheduledGameRequest noSeasonRequest = new CreateScheduledGameRequest(
+                    LEAGUE_ID, null, HOME_TEAM_ID, AWAY_TEAM_ID, START_DATE, null, null, GameVisibility.PUBLIC);
+            service.createScheduledGame(noSeasonRequest, principal());
+
+            verify(seasonRepository, times(1)).findById(SEASON_ID);
         }
 
         @Test

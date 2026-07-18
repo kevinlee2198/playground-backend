@@ -73,7 +73,7 @@ public class InvitationController {
         } catch (InvitationOwnerNotFoundException e) {
             return new InvitationOwnerNotFoundError(e.getMessage(), e.getOwnerType(), e.getOwnerId());
         } catch (RateLimitException e) {
-            return toRateLimitError(e);
+            return RateLimitError.from(e);
         }
     }
 
@@ -91,7 +91,7 @@ public class InvitationController {
         } catch (InvitationExpiredException e) {
             return new InvitationExpiredError(e.getMessage(), e.getInvitationId());
         } catch (RateLimitException e) {
-            return toRateLimitError(e);
+            return RateLimitError.from(e);
         }
     }
 
@@ -144,13 +144,5 @@ public class InvitationController {
 
     private InvitationGraphQLDto toDto(Invitation invitation) {
         return conversionService.convert(invitation, InvitationGraphQLDto.class);
-    }
-
-    static RateLimitError toRateLimitError(RateLimitException e) {
-        long seconds = (long) Math.ceil(e.getRetryAfterNanos() / 1_000_000_000.0);
-        if (seconds < 1) {
-            seconds = 1;
-        }
-        return new RateLimitError(e.getMessage(), (int) seconds);
     }
 }

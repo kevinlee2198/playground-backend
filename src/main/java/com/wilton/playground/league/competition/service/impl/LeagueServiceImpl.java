@@ -32,6 +32,7 @@ import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.api.LeagueChatRoomLookup;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -58,7 +59,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueServiceImpl.class);
 
-    static final String LEAGUE_RESOURCE_KIND = "league";
+    static final String LEAGUE_RESOURCE_KIND = ResourceKinds.LEAGUE;
 
     private final LeagueRepository leagueRepository;
     private final OrganizationRepository organizationRepository;
@@ -351,7 +352,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 "organizationId",
                 PermissionAttribute.stringValue(league.getOrganizationId().toString()));
         attrs.put(
-                "visibility",
+                "leagueVisibility",
                 PermissionAttribute.stringValue(league.getVisibility().name()));
         return attrs;
     }

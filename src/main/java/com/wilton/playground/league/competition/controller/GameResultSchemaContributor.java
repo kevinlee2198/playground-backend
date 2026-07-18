@@ -2,7 +2,6 @@ package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameOutcome;
@@ -28,7 +27,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,8 +42,6 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 public class GameResultSchemaContributor {
-
-    private static final String GAME_RESULT_RESOURCE_KIND = "game_result";
 
     private final GameResultRepository gameResultRepository;
     private final LeagueRepository leagueRepository;
@@ -250,7 +246,7 @@ public class GameResultSchemaContributor {
                 out.put(game, false);
                 continue;
             }
-            PermissionResource resource = gameResultResource(
+            PermissionResource resource = permissionContext.gameResultResource(
                     game.getId(), league, sourceTeamIdsByGameId.getOrDefault(game.getId(), List.of()));
             out.put(game, permissionContext.isAllowed(principal, resource, action));
         }
@@ -326,26 +322,5 @@ public class GameResultSchemaContributor {
         }
 
         return new LeagueGameContext(leagueGameIds, leaguesById, sourceTeamIdsByGameId);
-    }
-
-    private PermissionResource gameResultResource(Long gameId, League league, List<Long> sourceTeamIds) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
-        attrs.put(
-                "organizationId",
-                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put(
-                "leagueVisibility",
-                PermissionAttribute.stringValue(league.getVisibility().name()));
-        List<PermissionAttribute> teamIdAttrs = sourceTeamIds.stream()
-                .filter(Objects::nonNull)
-                .map(id -> PermissionAttribute.stringValue(id.toString()))
-                .toList();
-        attrs.put("teamIds", PermissionAttribute.listValue(teamIdAttrs));
-        return PermissionResource.builder()
-                .kind(GAME_RESULT_RESOURCE_KIND)
-                .id(gameId.toString())
-                .attributes(attrs)
-                .build();
     }
 }
