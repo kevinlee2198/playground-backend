@@ -96,6 +96,17 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
 
     @Override
     @Transactional
+    public LeagueMembership addMember(Long leagueId, Long userId, LeagueRole role, PlaygroundPrincipal principal) {
+        League league = requireLeague(leagueId);
+        // Admin gate: only league admins (or owning-org admins) may add members directly. The
+        // invitation-accept flow does NOT come through here — it calls createOrReactivate via the
+        // facade, where the invitee is authorized by the invitation token, not by an admin role.
+        permissionContext.assertAllowed(principal, addMembershipResource(userId, league), PlaygroundResourceAction.ADD);
+        return createOrReactivate(leagueId, userId, role, principal.id());
+    }
+
+    @Override
+    @Transactional
     public LeagueMembership promoteToAdmin(Long leagueId, Long userId, PlaygroundPrincipal principal) {
         return changeRole(leagueId, userId, LeagueRole.ADMIN, principal, PlaygroundResourceAction.PROMOTE);
     }
@@ -206,17 +217,32 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         }
     }
 
-    private PermissionResource membershipResource(LeagueMembership member, League league) {
+    private Map<String, PermissionAttribute> membershipAttributes(Long userId, League league) {
         Map<String, PermissionAttribute> attrs = new HashMap<>();
         attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
         attrs.put(
                 "organizationId",
                 PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put("userId", PermissionAttribute.stringValue(member.getUserId().toString()));
+        attrs.put("userId", PermissionAttribute.stringValue(userId.toString()));
+        return attrs;
+    }
+
+    private PermissionResource membershipResource(LeagueMembership member, League league) {
         return PermissionResource.builder()
                 .kind(MEMBERSHIP_RESOURCE_KIND)
                 .id(member.getId().toString())
-                .attributes(attrs)
+                .attributes(membershipAttributes(member.getUserId(), league))
+                .build();
+    }
+
+    /**
+     * Resource for the {@code add} action — no membership row exists yet, so there is no id. Carries
+     * {@code leagueId} + {@code organizationId} so the {@code league_admin} derived role resolves.
+     */
+    private PermissionResource addMembershipResource(Long userId, League league) {
+        return PermissionResource.builder()
+                .kind(MEMBERSHIP_RESOURCE_KIND)
+                .attributes(membershipAttributes(userId, league))
                 .build();
     }
 }

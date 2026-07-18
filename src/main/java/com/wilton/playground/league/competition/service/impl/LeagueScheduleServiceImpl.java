@@ -166,8 +166,9 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             throw new IllegalStateException("League " + league.getId() + " has no gameDefaults to schedule with");
         }
 
-        LeagueTeam homeTeam = requireTeam(request.homeTeamId(), season, league.getId());
-        LeagueTeam awayTeam = requireTeam(request.awayTeamId(), season, league.getId());
+        Map<Long, Season> seasonCache = new HashMap<>();
+        LeagueTeam homeTeam = requireTeam(request.homeTeamId(), season, league.getId(), seasonCache);
+        LeagueTeam awayTeam = requireTeam(request.awayTeamId(), season, league.getId(), seasonCache);
 
         Long seasonId = season == null ? null : season.getId();
         CreateGameRequest gameRequest = new CreateGameRequest();
@@ -372,19 +373,25 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         return game;
     }
 
-    private LeagueTeam requireTeam(Long teamId, Season season, Long leagueId) {
+    private LeagueTeam requireTeam(Long teamId, Season requestSeason, Long leagueId, Map<Long, Season> seasonCache) {
         LeagueTeam team = teamRepository.findById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
         if (team.getArchivedAt() != null) {
             throw new ArchivedLeagueTeamException(teamId);
         }
-        if (season != null && !team.getSeasonId().equals(season.getId())) {
-            throw new InvalidScheduleInputException("Team " + teamId + " does not belong to season " + season.getId());
+        if (requestSeason != null && !team.getSeasonId().equals(requestSeason.getId())) {
+            throw new InvalidScheduleInputException(
+                    "Team " + teamId + " does not belong to season " + requestSeason.getId());
         }
-        // Even without a season filter, every team must belong to the same league as the request.
-        // teams sit under seasons which sit under leagues — verify via the team's season.
-        Season teamSeason = seasonRepository
-                .findById(team.getSeasonId())
-                .orElseThrow(() -> new SeasonNotFoundException(team.getSeasonId()));
+        // Every team must belong to the request's league; teams sit under seasons which sit under
+        // leagues, so we verify via the team's season. When the request pinned a season it was
+        // already loaded and league-checked in createScheduledGame, and the team was just confirmed
+        // to be in it — reuse it with no extra query. Otherwise load the team's season once, caching
+        // it so home/away teams sharing a season don't re-fetch the same row.
+        Season teamSeason = requestSeason != null
+                ? requestSeason
+                : seasonCache.computeIfAbsent(
+                        team.getSeasonId(),
+                        id -> seasonRepository.findById(id).orElseThrow(() -> new SeasonNotFoundException(id)));
         if (!teamSeason.getLeagueId().equals(leagueId)) {
             throw new InvalidScheduleInputException("Team " + teamId + " does not belong to league " + leagueId);
         }

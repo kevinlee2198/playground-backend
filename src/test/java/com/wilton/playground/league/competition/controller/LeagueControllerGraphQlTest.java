@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
+import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
@@ -21,12 +22,13 @@ import com.wilton.playground.user.service.PlaygroundUserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Controller-level coverage for {@code createLeague}'s gameDefaults validation errors: {@code
- * LeagueGameDefaultsRequiredError} (a sport submitted without defaults) and {@code
- * LeagueGameDefaultsSportMismatchError} (the defaults branch not matching the sport).
+ * Controller-level coverage for {@code createLeague}'s gameDefaults validation errors ({@code
+ * LeagueGameDefaultsRequiredError} / {@code LeagueGameDefaultsSportMismatchError}) and for {@code
+ * addLeagueMember}'s authorization denial mapping to {@code InsufficientLeagueRoleError}.
  */
 @GraphQlTest(LeagueController.class)
 class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
@@ -125,5 +127,33 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createLeague.providedSport")
                 .entity(String.class)
                 .isEqualTo("TENNIS");
+    }
+
+    @Test
+    void addLeagueMember_nonAdmin_returnsInsufficientLeagueRoleError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(leagueMembershipService.addMember(any(), any(), any(LeagueRole.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new AccessDeniedException("not a league admin"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          addLeagueMember(input: {
+                            leagueId: "100", recipient: { userId: "500" }
+                          }) {
+                            __typename
+                            ... on InsufficientLeagueRoleError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("addLeagueMember.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientLeagueRoleError")
+                .path("addLeagueMember.leagueId")
+                .entity(String.class)
+                .isEqualTo("100");
     }
 }

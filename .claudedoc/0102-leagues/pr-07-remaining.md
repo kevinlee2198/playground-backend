@@ -72,7 +72,7 @@ After H4 landed, the SOFTBALL/SWIM special-casing was pulled out. The original d
 
 ## Deferred follow-ups (NOT in PR 7 scope, but documented for the next round)
 
-**Status:** Items 1–6 resolved on branch `0102-leagues/pr-07-followups` (commits `6b5b33b` refactors 3–6, `510ffd0` item 1, `f1a42bb` item 2). Items 7–9 remain deferred — the reasons below still hold. Item 5's premise was corrected during the work: each Cerbos policy read exactly the attr name its service emitted (not "both"), so it was a naming inconsistency rather than a functional bug; unified to `leagueVisibility` per the user's call.
+**Status:** Items 1–6 resolved on branch `0102-leagues/pr-07-followups` (commits `6b5b33b` refactors 3–6, `510ffd0` item 1, `f1a42bb` item 2). The `addLeagueMember` authorization gap (see "New observation" below) is also resolved on this branch. Item 8 (`requireTeam` redundant season fetches) is resolved too. Items 7 and 9 remain deferred — the reasons below still hold. Item 5's premise was corrected during the work: each Cerbos policy read exactly the attr name its service emitted (not "both"), so it was a naming inconsistency rather than a functional bug; unified to `leagueVisibility` per the user's call.
 
 | # | Item | Status / why deferred |
 |---|---|---|
@@ -83,12 +83,15 @@ After H4 landed, the SOFTBALL/SWIM special-casing was pulled out. The original d
 | 5 | Cerbos attr-name drift: `LeagueServiceImpl` emits `"visibility"`, PR 5 `SeasonServiceImpl` + PR 6 impls + PR 7 emit `"leagueVisibility"` | ✅ Done. Unified to `leagueVisibility` (LeagueServiceImpl + LeagueScheduleServiceImpl emissions + `league.yaml` read). |
 | 6 | `LEAGUE_TEAM_RESOURCE_KIND` / `GAME_RESULT_RESOURCE_KIND` string literals duplicated across services | ✅ Done. Centralized in `ResourceKinds`; every service/contributor references it. |
 | 7 | No `@Version` on `core.Game` entity (no optimistic locking on schedule mutations) | ⬜ Deferred. Adding requires a Flyway change. Plan calls it out but it's not currently a real-world contention concern. Surface if scheduling concurrency becomes real. |
-| 8 | `LeagueScheduleServiceImpl.requireTeam` does 4 queries for 2 teams (LeagueTeam + Season per team) | ⬜ Deferred. Performance, not clarity. Could batch-load with `findAllById` if profiling shows it matters. |
+| 8 | `LeagueScheduleServiceImpl.requireTeam` did 4 queries for 2 teams (LeagueTeam + Season per team) | ✅ Done. (Was mislabeled "N+1" — N is fixed at 2 teams per game, so it was redundant fetches, not a scaling N+1.) The 2 season lookups were the waste: when the request pins a season it's already loaded + league-checked, so `requireTeam` now reuses it (no query); when it doesn't, home/away teams sharing a season fetch it once via a shared `computeIfAbsent` cache. Worst case 4 → 2 queries; common case (season pinned) 4 → 2 with zero season fetches. |
 | 9 | `GameResultSchemaContributor` `viewerCanReportResult` / `viewerCanConfirmResult` are 1+N Cerbos calls per batch | ⬜ Deferred. Acknowledged in code comment. Future optimisation when the SDK exposes a multi-resource Cerbos call. |
 
-### New observation surfaced during followup work (not addressed)
+### New observation surfaced during followup work — ✅ RESOLVED
 
-- **`addLeagueMember` / `LeagueMembershipService.createOrReactivate` performs no Cerbos authorization.** The `addLeagueMember` mutation is `@PreAuthorize("isAuthenticated()")` only, and `createOrReactivate` (also the invitation-accept facade path) inserts the membership without a `permissionContext.assertAllowed` check — so any authenticated user appears able to add members to any league directly. The controller even has a now-dead `catch (AccessDeniedException)` that implies an auth check was intended. Left untouched (out of the raw→typed scope); flagged for a dedicated authorization fix.
+- **`addLeagueMember` / `LeagueMembershipService.createOrReactivate` performed no Cerbos authorization.** The `addLeagueMember` mutation was `@PreAuthorize("isAuthenticated()")` only, and `createOrReactivate` (also the invitation-accept facade path) inserted the membership without a `permissionContext.assertAllowed` check — so any authenticated user could add members to any league directly. The controller even had a then-dead `catch (AccessDeniedException)` that implied an auth check was intended.
+  - **Fix:** new `LeagueMembershipService.addMember(leagueId, userId, role, principal)` — authorizes the caller as a league admin (Cerbos `add` on `league_membership`, which already gated on the `league_admin` derived role) before delegating to `createOrReactivate`. `createOrReactivate` is kept auth-free so the invitation-accept flow (self-join via token, invitee is not an admin) keeps bypassing the admin check. `LeagueController.addLeagueMember` now calls `addMember`, making its `catch (AccessDeniedException) → InsufficientLeagueRoleError` mapping live.
+  - **Resource:** `addMembershipResource(...)` carries `leagueId` + `organizationId` + `userId` (no membership id — no row exists yet) so the `league_admin` derived role resolves.
+  - **Tests:** `LeagueMembershipServiceImplTest` (non-admin denied before any write / no event; admin creates active membership after authorization) + `LeagueControllerGraphQlTest.addLeagueMember_nonAdmin_returnsInsufficientLeagueRoleError` (denial maps to the typed union error end-to-end).
 
 ---
 
