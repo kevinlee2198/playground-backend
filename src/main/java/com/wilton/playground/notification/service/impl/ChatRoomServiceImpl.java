@@ -16,6 +16,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.ChatRoomRole;
+import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
@@ -239,6 +240,20 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         LeagueChatRoom saved = chatRoomRepository.save(chatRoom);
         createChatRoomMember(saved, ChatRoomRole.ADMIN, creatorUserId);
         log.debug("League chat room created for league {}", leagueId);
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public CasualGroupChatRoom createCasualGroupChatRoom(Long groupId, Long creatorUserId) {
+        CasualGroupChatRoom chatRoom = new CasualGroupChatRoom();
+        chatRoom.setGroupId(groupId);
+        // chk_group_chat_has_name requires name IS NOT NULL for non-DM rooms. Same stable
+        // placeholder approach as createLeagueChatRoom until a rename surface exists.
+        chatRoom.setName("Group " + groupId);
+        CasualGroupChatRoom saved = chatRoomRepository.save(chatRoom);
+        createChatRoomMember(saved, ChatRoomRole.ADMIN, creatorUserId);
+        log.debug("Casual group chat room created for group {}", groupId);
         return saved;
     }
 

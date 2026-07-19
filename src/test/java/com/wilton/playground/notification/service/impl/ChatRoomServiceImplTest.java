@@ -21,6 +21,7 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
@@ -51,6 +52,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.Limit;
@@ -939,6 +941,33 @@ class ChatRoomServiceImplTest {
     // -------------------------------------------------------------------------
     // Helper methods
     // -------------------------------------------------------------------------
+
+    // -------------------------------------------------------------------------
+    // createCasualGroupChatRoom
+    // -------------------------------------------------------------------------
+
+    @Nested
+    class CreateCasualGroupChatRoom {
+
+        @Test
+        void createsRoomWithGroupIdNameAndAdminCreator() {
+            when(chatRoomRepository.save(any(CasualGroupChatRoom.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+            when(chatRoomMemberRepository.save(any(ChatRoomMember.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+            when(playgroundUserRepository.getReferenceById(10L)).thenReturn(createUser(10L));
+
+            CasualGroupChatRoom result = chatRoomService.createCasualGroupChatRoom(5L, 10L);
+
+            assertEquals(5L, result.getGroupId());
+            // chk_group_chat_has_name requires a non-null name for non-DM rooms.
+            assertNotNull(result.getName());
+            ArgumentCaptor<ChatRoomMember> memberCaptor = ArgumentCaptor.forClass(ChatRoomMember.class);
+            verify(chatRoomMemberRepository).save(memberCaptor.capture());
+            assertEquals(ChatRoomRole.ADMIN, memberCaptor.getValue().getRole());
+            assertEquals(result, memberCaptor.getValue().getChatRoom());
+        }
+    }
 
     private GroupChatRoom createGroupChatRoom(Long id) {
         GroupChatRoom chatRoom = new GroupChatRoom();
