@@ -1,0 +1,411 @@
+package com.wilton.playground.league.casual.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.GameSeriesStatus;
+import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.domain.GroupMembership;
+import com.wilton.playground.league.casual.domain.GroupRole;
+import com.wilton.playground.league.casual.domain.GroupStatus;
+import com.wilton.playground.league.casual.domain.GroupVisibility;
+import com.wilton.playground.league.casual.event.GroupArchivedEvent;
+import com.wilton.playground.league.casual.event.GroupCreatedEvent;
+import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
+import com.wilton.playground.league.casual.repository.GameSeriesRepository;
+import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
+import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
+import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
+import com.wilton.playground.league.exception.GroupNotFoundException;
+import com.wilton.playground.league.exception.InvalidTimezoneException;
+import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.service.SlugGenerationService;
+import com.wilton.playground.notification.domain.CasualGroupChatRoom;
+import com.wilton.playground.notification.service.ChatRoomService;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
+class GroupServiceImplTest {
+
+    private static final Long CREATOR_ID = 7L;
+    private static final Long GROUP_ID = 99L;
+
+    @Mock
+    private GroupRepository groupRepository;
+
+    @Mock
+    private GroupMembershipRepository membershipRepository;
+
+    @Mock
+    private GameSeriesRepository gameSeriesRepository;
+
+    @Mock
+    private SlugGenerationService slugGenerationService;
+
+    @Mock
+    private LeaguePermissionContext permissionContext;
+
+    @Mock
+    private ChatRoomService chatRoomService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    private GroupServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        service = new GroupServiceImpl(
+                groupRepository,
+                membershipRepository,
+                gameSeriesRepository,
+                slugGenerationService,
+                permissionContext,
+                chatRoomService,
+                eventPublisher);
+        when(groupRepository.save(any(Group.class))).thenAnswer(inv -> {
+            Group group = inv.getArgument(0);
+            if (group.getId() == null) {
+                group.setId(GROUP_ID);
+            }
+            return group;
+        });
+        when(membershipRepository.save(any(GroupMembership.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-group");
+        doNothing().when(permissionContext).assertAllowed(any(), any(), any());
+    }
+
+    private static PlaygroundPrincipal principal() {
+        return new PlaygroundPrincipal(
+                CREATOR_ID,
+                "user7",
+                "u7@example.com",
+                "First",
+                "Last",
+                "User 7",
+                Set.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Locale.US,
+                new ConcurrentHashMap<>());
+    }
+
+    private static Group group(Long id, GroupStatus status) {
+        Group group = new Group();
+        group.setId(id);
+        group.setSlug("my-group");
+        group.setName("My Group");
+        group.setVisibility(GroupVisibility.UNLISTED);
+        group.setStatus(status);
+        group.setTimezone("America/New_York");
+        group.setCreatedByUserId(CREATOR_ID);
+        return group;
+    }
+
+    private static CreateGroupRequest createRequest() {
+        return new CreateGroupRequest(
+                "My Group", SportType.BASKETBALL, null, null, GroupVisibility.UNLISTED, "America/New_York", null);
+    }
+
+    private static GroupMembership membership(Long groupId) {
+        GroupMembership membership = new GroupMembership();
+        membership.setGroupId(groupId);
+        membership.setUserId(CREATOR_ID);
+        membership.setRole(GroupRole.MEMBER);
+        return membership;
+    }
+
+    @Nested
+    class CreateGroup {
+
+        @Test
+        void happyPath_createsGroupChatRoomAndAdminMembership() {
+            CasualGroupChatRoom chatRoom = new CasualGroupChatRoom();
+            chatRoom.setId(555L);
+            when(chatRoomService.createCasualGroupChatRoom(anyLong(), anyLong()))
+                    .thenReturn(chatRoom);
+
+            Group result = service.createGroup(createRequest(), principal());
+
+            assertThat(result.getId()).isEqualTo(GROUP_ID);
+            assertThat(result.getChatRoomId()).isEqualTo(555L);
+            assertThat(result.getStatus()).isEqualTo(GroupStatus.ACTIVE);
+            assertThat(result.getSlug()).isEqualTo("my-group");
+
+            ArgumentCaptor<GroupMembership> membershipCaptor = ArgumentCaptor.forClass(GroupMembership.class);
+            verify(membershipRepository).save(membershipCaptor.capture());
+            GroupMembership membership = membershipCaptor.getValue();
+            assertThat(membership.getGroupId()).isEqualTo(GROUP_ID);
+            assertThat(membership.getUserId()).isEqualTo(CREATOR_ID);
+            assertThat(membership.getRole()).isEqualTo(GroupRole.ADMIN);
+            assertThat(membership.getAcceptedAt()).isNotNull();
+
+            ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
+            verify(eventPublisher, times(2)).publishEvent(eventCaptor.capture());
+            List<Object> events = eventCaptor.getAllValues();
+            assertThat(events.get(0)).isInstanceOf(GroupCreatedEvent.class);
+            GroupCreatedEvent created = (GroupCreatedEvent) events.get(0);
+            assertThat(created.groupId()).isEqualTo(GROUP_ID);
+            assertThat(created.chatRoomId()).isEqualTo(555L);
+            assertThat(created.createdById()).isEqualTo(CREATOR_ID);
+            assertThat(events.get(1)).isInstanceOf(GroupMembershipChangedEvent.class);
+            GroupMembershipChangedEvent changed = (GroupMembershipChangedEvent) events.get(1);
+            assertThat(changed.added())
+                    .containsExactly(new GroupMembershipChangedEvent.MembershipAdded(CREATOR_ID, GroupRole.ADMIN));
+            assertThat(changed.removedUserIds()).isEmpty();
+            assertThat(changed.roleChanges()).isEmpty();
+        }
+
+        @Test
+        void invalidTimezone_throwsBeforeAnyWrite() {
+            CreateGroupRequest request = new CreateGroupRequest("My Group", null, null, null, null, "Not/AZone", null);
+
+            assertThatThrownBy(() -> service.createGroup(request, principal()))
+                    .isInstanceOf(InvalidTimezoneException.class);
+            verify(groupRepository, never()).save(any());
+        }
+
+        @Test
+        void cerbosDenied_throwsBeforeAnyWrite() {
+            doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.createGroup(createRequest(), principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(groupRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void slugAvailability_delegatesToGloballyUniqueExistsBySlug() {
+            CasualGroupChatRoom chatRoom = new CasualGroupChatRoom();
+            chatRoom.setId(555L);
+            when(chatRoomService.createCasualGroupChatRoom(anyLong(), anyLong()))
+                    .thenReturn(chatRoom);
+            when(groupRepository.existsBySlug("taken")).thenReturn(true);
+            when(groupRepository.existsBySlug("free")).thenReturn(false);
+
+            service.createGroup(createRequest(), principal());
+
+            ArgumentCaptor<SlugGenerationService.SlugAvailabilityChecker> checkerCaptor =
+                    ArgumentCaptor.forClass(SlugGenerationService.SlugAvailabilityChecker.class);
+            verify(slugGenerationService).generateSlug(any(), eq(OwnerType.GROUP), checkerCaptor.capture());
+            SlugGenerationService.SlugAvailabilityChecker checker = checkerCaptor.getValue();
+            assertThat(checker.isAvailable("taken")).isFalse();
+            assertThat(checker.isAvailable("free")).isTrue();
+        }
+    }
+
+    @Nested
+    class UpdateGroup {
+
+        @Test
+        void staleExpectedVersion_throwsStaleWrite() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            group.setVersion(3L);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, null, 2L);
+
+            assertThatThrownBy(() -> service.updateGroup(request, principal())).isInstanceOf(StaleWriteException.class);
+            verify(groupRepository, never()).save(any());
+        }
+
+        @Test
+        void updatesProvidedFieldsOnly() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            group.setVersion(3L);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, null, 3L);
+            Group result = service.updateGroup(request, principal());
+
+            assertThat(result.getName()).isEqualTo("New Name");
+            assertThat(result.getTimezone()).isEqualTo("America/New_York");
+        }
+
+        @Test
+        void unknownGroup_throwsNotFound() {
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.empty());
+
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, null, null);
+
+            assertThatThrownBy(() -> service.updateGroup(request, principal()))
+                    .isInstanceOf(GroupNotFoundException.class);
+        }
+    }
+
+    @Nested
+    class ArchiveGroup {
+
+        @Test
+        void cascadesActiveSeriesToEndedAndPublishesIds() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+            GameSeries seriesA = new GameSeries();
+            seriesA.setId(11L);
+            seriesA.setStatus(GameSeriesStatus.ACTIVE);
+            GameSeries seriesB = new GameSeries();
+            seriesB.setId(12L);
+            seriesB.setStatus(GameSeriesStatus.ACTIVE);
+            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
+                    .thenReturn(List.of(seriesA, seriesB));
+
+            Group result = service.archiveGroup(GROUP_ID, principal());
+
+            assertThat(result.getStatus()).isEqualTo(GroupStatus.ARCHIVED);
+            assertThat(seriesA.getStatus()).isEqualTo(GameSeriesStatus.ENDED);
+            assertThat(seriesB.getStatus()).isEqualTo(GameSeriesStatus.ENDED);
+            verify(gameSeriesRepository).saveAll(List.of(seriesA, seriesB));
+
+            ArgumentCaptor<GroupArchivedEvent> eventCaptor = ArgumentCaptor.forClass(GroupArchivedEvent.class);
+            verify(eventPublisher).publishEvent(eventCaptor.capture());
+            assertThat(eventCaptor.getValue().groupId()).isEqualTo(GROUP_ID);
+            assertThat(eventCaptor.getValue().cascadedSeriesIds()).containsExactly(11L, 12L);
+        }
+
+        @Test
+        void alreadyArchived_isIdempotentNoCascadeNoEvent() {
+            Group group = group(GROUP_ID, GroupStatus.ARCHIVED);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+
+            Group result = service.archiveGroup(GROUP_ID, principal());
+
+            assertThat(result.getStatus()).isEqualTo(GroupStatus.ARCHIVED);
+            verify(gameSeriesRepository, never()).findByGroupIdAndStatus(any(), any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+    }
+
+    @Nested
+    class ResolveByIdOrSlug {
+
+        @Test
+        void memberAllowedByCerbos_returnsGroup() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+
+            assertThat(service.resolveByIdOrSlug("99", principal())).contains(group);
+        }
+
+        @Test
+        void nonMemberDeniedByCerbos_returnsEmpty() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
+
+            assertThat(service.resolveByIdOrSlug("99", principal())).isEmpty();
+        }
+
+        @Test
+        void nullPrincipal_returnsEmptyWithoutCerbosCall() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+
+            assertThat(service.resolveByIdOrSlug("99", null)).isEmpty();
+            verify(permissionContext, never()).isAllowed(any(), any(), any());
+        }
+
+        @Test
+        void fallsBackToGlobalSlugLookup() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            when(groupRepository.findBySlug("my-group")).thenReturn(Optional.of(group));
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+
+            assertThat(service.resolveByIdOrSlug("my-group", principal())).contains(group);
+        }
+    }
+
+    @Nested
+    class FindMyGroups {
+
+        @Test
+        void noRoleFilter_returnsGroupsForActiveMembershipsNewestFirst() {
+            when(membershipRepository.findByUserIdAndDepartedAtIsNull(CREATOR_ID))
+                    .thenReturn(List.of(membership(1L), membership(2L)));
+            Group older = group(1L, GroupStatus.ACTIVE);
+            Group newer = group(2L, GroupStatus.ACTIVE);
+            when(groupRepository.findByIdIn(List.of(1L, 2L))).thenReturn(List.of(older, newer));
+
+            Window<Group> result = service.findMyGroups(principal(), null, Scrollable.ofSize(10));
+
+            assertThat(result.getContent()).containsExactly(newer, older);
+        }
+
+        @Test
+        void roleFilter_usesWindowedMembershipQuery() {
+            Window<GroupMembership> membershipWindow =
+                    Window.from(List.of(membership(5L)), _ -> ScrollPosition.keyset(), false);
+            when(membershipRepository.findByUserIdAndRoleAndDepartedAtIsNull(
+                            eq(CREATOR_ID), eq(GroupRole.ADMIN), any(), any(), any()))
+                    .thenReturn(membershipWindow);
+            Group adminGroup = group(5L, GroupStatus.ACTIVE);
+            when(groupRepository.findByIdIn(List.of(5L))).thenReturn(List.of(adminGroup));
+
+            Window<Group> result = service.findMyGroups(principal(), GroupRole.ADMIN, Scrollable.ofSize(10));
+
+            assertThat(result.getContent()).containsExactly(adminGroup);
+            verify(membershipRepository, never()).findByUserIdAndDepartedAtIsNull(CREATOR_ID);
+        }
+
+        @Test
+        void noMemberships_returnsEmptyWindow() {
+            when(membershipRepository.findByUserIdAndDepartedAtIsNull(CREATOR_ID))
+                    .thenReturn(List.of());
+
+            Window<Group> result = service.findMyGroups(principal(), null, Scrollable.ofSize(10));
+
+            assertThat(result.getContent()).isEmpty();
+            verify(groupRepository, never()).findByIdIn(any());
+        }
+    }
+
+    @Nested
+    class GetChatRoomId {
+
+        @Test
+        void returnsChatRoomIdForExistingGroup() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            group.setChatRoomId(555L);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+
+            assertThat(service.getChatRoomId(GROUP_ID)).isEqualTo(555L);
+        }
+
+        @Test
+        void returnsNullWhenGroupMissing() {
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.empty());
+
+            assertThat(service.getChatRoomId(GROUP_ID)).isNull();
+        }
+    }
+}

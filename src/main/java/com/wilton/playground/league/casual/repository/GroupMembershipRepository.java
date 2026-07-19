@@ -4,6 +4,10 @@ import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface GroupMembershipRepository extends JpaRepository<GroupMembership, Long> {
@@ -15,4 +19,7 @@ public interface GroupMembershipRepository extends JpaRepository<GroupMembership
     List<GroupMembership> findByUserIdAndDepartedAtIsNull(Long userId);
 
     long countByGroupIdAndRoleAndDepartedAtIsNull(Long groupId, GroupRole role);
+
+    Window<GroupMembership> findByUserIdAndRoleAndDepartedAtIsNull(
+            Long userId, GroupRole role, ScrollPosition position, Limit limit, Sort sort);
 }
