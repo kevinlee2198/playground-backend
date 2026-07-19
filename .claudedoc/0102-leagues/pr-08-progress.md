@@ -93,7 +93,7 @@ Shared: `SlugUnavailableException(getSlug())`, `InvalidTimezoneException`, plus 
   (mirror `LeagueChatRoomLookup` on `LeagueServiceImpl`).
 
 ### Events (`league/casual/event/`) — mirror `LeagueMembershipChangedEvent`'s exact shape
-- `GroupCreatedEvent(Long groupId, Long chatRoomId, Long creatorId)`
+- `GroupCreatedEvent(Long groupId, Long chatRoomId, Long createdById)` (3rd component named `createdById`, matching `LeagueCreatedEvent`)
 - `GroupArchivedEvent(Long groupId, List<Long> cascadedSeriesIds)`
 - `GroupMembershipChangedEvent(Long groupId, List<MembershipAdded> added, List<Long> removedUserIds, List<RoleChange> roleChanges)`
   with nested `record MembershipAdded(Long userId, GroupRole role)` and `record RoleChange(Long userId, GroupRole newRole)`.
@@ -199,7 +199,7 @@ and design §12.4 says "all Groups: only members."
 4. `CasualGroupChatRoom room = chatRoomService.createCasualGroupChatRoom(saved.getId(), principal.id());`
    `saved.setChatRoomId(room.getId()); saved = groupRepository.save(saved);` (two-phase FK backfill in one tx).
 5. Creator `GroupMembership(role=ADMIN, invitedById=self, acceptedAt=now)` → save.
-6. Publish `GroupCreatedEvent(groupId, chatRoomId, creatorId)` + `GroupMembershipChangedEvent(groupId, [MembershipAdded(creator, ADMIN)], [], [])`.
+6. Publish `GroupCreatedEvent(groupId, chatRoomId, createdById)` + `GroupMembershipChangedEvent(groupId, [MembershipAdded(creator, ADMIN)], [], [])`.
 
 `createOrReactivate` (facade + typed) — mirror `LeagueMembershipServiceImpl` L65–95 **exactly**: it is
 **create-or-return-active**, NOT reactivate-departed. `findByGroupIdAndUserIdAndDepartedAtIsNull`; if a non-departed row
