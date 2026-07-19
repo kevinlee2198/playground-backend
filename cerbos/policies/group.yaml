@@ -1,0 +1,43 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - league_roles
+  resource: "group"
+  rules:
+    # System role can do everything.
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # Groups are UNLISTED-only (requirements §3.9, design §12.4): reads are member-only.
+    # There is deliberately NO public/anonymous branch here — unlike league.yaml, this
+    # read rule is a LIVE gate: GroupServiceImpl.resolveByIdOrSlug performs a Cerbos
+    # read check and returns empty (404) when denied.
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - group_member
+        - group_admin
+
+    # Any authenticated user may create a group — groups have no parent organization.
+    # Anonymous callers are excluded by @PreAuthorize("isAuthenticated()") on the
+    # mutation (mirrors organization.yaml).
+    - actions:
+        - create
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+
+    # Update and archive require group admin.
+    - actions:
+        - update
+        - archive
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - group_admin

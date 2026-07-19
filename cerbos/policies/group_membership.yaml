@@ -1,0 +1,48 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - league_roles
+  resource: "group_membership"
+  rules:
+    # System role can do everything.
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # Membership rows are visible to group members and admins only.
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - group_member
+        - group_admin
+
+    # Add / remove / role-change actions require group admin. createOrReactivate
+    # (triggered by invitation accept) does NOT come through this policy — the invitee
+    # is authorized by the invitation token inside the acceptance transaction.
+    - actions:
+        - add
+        - remove
+        - promote
+        - demote
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - group_admin
+
+    # Self-initiated leave — service layer enforces LastAdminError.
+    - actions:
+        - leave
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: |
+            has(request.resource.attr.userId)
+            && request.resource.attr.userId != null
+            && request.resource.attr.userId == request.principal.id
