@@ -21,6 +21,7 @@ import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -162,6 +163,20 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         }
         return membershipRepository.findByGroupIdAndDepartedAtIsNull(
                 groupId, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, GroupMembership> findActiveForUserByGroups(Collection<Long> groupIds, Long userId) {
+        if (groupIds.isEmpty()) {
+            return Map.of();
+        }
+        List<GroupMembership> rows = membershipRepository.findByGroupIdInAndUserIdAndDepartedAtIsNull(groupIds, userId);
+        Map<Long, GroupMembership> result = new HashMap<>();
+        for (GroupMembership row : rows) {
+            result.put(row.getGroupId(), row);
+        }
+        return result;
     }
 
     private GroupMembership changeRole(

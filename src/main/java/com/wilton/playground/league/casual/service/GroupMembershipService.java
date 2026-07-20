@@ -4,6 +4,8 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
+import java.util.Collection;
+import java.util.Map;
 import org.springframework.data.domain.Window;
 
 public interface GroupMembershipService {
@@ -43,6 +45,12 @@ public interface GroupMembershipService {
 
     /** Paginated member roster filtered by role + active/departed state. */
     Window<GroupMembership> findMembers(Long groupId, GroupRole role, MembershipState state, Scrollable scrollable);
+
+    /**
+     * Batch lookup: for each group id, return the current principal's active membership row (if
+     * any). Returns a map keyed by groupId.
+     */
+    Map<Long, GroupMembership> findActiveForUserByGroups(Collection<Long> groupIds, Long userId);
 
     enum MembershipState {
         ACTIVE,

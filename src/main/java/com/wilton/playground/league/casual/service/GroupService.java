@@ -6,6 +6,8 @@ import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Window;
 
@@ -37,4 +39,7 @@ public interface GroupService {
 
     /** Groups where the current principal has an active membership. */
     Window<Group> findMyGroups(PlaygroundPrincipal principal, GroupRole role, Scrollable scrollable);
+
+    /** Batch lookup for field resolvers. No auth filter — callers resolve from already-authorized parents. */
+    List<Group> findAllByIds(Collection<Long> ids);
 }

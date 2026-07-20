@@ -1,0 +1,425 @@
+# ============================================================================
+# Group — casual-track aggregate (Group → GameSeries → Game). Each Group owns
+# its own `CasualGroupChatRoom` (notification module), a roster of
+# `GroupMembership` rows, and a `GroupPlayer` pool. Unlike League there is no
+# parent Organization and no PUBLIC visibility — all Groups are UNLISTED and
+# readable by members only.
+# ============================================================================
+
+"""
+Role within a Group membership row.
+
+- `ADMIN`: can manage the Group — invite/remove members, manage game series,
+  archive the group, edit settings.
+- `MEMBER`: standard participant — can view, RSVP, chat.
+"""
+enum GroupRole {
+  ADMIN
+  MEMBER
+}
+
+"""
+Discovery visibility for a Group. Single-valued: Groups are never
+discoverable and resolve only for active members (enforced by a live Cerbos
+`read` check). Non-members and anonymous callers get null from
+`group(idOrSlug)`.
+"""
+enum GroupVisibility {
+  UNLISTED
+}
+
+"""
+Lifecycle of a Group.
+
+- `ACTIVE`: normal read/write state.
+- `ARCHIVED`: terminal write-freeze. Archiving cascades every ACTIVE
+  `GameSeries` in the group to `ENDED`.
+"""
+enum GroupStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+"""Filter on `Group.members` by active vs historical state."""
+enum GroupMembershipStatus {
+  ACTIVE
+  DEPARTED
+}
+
+"""
+A casual pickup group. Tracks its own membership, player pool, recurring
+game series, and a dedicated chat room. Member-only: every field of this
+type is reachable only through `group(idOrSlug)` / `myGroups`, which resolve
+exclusively for active members.
+"""
+type Group implements Node {
+  id: ID!
+  """Globally unique across all Groups. Immutable post-create."""
+  slug: String!
+  name: String!
+  """Sport played. Optional — casual groups may be multi-sport."""
+  sportType: SportType
+  """Free-form sport subtype (e.g., `FIVE_ON_FIVE`)."""
+  sportSubtype: String
+  description: String
+  visibility: GroupVisibility!
+  status: GroupStatus!
+  """IANA timezone id (e.g., `America/New_York`). Drives series materialization."""
+  timezone: String!
+  """Logo resource. Null when no logo is set."""
+  logoResourceId: ID
+  createdBy: User!
+  """
+  Dedicated chat room for group-wide discussion. Created atomically with
+  the Group; role sync: Group ADMIN → ChatRoom ADMIN, MEMBER → MEMBER.
+  """
+  chatRoom: ChatRoom!
+  """
+  Group memberships. Filter by `role` and `status` (departed vs active).
+  Cursor pagination.
+  """
+  members(
+    role: GroupRole
+    status: GroupMembershipStatus
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): GroupMembershipConnection!
+  """GroupPlayer roster (placeholder + real-user). Filter by `status`."""
+  players(
+    status: PlayerStatus
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): GroupPlayerConnection!
+  """Whether the viewer holds an active ADMIN membership on this Group."""
+  viewerIsAdmin: Boolean!
+  """The viewer's active membership on this Group, or null if none."""
+  viewerMembership: GroupMembership
+}
+
+"""
+Membership row on a `Group`. Role sync to the Group's chat room is
+event-driven (see requirements §3.11).
+"""
+type GroupMembership implements Node {
+  id: ID!
+  group: Group!
+  user: User!
+  role: GroupRole!
+  """User who invited this member. Null for Group-creator memberships (self-seeded)."""
+  invitedBy: User
+  """When the member accepted. Null until accept fires."""
+  acceptedAt: DateTime
+  """When the member left/was removed. Null for active memberships."""
+  departedAt: DateTime
+  """Why the member departed. Null for active memberships."""
+  departureReason: DepartureReason
+}
+
+"""
+Group-scoped roster entry. Either backed by a real user (`user` non-null)
+or a pure placeholder (`user` null, `displayName` held in the row itself).
+Real-user players are NOT auto-created on invitation accept — Groups create
+placeholders explicitly.
+"""
+type GroupPlayer implements Node {
+  id: ID!
+  group: Group!
+  """Non-null for real-user players; null for placeholders."""
+  user: User
+  displayName: String!
+  status: PlayerStatus!
+}
+
+type GroupEdge implements Edge {
+  cursor: String!
+  node: Group!
+}
+
+type GroupConnection implements Connection {
+  edges: [GroupEdge!]!
+  pageInfo: PageInfo!
+}
+
+type GroupMembershipEdge implements Edge {
+  cursor: String!
+  node: GroupMembership!
+}
+
+type GroupMembershipConnection implements Connection {
+  edges: [GroupMembershipEdge!]!
+  pageInfo: PageInfo!
+}
+
+type GroupPlayerEdge implements Edge {
+  cursor: String!
+  node: GroupPlayer!
+}
+
+type GroupPlayerConnection implements Connection {
+  edges: [GroupPlayerEdge!]!
+  pageInfo: PageInfo!
+}
+
+# ============================================================================
+# Input types
+# ============================================================================
+
+input CreateGroupInput {
+  name: String!
+  sportType: SportType
+  sportSubtype: String
+  description: String
+  visibility: GroupVisibility = UNLISTED
+  """IANA timezone id. Required — drives game-series materialization."""
+  timezone: String!
+  logoResourceId: ID
+}
+
+input UpdateGroupInput {
+  groupId: ID!
+  name: String
+  description: String
+  timezone: String
+  logoResourceId: ID
+  expectedVersion: Long
+}
+
+"""Target user for a group membership mutation."""
+input GroupMemberTargetInput {
+  groupId: ID!
+  userId: ID!
+}
+
+input AddGroupMemberInput {
+  groupId: ID!
+  recipient: InvitationRecipientInput!
+  role: GroupRole = MEMBER
+}
+
+input CreateGroupPlaceholderPlayerInput {
+  groupId: ID!
+  displayName: String!
+}
+
+input UpdateGroupPlaceholderPlayerInput {
+  playerId: ID!
+  displayName: String
+}
+
+input RemoveGroupPlayerInput {
+  playerId: ID!
+}
+
+# ============================================================================
+# Response types
+# ============================================================================
+
+type CreateGroupResponse {
+  group: Group!
+}
+
+type UpdateGroupResponse {
+  group: Group!
+}
+
+type ArchiveGroupResponse {
+  group: Group!
+}
+
+type AddGroupMemberResponse {
+  """
+  Populated for direct-add (userId recipient) flow — the created or existing
+  membership row. Null for email-path adds (those return an `Invitation` via
+  the result union instead).
+  """
+  membership: GroupMembership
+}
+
+type PromoteToGroupAdminResponse {
+  membership: GroupMembership!
+}
+
+type DemoteFromGroupAdminResponse {
+  membership: GroupMembership!
+}
+
+type RemoveGroupMemberResponse {
+  membership: GroupMembership!
+}
+
+type LeaveGroupResponse {
+  membership: GroupMembership!
+}
+
+type CreateGroupPlaceholderPlayerResponse {
+  player: GroupPlayer!
+}
+
+type UpdateGroupPlaceholderPlayerResponse {
+  player: GroupPlayer!
+}
+
+type DeleteGroupPlaceholderPlayerResponse implements DeleteResponse {
+  id: ID!
+}
+
+type RemoveGroupPlayerResponse {
+  player: GroupPlayer!
+}
+
+# ============================================================================
+# Error types
+# ============================================================================
+
+type GroupNotFoundError implements Error {
+  message: String!
+  groupId: ID
+}
+
+type InsufficientGroupRoleError implements Error {
+  message: String!
+  groupId: ID!
+}
+
+type GroupPlayerNotFoundError implements Error {
+  message: String!
+  playerId: ID
+}
+
+# ============================================================================
+# Result unions
+# ============================================================================
+
+union CreateGroupResult =
+    CreateGroupResponse
+  | SlugUnavailableError
+  | InvalidTimezoneError
+
+union UpdateGroupResult =
+    UpdateGroupResponse
+  | GroupNotFoundError
+  | InvalidTimezoneError
+  | InsufficientGroupRoleError
+  | StaleWriteError
+
+union ArchiveGroupResult =
+    ArchiveGroupResponse
+  | GroupNotFoundError
+  | InsufficientGroupRoleError
+
+union AddGroupMemberResult =
+    AddGroupMemberResponse
+  | GroupNotFoundError
+  | InsufficientGroupRoleError
+  | SendInvitationsResponse
+
+union PromoteToGroupAdminResult =
+    PromoteToGroupAdminResponse
+  | GroupNotFoundError
+  | InsufficientGroupRoleError
+
+union DemoteFromGroupAdminResult =
+    DemoteFromGroupAdminResponse
+  | GroupNotFoundError
+  | InsufficientGroupRoleError
+  | LastAdminError
+
+union RemoveGroupMemberResult =
+    RemoveGroupMemberResponse
+  | GroupNotFoundError
+  | InsufficientGroupRoleError
+  | LastAdminError
+
+union LeaveGroupResult =
+    LeaveGroupResponse
+  | GroupNotFoundError
+  | LastAdminError
+
+union CreateGroupPlaceholderPlayerResult =
+    CreateGroupPlaceholderPlayerResponse
+  | GroupNotFoundError
+  | InsufficientGroupRoleError
+
+union UpdateGroupPlaceholderPlayerResult =
+    UpdateGroupPlaceholderPlayerResponse
+  | GroupPlayerNotFoundError
+  | InsufficientGroupRoleError
+
+union DeleteGroupPlaceholderPlayerResult =
+    DeleteGroupPlaceholderPlayerResponse
+  | GroupPlayerNotFoundError
+  | InsufficientGroupRoleError
+
+union RemoveGroupPlayerResult =
+    RemoveGroupPlayerResponse
+  | GroupPlayerNotFoundError
+  | InsufficientGroupRoleError
+
+# ============================================================================
+# Query / Mutation extensions
+# ============================================================================
+
+extend type Query {
+  """
+  Resolve a single Group by numeric id or globally-unique slug. Member-only:
+  returns null for unknown ids/slugs AND for callers without an active
+  membership (live Cerbos `read` check — no existence leak).
+  """
+  group(idOrSlug: ID!): Group
+  """
+  Groups where the viewer has an active `GroupMembership`. Optional `role`
+  filter restricts to ADMIN or MEMBER rows. Requires authentication.
+  """
+  myGroups(
+    role: GroupRole
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): GroupConnection!
+}
+
+extend type Mutation {
+  """
+  Create a Group. Atomic: Group row + `CasualGroupChatRoom` + creator's
+  `GroupMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all committed
+  together, or rolled back together. Emits `GroupCreatedEvent` and
+  `GroupMembershipChangedEvent`.
+  """
+  createGroup(input: CreateGroupInput!): CreateGroupResult!
+  updateGroup(input: UpdateGroupInput!): UpdateGroupResult!
+  """
+  Soft-archive a Group. Terminal write-freeze — status becomes `ARCHIVED`
+  and every ACTIVE `GameSeries` in the group is cascaded to `ENDED`.
+  """
+  archiveGroup(groupId: ID!): ArchiveGroupResult!
+  """
+  Add a member (group admin only). Direct-add creates the membership row
+  immediately; email path delegates to `sendInvitations` and returns
+  `SendInvitationsResponse`.
+  """
+  addGroupMember(input: AddGroupMemberInput!): AddGroupMemberResult!
+  promoteToGroupAdmin(input: GroupMemberTargetInput!): PromoteToGroupAdminResult!
+  """Auth-first: a non-admin caller is denied before the sole-admin check."""
+  demoteFromGroupAdmin(input: GroupMemberTargetInput!): DemoteFromGroupAdminResult!
+  removeGroupMember(input: GroupMemberTargetInput!): RemoveGroupMemberResult!
+  """Self-initiated leave. `LastAdminError` when the caller is the sole remaining admin."""
+  leaveGroup(groupId: ID!): LeaveGroupResult!
+  createGroupPlaceholderPlayer(
+    input: CreateGroupPlaceholderPlayerInput!
+  ): CreateGroupPlaceholderPlayerResult!
+  updateGroupPlaceholderPlayer(
+    input: UpdateGroupPlaceholderPlayerInput!
+  ): UpdateGroupPlaceholderPlayerResult!
+  """
+  Hard-delete a placeholder `GroupPlayer`. Real-user players use
+  `removeGroupPlayer` (which flips status to REMOVED).
+  """
+  deleteGroupPlaceholderPlayer(playerId: ID!): DeleteGroupPlaceholderPlayerResult!
+  """Flip a `GroupPlayer` status to REMOVED. Idempotent."""
+  removeGroupPlayer(input: RemoveGroupPlayerInput!): RemoveGroupPlayerResult!
+}

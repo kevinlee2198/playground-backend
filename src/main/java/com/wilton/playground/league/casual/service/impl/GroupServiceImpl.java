@@ -35,6 +35,7 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -236,6 +237,12 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
                 .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
                 .toList();
         return Window.from(groups, _ -> ScrollPosition.keyset(), false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Group> findAllByIds(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : groupRepository.findByIdIn(ids);
     }
 
     private Optional<Group> tryResolveById(String idOrSlug) {
