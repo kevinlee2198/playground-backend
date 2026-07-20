@@ -20,6 +20,15 @@ public interface GroupMembershipRepository extends JpaRepository<GroupMembership
 
     long countByGroupIdAndRoleAndDepartedAtIsNull(Long groupId, GroupRole role);
 
+    Window<GroupMembership> findByGroupIdAndDepartedAtIsNull(
+            Long groupId, ScrollPosition position, Limit limit, Sort sort);
+
+    Window<GroupMembership> findByGroupIdAndRoleAndDepartedAtIsNull(
+            Long groupId, GroupRole role, ScrollPosition position, Limit limit, Sort sort);
+
+    Window<GroupMembership> findByGroupIdAndDepartedAtIsNotNull(
+            Long groupId, ScrollPosition position, Limit limit, Sort sort);
+
     Window<GroupMembership> findByUserIdAndRoleAndDepartedAtIsNull(
             Long userId, GroupRole role, ScrollPosition position, Limit limit, Sort sort);
 }

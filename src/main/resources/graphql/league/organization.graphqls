@@ -175,6 +175,7 @@ type LastAdminError implements Error {
   message: String!
   organizationId: ID
   leagueId: ID
+  groupId: ID
 }
 
 """

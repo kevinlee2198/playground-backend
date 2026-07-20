@@ -256,7 +256,7 @@ public class LeagueController {
         } catch (AccessDeniedException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), input.leagueId());
         } catch (LastAdminException e) {
-            return new LastAdminError(e.getMessage(), null, input.leagueId());
+            return new LastAdminError(e.getMessage(), null, input.leagueId(), null);
         }
     }
 
@@ -273,7 +273,7 @@ public class LeagueController {
         } catch (AccessDeniedException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), input.leagueId());
         } catch (LastAdminException e) {
-            return new LastAdminError(e.getMessage(), null, input.leagueId());
+            return new LastAdminError(e.getMessage(), null, input.leagueId(), null);
         }
     }
 
@@ -286,7 +286,7 @@ public class LeagueController {
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), leagueId);
         } catch (LastAdminException e) {
-            return new LastAdminError(e.getMessage(), null, leagueId);
+            return new LastAdminError(e.getMessage(), null, leagueId, null);
         }
     }
 
