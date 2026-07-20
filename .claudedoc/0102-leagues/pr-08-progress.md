@@ -4,7 +4,9 @@
 **Plan ref:** `.claudedoc/0102-leagues/implementation-plan.md` §PR 8
 **Requirements ref:** §3.9–3.11, §3.20, §4.1 (Group queries), §4.5, §4.8, §15.5
 **Depends on:** PR 1 (domain + schema, merged), PR 4 (invitations, merged). Mirrors PR 5 (`League`).
-**Status:** Approved design + **design review incorporated** — ready for implementation.
+**Status:** **Implemented** — steps A–G complete; every step passed the verification gate plus a
+pre-commit code-reviewer + code-simplifier subagent pass (no blockers/should-fixes anywhere). See
+§9 for implementation notes, deferred follow-ups, and the PR description draft.
 
 This PR adds the **service + controller + Cerbos + chat-provisioning** layer on top of the
 already-built casual `Group` domain. It is the casual-track mirror of PR 5 (`League`).
@@ -272,3 +274,71 @@ tx is safe — `GameSeries` has `@Version`.)
 - **Acknowledged narrowings** (design/plan acceptance criteria not carried into PR 8): createGroup atomicity-under-chat-room-failure
   rollback IT is not included (unit-level atomicity coverage only); the "LastAdminError across all 3 aggregates — shared
   parameterized test" is narrowed to a group-only case here.
+
+---
+
+## 9. Implementation notes (step G wrap-up)
+
+### Small additions beyond the §2 inventory (all forced by implementation, none speculative)
+- `GroupPlayerNotFoundError` (schema + record) — the player-mutation unions need it; §2's error list
+  omitted it but §1 lists the backing exception.
+- `InsufficientGroupRoleException` gained a `groupId` field + getter (mirroring
+  `InsufficientLeagueRoleException`) so `GroupPlayerController` can build the error DTO.
+- `GroupService.findAllByIds` + `GroupMembershipService.findActiveForUserByGroups` (+
+  `findByGroupIdInAndUserIdAndDepartedAtIsNull`) landed at step F — first needed by the
+  `GroupMembership.group` / `viewerIsAdmin` / `viewerMembership` resolvers, per §2's
+  assign-to-first-needing-step rule.
+- The 12 Group result unions are registered in `ResultUnionTypeResolverConfiguration` (required —
+  response DTOs resolve via the suffix-stripping resolver, which attaches per union).
+- `CreateGroupResult` deliberately has no role-error member: the Cerbos `create` rule grants
+  unconditionally to role `user` and `@PreAuthorize` blocks anonymous, so a denial is an impossible
+  path (CLAUDE.md: no handling for impossible scenarios). League differs because its create checks
+  org-admin.
+- `Group.players` resolver lives in `GroupPlayerController` (mirroring League's file placement),
+  not `GroupController` as §2's field-resolver list grouped it.
+
+### Deferred follow-ups surfaced by the per-step reviews (none are PR 8 regressions)
+1. **Membership-existence oracle (League-inherited):** `changeRole`/`removeGroupMember` run
+   `requireActive` before `assertAllowed`, so a non-admin can distinguish "active member" (role
+   error) from "no such member" (not-found error) on an UNLISTED group. Identical to League's
+   ordering; fix both tracks together if tightened.
+2. **`findMyGroups`/`findMyLeagues` pagination quirks (League-inherited, mirrored per spec):**
+   role==null branch ignores the cursor/limit; both branches return `hasNext=false`. Fix both
+   tracks together.
+3. **Unused PR-1 seed queries:** `GroupMembershipRepository.findByGroupIdAndDepartedAtIsNull(Long)`
+   (List) and `GroupPlayerRepository`'s `findByGroupIdAndUserIdAndStatusNot` / List
+   `findByGroupId` / List `findByGroupIdAndStatus` have no production callers yet — likely PR 9/10
+   fodder; revisit before the epic closes.
+4. **League's permissive UNLISTED read** (§3.2 note) — league-track follow-up, unchanged here.
+5. **Cross-track micro-cleanups (both tracks together, if ever):** dead `version` field on
+   `LeagueGraphQLDto`/`GroupGraphQLDto` (populated, never exposed in schema), and the redundant
+   id-`Set` built alongside `sourcesBy*Id` in `membershipLeague`/`membershipGroup` (the player
+   controllers' twins already use `keySet()`).
+
+### PR description draft
+
+> **PR 8 — Casual Groups: service + GraphQL + Cerbos + chat provisioning**
+>
+> Adds the full casual-track `Group` surface on top of the PR-1 domain, mirroring League (PR 5)
+> with deliberate deltas:
+> - **Services:** `GroupService` (create with atomic `CasualGroupChatRoom` provisioning + creator
+>   ADMIN membership; update with optimistic locking; archive cascading ACTIVE `GameSeries` →
+>   `ENDED`), `GroupMembershipService` (implements `GroupMembershipFacade` — invitation accepts now
+>   create real memberships), `GroupPlayerService` (placeholder CRUD).
+> - **Security:** Groups are UNLISTED-only and **member-only readable** via a live Cerbos `read`
+>   check (no League-style `isVisibleTo` shortcut). `addGroupMember` is admin-gated before any
+>   write (PR-7 lesson). Demote is **auth-first** — Cerbos before the sole-admin count, so admin
+>   cardinality can't be probed. 3 new Cerbos policies reuse the existing `league_roles` derived
+>   roles.
+> - **GraphQL:** `group/group.graphqls` — `Group`/`GroupMembership`/`GroupPlayer` (Relay
+>   connections, no totalCount), `group(idOrSlug)` + `myGroups`, 12 mutations with per-mutation
+>   result unions; `LastAdminError` gains a nullable `groupId`.
+> - **Events:** `GroupCreatedEvent`, `GroupArchivedEvent(cascadedSeriesIds)`,
+>   `GroupMembershipChangedEvent` (shape-identical to League's for PR 11's chat-sync listener).
+> - **Tests:** unit (3 service test classes), GraphQL controller (3 classes), and
+>   `GroupIntegrationTest` (Testcontainers + real Cerbos policies): atomic create, invite→accept
+>   membership via the facade, member-only read gate, sole-admin `LastAdminError`, deterministic
+>   slug collisions.
+>
+> No Flyway changes (PR 1 reserved all DDL). Deferred: player events (no consumer), game-series
+> fields (PR 9), RSVP (PR 10), chat-sync listener (PR 11).
