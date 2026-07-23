@@ -296,6 +296,9 @@ tx is safe — `GameSeries` has `@Version`.)
   org-admin.
 - `Group.players` resolver lives in `GroupPlayerController` (mirroring League's file placement),
   not `GroupController` as §2's field-resolver list grouped it.
+- Whole-branch simplifier pass (post step G): `GroupController.viewerIsAdmin`/`viewerMembership`
+  now share a private `resolveFromViewerMembership` helper — a deliberate divergence from
+  `LeagueController`, which keeps the two un-factored twins (cross-track cleanup candidate, §9 item 5).
 
 ### Deferred follow-ups surfaced by the per-step reviews (none are PR 8 regressions)
 1. **Membership-existence oracle (League-inherited):** `changeRole`/`removeGroupMember` run

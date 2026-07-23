@@ -41,6 +41,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -200,47 +201,15 @@ public class GroupController {
     @BatchMapping(typeName = "Group", field = "viewerIsAdmin")
     public Map<GroupGraphQLDto, Boolean> viewerIsAdmin(
             List<GroupGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Map<GroupGraphQLDto, Boolean> result = new HashMap<>();
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
-            for (GroupGraphQLDto group : sources) {
-                result.put(group, false);
-            }
-            return result;
-        }
-        Set<Long> groupIds = new HashSet<>();
-        for (GroupGraphQLDto group : sources) {
-            groupIds.add(group.getId());
-        }
-        Map<Long, GroupMembership> byGroupId =
-                groupMembershipService.findActiveForUserByGroups(groupIds, principal.id());
-        for (GroupGraphQLDto group : sources) {
-            GroupMembership membership = byGroupId.get(group.getId());
-            result.put(group, membership != null && membership.getRole() == GroupRole.ADMIN);
-        }
-        return result;
+        return resolveFromViewerMembership(
+                sources, principal, false, membership -> membership != null && membership.getRole() == GroupRole.ADMIN);
     }
 
     @BatchMapping(typeName = "Group", field = "viewerMembership")
     public Map<GroupGraphQLDto, GroupMembershipGraphQLDto> viewerMembership(
             List<GroupGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Map<GroupGraphQLDto, GroupMembershipGraphQLDto> result = new HashMap<>();
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
-            for (GroupGraphQLDto group : sources) {
-                result.put(group, null);
-            }
-            return result;
-        }
-        Set<Long> groupIds = new HashSet<>();
-        for (GroupGraphQLDto group : sources) {
-            groupIds.add(group.getId());
-        }
-        Map<Long, GroupMembership> byGroupId =
-                groupMembershipService.findActiveForUserByGroups(groupIds, principal.id());
-        for (GroupGraphQLDto group : sources) {
-            GroupMembership membership = byGroupId.get(group.getId());
-            result.put(group, membership != null ? toMembershipDto(membership) : null);
-        }
-        return result;
+        return resolveFromViewerMembership(
+                sources, principal, null, membership -> membership != null ? toMembershipDto(membership) : null);
     }
 
     @BatchMapping(typeName = "Group", field = "createdBy")
@@ -260,5 +229,29 @@ public class GroupController {
 
     private GroupMembershipGraphQLDto toMembershipDto(GroupMembership membership) {
         return conversionService.convert(membership, GroupMembershipGraphQLDto.class);
+    }
+
+    private <V> Map<GroupGraphQLDto, V> resolveFromViewerMembership(
+            List<GroupGraphQLDto> sources,
+            PlaygroundPrincipal principal,
+            V anonymousValue,
+            Function<GroupMembership, V> mapper) {
+        Map<GroupGraphQLDto, V> result = new HashMap<>();
+        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+            for (GroupGraphQLDto group : sources) {
+                result.put(group, anonymousValue);
+            }
+            return result;
+        }
+        Set<Long> groupIds = new HashSet<>();
+        for (GroupGraphQLDto group : sources) {
+            groupIds.add(group.getId());
+        }
+        Map<Long, GroupMembership> byGroupId =
+                groupMembershipService.findActiveForUserByGroups(groupIds, principal.id());
+        for (GroupGraphQLDto group : sources) {
+            result.put(group, mapper.apply(byGroupId.get(group.getId())));
+        }
+        return result;
     }
 }
