@@ -148,6 +148,19 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("ReportGameResultWithScoreResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ConfirmGameResultResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("DisputeGameResultResult", b -> b.typeResolver(resolver));
+            // Group unions (casual track)
+            wiringBuilder.type("CreateGroupResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateGroupResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("ArchiveGroupResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddGroupMemberResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("PromoteToGroupAdminResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DemoteFromGroupAdminResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveGroupMemberResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("LeaveGroupResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("CreateGroupPlaceholderPlayerResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateGroupPlaceholderPlayerResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("DeleteGroupPlaceholderPlayerResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveGroupPlayerResult", b -> b.typeResolver(resolver));
             // League invitation / invite-link unions
             wiringBuilder.type("SendInvitationsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ResendInvitationResult", b -> b.typeResolver(resolver));

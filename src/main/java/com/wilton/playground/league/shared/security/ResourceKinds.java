@@ -21,6 +21,9 @@ public final class ResourceKinds {
     public static final String GAME_RESULT = "game_result";
     public static final String INVITATION = "invitation";
     public static final String INVITE_LINK = "invite_link";
+    public static final String GROUP = "group";
+    public static final String GROUP_MEMBERSHIP = "group_membership";
+    public static final String GROUP_PLAYER = "group_player";
 
     private ResourceKinds() {}
 }

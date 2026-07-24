@@ -193,7 +193,7 @@ public class OrganizationController {
         } catch (AccessDeniedException e) {
             return new InsufficientOrganizationRoleError(e.getMessage(), input.organizationId());
         } catch (LastAdminException e) {
-            return new LastAdminError(e.getMessage(), input.organizationId(), null);
+            return new LastAdminError(e.getMessage(), input.organizationId(), null, null);
         }
     }
 
@@ -207,7 +207,7 @@ public class OrganizationController {
         } catch (OrganizationNotFoundException e) {
             return new OrganizationNotFoundError(e.getMessage(), organizationId);
         } catch (LastAdminException e) {
-            return new LastAdminError(e.getMessage(), organizationId, null);
+            return new LastAdminError(e.getMessage(), organizationId, null, null);
         }
     }
 

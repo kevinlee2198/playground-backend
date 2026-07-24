@@ -4,6 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.ChatRoomRole;
+import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
@@ -34,6 +35,13 @@ public interface ChatRoomService {
      * here. The creator is added as ChatRoomRole.ADMIN (League-owned chats never assign OWNER).
      */
     LeagueChatRoom createLeagueChatRoom(Long leagueId, Long creatorUserId);
+
+    /**
+     * Provisions a CasualGroupChatRoom for a newly created Group. Called from within
+     * GroupService.createGroup — authorization is enforced at the group layer, so no Cerbos check
+     * here. The creator is added as ChatRoomRole.ADMIN (Group-owned chats never assign OWNER).
+     */
+    CasualGroupChatRoom createCasualGroupChatRoom(Long groupId, Long creatorUserId);
 
     Window<ChatRoomMember> getChatRoomMembers(
             Set<Long> memberIds, Scrollable scrollable, PlaygroundPrincipal principal);
