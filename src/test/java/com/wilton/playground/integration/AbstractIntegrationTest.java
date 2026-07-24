@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.awaitility.Awaitility;
+import org.awaitility.core.ConditionTimeoutException;
 import org.hibernate.SessionFactory;
 import org.hibernate.StatelessSession;
 import org.junit.jupiter.api.AfterEach;
@@ -115,6 +116,11 @@ public abstract class AbstractIntegrationTest {
             }
         }
         activeWsTesters.clear();
+        // Async @ApplicationModuleListener transactions can still be in flight when a test returns.
+        // Truncating while one runs can deadlock: TRUNCATE holds event_publication and waits on the
+        // domain tables the listener holds, while the listener waits on event_publication to mark
+        // completion. Drain publications first so no listener transaction overlaps the TRUNCATE.
+        awaitEventPublicationsDrained();
         // truncateMappedObjects() fails once non-JPA league tables reference JPA-mapped tables via FK.
         // Use TRUNCATE ... CASCADE so FK-referencing tables are cleared together with mapped tables.
         try (StatelessSession session =
@@ -154,6 +160,36 @@ public abstract class AbstractIntegrationTest {
                     }
                 }
             });
+        }
+    }
+
+    /**
+     * Waits until no Spring Modulith event publication is incomplete (excluding FAILED ones,
+     * whose listener transaction has already ended). On timeout, proceeds anyway — a
+     * permanently incomplete publication has no active transaction left to deadlock with,
+     * and the TRUNCATE wipes its row.
+     */
+    private void awaitEventPublicationsDrained() {
+        SessionFactory sessionFactory = entityManagerFactory.unwrap(SessionFactory.class);
+        try {
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(5))
+                    .pollInterval(Duration.ofMillis(50))
+                    .until(() -> {
+                        try (StatelessSession session = sessionFactory.openStatelessSession()) {
+                            return session.doReturningWork(conn -> {
+                                try (var rs = conn.createStatement()
+                                        .executeQuery("SELECT count(*) FROM event_publication"
+                                                + " WHERE completion_date IS NULL"
+                                                + " AND COALESCE(status, '') <> 'FAILED'")) {
+                                    rs.next();
+                                    return rs.getLong(1) == 0L;
+                                }
+                            });
+                        }
+                    });
+        } catch (ConditionTimeoutException _) {
+            // Truncate anyway — see Javadoc.
         }
     }
 
