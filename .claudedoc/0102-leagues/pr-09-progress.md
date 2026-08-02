@@ -47,13 +47,31 @@ steps A–G.
 >    Cerbos round-trip) (§3.1).
 > 6. `PlaygroundResourceAction` needs `MATERIALIZE`/`ADD_SKIP_DATE`/`REMOVE_SKIP_DATE` (step A);
 >    `GameGraphQLDto` + converter gain `sourceSeriesId` or `Game.sourceSeries` has nothing to
->    batch on (step D); `OccurrenceMaterializedEvent` **kept** with a named consumer — PR 11's #8
->    `GAME_SCHEDULED` handler (user-approved); archived groups reject series writes
+>    batch on (step D); `OccurrenceMaterializedEvent` provisionally kept for PR 11's #8 handler —
+>    **superseded: dropped** (PM behavior review, next block); archived groups reject series writes
 >    (`GroupArchivedError`, un-dropped from PR 8); skip-date mutations lock the series row now so
 >    PR 10 inherits a uniform lock order; the two step-F open questions are resolved
 >    (`gameDefaults` = reuse core's `GameMetadata`/`GameMetadataInput`; location = `Coordinates`,
 >    not JSON); defaults errors renamed shared (`GameDefaultsRequiredError`/
 >    `GameDefaultsSportMismatchError`); the "YES + not-tombstoned" finder already exists.
+
+> **PM behavior review incorporated (post-design-review; user-approved).** "Option R" — relaxing
+> core to allow unassigned `IndividualParticipant` attendees on TEAM-participation games for
+> uniform RSVP promotion — was evaluated and **rejected**: the read benefit was already delivered
+> by §2.4's `game.yaml` group rules; unassigned attendees would pass the `areUsersInGame` stat
+> gate (`game_participant` may write anyone's stats in OPEN stat-entry mode) while being
+> invisible through `Game.participants` (hard participation-type branch); standalone games
+> already model "in, team pending" as ACCEPTED invitations (with team self-join in
+> `team_instance.yaml`); and leftover attendee rows make the no-show record ambiguous. §3.6
+> stands. The review surfaced four corrections, folded in: **`Game.sourceOccurrence`** (§2.7 —
+> Gap 11 removed the scalar FKs, so the frozen who's-coming list was unreachable from the game),
+> **`addGuestToTeamInstance`** (§2.4 — "bringing Dave" was unrepresentable on TEAM games),
+> **`team_instance.yaml` `group_admin` rights** (§2.4 — without them a non-materializer admin
+> could not build game-day teams), and **`OccurrenceMaterializedEvent` dropped** (#8 for
+> group-materialized games is the wrong message/audience and redundant with #12/#13, which left
+> the event with no consumer — PR 8 drop precedent; `withdrawFromOccurrence` recorded as required
+> PR 10 scope for post-materialization dropouts + waitlist backfill; the frozen-plus-withdrawal
+> model is confirmed over a live post-materialization RSVP list).
 
 ---
 
@@ -220,11 +238,17 @@ casual importing competition DTOs has precedent (`StaleWriteError`). Core's own 
 ### 2.4 Core-module additions (coordinated, per plan §2.2 core+leagues rows)
 - `CreateGameRequest.endDate` + copy in `GameServiceImpl.createGame`, with an end ≥ start guard
   mirroring `updateGame`'s (`GameServiceImpl:381-386`) *(step D)*.
-- Guest write path: `GameParticipantService.createGuestParticipant(gameId, displayName,
-  principal)` → saves `GuestParticipant(displayName, addedByUserId=principal)` + an
-  `IndividualParticipant(game, guestParticipantId)` row; authorization mirrors
-  `createIndividualParticipant`'s existing check, **including its INDIVIDUAL-participation guard**
-  (§3.6) *(step D)*.
+- Guest write paths *(step D)* — one per participation side:
+  - `GameParticipantService.createGuestParticipant(gameId, displayName, principal)` → saves
+    `GuestParticipant(displayName, addedByUserId=principal)` + an
+    `IndividualParticipant(game, guestParticipantId)` row; authorization mirrors
+    `createIndividualParticipant`'s existing check, **including its INDIVIDUAL-participation
+    guard** (§3.6).
+  - `addGuestToTeamInstance(teamInstanceId, displayName, principal)` → saves the
+    `GuestParticipant` directly into the existing `team_instance_guests` join (PM-review fix:
+    `GuestParticipant` has no game link of its own, so "bringing Dave" was unrepresentable on a
+    TEAM game — the organizer reads the guest name off the frozen occurrence and drops them onto
+    a team at draft time); authorization mirrors `add_user` on the team instance.
 - Guest read resolution *(step D)* — this is a **signature change, not a branch swap**:
   `GameParticipantController.participant` currently returns
   `Map<IndividualParticipantGraphQLDto, UserGraphQLDto>`; widen to `Map<…, Object>`, batch-fetch
@@ -232,8 +256,9 @@ casual importing competition DTOs has precedent (`StaleWriteError`). Core's own 
   it to schema type `GuestParticipant` (the resolver strips the `GraphQLDto` suffix). Fix the
   adjacent dead field in the same step: implement `TeamInstance.guests` (batch fetch; today it's
   schema-declared with no resolver and always errors).
-- `GameGraphQLDto.sourceSeriesId` + the copy in `GameToGameGraphQLDto` *(step D)* — without it the
-  `Game.sourceSeries` batch mapping has nothing to key on (blocker fix).
+- `GameGraphQLDto.sourceSeriesId` **and `sourceOccurrenceDate`** + the copies in
+  `GameToGameGraphQLDto` *(step D)* — without them the `Game.sourceSeries` and
+  `Game.sourceOccurrence` resolvers have nothing to key on (blocker fix + PM-review fix).
 - **Group-aware game authorization (decision)** *(step D)*:
   - `cerbos/policies/game.yaml`: add `importDerivedRoles: league_roles`; PRIVATE `read` rule gains
     `group_member` + `group_admin`; `update`/`start`/`end` gain `group_admin` (admins are the
@@ -245,6 +270,10 @@ casual importing competition DTOs has precedent (`StaleWriteError`). Core's own 
   - `GameVisibilityAttributeMaps` gains the `request.resource.attr.groupId` → column mapping so
     **query-plan list filtering** keeps working once the read rule references `groupId`; verify
     the plan-adapter output at step E with a test.
+  - `cerbos/policies/team_instance.yaml`: `create`/`add_user`/`remove_user` gain `group_admin`
+    (team-instance resource context carries `groupId`) — PM-review fix: without it, §3.6's
+    "teams form game-day by the owner **or a group admin**" was false; a group admin who didn't
+    materialize could not build teams.
   - Follow-up (out of scope, recorded §7): league PRIVATE games have the same latent gap; leagues
     survive because schedulers choose visibility per request. Same mechanism fixes it later.
 
@@ -263,13 +292,13 @@ casual importing competition DTOs has precedent (`StaleWriteError`). Core's own 
 - Both take `PlaygroundPrincipal`, mirror League/Group service style; direct core injection per §1.4.
 
 ### 2.6 Events / Cerbos
-- `league/casual/event/OccurrenceMaterializedEvent(Long seriesId, Long groupId, LocalDate
-  localOccurrenceDate, Long gameId, Long materializedById)` — IDs only (design Q9). **Kept, with a
-  named consumer (user decision):** PR 11's #8 `GAME_SCHEDULED` handler fans out to the
-  materialized game's participants (plan §PR 11 amended). Note: participant-less TEAM games fan
-  out to nobody via #8 — acceptable; #12 (upcoming → group members) and #13 (reminder → YES +
-  non-responders, an RSVP-keyed audience) cover them. **`GameSeriesCreated/Updated/EndedEvent`
-  stay dropped** (no v1 consumer; user-approved; PR 8 precedent).
+- **No materialization event.** `OccurrenceMaterializedEvent` was provisionally kept for PR 11's
+  #8 handler; the PM review reversed it (user-approved): "you've been scheduled into a game" is
+  the wrong message for people who volunteered, the participant audience is empty for TEAM games,
+  and #12 (upcoming → group members) + #13 (reminder → YES + non-responders, RSVP-keyed) already
+  cover the moment. With no consumer it is dropped exactly like
+  `GameSeriesCreated/Updated/EndedEvent` (PR 8 precedent) — re-add when a real consumer exists.
+  League `GameScheduledEvent` → #8 is unaffected.
 - `ResourceKinds.GAME_SERIES` **and** `PlaygroundResourceAction.MATERIALIZE` / `ADD_SKIP_DATE` /
   `REMOVE_SKIP_DATE` (blocker fix — action strings derive from `toString().toLowerCase()`;
   `END`/`READ`/`LIST`/`CREATE`/`UPDATE` already exist).
@@ -301,12 +330,17 @@ casual importing competition DTOs has precedent (`StaleWriteError`). Core's own 
   GameStatus, first, after, last, before, sort: GameSort = SCHEDULED_AT_ASC): GameConnection!`
   (deferred here from PR 8) — full four cursor args + sort default, matching `Group.members` and
   `Season.games` (should-fix; the two-arg form in requirements §4.1 was under-specified).
-- `extend type Game { group: Group, sourceSeries: GameSeries }` in a **new
-  `graphql/group/game-context.graphqls`** (not inside `game-series.graphqls` — mirrors
-  competition-owned `league/game-context.graphqls`, whose stale "`Game.group` is deferred to
-  PR 8" header comment gets corrected in passing). Both nullable, `@BatchMapping`, **no status
-  filter** — ENDED series still resolve (Gap 11) — via new
-  `league/casual/controller/GameContextGroupContributor`.
+- `extend type Game { group: Group, sourceSeries: GameSeries, sourceOccurrence:
+  GameSeriesOccurrence }` in a **new `graphql/group/game-context.graphqls`** (not inside
+  `game-series.graphqls` — mirrors competition-owned `league/game-context.graphqls`, whose stale
+  "`Game.group` is deferred to PR 8" header comment gets corrected in passing). All nullable,
+  `@BatchMapping`, **no status filter** — ENDED series still resolve (Gap 11) — via new
+  `league/casual/controller/GameContextGroupContributor`. `sourceOccurrence` is the PM-review
+  fix for Gap 11 having removed the scalar FKs: it resolves from the DTO's
+  `sourceSeriesId`/`sourceOccurrenceDate` via the occurrence-time component
+  (`materializedGame` = the game itself; `isSkipped` computed), making the frozen who's-coming
+  list reachable from the game screen (PR 10 puts `rsvps` on the occurrence type). Per-row
+  member filtering identical to the other two fields.
 - Mutations + per-mutation result unions: `createGameSeries`, `updateGameSeries`,
   `endGameSeries`, `addGameSeriesSkipDate`, `removeGameSeriesSkipDate`,
   `createGameFromSeriesOccurrence` (response carries `game: Game!` + `created: Boolean!`). Unions
@@ -402,14 +436,17 @@ participation type from `series.gameDefaults`' format (exhaustive sealed switch)
 - **INDIVIDUAL** → promote YES RSVPs via `createIndividualParticipant` and guests via
   `createGuestParticipant`.
 - **TEAM** → **no participant writes; the game materializes participant-less.** Teams form
-  game-day via existing core mutations (`createTeamInstances`, `addUsersToTeamInstance`), by the
-  owner or a group admin (§2.4's `game.yaml` rider). Who's-coming stays on the frozen occurrence
-  RSVPs (readable via PR 10 surfaces); the #13 reminder audience is RSVP-keyed, so nothing is
-  lost there.
-RSVP freezing (`markResolvedToGame`) and the event are **unconditional** — they mark
-occurrence→game resolution regardless of promotion. Rationale + rejected alternatives (pool
-TeamInstance = structural lie; rejecting TEAM sports kills the flagship pickup case; relaxing
-core = out-of-scope redesign, recorded as follow-up §7). Amends requirements §4.9 item 2.
+  game-day via core mutations (`createTeamInstances`, `addUsersToTeamInstance`, and §2.4's new
+  `addGuestToTeamInstance` for guests), by the owner or a group admin (§2.4's `game.yaml` +
+  `team_instance.yaml` riders). Who's-coming stays on the frozen occurrence RSVPs — reachable
+  from the game via `Game.sourceOccurrence` (§2.7), with `rsvps` exposed by PR 10; the #13
+  reminder audience is RSVP-keyed, so nothing is lost there.
+RSVP freezing (`markResolvedToGame`) is **unconditional** — it marks occurrence→game resolution
+regardless of promotion. Rationale + rejected alternatives (pool TeamInstance = structural lie;
+rejecting TEAM sports kills the flagship pickup case; relaxing core = "Option R", evaluated and
+rejected by the PM behavior review — see review block). Amends requirements §4.9 item 2.
+Validated by the PM review as the correct product behavior given `Game.sourceOccurrence` +
+the guest and admin fixes.
 
 ---
 
@@ -454,8 +491,7 @@ first** (lock-order uniformity for PR 10's tombstone hooks, §2.5), then array a
    `createGuestParticipant(gameId, guestName, principal)`. (Authorized: the materializer became
    game owner at step 7; `individual_participant.yaml` grants owner `create`.)
 9. `occurrenceRsvpRepository.markResolvedToGame(seriesId, date, gameId)` — unconditional (§3.6).
-10. Publish `OccurrenceMaterializedEvent` (inline in-tx is the project convention —
-    `@ApplicationModuleListener` consumers are async after-commit). Return `(game, created=true)`.
+10. Return `(game, created=true)`. **No event** (dropped, §2.6).
 No reminder scheduling, no core event — PR 12's job scans `start_date`/`game_reminder_sent`.
 
 ---
@@ -465,12 +501,12 @@ No reminder scheduling, no core event — PR 12's job scans `start_date`/`game_r
 | Step | Deliverable |
 |---|---|
 | **docs** | This spec (post-PM, post-design-review) + implementation-plan amendments committed. |
-| **A** | `OccurrenceMaterializedEvent` + `ResourceKinds.GAME_SERIES` + `PlaygroundResourceAction.{MATERIALIZE, ADD_SKIP_DATE, REMOVE_SKIP_DATE}` + `game_series.yaml`. Additive. |
+| **A** | `ResourceKinds.GAME_SERIES` + `PlaygroundResourceAction.{MATERIALIZE, ADD_SKIP_DATE, REMOVE_SKIP_DATE}` + `game_series.yaml`. Additive. |
 | **B** | `league/casual/rrule/` — `RruleSubset`, `WeeklyRruleExpander`, `RruleValidator` + exhaustive unit tests (DST both directions, INTERVAL=2+BYDAY, bounds, **dtstart-anchoring: COUNT with late window → empty; `[date,date]` past COUNT/UNTIL → no occurrence**, UNTIL timezone edge). Pure logic, no wiring. |
 | **C** | `GameDefaults` relocation/rename (+ round-trip test move & GameSeries case) + `game_series.game_defaults JSONB NOT NULL` (V1) + entity mapping (`SqlTypes.JSON` + `columnDefinition`) + shared error rename + `GameSeriesService` CRUD/skip-dates (auth-gated, archived-group guard, skip-date locking) + `GameSeriesServiceImplTest`. |
-| **D** | Core additions: `CreateGameRequest.endDate` (+ end≥start guard); guest write path (`createGuestParticipant`, INDIVIDUAL-gated) + guest read resolution (`Map<…, Object>` widening + `TeamInstance.guests` fix); `GameGraphQLDto.sourceSeriesId` + converter; `GameRepository` source-series finders; **group-aware `game.yaml` + `gameReadContext`/`GameVisibilityAttributeMaps` `groupId` attr**. Unit tests. |
+| **D** | Core additions: `CreateGameRequest.endDate` (+ end≥start guard); guest write paths (`createGuestParticipant`, INDIVIDUAL-gated; `addGuestToTeamInstance`) + guest read resolution (`Map<…, Object>` widening + `TeamInstance.guests` fix); `GameGraphQLDto.sourceSeriesId`/`sourceOccurrenceDate` + converter; `GameRepository` source-series finders; **group-aware `game.yaml` + `team_instance.yaml` + `gameReadContext`/`GameVisibilityAttributeMaps` `groupId` attr**. Unit tests. |
 | **E** | `GameFromSeriesService` materialization (§4.3) + `upcomingOccurrences` + occurrence-time component + windowed game finders. `GameFromSeriesServiceImplTest` (+ occurrence tests in `GameSeriesServiceImplTest`); query-plan filtering verified with the new `groupId` rule. |
-| **F** | `game-series.graphqls` + `group/game-context.graphqls` + controllers + converters + DTOs + `Group.gameSeries`/`Group.games` (+ shared `toGameSort` hoist) + `GameContextGroupContributor` + result-union registration in `ResultUnionTypeResolverConfiguration`. GraphQL controller tests. |
+| **F** | `game-series.graphqls` + `group/game-context.graphqls` (incl. `Game.sourceOccurrence`) + controllers + converters + DTOs + `Group.gameSeries`/`Group.games` (+ shared `toGameSort` hoist) + `GameContextGroupContributor` + result-union registration in `ResultUnionTypeResolverConfiguration`. GraphQL controller tests. |
 | **G** | `GameSeriesIntegrationTest` (+ inherited archive-cascade IT) + finalize this doc + PR description draft. |
 
 Verification gate per commit (non-negotiable): `./gradlew spotlessApply && ./gradlew test`; no `*`
@@ -490,18 +526,21 @@ imports; `@Autowired` constructors; Edit/Write tools only for file changes.
   rejections at both bounds incl. a group-timezone edge case (date valid in group tz but not
   UTC)**, non-member denied **as NotFound before any state leak or lock**, idempotent second call
   has **no side effects**, **INDIVIDUAL series: YES promotion + guest creation; TEAM series: zero
-  participant writes but `markResolvedToGame` + event still fire (§3.6)**, correct
+  participant writes but `markResolvedToGame` still fires (§3.6)**, correct
   `CreateGameRequest` contents (timezone math asserted at DST boundaries; `location` null;
-  `endDate` set).
+  `endDate` set); `addGuestToTeamInstance` — guest row lands in `team_instance_guests`,
+  authorization branches (owner / group admin / denied member).
 - **GraphQL controller:** every union branch per mutation incl. non-admin →
   `InsufficientGroupRoleError` and archived → `GroupArchivedError`; `upcomingOccurrences` cap +
   `from > to` rejection; guest union resolution (`IndividualParticipantWho` both branches;
   `TeamInstance.guests`).
 - **Integration** (GraphQL-mutations-only rule): admin creates series → `upcomingOccurrences`
   window correct; non-admin `createGameSeries` → role error; materialize → Game exists with
-  source columns + `Group.games`/`Game.sourceSeries` resolve; **a member who did not materialize
-  (and has no RSVP) reads the game directly — the §2.4 `game.yaml` change under test; a
-  non-member is denied**; double materialize (serial) → `created=false`, same game id;
+  source columns + `Group.games`/`Game.sourceSeries`/`Game.sourceOccurrence` resolve; **a member
+  who did not materialize (and has no RSVP) reads the game directly — the §2.4 `game.yaml`
+  change under test; a non-member is denied; a group admin who did not materialize creates a
+  team instance and rosters a member + guest — the `team_instance.yaml` change under test**;
+  double materialize (serial) → `created=false`, same game id;
   **archive-cascade** (PR 8 inheritance): group + ACTIVE series → `archiveGroup` → series ENDED;
   non-member reads stay null.
 - **Deferred to PR 10** (RSVP mutations don't exist yet; ITs are GraphQL-only): materialize
@@ -519,16 +558,21 @@ imports; `@Autowired` constructors; Edit/Write tools only for file changes.
   stale after it; harmless in PR 9's flow order, mind it when PR 10 touches the same transaction.
 - `expandAllSeriesInWindow` (no consumer until PR 13 — plan amended to add it there; PR 8
   precedent).
-- `GameSeriesCreatedEvent`/`UpdatedEvent`/`EndedEvent` — dropped (no v1 consumer; revisit if
-  PR 11/12 need them).
+- `GameSeriesCreatedEvent`/`UpdatedEvent`/`EndedEvent`/`OccurrenceMaterializedEvent` — all
+  dropped (no v1 consumer; revisit if PR 11/12 need them).
+- **`withdrawFromOccurrence`** (post-materialization dropout: flip the caller's frozen YES to NO,
+  promote the oldest WAITLIST entry → #14, which corrects the #13 reminder audience) — **required
+  PR 10 scope** per the PM review, recorded in the plan. Frozen-plus-withdrawal is the confirmed
+  model; a live post-materialization RSVP list was considered and rejected.
 - Auto-materialization job — none in v1 (materialization is human-triggered).
 - Pre-game reminder wiring (PR 12 job; audience is RSVP-keyed per requirements §8 #13, so
   participant-less TEAM games are unaffected).
 - `OccurrenceAlreadyMaterializedException` stays unused (documented seed).
-- **Core "unassigned attendee" relaxation** (allow `IndividualParticipant` on TEAM-participation
-  games as attendance-pending-team-assignment): the most correct long-term model for pickup
-  sports — core's read side already unions both participant kinds (`areUsersInGame`), only the
-  write guard forbids it. Post-epic follow-up; §3.6's gating is forward-compatible with it.
+- **First-class attendance concept** (if the product ever wants one): "Option R" — overloading
+  `IndividualParticipant` as an unassigned TEAM-game attendee — was evaluated and **rejected** by
+  the PM behavior review (stat-gate leak, rows invisible through `Game.participants`, duplicate
+  "in" signal vs ACCEPTED invitations, ambiguous no-show record). Any future attendance feature
+  should be modeled as its own concept, not a participant-row overload.
 - **League PRIVATE-game read gap**: same latent hole §2.4 fixes for groups; leagues survive via
   scheduler-chosen visibility. Fix later with the same mechanism (`leagueId` attr +
   `league_member` on the read rule).

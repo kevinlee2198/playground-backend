@@ -501,7 +501,7 @@ Per CLAUDE.md ("always add changes to the V1 flyway" — this app has no consume
 
 **Scope:**
 - **Services:**
-  - `league/casual/service/OccurrenceRsvpService.java` (+ impl) — `upsertOccurrenceRsvp`, `removeOccurrenceRsvp`. Waitlist promotion per design §14.2 with the lock ordering: `findByIdForUpdate(seriesId)` → `findBySeriesIdAndLocalOccurrenceDateForUpdate`. `STANDING_DERIVED → EXPLICIT` flip on user-initiated write. Tombstone rule on skip-date (set `tombstoned_at` on existing RSVPs for `(seriesId, date)`).
+  - `league/casual/service/OccurrenceRsvpService.java` (+ impl) — `upsertOccurrenceRsvp`, `removeOccurrenceRsvp`. Waitlist promotion per design §14.2 with the lock ordering: `findByIdForUpdate(seriesId)` → `findBySeriesIdAndLocalOccurrenceDateForUpdate`. `STANDING_DERIVED → EXPLICIT` flip on user-initiated write. Tombstone rule on skip-date (set `tombstoned_at` on existing RSVPs for `(seriesId, date)`). **`withdrawFromOccurrence(seriesId, date)`** (required per PR 9's PM review): post-materialization dropout — flips the caller's frozen YES row to NO, promotes the oldest WAITLIST entry (#14), thereby correcting the #13 reminder audience.
   - `league/casual/service/StandingRsvpService.java` (+ impl) — `upsertStandingRsvp` (triggers `sweepForSeries` immediately), `removeStandingRsvp`, `sweepForSeries(seriesId)` per design §5.4.
   - Add `addGameSeriesSkipDate` / `removeGameSeriesSkipDate` hooks from PR 9 to call `OccurrenceRsvpService.tombstoneFor(seriesId, date)` / `untombstoneFor(seriesId, date)` — keeps the skip-date / tombstone invariant atomic.
 - **Events:** `OccurrenceRsvpChangedEvent`, `WaitlistPromotedEvent`, `StandingRsvpChangedEvent`.
@@ -555,8 +555,8 @@ Per CLAUDE.md ("always add changes to the V1 flyway" — this app has no consume
     - `GameForfeitedEvent` → game participants + both team captains (deduped) → send #11.
     - `GameIssueReportedEvent` → owning-aggregate admins + game scorekeeper → send #15.
     - `WaitlistPromotedEvent` → promoted user → send #14.
-    - `OccurrenceMaterializedEvent` (PR 9) → participants of the materialized game → send #8 `GAME_SCHEDULED` (group games; fan-out is empty for participant-less TEAM-sport games per PR 9 spec §3.6 — members are covered by #12/#13).
     - `LeagueMembershipChangedEvent` / `GroupMembershipChangedEvent` → per added/removed → send #5/#6.
+    - Note: there is **no materialization handler** — PR 9's PM review dropped `OccurrenceMaterializedEvent` (#8 is the wrong message/audience for group-materialized games; #12/#13 cover the moment). #8 `GAME_SCHEDULED` fires for league games via `GameScheduledEvent` only.
 - **Chat-room sync listener (in `notification/listener/` — owned by notification module):**
   - `LeagueChatRoomSyncListener.java` per design §9.3. Consumes `LeagueMembershipChangedEvent` + `GroupMembershipChangedEvent`. Adds/removes/role-updates `ChatRoomMember` rows. Maps `ADMIN → ADMIN`, `MEMBER → MEMBER`, no `OWNER` (requirements §3.3, §3.9).
   - Uses exported `LeagueChatRoomLookup` / `GroupChatRoomLookup` from PR 5/PR 8.
