@@ -535,6 +535,7 @@ Per CLAUDE.md ("always add changes to the V1 flyway" — this app has no consume
 **Acceptance criteria:**
 - [ ] Concurrent YES upserts at cap — exactly one gets YES, others get WAITLIST (no double-count).
 - [ ] No deadlock under parallel RSVP load on same series across different dates (lock order test).
+- [ ] Materialize occurrence promotes YES RSVPs + guests — **integration test deferred from PR 9** (PR 9 covers promotion at unit level; promotion is INDIVIDUAL-participation-only per PR 9 spec §3.6 — TEAM-sport games materialize participant-less).
 
 ---
 
@@ -554,6 +555,7 @@ Per CLAUDE.md ("always add changes to the V1 flyway" — this app has no consume
     - `GameForfeitedEvent` → game participants + both team captains (deduped) → send #11.
     - `GameIssueReportedEvent` → owning-aggregate admins + game scorekeeper → send #15.
     - `WaitlistPromotedEvent` → promoted user → send #14.
+    - `OccurrenceMaterializedEvent` (PR 9) → participants of the materialized game → send #8 `GAME_SCHEDULED` (group games; fan-out is empty for participant-less TEAM-sport games per PR 9 spec §3.6 — members are covered by #12/#13).
     - `LeagueMembershipChangedEvent` / `GroupMembershipChangedEvent` → per added/removed → send #5/#6.
 - **Chat-room sync listener (in `notification/listener/` — owned by notification module):**
   - `LeagueChatRoomSyncListener.java` per design §9.3. Consumes `LeagueMembershipChangedEvent` + `GroupMembershipChangedEvent`. Adds/removes/role-updates `ChatRoomMember` rows. Maps `ADMIN → ADMIN`, `MEMBER → MEMBER`, no `OWNER` (requirements §3.3, §3.9).
@@ -647,7 +649,7 @@ Per CLAUDE.md ("always add changes to the V1 flyway" — this app has no consume
   - Register endpoints in `SecurityConfig` permit-all matcher.
 - **Service support:**
   - `ScheduleQueryService` (lives in `competition/service/` from PR 7) gains `findGamesInWindow(leagueId, seasonId?, from, to)` + `findGroupGames(groupId, from, to)` — if not already added in PR 7, add here.
-  - `GameSeriesService.expandAllSeriesInWindow(groupId, from, to)` (added in PR 9) consumed here.
+  - `GameSeriesService.expandAllSeriesInWindow(groupId, from, to)` — **added here, not PR 9** (PR 9 deferred it: no consumer until this PR; the expander + occurrence-time components it composes are PR 9 deliverables).
 
 **Out of scope:** CalDAV writeback, per-device tokens — explicit v1 cuts (requirements §4.17).
 
