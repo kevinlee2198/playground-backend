@@ -32,7 +32,10 @@ public enum PlaygroundResourceAction {
     ARCHIVE,
     SET_STATUS,
     REPORT,
-    DISPUTE;
+    DISPUTE,
+    MATERIALIZE,
+    ADD_SKIP_DATE,
+    REMOVE_SKIP_DATE;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

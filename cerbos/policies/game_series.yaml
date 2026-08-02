@@ -1,0 +1,46 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  importDerivedRoles:
+    - league_roles
+  resource: "game_series"
+  rules:
+    # System role can do everything.
+    - actions:
+        - "*"
+      effect: EFFECT_ALLOW
+      roles:
+        - system
+
+    # Series are reachable only through their (member-only) group: reads are member-only.
+    # Like group.yaml this is a LIVE gate — upcomingOccurrences/findForGroup re-check read
+    # and denial surfaces as not-found to non-members (PR 9 spec §3.1/§3.2).
+    - actions:
+        - read
+        - list
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - group_member
+        - group_admin
+
+    # Series lifecycle and skip dates are admin-managed.
+    - actions:
+        - create
+        - update
+        - end
+        - add_skip_date
+        - remove_skip_date
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - group_admin
+
+    # Materializing one occurrence is an operational, idempotent, low-blast-radius action:
+    # any active group member may do it (PM decision, PR 9 spec §3.1 — admin-only would be
+    # a single point of failure with no auto-materialize fallback in v1).
+    - actions:
+        - materialize
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - group_member
+        - group_admin
