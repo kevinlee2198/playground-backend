@@ -280,6 +280,30 @@ class GameServiceImplTest {
             assertThrows(
                     AccessDeniedException.class, () -> gameService.createGame(request, TestConstants.principal(1L)));
         }
+
+        @Test
+        void copiesEndDate() {
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+            CreateGameRequest request = createGameRequest();
+            request.setEndDate(Instant.parse("2025-06-01T13:30:00Z"));
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(new PlaygroundUser());
+
+            Game result = gameService.createGame(request, TestConstants.principal(1L));
+
+            assertEquals(Instant.parse("2025-06-01T13:30:00Z"), result.getEndDate());
+        }
+
+        @Test
+        void endDateBeforeStartDate_throwsAndSkipsSave() {
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+            CreateGameRequest request = createGameRequest();
+            request.setEndDate(Instant.parse("2025-06-01T11:00:00Z"));
+
+            assertThrows(
+                    IllegalStateException.class, () -> gameService.createGame(request, TestConstants.principal(1L)));
+            verify(gameRepository, never()).save(any());
+        }
     }
 
     @Nested

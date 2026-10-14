@@ -323,8 +323,15 @@ public class GameServiceImpl implements GameService {
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
 
+        if (request.getEndDate() != null
+                && request.getStartDate() != null
+                && request.getEndDate().isBefore(request.getStartDate())) {
+            throw new IllegalStateException("end date cannot be before start date");
+        }
+
         Game gameToSave = new Game();
         gameToSave.setStartDate(request.getStartDate());
+        gameToSave.setEndDate(request.getEndDate());
         gameToSave.setSportType(request.getSportType());
         gameToSave.setDescription(request.getDescription());
         gameToSave.setVisibility(request.getVisibility());
