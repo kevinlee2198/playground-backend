@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,7 +14,9 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
+import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -36,13 +40,16 @@ class SeriesAccessTest {
     @Mock
     private LeaguePermissionContext permissionContext;
 
+    @Mock
+    private GroupMembershipRepository membershipRepository;
+
     private SeriesAccess seriesAccess;
     private GameSeries series;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        seriesAccess = new SeriesAccess(gameSeriesRepository, permissionContext);
+        seriesAccess = new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository);
         series = new GameSeries();
         series.setId(SERIES_ID);
         series.setGroupId(GROUP_ID);
@@ -93,6 +100,34 @@ class SeriesAccessTest {
             assertThatThrownBy(() -> seriesAccess.lockAsMember(SERIES_ID, PlaygroundResourceAction.RSVP, principal()))
                     .isInstanceOf(GameSeriesNotFoundException.class);
             verify(permissionContext, never()).isAllowed(any(), any(), any());
+        }
+    }
+
+    @Nested
+    class LockAsActiveMember {
+
+        @Test
+        void recheckMembershipUnderTheLock_departedIsNotFound() {
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+            when(membershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(GROUP_ID, 7L))
+                    .thenReturn(Optional.empty());
+
+            assertThatThrownBy(() ->
+                            seriesAccess.lockAsActiveMember(SERIES_ID, PlaygroundResourceAction.RSVP, principal()))
+                    .isInstanceOf(GameSeriesNotFoundException.class);
+            InOrder order = inOrder(gameSeriesRepository, membershipRepository);
+            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+            order.verify(membershipRepository).findByGroupIdAndUserIdAndDepartedAtIsNull(GROUP_ID, 7L);
+        }
+
+        @Test
+        void activeMember_getsTheLockedRow() {
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+            when(membershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(GROUP_ID, 7L))
+                    .thenReturn(Optional.of(new GroupMembership()));
+
+            assertThat(seriesAccess.lockAsActiveMember(SERIES_ID, PlaygroundResourceAction.RSVP, principal()))
+                    .isSameAs(series);
         }
     }
 

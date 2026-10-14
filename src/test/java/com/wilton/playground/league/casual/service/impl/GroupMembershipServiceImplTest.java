@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -25,6 +26,7 @@ import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent.Rol
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GroupMembershipService.MembershipState;
+import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
@@ -39,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -65,13 +68,16 @@ class GroupMembershipServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private OccurrenceRsvpService occurrenceRsvpService;
+
     private GroupMembershipServiceImpl service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new GroupMembershipServiceImpl(
-                membershipRepository, groupRepository, permissionContext, eventPublisher);
+                membershipRepository, groupRepository, permissionContext, occurrenceRsvpService, eventPublisher);
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group()));
         when(membershipRepository.save(any(GroupMembership.class))).thenAnswer(inv -> {
             GroupMembership m = inv.getArgument(0);
@@ -303,6 +309,10 @@ class GroupMembershipServiceImplTest {
                     ArgumentCaptor.forClass(GroupMembershipChangedEvent.class);
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().removedUserIds()).containsExactly(TARGET_USER_ID);
+            // RSVP cleanup runs in the same transaction, before the after-commit event.
+            InOrder order = inOrder(occurrenceRsvpService, eventPublisher);
+            order.verify(occurrenceRsvpService).dropRsvpsForDepartedMember(GROUP_ID, TARGET_USER_ID);
+            order.verify(eventPublisher).publishEvent(any(GroupMembershipChangedEvent.class));
         }
 
         @Test
@@ -314,7 +324,7 @@ class GroupMembershipServiceImplTest {
             assertThatThrownBy(() -> service.removeGroupMember(GROUP_ID, TARGET_USER_ID, principal()))
                     .isInstanceOf(LastAdminException.class);
             verify(membershipRepository, never()).save(any());
-            verifyNoInteractions(eventPublisher);
+            verifyNoInteractions(eventPublisher, occurrenceRsvpService);
         }
 
         @Test
@@ -331,6 +341,7 @@ class GroupMembershipServiceImplTest {
                     ArgumentCaptor.forClass(GroupMembershipChangedEvent.class);
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().removedUserIds()).containsExactly(CALLER_ID);
+            verify(occurrenceRsvpService).dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID);
         }
 
         @Test

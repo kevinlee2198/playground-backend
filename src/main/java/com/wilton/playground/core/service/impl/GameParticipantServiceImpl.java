@@ -194,10 +194,17 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public IndividualParticipant createGuestParticipant(
             Long gameId, String displayName, PlaygroundPrincipal principal) {
+        return createGuestParticipant(gameId, displayName, principal.id(), principal);
+    }
+
+    @Override
+    @Transactional
+    public IndividualParticipant createGuestParticipant(
+            Long gameId, String displayName, Long addedByUserId, PlaygroundPrincipal principal) {
         Game game = requireIndividualParticipationGame(gameId);
         assertCanManageGuests(game, principal);
 
-        GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, principal));
+        GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, addedByUserId));
         IndividualParticipant individualParticipant = new IndividualParticipant();
         individualParticipant.setGuestParticipantId(guest.getId());
         return saveIndividualParticipant(game, individualParticipant);
@@ -232,7 +239,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Game game = teamInstance.getGame();
         assertCanManageGuests(game, principal);
 
-        teamInstance.getGuests().add(guestParticipantRepository.save(newGuest(displayName, principal)));
+        teamInstance.getGuests().add(guestParticipantRepository.save(newGuest(displayName, principal.id())));
         teamInstanceRepository.save(teamInstance);
 
         gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(game.getId(), Instant.now(), teamInstanceId));
@@ -274,13 +281,13 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         game.getGroupId()));
     }
 
-    private static GuestParticipant newGuest(String displayName, PlaygroundPrincipal principal) {
+    private static GuestParticipant newGuest(String displayName, Long addedByUserId) {
         if (displayName == null || displayName.isBlank()) {
             throw new IllegalArgumentException("Guest displayName must not be blank");
         }
         GuestParticipant guest = new GuestParticipant();
         guest.setDisplayName(displayName.strip());
-        guest.setAddedByUserId(principal.id());
+        guest.setAddedByUserId(addedByUserId);
         return guest;
     }
 

@@ -172,7 +172,10 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
             request.setUserId(rsvp.getUserId());
             gameParticipantService.createIndividualParticipant(request, principal);
             if (rsvp.getGuestName() != null) {
-                gameParticipantService.createGuestParticipant(game.getId(), rsvp.getGuestName(), principal);
+                // Recorded so a later withdrawal can remove the whole party (PR 10 spec §4.3).
+                rsvp.setPromotedGuestParticipantId(gameParticipantService
+                        .createGuestParticipant(game.getId(), rsvp.getGuestName(), rsvp.getUserId(), principal)
+                        .getId());
             }
         }
     }

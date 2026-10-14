@@ -16,6 +16,8 @@ import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
 import com.wilton.playground.league.casual.service.GameSeriesService;
+import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
+import com.wilton.playground.league.casual.service.StandingRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
@@ -24,6 +26,7 @@ import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
@@ -59,6 +62,8 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     private final RruleValidator rruleValidator;
     private final SeriesOccurrenceCalculator occurrenceCalculator;
     private final GameRepository gameRepository;
+    private final OccurrenceRsvpService occurrenceRsvpService;
+    private final StandingRsvpService standingRsvpService;
 
     @Autowired
     public GameSeriesServiceImpl(
@@ -68,7 +73,9 @@ public class GameSeriesServiceImpl implements GameSeriesService {
             SeriesAccess seriesAccess,
             RruleValidator rruleValidator,
             SeriesOccurrenceCalculator occurrenceCalculator,
-            GameRepository gameRepository) {
+            GameRepository gameRepository,
+            OccurrenceRsvpService occurrenceRsvpService,
+            StandingRsvpService standingRsvpService) {
         this.gameSeriesRepository = gameSeriesRepository;
         this.groupRepository = groupRepository;
         this.permissionContext = permissionContext;
@@ -76,6 +83,8 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         this.rruleValidator = rruleValidator;
         this.occurrenceCalculator = occurrenceCalculator;
         this.gameRepository = gameRepository;
+        this.occurrenceRsvpService = occurrenceRsvpService;
+        this.standingRsvpService = standingRsvpService;
     }
 
     @Override
@@ -211,6 +220,7 @@ public class GameSeriesServiceImpl implements GameSeriesService {
             requirePositive("durationMinutes", request.durationMinutes());
             series.setDurationMinutes(request.durationMinutes());
         }
+        Integer previousCap = series.getMaxParticipants();
         if (request.maxParticipants() != null) {
             requirePositive("maxParticipants", request.maxParticipants());
             series.setMaxParticipants(request.maxParticipants());
@@ -225,11 +235,17 @@ public class GameSeriesServiceImpl implements GameSeriesService {
             series.setLocationGeo(request.locationGeo());
         }
 
+        GameSeries saved;
         try {
-            return gameSeriesRepository.save(series);
+            saved = gameSeriesRepository.save(series);
         } catch (ObjectOptimisticLockingFailureException e) {
             throw new StaleWriteException("GameSeries", series.getId());
         }
+        // Making room drains every future waitlist; lowering the cap applies by attrition (§4.6).
+        if (previousCap != null && saved.getMaxParticipants() > previousCap) {
+            occurrenceRsvpService.promoteUpToCapForFutureOccurrences(saved);
+        }
+        return saved;
     }
 
     @Override
@@ -252,10 +268,19 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         if (series.isSkipped(date)) {
             return series;
         }
+        // A materialized occurrence has a frozen list and a game on the calendar: cancel the game
+        // through core instead of hiding it behind a skip date (§4.5).
+        if (gameRepository
+                .findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, date)
+                .isPresent()) {
+            throw new OccurrenceAlreadyMaterializedException(seriesId, date);
+        }
         series.setSkipDates(Stream.concat(Arrays.stream(series.getSkipDates()), Stream.of(date))
                 .sorted()
                 .toArray(LocalDate[]::new));
-        return gameSeriesRepository.save(series);
+        GameSeries saved = gameSeriesRepository.save(series);
+        occurrenceRsvpService.tombstoneOccurrence(saved, date);
+        return saved;
     }
 
     @Override
@@ -268,7 +293,11 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         series.setSkipDates(Arrays.stream(series.getSkipDates())
                 .filter(d -> !d.equals(date))
                 .toArray(LocalDate[]::new));
-        return gameSeriesRepository.save(series);
+        GameSeries saved = gameSeriesRepository.save(series);
+        occurrenceRsvpService.untombstoneOccurrence(saved, date);
+        // Standings that gained the date are derived onto it (design §5.4).
+        standingRsvpService.sweepForSeries(seriesId);
+        return saved;
     }
 
     /**

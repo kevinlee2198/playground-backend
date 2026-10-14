@@ -352,6 +352,21 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
+        void explicitAttribution_setsAddedByUserId_notTheCaller() {
+            singlesTennisGame();
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(guestParticipantRepository.save(any(GuestParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(individualParticipantRepository.save(any(IndividualParticipant.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+
+            service.createGuestParticipant(1L, "Dave", 77L, TestConstants.principal(1L));
+
+            ArgumentCaptor<GuestParticipant> guest = ArgumentCaptor.forClass(GuestParticipant.class);
+            verify(guestParticipantRepository).save(guest.capture());
+            assertEquals(77L, guest.getValue().getAddedByUserId());
+        }
+
+        @Test
         void authorizesAsGameUpdate_managerOnly() {
             singlesTennisGame();
             ArgumentCaptor<PermissionActionsOnResource> captor =
