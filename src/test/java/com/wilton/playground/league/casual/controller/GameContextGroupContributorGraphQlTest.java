@@ -130,7 +130,7 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
         group.setId(GROUP_ID);
         when(groupService.findReadableByIds(eq(Set.of(GROUP_ID)), any())).thenReturn(Map.of(GROUP_ID, group));
         when(gameSeriesService.findReadableByIds(eq(Set.of(SERIES_ID)), any())).thenReturn(Map.of(SERIES_ID, series));
-        when(gameSeriesService.occurrenceOf(series, OCCURRENCE, null))
+        when(gameSeriesService.occurrenceOf(series, OCCURRENCE))
                 .thenReturn(new GameSeriesOccurrence(
                         series, OCCURRENCE, Instant.parse("2026-05-05T23:00:00Z"), false, null));
 
@@ -168,6 +168,6 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
                 .valueIsNull()
                 .path("game.sourceOccurrence")
                 .valueIsNull();
-        verify(gameSeriesService, never()).occurrenceOf(any(), any(), any());
+        verify(gameSeriesService, never()).occurrenceOf(any(), any());
     }
 }

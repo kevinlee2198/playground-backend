@@ -31,7 +31,6 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Arrays;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -158,7 +157,7 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
         if (occurrenceDate.isBefore(earliest) || occurrenceDate.isAfter(latest)) {
             throw new OccurrenceOutsideMaterializationWindowException(series.getId(), occurrenceDate, earliest, latest);
         }
-        if (Arrays.asList(series.getSkipDates()).contains(occurrenceDate)) {
+        if (series.isSkipped(occurrenceDate)) {
             throw new OccurrenceSkippedException(series.getId(), occurrenceDate);
         }
         if (!occurrenceCalculator.isOccurrence(series, group.getTimezone(), occurrenceDate)) {

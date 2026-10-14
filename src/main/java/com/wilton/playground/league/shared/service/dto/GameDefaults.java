@@ -32,9 +32,8 @@ import java.util.Set;
  * require defaults and {@code GameMetadataInput} has no SOFTBALL / SWIM branch, so those two
  * sports cannot back a league or a series at all.
  *
- * <p>Mirrors the {@code core.service.dto.sport.*GameMetadataRequest} record shapes — the league-
- * side translator in {@code LeagueScheduleServiceImpl} converts each variant into the matching
- * core request when calling {@code GameService.createGame}.
+ * <p>Mirrors the {@code core.service.dto.sport.*GameMetadataRequest} record shapes;
+ * {@link #toGameMetadataRequest()} converts each variant for {@code GameService.createGame}.
  *
  * <p>Persisted as JSONB via {@code @JdbcTypeCode(SqlTypes.JSON)}; the discriminator is the
  * {@code "sport"} JSON property. {@code visible = false} means Jackson consumes the property for

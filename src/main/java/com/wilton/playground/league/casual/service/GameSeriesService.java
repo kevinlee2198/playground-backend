@@ -2,7 +2,6 @@ package com.wilton.playground.league.casual.service;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
@@ -55,6 +54,9 @@ public interface GameSeriesService {
      */
     Map<Long, GameSeries> findReadableByIds(Collection<Long> seriesIds, PlaygroundPrincipal principal);
 
-    /** The occurrence view of {@code date}, computed in the series' group timezone. */
-    GameSeriesOccurrence occurrenceOf(GameSeries series, LocalDate date, Game materializedGame);
+    /**
+     * The occurrence view of {@code date}, computed in the series' group timezone. Its
+     * {@code materializedGame} is null — callers resolving from a game already hold it.
+     */
+    GameSeriesOccurrence occurrenceOf(GameSeries series, LocalDate date);
 }

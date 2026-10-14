@@ -28,13 +28,14 @@ import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -96,14 +97,8 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         for (Game game : gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(seriesId, dates)) {
             gamesByDate.put(game.getSourceOccurrenceDate(), game);
         }
-        Set<LocalDate> skipDates = Set.of(series.getSkipDates());
         return dates.stream()
-                .map(date -> new GameSeriesOccurrence(
-                        series,
-                        date,
-                        occurrenceCalculator.startInstant(series, timezone, date),
-                        skipDates.contains(date),
-                        gamesByDate.get(date)))
+                .map(date -> toOccurrence(series, timezone, date, gamesByDate.get(date)))
                 .toList();
     }
 
@@ -144,14 +139,13 @@ public class GameSeriesServiceImpl implements GameSeriesService {
 
     @Override
     @Transactional(readOnly = true)
-    public GameSeriesOccurrence occurrenceOf(GameSeries series, LocalDate date, Game materializedGame) {
-        String timezone = requireGroup(series.getGroupId()).getTimezone();
+    public GameSeriesOccurrence occurrenceOf(GameSeries series, LocalDate date) {
+        return toOccurrence(series, requireGroup(series.getGroupId()).getTimezone(), date, null);
+    }
+
+    private GameSeriesOccurrence toOccurrence(GameSeries series, String timezone, LocalDate date, Game game) {
         return new GameSeriesOccurrence(
-                series,
-                date,
-                occurrenceCalculator.startInstant(series, timezone, date),
-                Arrays.asList(series.getSkipDates()).contains(date),
-                materializedGame);
+                series, date, occurrenceCalculator.startInstant(series, timezone, date), series.isSkipped(date), game);
     }
 
     @Override
@@ -205,12 +199,11 @@ public class GameSeriesServiceImpl implements GameSeriesService {
 
         if (request.rrule() != null || request.dtstart() != null) {
             // UNTIL is bounded relative to DTSTART, so either change re-validates the pair.
-            String rrule = request.rrule() != null ? request.rrule() : series.getRrule();
-            rruleValidator.validate(rrule, request.dtstart() != null ? request.dtstart() : series.getDtstart());
+            String rrule = Objects.requireNonNullElse(request.rrule(), series.getRrule());
+            Instant dtstart = Objects.requireNonNullElse(request.dtstart(), series.getDtstart());
+            rruleValidator.validate(rrule, dtstart);
             series.setRrule(rrule);
-            if (request.dtstart() != null) {
-                series.setDtstart(request.dtstart());
-            }
+            series.setDtstart(dtstart);
         }
         if (request.gameDefaults() != null) {
             GameDefaults.requireMatching(series.getSportType(), request.gameDefaults());
@@ -258,7 +251,7 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     @Transactional
     public GameSeries addGameSeriesSkipDate(Long seriesId, LocalDate date, PlaygroundPrincipal principal) {
         GameSeries series = lockForSkipDateChange(seriesId, PlaygroundResourceAction.ADD_SKIP_DATE, principal);
-        if (Arrays.asList(series.getSkipDates()).contains(date)) {
+        if (series.isSkipped(date)) {
             return series;
         }
         series.setSkipDates(Stream.concat(Arrays.stream(series.getSkipDates()), Stream.of(date))
@@ -271,7 +264,7 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     @Transactional
     public GameSeries removeGameSeriesSkipDate(Long seriesId, LocalDate date, PlaygroundPrincipal principal) {
         GameSeries series = lockForSkipDateChange(seriesId, PlaygroundResourceAction.REMOVE_SKIP_DATE, principal);
-        if (!Arrays.asList(series.getSkipDates()).contains(date)) {
+        if (!series.isSkipped(date)) {
             return series;
         }
         series.setSkipDates(Arrays.stream(series.getSkipDates())

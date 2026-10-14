@@ -633,13 +633,12 @@ class GameSeriesServiceImplTest {
         void computesStartInstantInGroupTimezoneAndSkipFlag() {
             GameSeries existing = series();
             existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 4, 28)});
-            Game game = new Game();
 
-            GameSeriesOccurrence occurrence = service.occurrenceOf(existing, LocalDate.of(2026, 4, 28), game);
+            GameSeriesOccurrence occurrence = service.occurrenceOf(existing, LocalDate.of(2026, 4, 28));
 
             assertThat(occurrence.startInstant()).isEqualTo(Instant.parse("2026-04-28T23:00:00Z"));
             assertThat(occurrence.skipped()).isTrue();
-            assertThat(occurrence.materializedGame()).isSameAs(game);
+            assertThat(occurrence.materializedGame()).isNull();
             assertThat(occurrence.series()).isSameAs(existing);
         }
     }

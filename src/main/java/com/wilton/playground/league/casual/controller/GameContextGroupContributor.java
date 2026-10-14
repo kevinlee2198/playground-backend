@@ -86,8 +86,7 @@ public class GameContextGroupContributor {
                 result.put(game, null);
                 continue;
             }
-            GameSeriesOccurrence occurrence =
-                    gameSeriesService.occurrenceOf(series, game.getSourceOccurrenceDate(), null);
+            GameSeriesOccurrence occurrence = gameSeriesService.occurrenceOf(series, game.getSourceOccurrenceDate());
             result.put(
                     game,
                     new GameSeriesOccurrenceGraphQLDto(

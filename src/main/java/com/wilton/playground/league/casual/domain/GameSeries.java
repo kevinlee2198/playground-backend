@@ -17,6 +17,7 @@ import jakarta.validation.constraints.NotNull;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.locationtech.jts.geom.Point;
@@ -175,6 +176,10 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
 
     public void setSkipDates(LocalDate[] skipDates) {
         this.skipDates = skipDates;
+    }
+
+    public boolean isSkipped(LocalDate date) {
+        return Arrays.asList(skipDates).contains(date);
     }
 
     public Integer getMaxParticipants() {

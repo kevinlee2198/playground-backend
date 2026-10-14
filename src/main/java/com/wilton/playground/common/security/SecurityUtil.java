@@ -196,10 +196,13 @@ public final class SecurityUtil {
             PlaygroundResourceAction resourceAction,
             ResourceAttributeEnricher enricher)
             throws AccessDeniedException {
-        if (!canUserPerformAction(
-                permissionService, playgroundPrincipal, resourceName, entity, resourceAction, enricher)) {
-            throw new AccessDeniedException("User cannot " + resourceAction + " on " + resourceName);
-        }
+        canUserPerformActionStrict(
+                permissionService,
+                convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal),
+                resourceName,
+                entity,
+                resourceAction,
+                enricher);
     }
 
     /**

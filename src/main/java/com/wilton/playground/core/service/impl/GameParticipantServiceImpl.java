@@ -168,14 +168,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public IndividualParticipant createIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
-        Game game = gameRepository
-                .findById(request.getGameId())
-                .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
-        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
-        if (ParticipationType.INDIVIDUAL != metadata.getParticipationType()) {
-            throw new IllegalArgumentException(
-                    "Sport " + game.getSportType() + " does not support individual participants");
-        }
+        Game game = requireIndividualParticipationGame(request.getGameId());
 
         Long userId = request.getUserId();
         if (!playgroundUserRepository.existsById(userId)) {
@@ -194,34 +187,36 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         IndividualParticipant individualParticipant = new IndividualParticipant();
         individualParticipant.setUserId(userId);
-        individualParticipant.setGame(game);
-
-        IndividualParticipant saved = individualParticipantRepository.save(individualParticipant);
-        participantMetadataService.createIndividualMetadata(saved);
-        gameEventPublisher.publishAfterCommit(new GameParticipantAddedEvent(
-                game.getId(), Instant.now(), saved.getId(), ParticipationType.INDIVIDUAL));
-        return saved;
+        return saveIndividualParticipant(game, individualParticipant);
     }
 
     @Override
     @Transactional
     public IndividualParticipant createGuestParticipant(
             Long gameId, String displayName, PlaygroundPrincipal principal) {
-        Game game =
-                gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
-        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
-        if (ParticipationType.INDIVIDUAL != metadata.getParticipationType()) {
-            throw new IllegalArgumentException(
-                    "Sport " + game.getSportType() + " does not support individual participants");
-        }
+        Game game = requireIndividualParticipationGame(gameId);
         assertCanManageGuests(game, principal);
 
         GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, principal));
         IndividualParticipant individualParticipant = new IndividualParticipant();
         individualParticipant.setGuestParticipantId(guest.getId());
-        individualParticipant.setGame(game);
+        return saveIndividualParticipant(game, individualParticipant);
+    }
 
-        IndividualParticipant saved = individualParticipantRepository.save(individualParticipant);
+    private Game requireIndividualParticipationGame(Long gameId) {
+        Game game =
+                gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
+        if (ParticipationType.INDIVIDUAL
+                != gameMetadataService.getGameMetadata(game).getParticipationType()) {
+            throw new IllegalArgumentException(
+                    "Sport " + game.getSportType() + " does not support individual participants");
+        }
+        return game;
+    }
+
+    private IndividualParticipant saveIndividualParticipant(Game game, IndividualParticipant participant) {
+        participant.setGame(game);
+        IndividualParticipant saved = individualParticipantRepository.save(participant);
         participantMetadataService.createIndividualMetadata(saved);
         gameEventPublisher.publishAfterCommit(new GameParticipantAddedEvent(
                 game.getId(), Instant.now(), saved.getId(), ParticipationType.INDIVIDUAL));
