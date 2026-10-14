@@ -10,6 +10,8 @@ import com.wilton.playground.core.domain.sport.PickleballFormat;
 import com.wilton.playground.core.domain.sport.PickleballScoringType;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
+import com.wilton.playground.league.exception.GameDefaultsRequiredException;
+import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
@@ -62,6 +64,20 @@ public sealed interface GameDefaults {
             SportType.PICKLEBALL));
 
     SportType sport();
+
+    /**
+     * Enforces the gameDefaults contract shared by leagues and series: defaults are required and
+     * their branch must match the target's sport. The schema can't express this cross-field rule,
+     * so the services own it.
+     */
+    static void requireMatching(SportType sport, GameDefaults defaults) {
+        if (defaults == null) {
+            throw new GameDefaultsRequiredException(sport, SUPPORTED_SPORTS);
+        }
+        if (defaults.sport() != sport) {
+            throw new GameDefaultsSportMismatchException(sport, defaults.sport());
+        }
+    }
 
     record Basketball(BasketballFormat format, Integer periods) implements GameDefaults {
         @Override

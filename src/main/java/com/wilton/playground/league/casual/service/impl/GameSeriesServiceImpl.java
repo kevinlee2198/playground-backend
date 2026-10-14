@@ -1,0 +1,258 @@
+package com.wilton.playground.league.casual.service.impl;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.GameSeriesStatus;
+import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.domain.GroupStatus;
+import com.wilton.playground.league.casual.repository.GameSeriesRepository;
+import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.casual.rrule.RruleValidator;
+import com.wilton.playground.league.casual.service.GameSeriesService;
+import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
+import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
+import com.wilton.playground.league.exception.GameSeriesEndedException;
+import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.GroupArchivedException;
+import com.wilton.playground.league.exception.GroupNotFoundException;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class GameSeriesServiceImpl implements GameSeriesService {
+
+    private static final Logger log = LoggerFactory.getLogger(GameSeriesServiceImpl.class);
+
+    private final GameSeriesRepository gameSeriesRepository;
+    private final GroupRepository groupRepository;
+    private final LeaguePermissionContext permissionContext;
+    private final RruleValidator rruleValidator;
+
+    @Autowired
+    public GameSeriesServiceImpl(
+            GameSeriesRepository gameSeriesRepository,
+            GroupRepository groupRepository,
+            LeaguePermissionContext permissionContext,
+            RruleValidator rruleValidator) {
+        this.gameSeriesRepository = gameSeriesRepository;
+        this.groupRepository = groupRepository;
+        this.permissionContext = permissionContext;
+        this.rruleValidator = rruleValidator;
+    }
+
+    @Override
+    @Transactional
+    public GameSeries createGameSeries(CreateGameSeriesRequest request, PlaygroundPrincipal principal) {
+        Group group = requireGroup(request.groupId());
+        authorize(
+                principal,
+                group.getId(),
+                null,
+                PlaygroundResourceAction.CREATE,
+                () -> new GroupNotFoundException(group.getId()));
+        requireActive(group);
+
+        rruleValidator.validate(request.rrule(), request.dtstart());
+        GameDefaults.requireMatching(request.sportType(), request.gameDefaults());
+        requirePositive("durationMinutes", request.durationMinutes());
+        if (request.maxParticipants() != null) {
+            requirePositive("maxParticipants", request.maxParticipants());
+        }
+
+        GameSeries series = new GameSeries();
+        series.setGroupId(group.getId());
+        series.setName(request.name());
+        series.setRrule(request.rrule());
+        series.setDtstart(request.dtstart());
+        series.setDurationMinutes(request.durationMinutes());
+        series.setLocationName(request.locationName());
+        series.setLocationGeo(request.locationGeo());
+        series.setSportType(request.sportType());
+        series.setGameDefaults(request.gameDefaults());
+        series.setMaxParticipants(request.maxParticipants());
+        series.setStatus(GameSeriesStatus.ACTIVE);
+        GameSeries saved = gameSeriesRepository.save(series);
+        log.debug("GameSeries {} created in group {}", saved.getId(), group.getId());
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public GameSeries updateGameSeries(UpdateGameSeriesRequest request, PlaygroundPrincipal principal) {
+        GameSeries series = requireSeries(request.seriesId());
+        authorizeOnSeries(principal, series, PlaygroundResourceAction.UPDATE);
+        requireActive(requireGroup(series.getGroupId()));
+        if (series.getStatus() == GameSeriesStatus.ENDED) {
+            throw new GameSeriesEndedException(series.getId());
+        }
+        if (request.expectedVersion() != null && !request.expectedVersion().equals(series.getVersion())) {
+            throw new StaleWriteException("GameSeries", series.getId());
+        }
+
+        if (request.rrule() != null || request.dtstart() != null) {
+            // UNTIL is bounded relative to DTSTART, so either change re-validates the pair.
+            String rrule = request.rrule() != null ? request.rrule() : series.getRrule();
+            rruleValidator.validate(rrule, request.dtstart() != null ? request.dtstart() : series.getDtstart());
+            series.setRrule(rrule);
+            if (request.dtstart() != null) {
+                series.setDtstart(request.dtstart());
+            }
+        }
+        if (request.gameDefaults() != null) {
+            GameDefaults.requireMatching(series.getSportType(), request.gameDefaults());
+            series.setGameDefaults(request.gameDefaults());
+        }
+        if (request.durationMinutes() != null) {
+            requirePositive("durationMinutes", request.durationMinutes());
+            series.setDurationMinutes(request.durationMinutes());
+        }
+        if (request.maxParticipants() != null) {
+            requirePositive("maxParticipants", request.maxParticipants());
+            series.setMaxParticipants(request.maxParticipants());
+        }
+        if (request.name() != null) {
+            series.setName(request.name());
+        }
+        if (request.locationName() != null) {
+            series.setLocationName(request.locationName());
+        }
+        if (request.locationGeo() != null) {
+            series.setLocationGeo(request.locationGeo());
+        }
+
+        try {
+            return gameSeriesRepository.save(series);
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new StaleWriteException("GameSeries", series.getId());
+        }
+    }
+
+    @Override
+    @Transactional
+    public GameSeries endGameSeries(Long seriesId, PlaygroundPrincipal principal) {
+        GameSeries series = requireSeries(seriesId);
+        authorizeOnSeries(principal, series, PlaygroundResourceAction.END);
+        // No archived-group guard: archiving already cascaded every series to ENDED.
+        if (series.getStatus() == GameSeriesStatus.ENDED) {
+            return series;
+        }
+        series.setStatus(GameSeriesStatus.ENDED);
+        return gameSeriesRepository.save(series);
+    }
+
+    @Override
+    @Transactional
+    public GameSeries addGameSeriesSkipDate(Long seriesId, LocalDate date, PlaygroundPrincipal principal) {
+        GameSeries series = lockForSkipDateChange(seriesId, PlaygroundResourceAction.ADD_SKIP_DATE, principal);
+        if (Arrays.asList(series.getSkipDates()).contains(date)) {
+            return series;
+        }
+        series.setSkipDates(Stream.concat(Arrays.stream(series.getSkipDates()), Stream.of(date))
+                .sorted()
+                .toArray(LocalDate[]::new));
+        return gameSeriesRepository.save(series);
+    }
+
+    @Override
+    @Transactional
+    public GameSeries removeGameSeriesSkipDate(Long seriesId, LocalDate date, PlaygroundPrincipal principal) {
+        GameSeries series = lockForSkipDateChange(seriesId, PlaygroundResourceAction.REMOVE_SKIP_DATE, principal);
+        if (!Arrays.asList(series.getSkipDates()).contains(date)) {
+            return series;
+        }
+        series.setSkipDates(Arrays.stream(series.getSkipDates())
+                .filter(d -> !d.equals(date))
+                .toArray(LocalDate[]::new));
+        return gameSeriesRepository.save(series);
+    }
+
+    /**
+     * Authorizes on an unlocked read, then takes the series row lock (spec §3.1) — the lock is the
+     * first one this transaction acquires, so PR 10's RSVP tombstone hooks inherit the uniform
+     * series-row → rsvp-row lock order (§2.5) and can't deadlock against materialization.
+     */
+    private GameSeries lockForSkipDateChange(
+            Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        authorizeOnSeries(principal, requireSeries(seriesId), action);
+        GameSeries series = gameSeriesRepository
+                .findByIdForUpdate(seriesId)
+                .orElseThrow(() -> new GameSeriesNotFoundException(seriesId));
+        requireActive(requireGroup(series.getGroupId()));
+        return series;
+    }
+
+    private void authorizeOnSeries(PlaygroundPrincipal principal, GameSeries series, PlaygroundResourceAction action) {
+        authorize(
+                principal,
+                series.getGroupId(),
+                series.getId(),
+                action,
+                () -> new GameSeriesNotFoundException(series.getId()));
+    }
+
+    /**
+     * Cerbos check on the {@code game_series} resource. On denial, a caller who cannot even read
+     * series in the group is a non-member and gets {@code notVisible} (no enumeration — mirrors
+     * {@code GroupServiceImpl.resolveByIdOrSlug}); a member gets {@link InsufficientGroupRoleException}.
+     */
+    private void authorize(
+            PlaygroundPrincipal principal,
+            Long groupId,
+            Long seriesId,
+            PlaygroundResourceAction action,
+            Supplier<RuntimeException> notVisible) {
+        PermissionResource resource = resource(groupId, seriesId);
+        if (permissionContext.isAllowed(principal, resource, action)) {
+            return;
+        }
+        if (!permissionContext.isAllowed(principal, resource, PlaygroundResourceAction.READ)) {
+            throw notVisible.get();
+        }
+        throw new InsufficientGroupRoleException(groupId, "GROUP_ADMIN");
+    }
+
+    private Group requireGroup(Long groupId) {
+        return groupRepository.findById(groupId).orElseThrow(() -> new GroupNotFoundException(groupId));
+    }
+
+    private GameSeries requireSeries(Long seriesId) {
+        return gameSeriesRepository.findById(seriesId).orElseThrow(() -> new GameSeriesNotFoundException(seriesId));
+    }
+
+    private static void requireActive(Group group) {
+        if (group.getStatus() == GroupStatus.ARCHIVED) {
+            throw new GroupArchivedException(group.getId());
+        }
+    }
+
+    private static void requirePositive(String field, Integer value) {
+        if (value == null || value <= 0) {
+            throw new IllegalArgumentException(field + " must be positive");
+        }
+    }
+
+    static PermissionResource resource(Long groupId, Long seriesId) {
+        return PermissionResource.builder()
+                .kind(ResourceKinds.GAME_SERIES)
+                .id(seriesId == null ? null : seriesId.toString())
+                .attributes(Map.of("groupId", PermissionAttribute.stringValue(groupId.toString())))
+                .build();
+    }
+}

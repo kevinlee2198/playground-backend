@@ -22,8 +22,6 @@ import com.wilton.playground.league.competition.repository.OrganizationRepositor
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
-import com.wilton.playground.league.exception.GameDefaultsRequiredException;
-import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
@@ -94,7 +92,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             throw new OrganizationNotFoundException(request.organizationId());
         }
         validateTimezone(request.timezone());
-        validateGameDefaults(request.sportType(), request.gameDefaults());
+        GameDefaults.requireMatching(request.sportType(), request.gameDefaults());
 
         // Cerbos: only Org admins can create a League.
         Map<String, PermissionAttribute> attrs = new HashMap<>();
@@ -311,19 +309,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             return true;
         }
         return principal != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
-    }
-
-    /**
-     * Enforces the league/gameDefaults contract: every league must supply defaults whose branch
-     * matches its sport. The schema can't express this cross-field rule, so the service owns it.
-     */
-    private static void validateGameDefaults(SportType sport, GameDefaults defaults) {
-        if (defaults == null) {
-            throw new GameDefaultsRequiredException(sport, GameDefaults.SUPPORTED_SPORTS);
-        }
-        if (defaults.sport() != sport) {
-            throw new GameDefaultsSportMismatchException(sport, defaults.sport());
-        }
     }
 
     private static void validateTimezone(String tz) {
