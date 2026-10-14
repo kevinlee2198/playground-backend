@@ -1,4 +1,4 @@
-package com.wilton.playground.league.competition.service.dto;
+package com.wilton.playground.league.shared.service.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
@@ -15,11 +15,12 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * Sport-format defaults stored on {@code League.gameDefaults} and snapshotted onto every Game
- * scheduled in the league via {@code LeagueScheduleServiceImpl.createScheduledGame}. One variant
- * per sport with {@code *GameMetadata} support. {@code createLeague} requires defaults for every
- * league and {@code GameMetadataInput} has no SOFTBALL / SWIM branch, so those two sports cannot
- * back a league at all.
+ * Sport-format defaults stored on {@code League.gameDefaults} / {@code GameSeries.gameDefaults}
+ * and snapshotted onto every Game scheduled in the league (via {@code
+ * LeagueScheduleServiceImpl.createScheduledGame}) or materialized from the series. One variant
+ * per sport with {@code *GameMetadata} support. {@code createLeague} and {@code createGameSeries}
+ * require defaults and {@code GameMetadataInput} has no SOFTBALL / SWIM branch, so those two
+ * sports cannot back a league or a series at all.
  *
  * <p>Mirrors the {@code core.service.dto.sport.*GameMetadataRequest} record shapes — the league-
  * side translator in {@code LeagueScheduleServiceImpl} converts each variant into the matching
@@ -36,20 +37,20 @@ import java.util.Set;
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "sport", visible = false)
 @JsonSubTypes({
-    @JsonSubTypes.Type(value = LeagueGameDefaults.Basketball.class, name = "BASKETBALL"),
-    @JsonSubTypes.Type(value = LeagueGameDefaults.Football.class, name = "FOOTBALL"),
-    @JsonSubTypes.Type(value = LeagueGameDefaults.Baseball.class, name = "BASEBALL"),
-    @JsonSubTypes.Type(value = LeagueGameDefaults.Tennis.class, name = "TENNIS"),
-    @JsonSubTypes.Type(value = LeagueGameDefaults.Volleyball.class, name = "VOLLEYBALL"),
-    @JsonSubTypes.Type(value = LeagueGameDefaults.Pickleball.class, name = "PICKLEBALL"),
+    @JsonSubTypes.Type(value = GameDefaults.Basketball.class, name = "BASKETBALL"),
+    @JsonSubTypes.Type(value = GameDefaults.Football.class, name = "FOOTBALL"),
+    @JsonSubTypes.Type(value = GameDefaults.Baseball.class, name = "BASEBALL"),
+    @JsonSubTypes.Type(value = GameDefaults.Tennis.class, name = "TENNIS"),
+    @JsonSubTypes.Type(value = GameDefaults.Volleyball.class, name = "VOLLEYBALL"),
+    @JsonSubTypes.Type(value = GameDefaults.Pickleball.class, name = "PICKLEBALL"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
-public sealed interface LeagueGameDefaults {
+public sealed interface GameDefaults {
 
     /**
-     * Sports that can back a league: each has a {@code *GameMetadata} variant and a
-     * {@code GameMetadataInput} branch to supply it. Every league must provide gameDefaults at
-     * create time, so only these six sports are creatable as leagues. Single source of truth —
+     * Sports that can back a league or series: each has a {@code *GameMetadata} variant and a
+     * {@code GameMetadataInput} branch to supply it. Every league and series must provide
+     * gameDefaults at create time, so only these six sports are creatable. Single source of truth —
      * matches the six record variants below.
      */
     Set<SportType> SUPPORTED_SPORTS = Collections.unmodifiableSet(EnumSet.of(
@@ -62,28 +63,28 @@ public sealed interface LeagueGameDefaults {
 
     SportType sport();
 
-    record Basketball(BasketballFormat format, Integer periods) implements LeagueGameDefaults {
+    record Basketball(BasketballFormat format, Integer periods) implements GameDefaults {
         @Override
         public SportType sport() {
             return SportType.BASKETBALL;
         }
     }
 
-    record Football(FootballFormat format, Integer periods) implements LeagueGameDefaults {
+    record Football(FootballFormat format, Integer periods) implements GameDefaults {
         @Override
         public SportType sport() {
             return SportType.FOOTBALL;
         }
     }
 
-    record Baseball(Integer innings) implements LeagueGameDefaults {
+    record Baseball(Integer innings) implements GameDefaults {
         @Override
         public SportType sport() {
             return SportType.BASEBALL;
         }
     }
 
-    record Tennis(TennisFormat format, Integer bestOf, Boolean tiebreakFinalSet) implements LeagueGameDefaults {
+    record Tennis(TennisFormat format, Integer bestOf, Boolean tiebreakFinalSet) implements GameDefaults {
         @Override
         public SportType sport() {
             return SportType.TENNIS;
@@ -92,7 +93,7 @@ public sealed interface LeagueGameDefaults {
 
     record Volleyball(
             VolleyballFormat format, Integer bestOf, Integer pointsPerSet, Integer pointsPerFinalSet, Boolean winByTwo)
-            implements LeagueGameDefaults {
+            implements GameDefaults {
         @Override
         public SportType sport() {
             return SportType.VOLLEYBALL;
@@ -105,7 +106,7 @@ public sealed interface LeagueGameDefaults {
             Integer pointsPerGame,
             Boolean winByTwo,
             PickleballScoringType scoringType)
-            implements LeagueGameDefaults {
+            implements GameDefaults {
         @Override
         public SportType sport() {
             return SportType.PICKLEBALL;

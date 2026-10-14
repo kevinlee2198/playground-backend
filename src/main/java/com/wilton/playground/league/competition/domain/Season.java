@@ -1,7 +1,7 @@
 package com.wilton.playground.league.competition.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -53,7 +53,7 @@ public class Season extends AbstractAuditingEntity<Long> {
      */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "game_defaults_override", columnDefinition = "jsonb")
-    private LeagueGameDefaults gameDefaultsOverride;
+    private GameDefaults gameDefaultsOverride;
 
     @Version
     @Column(name = "version")
@@ -107,11 +107,11 @@ public class Season extends AbstractAuditingEntity<Long> {
         this.endDate = endDate;
     }
 
-    public LeagueGameDefaults getGameDefaultsOverride() {
+    public GameDefaults getGameDefaultsOverride() {
         return gameDefaultsOverride;
     }
 
-    public void setGameDefaultsOverride(LeagueGameDefaults gameDefaultsOverride) {
+    public void setGameDefaultsOverride(GameDefaults gameDefaultsOverride) {
         this.gameDefaultsOverride = gameDefaultsOverride;
     }
 

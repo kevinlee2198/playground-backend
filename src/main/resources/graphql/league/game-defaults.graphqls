@@ -23,24 +23,3 @@ extend input CreateLeagueInput {
   """
   gameDefaults: GameMetadataInput
 }
-
-"""
-The league's sport requires gameDefaults to be set, but createLeague did not
-provide them. `supportedSports` lists the sports that require defaults, so clients
-can render an "enter rules for sport X" form without hardcoding the list.
-"""
-type LeagueGameDefaultsRequiredError implements Error {
-  message: String!
-  sportType: SportType!
-  supportedSports: [SportType!]!
-}
-
-"""
-The gameDefaults branch chosen does not match the league's `sportType`. Clients
-should re-render the input with the matching sport branch selected.
-"""
-type LeagueGameDefaultsSportMismatchError implements Error {
-  message: String!
-  expectedSport: SportType!
-  providedSport: SportType!
-}

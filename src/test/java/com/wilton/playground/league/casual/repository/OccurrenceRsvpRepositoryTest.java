@@ -233,8 +233,9 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
     private Long insertGameSeries(Long groupId) {
         return ((Number) entityManager
                         .createNativeQuery(
-                                "INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes, sport_type) "
-                                        + "VALUES (:groupId, 'FREQ=WEEKLY', '2026-04-20T18:00:00Z', 90, 'BASKETBALL') RETURNING id")
+                                "INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes, sport_type, game_defaults) "
+                                        + "VALUES (:groupId, 'FREQ=WEEKLY', '2026-04-20T18:00:00Z', 90, 'BASKETBALL', "
+                                        + "'{\"sport\":\"BASKETBALL\",\"format\":\"FIVE_ON_FIVE\",\"periods\":4}'::jsonb) RETURNING id")
                         .setParameter("groupId", groupId)
                         .getSingleResult())
                 .longValue();

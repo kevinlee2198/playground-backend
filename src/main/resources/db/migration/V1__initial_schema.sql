@@ -1517,6 +1517,7 @@ CREATE TABLE game_series (
     location_name      TEXT,
     location_geo       geography(Point, 4326),
     sport_type         TEXT NOT NULL,
+    game_defaults      JSONB NOT NULL,
     skip_dates         DATE[] NOT NULL DEFAULT ARRAY[]::DATE[],
     max_participants   INT,
     status             TEXT NOT NULL DEFAULT 'ACTIVE',

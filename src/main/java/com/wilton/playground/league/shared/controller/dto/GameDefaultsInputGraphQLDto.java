@@ -1,4 +1,4 @@
-package com.wilton.playground.league.competition.controller.dto;
+package com.wilton.playground.league.shared.controller.dto;
 
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.FootballFormat;
@@ -8,13 +8,15 @@ import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
 
 /**
- * League-side Java binding for the reused {@code GameMetadataInput @oneOf} schema input. The
- * graphql-java engine enforces {@code @oneOf} (exactly one branch non-null), so the converter just
- * picks the set branch. Defined parallel to the core {@code GameMetadataInput} DTO per the league
- * module's isolation convention (mirrors {@link SportScoreInputGraphQLDto}); the nested records map
- * the per-sport input shapes from {@code game.graphqls}.
+ * League-module Java binding for the reused {@code GameMetadataInput @oneOf} schema input, shared
+ * by competition ({@code CreateLeagueInput.gameDefaults}) and casual
+ * ({@code CreateGameSeriesInput.gameDefaults}). The graphql-java engine enforces {@code @oneOf}
+ * (exactly one branch non-null), so the converter just picks the set branch. Defined parallel to
+ * the core {@code GameMetadataInput} DTO per the league module's isolation convention (mirrors
+ * {@code SportScoreInputGraphQLDto}); the nested records map the per-sport input shapes from
+ * {@code game.graphqls}.
  */
-public record LeagueGameDefaultsInputGraphQLDto(
+public record GameDefaultsInputGraphQLDto(
         Basketball basketball,
         Football football,
         Baseball baseball,

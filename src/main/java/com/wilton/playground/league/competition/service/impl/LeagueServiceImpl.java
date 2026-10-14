@@ -21,11 +21,10 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
-import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
+import com.wilton.playground.league.exception.GameDefaultsRequiredException;
+import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
-import com.wilton.playground.league.exception.LeagueGameDefaultsRequiredException;
-import com.wilton.playground.league.exception.LeagueGameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
@@ -34,6 +33,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.DateTimeException;
@@ -317,12 +317,12 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
      * Enforces the league/gameDefaults contract: every league must supply defaults whose branch
      * matches its sport. The schema can't express this cross-field rule, so the service owns it.
      */
-    private static void validateGameDefaults(SportType sport, LeagueGameDefaults defaults) {
+    private static void validateGameDefaults(SportType sport, GameDefaults defaults) {
         if (defaults == null) {
-            throw new LeagueGameDefaultsRequiredException(sport, LeagueGameDefaults.SUPPORTED_SPORTS);
+            throw new GameDefaultsRequiredException(sport, GameDefaults.SUPPORTED_SPORTS);
         }
         if (defaults.sport() != sport) {
-            throw new LeagueGameDefaultsSportMismatchException(sport, defaults.sport());
+            throw new GameDefaultsSportMismatchException(sport, defaults.sport());
         }
     }
 

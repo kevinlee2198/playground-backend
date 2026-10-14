@@ -3,7 +3,7 @@ package com.wilton.playground.league.competition.controller.dto;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 
 public class LeagueGraphQLDto {
     private Long id;
@@ -22,7 +22,7 @@ public class LeagueGraphQLDto {
     private Long version;
     // Carried from the entity so the gameDefaults field resolver can render the GameMetadata union
     // without re-fetching the League. Non-null for any league created through the API.
-    private LeagueGameDefaults gameDefaults;
+    private GameDefaults gameDefaults;
 
     public Long getId() {
         return id;
@@ -136,11 +136,11 @@ public class LeagueGraphQLDto {
         this.version = version;
     }
 
-    public LeagueGameDefaults getGameDefaults() {
+    public GameDefaults getGameDefaults() {
         return gameDefaults;
     }
 
-    public void setGameDefaults(LeagueGameDefaults gameDefaults) {
+    public void setGameDefaults(GameDefaults gameDefaults) {
         this.gameDefaults = gameDefaults;
     }
 }
