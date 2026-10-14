@@ -4,9 +4,8 @@
 **Plan ref:** `.claudedoc/0102-leagues/implementation-plan.md` §PR 9
 **Requirements ref:** §3.12–3.13, §4.1 (Group.gameSeries / Group.games / upcomingOccurrences), §4.9, design §15.5
 **Depends on:** PR 8 (Group surface, merged as #132). Mirrors PR 7's core-integration pattern (`LeagueScheduleServiceImpl`).
-**Status:** **Spec final** — plan review, PM decisions, and the three-reviewer design review (inventory
-verification, adversarial design, GraphQL/Cerbos) are all folded in. Decisions are final. Ready for
-steps A–G.
+**Status:** **Implemented** — steps A–G landed on the branch (see §9 for the deviations taken during
+implementation). The spec below is preserved as the design record.
 
 > **Plan review incorporated.** Every §PR-9 claim in the implementation plan was verified against
 > `main` (two explorer sweeps + direct reads). Material corrections, all folded in below:
@@ -581,3 +580,37 @@ imports; `@Autowired` constructors; Edit/Write tools only for file changes.
 
 None — design review complete, PM + design decisions final (memo: scratchpad
 `pm-materialize-decision.md`; §3.1/§3.3/§3.6/§2.4). Next action: step **docs** commit, then A–G.
+
+---
+
+## 9. Implementation notes — deviations from the spec
+
+1. **Group-aware game auth mechanism (§2.4).** Core's Cerbos principal carries no `groupRoles`
+   (`SecurityUtil` builds id + roles only), so importing `league_roles` into `game.yaml` would never
+   match — and `string(R.attr.groupId) in P.attr.groupRoles` is not translatable by the query-plan
+   adapters. Same behavior, different mechanism: `derived_roles_game.yaml` gains
+   `game_group_member` / `game_group_admin` (`R.attr.game_group_id in P.attr.groupMemberIds /
+   groupAdminIds`, guarded by `has()` + `size() > 0`). Core's `GamePermissionPrincipals` attaches
+   the principal attrs via `core.service.GameGroupAccessLookup`, implemented by the leagues module
+   (`LeaguePrincipalAttributeContributor`) — no core → league dependency. Plans become a plain
+   `group_id IN (...)` in both the JPA and SQL attribute maps. Opted-in call sites: game
+   read/list/update/start/end/finalize, team-instance create/add_user/remove_user, guest writes.
+2. **Guest writes authorize as `update` on the game** (not `individual-participant.create` /
+   `team-instance.add_user`): those rules include PUBLIC-game self-join branches that don't bind
+   the added identity to the caller, so "mirroring" them would let anyone add named guests to
+   PUBLIC games. Guests don't count toward `maxTeamSize`. Only `addGuestToTeamInstance` is
+   exposed in GraphQL; `createGuestParticipant` is service-only (materializer).
+3. **`GameDefaults.requireMatching` also rejects a null format** (`GameMetadataInput` reuses the
+   update input, whose format is optional; every created game needs one). Applies to
+   `createLeague` too. `toGameMetadataRequest()` / `participationType()` live on `GameDefaults`.
+4. **Skip-date locking:** unlocked `findById` → Cerbos → `findByIdForUpdate` — the row lock is
+   still the first lock taken, satisfying both §2.5 and §3.1.
+5. **Member vs non-member denial** is decided by a second Cerbos `read` check on `game_series`
+   (only on the denial path), keeping the policy the single source of truth.
+6. **League may depend on `core :: factory`** so group game DTOs (`Group.games`, occurrences,
+   the materialize response) carry `participationType` via `GameGraphQLDtoFactory`.
+   (`Season.games` still converts without it — pre-existing, out of scope.)
+7. **`GameSeriesNotFoundError.seriesId` is `ID!`**; V1 gains CHECKs for positive
+   `duration_minutes` / `max_participants` (service-side `IllegalArgumentException` → BAD_REQUEST).
+8. **Gradle caveat:** `cerbos/policies` is not a test-task input, so a policy-only change can be
+   skipped as UP-TO-DATE — run `./gradlew test --rerun` after editing policies.
