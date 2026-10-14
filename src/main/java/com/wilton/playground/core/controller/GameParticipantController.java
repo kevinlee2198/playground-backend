@@ -12,12 +12,15 @@ import com.wilton.playground.core.controller.dto.AddGameParticipantInputGraphQLD
 import com.wilton.playground.core.controller.dto.AddGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantsInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantsResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.AddGuestToTeamInstanceInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.AddGuestToTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddUserToTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddUserToTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddUsersToTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddUsersToTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameParticipantGraphQLDto;
+import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveGameParticipantInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveGameParticipantResponseGraphQLDto;
@@ -42,6 +45,7 @@ import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballPart
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -337,6 +341,22 @@ public class GameParticipantController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
+    public Object addGuestToTeamInstance(
+            @Argument AddGuestToTeamInstanceInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            TeamInstance teamInstance = gameParticipantService.addGuestToTeamInstance(
+                    input.teamInstanceId(), input.displayName(), principal);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
+            return new AddGuestToTeamInstanceResponseGraphQLDto(dto);
+        } catch (ResourceNotFoundException e) {
+            return mapTeamOrUserNotFound(e);
+        }
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
     public Object removeUserFromTeamInstance(
             @Argument RemoveUserFromTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
@@ -457,30 +477,46 @@ public class GameParticipantController {
         return getSportTypes(Set.of(gameId), principal, null).get(gameId);
     }
 
+    /**
+     * Resolves the {@code IndividualParticipantWho} union: user-backed rows map to
+     * {@link UserGraphQLDto}, guest-backed rows to {@link GuestParticipantGraphQLDto} (the union
+     * type resolver strips the {@code GraphQLDto} suffix).
+     */
     @BatchMapping(typeName = "IndividualParticipant", field = "participant")
-    public Map<IndividualParticipantGraphQLDto, UserGraphQLDto> participant(
+    public Map<IndividualParticipantGraphQLDto, Object> participant(
             List<IndividualParticipantGraphQLDto> individualParticipants,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         // A batch can contain the same userId across multiple games, so we must accumulate a
         // List<> per userId rather than Collectors.toMap (which throws on duplicate keys).
         Map<Long, List<IndividualParticipantGraphQLDto>> participantsByUserId = new HashMap<>();
+        Map<Long, List<IndividualParticipantGraphQLDto>> participantsByGuestId = new HashMap<>();
         for (IndividualParticipantGraphQLDto ip : individualParticipants) {
             if (ip.getUserId() != null) {
                 participantsByUserId
                         .computeIfAbsent(ip.getUserId(), id -> new ArrayList<>())
                         .add(ip);
             } else if (ip.getGuestParticipantId() != null) {
-                // Guard: GuestParticipant resolution is deferred to the leagues module (PR 9 of
-                // .claudedoc/0102-leagues/implementation-plan.md). No write path creates guest
-                // individual participants today, so reaching this branch means either direct SQL
-                // or that the leagues resolver landed without wiring this BatchMapping.
-                throw new IllegalStateException("GuestParticipant resolution not yet implemented — guest participant "
-                        + ip.getGuestParticipantId() + " on individual participant " + ip.getId());
+                participantsByGuestId
+                        .computeIfAbsent(ip.getGuestParticipantId(), id -> new ArrayList<>())
+                        .add(ip);
             }
         }
 
-        Map<IndividualParticipantGraphQLDto, UserGraphQLDto> response = new HashMap<>();
+        Map<IndividualParticipantGraphQLDto, Object> response = new HashMap<>();
+        if (!participantsByGuestId.isEmpty()) {
+            for (GuestParticipant guest : gameParticipantService.getGuestParticipants(participantsByGuestId.keySet())) {
+                GuestParticipantGraphQLDto guestDto =
+                        conversionService.convert(guest, GuestParticipantGraphQLDto.class);
+                for (IndividualParticipantGraphQLDto ip : participantsByGuestId.get(guest.getId())) {
+                    response.put(ip, guestDto);
+                }
+            }
+        }
+        if (participantsByUserId.isEmpty()) {
+            return response;
+        }
+
         Scrollable scrollable = Scrollable.unbounded();
         boolean hasNext;
         do {
@@ -503,9 +539,51 @@ public class GameParticipantController {
         } while (hasNext);
 
         if (blockedUserContext != null) {
-            response.replaceAll((key, userDto) -> redactIfBlocked(userDto, blockedUserContext));
+            response.replaceAll((key, who) ->
+                    who instanceof UserGraphQLDto userDto ? redactIfBlocked(userDto, blockedUserContext) : who);
         }
         return response;
+    }
+
+    @BatchMapping(typeName = "TeamInstance", field = "guests")
+    public Map<TeamInstanceGraphQLDto, List<GuestParticipantGraphQLDto>> teamInstanceGuests(
+            List<TeamInstanceGraphQLDto> teamInstances) {
+        Set<Long> teamInstanceIds =
+                teamInstances.stream().map(TeamInstanceGraphQLDto::getId).collect(Collectors.toSet());
+        Map<Long, List<GuestParticipant>> guestsByTeamInstanceId =
+                gameParticipantService.getGuestsInTeamInstances(teamInstanceIds);
+
+        Map<TeamInstanceGraphQLDto, List<GuestParticipantGraphQLDto>> result = new HashMap<>();
+        for (TeamInstanceGraphQLDto teamInstance : teamInstances) {
+            result.put(
+                    teamInstance,
+                    guestsByTeamInstanceId.getOrDefault(teamInstance.getId(), List.of()).stream()
+                            .map(guest -> conversionService.convert(guest, GuestParticipantGraphQLDto.class))
+                            .toList());
+        }
+        return result;
+    }
+
+    @BatchMapping(typeName = "GuestParticipant", field = "addedBy")
+    public Map<GuestParticipantGraphQLDto, UserGraphQLDto> guestAddedBy(
+            List<GuestParticipantGraphQLDto> guests,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        Set<Long> userIds =
+                guests.stream().map(GuestParticipantGraphQLDto::addedByUserId).collect(Collectors.toSet());
+        Scrollable scrollable = Scrollable.ofSize(userIds.size());
+        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
+        for (PlaygroundUser user : playgroundUserService.getUsers(userIds, scrollable, principal)) {
+            UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
+            usersById.put(
+                    user.getId(), blockedUserContext != null ? redactIfBlocked(userDto, blockedUserContext) : userDto);
+        }
+
+        Map<GuestParticipantGraphQLDto, UserGraphQLDto> result = new HashMap<>();
+        for (GuestParticipantGraphQLDto guest : guests) {
+            result.put(guest, usersById.get(guest.addedByUserId()));
+        }
+        return result;
     }
 
     @BatchMapping(typeName = "TeamInstance", field = "metadata")

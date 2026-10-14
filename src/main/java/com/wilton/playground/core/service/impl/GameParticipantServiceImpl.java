@@ -4,6 +4,7 @@ import static com.wilton.playground.common.security.SecurityUtil.assertBatchPerm
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
+import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -13,12 +14,14 @@ import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GuestParticipantRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -77,6 +80,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameEventPublisher gameEventPublisher;
     private final GameInviteeResolver gameInviteeResolver;
+    private final GuestParticipantRepository guestParticipantRepository;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -90,7 +94,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameMediaService gameMediaService,
             GameOwnershipResolver gameOwnershipResolver,
             GameEventPublisher gameEventPublisher,
-            GameInviteeResolver gameInviteeResolver) {
+            GameInviteeResolver gameInviteeResolver,
+            GuestParticipantRepository guestParticipantRepository) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -102,6 +107,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
         this.gameInviteeResolver = gameInviteeResolver;
+        this.guestParticipantRepository = guestParticipantRepository;
     }
 
     @Override
@@ -191,6 +197,90 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         gameEventPublisher.publishAfterCommit(new GameParticipantAddedEvent(
                 game.getId(), Instant.now(), saved.getId(), ParticipationType.INDIVIDUAL));
         return saved;
+    }
+
+    @Override
+    @Transactional
+    public IndividualParticipant createGuestParticipant(
+            Long gameId, String displayName, PlaygroundPrincipal principal) {
+        Game game =
+                gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
+        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
+        if (ParticipationType.INDIVIDUAL != metadata.getParticipationType()) {
+            throw new IllegalArgumentException(
+                    "Sport " + game.getSportType() + " does not support individual participants");
+        }
+        assertCanManageGuests(game, principal);
+
+        GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, principal));
+        IndividualParticipant individualParticipant = new IndividualParticipant();
+        individualParticipant.setGuestParticipantId(guest.getId());
+        individualParticipant.setGame(game);
+
+        IndividualParticipant saved = individualParticipantRepository.save(individualParticipant);
+        participantMetadataService.createIndividualMetadata(saved);
+        gameEventPublisher.publishAfterCommit(new GameParticipantAddedEvent(
+                game.getId(), Instant.now(), saved.getId(), ParticipationType.INDIVIDUAL));
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public TeamInstance addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal) {
+        TeamInstance teamInstance = teamInstanceRepository
+                .findWithLockAndRosterById(teamInstanceId)
+                .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
+        Game game = teamInstance.getGame();
+        assertCanManageGuests(game, principal);
+
+        teamInstance.getGuests().add(guestParticipantRepository.save(newGuest(displayName, principal)));
+        teamInstanceRepository.save(teamInstance);
+
+        gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(game.getId(), Instant.now(), teamInstanceId));
+        return getTeamInstanceStrict(teamInstanceId, principal);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, List<GuestParticipant>> getGuestsInTeamInstances(Set<Long> teamInstanceIds) {
+        Map<Long, List<GuestParticipant>> guestsByTeamInstanceId = new HashMap<>();
+        for (TeamInstance teamInstance : teamInstanceRepository.findWithGuestsByIdIn(teamInstanceIds)) {
+            guestsByTeamInstanceId.put(teamInstance.getId(), new ArrayList<>(teamInstance.getGuests()));
+        }
+        return guestsByTeamInstanceId;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<GuestParticipant> getGuestParticipants(Set<Long> guestParticipantIds) {
+        return guestParticipantRepository.findAllById(guestParticipantIds);
+    }
+
+    /**
+     * Guests are added by game managers ({@code GuestParticipant} is "added to a game by a
+     * manager"), so guest writes authorize as {@code update} on the game rather than the
+     * self-join-capable {@code individual-participant.create} / {@code team-instance.add_user}
+     * rules, which don't bind the added identity to the caller.
+     */
+    private void assertCanManageGuests(Game game, PlaygroundPrincipal principal) {
+        var ownership = gameOwnershipResolver.resolve(game.getId());
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                GAME_RESOURCE_NAME,
+                game,
+                PlaygroundResourceAction.UPDATE,
+                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+    }
+
+    private static GuestParticipant newGuest(String displayName, PlaygroundPrincipal principal) {
+        if (displayName == null || displayName.isBlank()) {
+            throw new IllegalArgumentException("Guest displayName must not be blank");
+        }
+        GuestParticipant guest = new GuestParticipant();
+        guest.setDisplayName(displayName.strip());
+        guest.setAddedByUserId(principal.id());
+        return guest;
     }
 
     @Override

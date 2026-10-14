@@ -3,6 +3,7 @@ package com.wilton.playground.core.service;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
@@ -37,6 +38,26 @@ public interface GameParticipantService {
 
     IndividualParticipant createIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal);
+
+    /**
+     * Adds a named, account-less guest to an INDIVIDUAL-participation game. Guests are added by
+     * game managers, so this is authorized as {@code update} on the game (not the self-join
+     * {@code individual-participant.create} rules).
+     */
+    IndividualParticipant createGuestParticipant(Long gameId, String displayName, PlaygroundPrincipal principal);
+
+    /**
+     * Adds a named, account-less guest to a team's {@code team_instance_guests}. Authorized as
+     * {@code update} on the parent game (managers only). Guests do not count toward the team-size
+     * cap, which governs registered roster members.
+     */
+    TeamInstance addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal);
+
+    /** Guests per team instance, keyed by team instance id (batch loader for {@code TeamInstance.guests}). */
+    Map<Long, List<GuestParticipant>> getGuestsInTeamInstances(Set<Long> teamInstanceIds);
+
+    /** Batch lookup for resolving guest-backed {@code IndividualParticipant.participant}. */
+    List<GuestParticipant> getGuestParticipants(Set<Long> guestParticipantIds);
 
     TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
 

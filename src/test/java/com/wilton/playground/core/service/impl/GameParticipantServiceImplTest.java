@@ -23,6 +23,7 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -31,6 +32,7 @@ import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GuestParticipantRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -103,6 +105,9 @@ class GameParticipantServiceImplTest {
     @Mock
     private GameInviteeResolver gameInviteeResolver;
 
+    @Mock
+    private GuestParticipantRepository guestParticipantRepository;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -117,7 +122,8 @@ class GameParticipantServiceImplTest {
                 gameMediaService,
                 gameOwnershipResolver,
                 gameEventPublisher,
-                gameInviteeResolver);
+                gameInviteeResolver,
+                guestParticipantRepository);
         TransactionSynchronizationManager.initSynchronization();
         // Default stub: invitee resolver returns empty lists for any game
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
@@ -301,6 +307,186 @@ class GameParticipantServiceImplTest {
             assertThrows(
                     IllegalArgumentException.class,
                     () -> service.createIndividualParticipant(request, TestConstants.principal(1L)));
+        }
+    }
+
+    @Nested
+    class CreateGuestParticipant {
+
+        private Game singlesTennisGame() {
+            Game game = createGame(1L, 1L);
+            game.setSportType(SportType.TENNIS);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            TennisGameMetadata metadata = new TennisGameMetadata();
+            metadata.setFormat(TennisFormat.SINGLES);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(metadata);
+            stubOwnershipResolve(1L, 1L);
+            return game;
+        }
+
+        @Test
+        void savesGuestAndGuestBackedIndividualParticipant() {
+            Game game = singlesTennisGame();
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(guestParticipantRepository.save(any(GuestParticipant.class))).thenAnswer(inv -> {
+                GuestParticipant g = inv.getArgument(0);
+                g.setId(500L);
+                return g;
+            });
+            when(individualParticipantRepository.save(any(IndividualParticipant.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+
+            IndividualParticipant result = service.createGuestParticipant(1L, "Dave", TestConstants.principal(1L));
+
+            ArgumentCaptor<GuestParticipant> guest = ArgumentCaptor.forClass(GuestParticipant.class);
+            verify(guestParticipantRepository).save(guest.capture());
+            assertEquals("Dave", guest.getValue().getDisplayName());
+            assertEquals(1L, guest.getValue().getAddedByUserId());
+            assertEquals(game, result.getGame());
+            assertEquals(500L, result.getGuestParticipantId());
+            assertEquals(null, result.getUserId());
+            verify(participantMetadataService).createIndividualMetadata(result);
+        }
+
+        @Test
+        void authorizesAsGameUpdate_managerOnly() {
+            singlesTennisGame();
+            ArgumentCaptor<PermissionActionsOnResource> captor =
+                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
+                    .thenReturn(Map.of(PlaygroundResourceAction.UPDATE, true));
+            when(guestParticipantRepository.save(any(GuestParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(individualParticipantRepository.save(any(IndividualParticipant.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+
+            service.createGuestParticipant(1L, "Dave", TestConstants.principal(1L));
+
+            assertEquals("game", captor.getValue().getResource().getKind());
+            assertEquals(
+                    Set.of(PlaygroundResourceAction.UPDATE), captor.getValue().getResourceActions());
+        }
+
+        @Test
+        void denied_throwsAndSavesNothing() {
+            singlesTennisGame();
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.createGuestParticipant(1L, "Dave", TestConstants.principal(2L)));
+            verify(guestParticipantRepository, never()).save(any());
+            verify(individualParticipantRepository, never()).save(any());
+        }
+
+        @Test
+        void teamParticipationGame_throwsIllegalArgument() {
+            Game game = createGame(1L, 1L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            BasketballGameMetadata metadata = new BasketballGameMetadata();
+            metadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(metadata);
+
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> service.createGuestParticipant(1L, "Dave", TestConstants.principal(1L)));
+            verify(guestParticipantRepository, never()).save(any());
+        }
+
+        @Test
+        void blankDisplayName_throwsIllegalArgument() {
+            singlesTennisGame();
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> service.createGuestParticipant(1L, "  ", TestConstants.principal(1L)));
+            verify(guestParticipantRepository, never()).save(any());
+        }
+
+        @Test
+        void unknownGame_throwsResourceNotFound() {
+            when(gameRepository.findById(1L)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> service.createGuestParticipant(1L, "Dave", TestConstants.principal(1L)));
+        }
+    }
+
+    @Nested
+    class AddGuestToTeamInstance {
+
+        private TeamInstance lockedTeam() {
+            Game game = createGame(1L, 1L);
+            TeamInstance ti = createTeamInstance(10L, game);
+            ti.setGuests(new HashSet<>());
+            when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.of(ti));
+            when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
+            stubOwnershipResolve(1L, 1L);
+            return ti;
+        }
+
+        @Test
+        void addsGuestToTeamGuests() {
+            TeamInstance ti = lockedTeam();
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(guestParticipantRepository.save(any(GuestParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(1L));
+
+            assertEquals(1, ti.getGuests().size());
+            GuestParticipant guest = ti.getGuests().iterator().next();
+            assertEquals("Dave", guest.getDisplayName());
+            assertEquals(1L, guest.getAddedByUserId());
+            verify(teamInstanceRepository).save(ti);
+        }
+
+        @Test
+        void authorizesAsGameUpdate_notSelfJoinAddUser() {
+            lockedTeam();
+            ArgumentCaptor<PermissionActionsOnResource> captor =
+                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
+                    .thenReturn(Map.of(PlaygroundResourceAction.UPDATE, true));
+            when(guestParticipantRepository.save(any(GuestParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(1L));
+
+            assertEquals("game", captor.getAllValues().getFirst().getResource().getKind());
+            assertEquals(
+                    Set.of(PlaygroundResourceAction.UPDATE),
+                    captor.getAllValues().getFirst().getResourceActions());
+        }
+
+        @Test
+        void denied_throwsAndSavesNothing() {
+            lockedTeam();
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(2L)));
+            verify(guestParticipantRepository, never()).save(any());
+        }
+
+        @Test
+        void unknownTeamInstance_throwsResourceNotFound() {
+            when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.empty());
+
+            ResourceNotFoundException e = assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(1L)));
+            assertEquals("team-instance", e.getResourceName());
+        }
+
+        @Test
+        void blankDisplayName_throwsIllegalArgument() {
+            lockedTeam();
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> service.addGuestToTeamInstance(10L, "", TestConstants.principal(1L)));
         }
     }
 

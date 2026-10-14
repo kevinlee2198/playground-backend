@@ -13,10 +13,12 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -30,9 +32,12 @@ import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -575,6 +580,241 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("addUserToTeamInstance.teamInstance.name")
                 .entity(String.class)
                 .isEqualTo("Team A");
+    }
+
+    // =========================================================================
+    // Guests: IndividualParticipant.participant guest branch, TeamInstance.guests,
+    // GuestParticipant.addedBy, addGuestToTeamInstance
+    // =========================================================================
+
+    private GameGraphQLDto stubGame(Long id, SportType sport, ParticipationType participationType) {
+        Game game = new Game();
+        game.setId(id);
+        game.setSportType(sport);
+        game.setGameStatus(GameStatus.SCHEDULED);
+        game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
+        game.setVisibility(GameVisibility.PRIVATE);
+        game.setStatEntryMode(StatEntryMode.OPEN);
+
+        GameGraphQLDto gameDto = new GameGraphQLDto();
+        gameDto.setId(id);
+        gameDto.setSportType(sport);
+        gameDto.setGameStatus(GameStatus.SCHEDULED);
+        gameDto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
+        gameDto.setVisibility(GameVisibility.PRIVATE);
+        gameDto.setStatEntryMode(StatEntryMode.OPEN);
+        gameDto.setParticipationType(participationType);
+
+        when(gameService.getGameStrict(eq(id), any())).thenReturn(game);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
+        return gameDto;
+    }
+
+    private GuestParticipant stubGuest(Long id, String displayName, Long addedBy) {
+        GuestParticipant guest = new GuestParticipant();
+        guest.setId(id);
+        guest.setDisplayName(displayName);
+        guest.setAddedByUserId(addedBy);
+        when(conversionService.convert(guest, GuestParticipantGraphQLDto.class))
+                .thenReturn(new GuestParticipantGraphQLDto(id, displayName, addedBy));
+        return guest;
+    }
+
+    @Test
+    void individualParticipant_guestBacked_resolvesToGuestParticipant() {
+        var principal = TestConstants.principal(2L);
+        setAuthentication(principal);
+        stubGame(2L, SportType.TENNIS, ParticipationType.INDIVIDUAL);
+
+        IndividualParticipant individual = new IndividualParticipant();
+        individual.setId(20L);
+        IndividualParticipantGraphQLDto individualDto = new IndividualParticipantGraphQLDto();
+        individualDto.setId(20L);
+        individualDto.setGuestParticipantId(500L);
+        individualDto.setSportType(SportType.TENNIS);
+
+        when(gameParticipantService.getIndividualParticipantsByGameId(eq(2L), any(Scrollable.class), eq(principal)))
+                .thenReturn(Window.from(List.of(individual), ScrollPosition::offset, false));
+        when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))
+                .thenReturn(individualDto);
+        GuestParticipant guest = stubGuest(500L, "Dave", 2L);
+        when(gameParticipantService.getGuestParticipants(Set.of(500L))).thenReturn(List.of(guest));
+
+        graphQlTester
+                .document("""
+                        query {
+                          game(id: 2) {
+                            participants(first: 10) {
+                              edges {
+                                node {
+                                  ... on IndividualParticipant {
+                                    participant {
+                                      __typename
+                                      ... on GuestParticipant { id displayName }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("game.participants.edges[0].node.participant.__typename")
+                .entity(String.class)
+                .isEqualTo("GuestParticipant")
+                .path("game.participants.edges[0].node.participant.id")
+                .entity(String.class)
+                .isEqualTo("500")
+                .path("game.participants.edges[0].node.participant.displayName")
+                .entity(String.class)
+                .isEqualTo("Dave");
+    }
+
+    @Test
+    void teamInstanceGuests_andGuestAddedBy_resolve() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(1L);
+        stubGame(1L, SportType.BASKETBALL, ParticipationType.TEAM);
+
+        TeamInstance teamInstance = new TeamInstance();
+        teamInstance.setId(10L);
+        TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
+        teamInstanceDto.setId(10L);
+        teamInstanceDto.setSportType(SportType.BASKETBALL);
+        when(gameParticipantService.getTeamInstancesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
+                .thenReturn(Window.from(List.of(teamInstance), ScrollPosition::offset, false));
+        when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
+                .thenReturn(teamInstanceDto);
+        GuestParticipant guest = stubGuest(500L, "Dave", 7L);
+        when(gameParticipantService.getGuestsInTeamInstances(Set.of(10L))).thenReturn(Map.of(10L, List.of(guest)));
+
+        PlaygroundUser adder = new PlaygroundUser();
+        adder.setId(7L);
+        UserGraphQLDto adderDto = new UserGraphQLDto();
+        adderDto.setId(7L);
+        when(playgroundUserService.getUsers(eq(Set.of(7L)), any(Scrollable.class), any()))
+                .thenReturn(Window.from(List.of(adder), ScrollPosition::offset, false));
+        when(conversionService.convert(adder, UserGraphQLDto.class)).thenReturn(adderDto);
+
+        graphQlTester
+                .document("""
+                        query {
+                          game(id: 1) {
+                            participants(first: 10) {
+                              edges {
+                                node {
+                                  ... on TeamInstance {
+                                    guests { id displayName addedBy { id } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("game.participants.edges[0].node.guests[0].id")
+                .entity(String.class)
+                .isEqualTo("500")
+                .path("game.participants.edges[0].node.guests[0].displayName")
+                .entity(String.class)
+                .isEqualTo("Dave")
+                .path("game.participants.edges[0].node.guests[0].addedBy.id")
+                .entity(String.class)
+                .isEqualTo("7");
+    }
+
+    @Test
+    void teamInstanceWithoutGuests_resolvesEmptyList() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubGame(1L, SportType.BASKETBALL, ParticipationType.TEAM);
+
+        TeamInstance teamInstance = new TeamInstance();
+        teamInstance.setId(10L);
+        TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
+        teamInstanceDto.setId(10L);
+        teamInstanceDto.setSportType(SportType.BASKETBALL);
+        when(gameParticipantService.getTeamInstancesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
+                .thenReturn(Window.from(List.of(teamInstance), ScrollPosition::offset, false));
+        when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
+                .thenReturn(teamInstanceDto);
+        when(gameParticipantService.getGuestsInTeamInstances(Set.of(10L))).thenReturn(Map.of());
+
+        graphQlTester
+                .document("""
+                        query {
+                          game(id: 1) {
+                            participants(first: 10) {
+                              edges { node { ... on TeamInstance { guests { id } } } }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("game.participants.edges[0].node.guests")
+                .entityList(Object.class)
+                .hasSize(0);
+    }
+
+    @Test
+    void addGuestToTeamInstance_returnsResponse() {
+        var principal = TestConstants.principal(9L);
+        setAuthentication(principal);
+
+        Game game = new Game();
+        game.setId(1L);
+        game.setSportType(SportType.BASKETBALL);
+        TeamInstance teamInstance = new TeamInstance();
+        teamInstance.setId(10L);
+        teamInstance.setGame(game);
+        TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
+        teamInstanceDto.setId(10L);
+        teamInstanceDto.setSportType(SportType.BASKETBALL);
+
+        when(gameParticipantService.addGuestToTeamInstance(eq(10L), eq("Dave"), eq(principal)))
+                .thenReturn(teamInstance);
+        when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
+                .thenReturn(teamInstanceDto);
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+                .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          addGuestToTeamInstance(input: { teamInstanceId: 10, displayName: "Dave" }) {
+                            ... on AddGuestToTeamInstanceResponse { teamInstance { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("addGuestToTeamInstance.teamInstance.id")
+                .entity(String.class)
+                .isEqualTo("10");
+    }
+
+    @Test
+    void addGuestToTeamInstance_returnsTeamInstanceNotFoundError() {
+        var principal = TestConstants.principal(9L);
+        setAuthentication(principal);
+
+        when(gameParticipantService.addGuestToTeamInstance(eq(99L), eq("Dave"), eq(principal)))
+                .thenThrow(new ResourceNotFoundException("team-instance", "id", 99L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          addGuestToTeamInstance(input: { teamInstanceId: 99, displayName: "Dave" }) {
+                            ... on TeamInstanceNotFoundError { teamInstanceId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("addGuestToTeamInstance.teamInstanceId")
+                .entity(String.class)
+                .isEqualTo("99");
     }
 
     // =========================================================================

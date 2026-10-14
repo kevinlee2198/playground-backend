@@ -23,6 +23,9 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @EntityGraph(attributePaths = "roster")
     Window<TeamInstance> findAllByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
+    @EntityGraph(attributePaths = "guests")
+    List<TeamInstance> findWithGuestsByIdIn(Set<Long> ids);
+
     @EntityGraph(attributePaths = "roster")
     Optional<TeamInstance> findWithRosterById(Long id);
 

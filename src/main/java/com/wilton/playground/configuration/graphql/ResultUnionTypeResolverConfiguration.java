@@ -30,6 +30,7 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("RemoveGameParticipantsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("AddUserToTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("AddUsersToTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddGuestToTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveUserFromTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveUsersFromTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("IndividualParticipantWho", b -> b.typeResolver(resolver));

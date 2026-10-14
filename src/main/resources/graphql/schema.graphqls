@@ -373,6 +373,10 @@ type Mutation {
   """
   addUsersToTeamInstance(input: AddUsersToTeamInstanceInput!): AddUsersToTeamInstanceResult!
   """
+  Add a named guest (no account) to an existing team instance. Game managers only.
+  """
+  addGuestToTeamInstance(input: AddGuestToTeamInstanceInput!): AddGuestToTeamInstanceResult!
+  """
   Remove a user from a team instance.
   """
   removeUserFromTeamInstance(input: RemoveUserFromTeamInstanceInput!): RemoveUserFromTeamInstanceResult!
