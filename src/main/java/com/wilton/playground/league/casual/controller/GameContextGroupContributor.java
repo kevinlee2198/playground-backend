@@ -10,7 +10,7 @@ import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
-import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,7 +74,10 @@ public class GameContextGroupContributor {
         return result;
     }
 
-    /** The occurrence's {@code materializedGame} is the game itself. */
+    /**
+     * The occurrence's {@code materializedGame} is the game itself, and its {@code startInstant} is
+     * the game's start — the materialized truth, not a recomputation from the current rule.
+     */
     @BatchMapping(typeName = "Game", field = "sourceOccurrence")
     public Map<GameGraphQLDto, GameSeriesOccurrenceGraphQLDto> gameSourceOccurrence(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -86,14 +89,14 @@ public class GameContextGroupContributor {
                 result.put(game, null);
                 continue;
             }
-            GameSeriesOccurrence occurrence = gameSeriesService.occurrenceOf(series, game.getSourceOccurrenceDate());
+            LocalDate date = game.getSourceOccurrenceDate();
             result.put(
                     game,
                     new GameSeriesOccurrenceGraphQLDto(
                             conversionService.convert(series, GameSeriesGraphQLDto.class),
-                            occurrence.localOccurrenceDate(),
-                            occurrence.startInstant(),
-                            occurrence.skipped(),
+                            date,
+                            game.getStartDate(),
+                            series.isSkipped(date),
                             game));
         }
         return result;

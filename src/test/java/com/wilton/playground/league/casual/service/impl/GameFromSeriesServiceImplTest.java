@@ -101,9 +101,8 @@ class GameFromSeriesServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new GameFromSeriesServiceImpl(
-                gameSeriesRepository,
+                new SeriesAccess(gameSeriesRepository, permissionContext),
                 groupRepository,
-                permissionContext,
                 new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                 gameService,
                 gameParticipantService,
@@ -121,7 +120,7 @@ class GameFromSeriesServiceImplTest {
         series.setSportType(SportType.TENNIS);
         series.setGameDefaults(new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true));
         series.setStatus(GameSeriesStatus.ACTIVE);
-        when(gameSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.of(series));
+        when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.of(GROUP_ID));
         when(gameSeriesRepository.findByIdForUpdate(SERIES_ID)).thenReturn(Optional.of(series));
 
         Group group = new Group();
@@ -153,7 +152,7 @@ class GameFromSeriesServiceImplTest {
         rsvp.setSeriesId(SERIES_ID);
         rsvp.setLocalOccurrenceDate(TODAY_NY);
         rsvp.setUserId(userId);
-        rsvp.setStatus(RsvpStatus.YES);
+        rsvp.changeStatus(RsvpStatus.YES, CLOCK.instant());
         rsvp.setGuestName(guestName);
         return rsvp;
     }
@@ -188,9 +187,8 @@ class GameFromSeriesServiceImplTest {
             series.setDtstart(Instant.parse("2026-11-02T23:00:00Z"));
             Clock december = Clock.fixed(Instant.parse("2026-12-07T15:00:00Z"), ZoneOffset.UTC);
             service = new GameFromSeriesServiceImpl(
-                    gameSeriesRepository,
+                    new SeriesAccess(gameSeriesRepository, permissionContext),
                     groupRepository,
-                    permissionContext,
                     new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                     gameService,
                     gameParticipantService,
@@ -263,13 +261,15 @@ class GameFromSeriesServiceImplTest {
         }
 
         @Test
-        void authorizesOnUnlockedRead_thenLocksTheSeriesRow() {
+        void authorizesOnAScalarRead_thenLocksTheSeriesRow() {
             service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
 
             InOrder order = inOrder(gameSeriesRepository, permissionContext);
-            order.verify(gameSeriesRepository).findById(SERIES_ID);
+            order.verify(gameSeriesRepository).findGroupIdById(SERIES_ID);
             order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.MATERIALIZE));
             order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+            // No managed entity before the lock: a load-then-lock would version-check (spec §3.5).
+            verify(gameSeriesRepository, never()).findById(any());
         }
     }
 
@@ -278,7 +278,7 @@ class GameFromSeriesServiceImplTest {
 
         @Test
         void missingSeries_throwsNotFound() {
-            when(gameSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.empty());
+            when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal()))
                     .isInstanceOf(GameSeriesNotFoundException.class);

@@ -15,19 +15,16 @@ import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
-import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.repository.OccurrenceRsvpRepository;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
 import com.wilton.playground.league.casual.service.GameFromSeriesService;
 import com.wilton.playground.league.casual.service.dto.MaterializationResult;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
-import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
 import com.wilton.playground.league.exception.OccurrenceOutsideMaterializationWindowException;
 import com.wilton.playground.league.exception.OccurrenceSkippedException;
-import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -50,9 +47,8 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
      */
     static final int MATERIALIZATION_WINDOW_DAYS = 7;
 
-    private final GameSeriesRepository gameSeriesRepository;
+    private final SeriesAccess seriesAccess;
     private final GroupRepository groupRepository;
-    private final LeaguePermissionContext permissionContext;
     private final SeriesOccurrenceCalculator occurrenceCalculator;
     private final GameService gameService;
     private final GameParticipantService gameParticipantService;
@@ -62,18 +58,16 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
 
     @Autowired
     public GameFromSeriesServiceImpl(
-            GameSeriesRepository gameSeriesRepository,
+            SeriesAccess seriesAccess,
             GroupRepository groupRepository,
-            LeaguePermissionContext permissionContext,
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameService gameService,
             GameParticipantService gameParticipantService,
             GameRepository gameRepository,
             OccurrenceRsvpRepository occurrenceRsvpRepository) {
         this(
-                gameSeriesRepository,
+                seriesAccess,
                 groupRepository,
-                permissionContext,
                 occurrenceCalculator,
                 gameService,
                 gameParticipantService,
@@ -83,18 +77,16 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
     }
 
     GameFromSeriesServiceImpl(
-            GameSeriesRepository gameSeriesRepository,
+            SeriesAccess seriesAccess,
             GroupRepository groupRepository,
-            LeaguePermissionContext permissionContext,
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameService gameService,
             GameParticipantService gameParticipantService,
             GameRepository gameRepository,
             OccurrenceRsvpRepository occurrenceRsvpRepository,
             Clock clock) {
-        this.gameSeriesRepository = gameSeriesRepository;
+        this.seriesAccess = seriesAccess;
         this.groupRepository = groupRepository;
-        this.permissionContext = permissionContext;
         this.occurrenceCalculator = occurrenceCalculator;
         this.gameService = gameService;
         this.gameParticipantService = gameParticipantService;
@@ -107,24 +99,12 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
     @Transactional
     public MaterializationResult createGameFromSeriesOccurrence(
             Long seriesId, LocalDate occurrenceDate, PlaygroundPrincipal principal) {
-        // Authorize on an unlocked read before any state is revealed or a lock is held across the
-        // Cerbos round-trip (§3.1). Every group member may materialize, so a denial means a
-        // non-member — answered as not-found to avoid series-id enumeration.
-        GameSeries unlocked =
-                gameSeriesRepository.findById(seriesId).orElseThrow(() -> new GameSeriesNotFoundException(seriesId));
-        if (!permissionContext.isAllowed(
-                principal,
-                GameSeriesServiceImpl.resource(unlocked.getGroupId(), seriesId),
-                PlaygroundResourceAction.MATERIALIZE)) {
-            throw new GameSeriesNotFoundException(seriesId);
-        }
-
-        // Concurrent materializers serialize on the series row; the loser finds the winner's game
-        // below. No constraint-violation catch: every writer of game.source_series_id takes this
-        // lock, so game_series_occurrence_uidx is a backstop only (§3.4).
-        GameSeries series = gameSeriesRepository
-                .findByIdForUpdate(seriesId)
-                .orElseThrow(() -> new GameSeriesNotFoundException(seriesId));
+        // Authorize before any state is revealed or a lock is held across the Cerbos round-trip
+        // (§3.1). Every group member may materialize, so a denial means a non-member — answered as
+        // not-found. Concurrent materializers then serialize on the series row; the loser finds the
+        // winner's game below. No constraint-violation catch: every writer of game.source_series_id
+        // takes this lock, so game_series_occurrence_uidx is a backstop only (§3.4).
+        GameSeries series = seriesAccess.lockAsMember(seriesId, PlaygroundResourceAction.MATERIALIZE, principal);
         if (series.getStatus() != GameSeriesStatus.ACTIVE) {
             throw new GameSeriesEndedException(seriesId);
         }

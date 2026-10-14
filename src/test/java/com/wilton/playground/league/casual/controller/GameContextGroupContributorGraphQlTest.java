@@ -2,8 +2,6 @@ package com.wilton.playground.league.casual.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
@@ -30,7 +28,6 @@ import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
-import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -98,7 +95,8 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
         gameDto.setId(GAME_ID);
         gameDto.setSportType(SportType.BASKETBALL);
         gameDto.setGameStatus(GameStatus.SCHEDULED);
-        gameDto.setStartDate(Instant.parse("2026-05-05T23:00:00Z"));
+        // One hour earlier than the series rule computes (23:00Z): the game is the materialized truth.
+        gameDto.setStartDate(Instant.parse("2026-05-05T22:00:00Z"));
         gameDto.setVisibility(GameVisibility.PRIVATE);
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
         gameDto.setGroupId(GROUP_ID);
@@ -130,10 +128,6 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
         group.setId(GROUP_ID);
         when(groupService.findReadableByIds(eq(Set.of(GROUP_ID)), any())).thenReturn(Map.of(GROUP_ID, group));
         when(gameSeriesService.findReadableByIds(eq(Set.of(SERIES_ID)), any())).thenReturn(Map.of(SERIES_ID, series));
-        when(gameSeriesService.occurrenceOf(series, OCCURRENCE))
-                .thenReturn(new GameSeriesOccurrence(
-                        series, OCCURRENCE, Instant.parse("2026-05-05T23:00:00Z"), false, null));
-
         graphQlTester
                 .document(QUERY)
                 .execute()
@@ -146,6 +140,9 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
                 .path("game.sourceOccurrence.localOccurrenceDate")
                 .entity(String.class)
                 .isEqualTo("2026-05-05")
+                .path("game.sourceOccurrence.startInstant")
+                .entity(String.class)
+                .isEqualTo("2026-05-05T22:00:00Z")
                 .path("game.sourceOccurrence.materializedGame.id")
                 .entity(String.class)
                 .isEqualTo("900")
@@ -168,6 +165,5 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
                 .valueIsNull()
                 .path("game.sourceOccurrence")
                 .valueIsNull();
-        verify(gameSeriesService, never()).occurrenceOf(any(), any());
     }
 }

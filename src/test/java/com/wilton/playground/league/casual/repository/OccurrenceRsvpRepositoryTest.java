@@ -24,6 +24,8 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
     private static final Long USER_B_ID = 22L;
     private static final Long USER_C_ID = 23L;
     private static final LocalDate OCCURRENCE_DATE = LocalDate.of(2026, 5, 4);
+    private static final LocalDate OTHER_DATE = LocalDate.of(2026, 5, 11);
+    private static final Instant NOW = Instant.parse("2026-05-01T00:00:00Z");
 
     @Autowired
     private OccurrenceRsvpRepository occurrenceRsvpRepository;
@@ -32,6 +34,7 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
     private EntityManager entityManager;
 
     private Long seriesId;
+    private Long otherSeriesId;
     private Long existingGameId;
     private Long otherGameId;
 
@@ -44,6 +47,7 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
         Long chatRoomId = insertChatRoom("rsvp-test-room");
         Long groupId = insertCasualGroup(chatRoomId, CREATOR_ID, "rsvp-test-group");
         seriesId = insertGameSeries(groupId);
+        otherSeriesId = insertGameSeries(groupId);
         existingGameId = insertGame();
         otherGameId = insertGame();
         entityManager.flush();
@@ -66,6 +70,49 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class WaitlistedAtInvariant {
+
+        @Test
+        void changeStatus_roundTripsWaitlistedAt_setOnEntryClearedOnExit() {
+            OccurrenceRsvp rsvp =
+                    occurrenceRsvpRepository.save(buildRsvp(USER_A_ID, RsvpStatus.YES, RsvpSource.EXPLICIT));
+            entityManager.flush();
+
+            rsvp.changeStatus(RsvpStatus.WAITLIST, NOW);
+            entityManager.flush();
+            entityManager.clear();
+            assertThat(occurrenceRsvpRepository
+                            .findById(rsvp.getId())
+                            .orElseThrow()
+                            .getWaitlistedAt())
+                    .isEqualTo(NOW);
+
+            OccurrenceRsvp reloaded =
+                    occurrenceRsvpRepository.findById(rsvp.getId()).orElseThrow();
+            reloaded.changeStatus(RsvpStatus.YES, NOW.plusSeconds(60));
+            entityManager.flush();
+            entityManager.clear();
+            assertThat(occurrenceRsvpRepository
+                            .findById(rsvp.getId())
+                            .orElseThrow()
+                            .getWaitlistedAt())
+                    .isNull();
+        }
+
+        @Test
+        void waitlistWithoutWaitlistedAt_isRejectedByTheCheck() {
+            assertThatThrownBy(() -> insertRsvp(USER_A_ID, OCCURRENCE_DATE, "WAITLIST", "EXPLICIT", null, null, null))
+                    .isInstanceOf(PersistenceException.class);
+        }
+
+        @Test
+        void nonWaitlistWithWaitlistedAt_isRejectedByTheCheck() {
+            assertThatThrownBy(() -> insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, NOW))
+                    .isInstanceOf(PersistenceException.class);
+        }
+    }
+
+    @Nested
     class FindBySeriesIdAndLocalOccurrenceDateForUpdate {
 
         @Test
@@ -73,7 +120,7 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
             OccurrenceRsvp live =
                     occurrenceRsvpRepository.save(buildRsvp(USER_A_ID, RsvpStatus.YES, RsvpSource.EXPLICIT));
             OccurrenceRsvp tombstoned = buildRsvp(USER_B_ID, RsvpStatus.YES, RsvpSource.EXPLICIT);
-            tombstoned.setTombstonedAt(Instant.parse("2026-05-01T00:00:00Z"));
+            tombstoned.setTombstonedAt(NOW);
             occurrenceRsvpRepository.save(tombstoned);
 
             entityManager.flush();
@@ -91,18 +138,9 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void returnsOnlyNonTombstonedRowsOfMatchingStatus() {
-            entityManager
-                    .createNativeQuery(
-                            "INSERT INTO occurrence_rsvp (series_id, local_occurrence_date, user_id, status, source, tombstoned_at, created_at, updated_at) "
-                                    + "VALUES (:seriesId, :date, :userA, 'WAITLIST', 'EXPLICIT', NULL, NOW(), NOW()),"
-                                    + "       (:seriesId, :date, :userB, 'WAITLIST', 'EXPLICIT', NULL, NOW(), NOW()),"
-                                    + "       (:seriesId, :date, :userC, 'WAITLIST', 'EXPLICIT', NOW(), NOW(), NOW())")
-                    .setParameter("seriesId", seriesId)
-                    .setParameter("date", OCCURRENCE_DATE)
-                    .setParameter("userA", USER_A_ID)
-                    .setParameter("userB", USER_B_ID)
-                    .setParameter("userC", USER_C_ID)
-                    .executeUpdate();
+            insertRsvp(USER_A_ID, OCCURRENCE_DATE, "WAITLIST", "EXPLICIT", null, null, NOW);
+            insertRsvp(USER_B_ID, OCCURRENCE_DATE, "WAITLIST", "EXPLICIT", null, null, NOW);
+            insertRsvp(USER_C_ID, OCCURRENCE_DATE, "WAITLIST", "EXPLICIT", null, NOW, NOW);
             entityManager.clear();
 
             List<OccurrenceRsvp> waitlist =
@@ -114,27 +152,144 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class UpdateStandingDerivedFuture {
+    class BatchOccurrenceFinders {
 
         @Test
-        void updatesOnlyFutureUnresolvedStandingDerivedRows() {
-            Long past = insertRsvp(USER_A_ID, LocalDate.of(2026, 4, 1), "YES", "STANDING_DERIVED", null, null);
-            Long futureStanding =
-                    insertRsvp(USER_A_ID, LocalDate.of(2026, 6, 1), "YES", "STANDING_DERIVED", null, null);
-            Long futureResolved =
-                    insertRsvp(USER_A_ID, LocalDate.of(2026, 6, 15), "YES", "STANDING_DERIVED", existingGameId, null);
-            Long futureExplicit = insertRsvp(USER_B_ID, LocalDate.of(2026, 6, 1), "YES", "EXPLICIT", null, null);
-            entityManager.flush();
+        void liveRowsForPairs_excludeTombstoned_andIncludeTheCrossProduct() {
+            Long live = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            Long tombstoned = insertRsvp(USER_B_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, NOW, null);
+            Long otherDate = insertRsvp(USER_A_ID, OTHER_DATE, "NO", "EXPLICIT", null, null, null);
             entityManager.clear();
 
-            int updated = occurrenceRsvpRepository.updateStandingDerivedFuture(
-                    seriesId, USER_A_ID, RsvpStatus.NO, LocalDate.of(2026, 5, 1));
+            List<OccurrenceRsvp> rows =
+                    occurrenceRsvpRepository.findBySeriesIdInAndLocalOccurrenceDateInAndTombstonedAtIsNull(
+                            List.of(seriesId, otherSeriesId), List.of(OCCURRENCE_DATE, OTHER_DATE));
+
+            assertThat(rows).extracting(OccurrenceRsvp::getId).containsExactlyInAnyOrder(live, otherDate);
+            assertThat(rows).extracting(OccurrenceRsvp::getId).doesNotContain(tombstoned);
+        }
+
+        @Test
+        void oneUsersLiveRowsForPairs() {
+            Long mine = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            insertRsvp(USER_B_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", null, NOW, null);
+            entityManager.clear();
+
+            List<OccurrenceRsvp> rows =
+                    occurrenceRsvpRepository.findBySeriesIdInAndLocalOccurrenceDateInAndUserIdAndTombstonedAtIsNull(
+                            List.of(seriesId), List.of(OCCURRENCE_DATE, OTHER_DATE), USER_A_ID);
+
+            assertThat(rows).extracting(OccurrenceRsvp::getId).containsExactly(mine);
+        }
+
+        @Test
+        void windowPreload_includesTombstonedRows() {
+            Long live = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            Long tombstoned = insertRsvp(USER_B_ID, OTHER_DATE, "YES", "EXPLICIT", null, NOW, null);
+            insertRsvp(USER_C_ID, LocalDate.of(2026, 6, 1), "YES", "EXPLICIT", null, null, null);
+            entityManager.clear();
+
+            List<OccurrenceRsvp> rows = occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateIn(
+                    seriesId, List.of(OCCURRENCE_DATE, OTHER_DATE));
+
+            assertThat(rows).extracting(OccurrenceRsvp::getId).containsExactlyInAnyOrder(live, tombstoned);
+        }
+    }
+
+    @Nested
+    class StandingAndDepartureFinders {
+
+        @Test
+        void unresolvedLiveDerivedRows_forOneUser() {
+            Long derived = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "STANDING_DERIVED", null, null, null);
+            insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", null, null, null);
+            insertRsvp(USER_A_ID, LocalDate.of(2026, 5, 18), "YES", "STANDING_DERIVED", existingGameId, null, null);
+            insertRsvp(USER_A_ID, LocalDate.of(2026, 5, 25), "YES", "STANDING_DERIVED", null, NOW, null);
+            insertRsvp(USER_B_ID, OCCURRENCE_DATE, "YES", "STANDING_DERIVED", null, null, null);
+            entityManager.clear();
+
+            List<OccurrenceRsvp> rows =
+                    occurrenceRsvpRepository
+                            .findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNullAndTombstonedAtIsNull(
+                                    seriesId, USER_A_ID, RsvpSource.STANDING_DERIVED);
+
+            assertThat(rows).extracting(OccurrenceRsvp::getId).containsExactly(derived);
+        }
+
+        @Test
+        void departure_unresolvedRowsIncludeTombstoned_resolvedRowsSeparately() {
+            Long live = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            Long tombstoned = insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", null, NOW, null);
+            Long resolved =
+                    insertRsvp(USER_A_ID, LocalDate.of(2026, 4, 27), "YES", "EXPLICIT", existingGameId, null, null);
+            insertRsvp(USER_B_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            entityManager.clear();
+
+            assertThat(occurrenceRsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNull(
+                            List.of(seriesId, otherSeriesId), USER_A_ID))
+                    .extracting(OccurrenceRsvp::getId)
+                    .containsExactlyInAnyOrder(live, tombstoned);
+            assertThat(occurrenceRsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(
+                            List.of(seriesId, otherSeriesId), USER_A_ID))
+                    .extracting(OccurrenceRsvp::getId)
+                    .containsExactly(resolved);
+        }
+
+        @Test
+        void futureUnresolvedLiveRowsOfStatus_forCapRaise() {
+            Long future = insertRsvp(USER_A_ID, OTHER_DATE, "WAITLIST", "EXPLICIT", null, null, NOW);
+            insertRsvp(USER_B_ID, LocalDate.of(2026, 4, 27), "WAITLIST", "EXPLICIT", null, null, NOW);
+            insertRsvp(USER_C_ID, OTHER_DATE, "WAITLIST", "EXPLICIT", existingGameId, null, NOW);
+            insertRsvp(USER_A_ID, LocalDate.of(2026, 5, 18), "WAITLIST", "EXPLICIT", null, NOW, NOW);
+            insertRsvp(USER_B_ID, OTHER_DATE, "YES", "EXPLICIT", null, null, null);
+            entityManager.clear();
+
+            List<OccurrenceRsvp> rows = occurrenceRsvpRepository
+                    .findBySeriesIdAndStatusAndResolvedToGameIdIsNullAndTombstonedAtIsNullAndLocalOccurrenceDateGreaterThanEqual(
+                            seriesId, RsvpStatus.WAITLIST, OCCURRENCE_DATE);
+
+            assertThat(rows).extracting(OccurrenceRsvp::getId).containsExactly(future);
+        }
+    }
+
+    @Nested
+    class TombstoneAndUntombstone {
+
+        @Test
+        void tombstone_touchesOnlyLiveRowsOfTheOccurrence_andBumpsUpdatedAt() {
+            Long live = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            Long alreadyTombstoned = insertRsvp(USER_B_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, NOW, null);
+            Long otherDate = insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", null, null, null);
+            entityManager.clear();
+            Instant later = NOW.plusSeconds(3600);
+
+            int updated = occurrenceRsvpRepository.tombstone(seriesId, OCCURRENCE_DATE, later);
 
             assertThat(updated).isEqualTo(1);
-            assertThat(statusOf(futureStanding)).isEqualTo("NO");
-            assertThat(statusOf(past)).isEqualTo("YES");
-            assertThat(statusOf(futureResolved)).isEqualTo("YES");
-            assertThat(statusOf(futureExplicit)).isEqualTo("YES");
+            assertThat(tombstonedAtOf(live)).isEqualTo(later);
+            assertThat(updatedAtOf(live)).isEqualTo(later);
+            assertThat(tombstonedAtOf(alreadyTombstoned)).isEqualTo(NOW);
+            assertThat(tombstonedAtOf(otherDate)).isNull();
+        }
+
+        @Test
+        void untombstone_restoresOnlyTombstonedRowsOfTheOccurrence_keepingStatusAndQueuePosition() {
+            Long tombstonedYes = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, NOW, null);
+            Long tombstonedWaitlist = insertRsvp(USER_B_ID, OCCURRENCE_DATE, "WAITLIST", "EXPLICIT", null, NOW, NOW);
+            Long liveOtherDate = insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", null, NOW, null);
+            entityManager.clear();
+
+            int updated = occurrenceRsvpRepository.untombstone(seriesId, OCCURRENCE_DATE, NOW.plusSeconds(1));
+
+            assertThat(updated).isEqualTo(2);
+            assertThat(tombstonedAtOf(tombstonedYes)).isNull();
+            assertThat(tombstonedAtOf(tombstonedWaitlist)).isNull();
+            OccurrenceRsvp waitlisted =
+                    occurrenceRsvpRepository.findById(tombstonedWaitlist).orElseThrow();
+            assertThat(waitlisted.getStatus()).isEqualTo(RsvpStatus.WAITLIST);
+            assertThat(waitlisted.getWaitlistedAt()).isEqualTo(NOW);
+            assertThat(tombstonedAtOf(liveOtherDate)).isEqualTo(NOW);
         }
     }
 
@@ -143,8 +298,9 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void doesNotOverwriteAlreadyResolvedRows() {
-            Long unresolved = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null);
-            Long alreadyResolved = insertRsvp(USER_B_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", existingGameId, null);
+            Long unresolved = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            Long alreadyResolved =
+                    insertRsvp(USER_B_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", existingGameId, null, null);
             entityManager.flush();
             entityManager.clear();
 
@@ -156,22 +312,53 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
+    @Nested
+    class PromotedGuestParticipant {
+
+        @Test
+        void deletingTheParticipant_nullsTheReference() {
+            Long participantId = insertIndividualParticipant(existingGameId, USER_B_ID);
+            OccurrenceRsvp rsvp = buildRsvp(USER_A_ID, RsvpStatus.YES, RsvpSource.EXPLICIT);
+            rsvp.setPromotedGuestParticipantId(participantId);
+            rsvp = occurrenceRsvpRepository.save(rsvp);
+            entityManager.flush();
+            entityManager.clear();
+
+            entityManager
+                    .createNativeQuery("DELETE FROM individual_participant WHERE id = :id")
+                    .setParameter("id", participantId)
+                    .executeUpdate();
+
+            assertThat(occurrenceRsvpRepository
+                            .findById(rsvp.getId())
+                            .orElseThrow()
+                            .getPromotedGuestParticipantId())
+                    .isNull();
+        }
+    }
+
     private OccurrenceRsvp buildRsvp(Long userId, RsvpStatus status, RsvpSource source) {
         OccurrenceRsvp rsvp = new OccurrenceRsvp();
         rsvp.setSeriesId(seriesId);
         rsvp.setLocalOccurrenceDate(OCCURRENCE_DATE);
         rsvp.setUserId(userId);
-        rsvp.setStatus(status);
+        rsvp.changeStatus(status, NOW);
         rsvp.setSource(source);
         return rsvp;
     }
 
     private Long insertRsvp(
-            Long userId, LocalDate date, String status, String source, Long resolvedGameId, Instant tombstonedAt) {
+            Long userId,
+            LocalDate date,
+            String status,
+            String source,
+            Long resolvedGameId,
+            Instant tombstonedAt,
+            Instant waitlistedAt) {
         return ((Number) entityManager
                         .createNativeQuery(
-                                "INSERT INTO occurrence_rsvp (series_id, local_occurrence_date, user_id, status, source, resolved_to_game_id, tombstoned_at) "
-                                        + "VALUES (:seriesId, :date, :userId, :status, :source, :resolvedGameId, :tombstonedAt) RETURNING id")
+                                "INSERT INTO occurrence_rsvp (series_id, local_occurrence_date, user_id, status, source, resolved_to_game_id, tombstoned_at, waitlisted_at, created_at, updated_at) "
+                                        + "VALUES (:seriesId, :date, :userId, :status, :source, :resolvedGameId, :tombstonedAt, :waitlistedAt, :now, :now) RETURNING id")
                         .setParameter("seriesId", seriesId)
                         .setParameter("date", date)
                         .setParameter("userId", userId)
@@ -179,23 +366,22 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
                         .setParameter("source", source)
                         .setParameter("resolvedGameId", resolvedGameId)
                         .setParameter("tombstonedAt", tombstonedAt)
+                        .setParameter("waitlistedAt", waitlistedAt)
+                        .setParameter("now", NOW)
                         .getSingleResult())
                 .longValue();
     }
 
-    private String statusOf(Long rsvpId) {
-        return (String) entityManager
-                .createNativeQuery("SELECT status FROM occurrence_rsvp WHERE id = :id")
-                .setParameter("id", rsvpId)
-                .getSingleResult();
+    private Instant tombstonedAtOf(Long rsvpId) {
+        return occurrenceRsvpRepository.findById(rsvpId).orElseThrow().getTombstonedAt();
+    }
+
+    private Instant updatedAtOf(Long rsvpId) {
+        return occurrenceRsvpRepository.findById(rsvpId).orElseThrow().getUpdatedAt();
     }
 
     private Long resolvedGameIdOf(Long rsvpId) {
-        Number result = (Number) entityManager
-                .createNativeQuery("SELECT resolved_to_game_id FROM occurrence_rsvp WHERE id = :id")
-                .setParameter("id", rsvpId)
-                .getSingleResult();
-        return result == null ? null : result.longValue();
+        return occurrenceRsvpRepository.findById(rsvpId).orElseThrow().getResolvedToGameId();
     }
 
     private void insertUser(Long id, String username) {
@@ -245,6 +431,16 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
         return ((Number) entityManager
                         .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date) "
                                 + "VALUES ('BASKETBALL', 'SCHEDULED', NOW()) RETURNING id")
+                        .getSingleResult())
+                .longValue();
+    }
+
+    private Long insertIndividualParticipant(Long gameId, Long userId) {
+        return ((Number) entityManager
+                        .createNativeQuery("INSERT INTO individual_participant (game_id, user_id) "
+                                + "VALUES (:gameId, :userId) RETURNING id")
+                        .setParameter("gameId", gameId)
+                        .setParameter("userId", userId)
                         .getSingleResult())
                 .longValue();
     }

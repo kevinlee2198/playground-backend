@@ -78,6 +78,11 @@ public sealed interface GameDefaults {
      * so the services own it.
      */
     static void requireMatching(SportType sport, GameDefaults defaults) {
+        if (!SUPPORTED_SPORTS.contains(sport)) {
+            // Checked first: with a non-null schema input the null branch below is unreachable,
+            // and a SOFTBALL/SWIM request would otherwise read as a sport mismatch.
+            throw GameDefaultsRequiredException.unsupportedSport(sport, SUPPORTED_SPORTS);
+        }
         if (defaults == null) {
             throw new GameDefaultsRequiredException(sport, SUPPORTED_SPORTS);
         }

@@ -55,6 +55,7 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     private final GameSeriesRepository gameSeriesRepository;
     private final GroupRepository groupRepository;
     private final LeaguePermissionContext permissionContext;
+    private final SeriesAccess seriesAccess;
     private final RruleValidator rruleValidator;
     private final SeriesOccurrenceCalculator occurrenceCalculator;
     private final GameRepository gameRepository;
@@ -64,12 +65,14 @@ public class GameSeriesServiceImpl implements GameSeriesService {
             GameSeriesRepository gameSeriesRepository,
             GroupRepository groupRepository,
             LeaguePermissionContext permissionContext,
+            SeriesAccess seriesAccess,
             RruleValidator rruleValidator,
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameRepository gameRepository) {
         this.gameSeriesRepository = gameSeriesRepository;
         this.groupRepository = groupRepository;
         this.permissionContext = permissionContext;
+        this.seriesAccess = seriesAccess;
         this.rruleValidator = rruleValidator;
         this.occurrenceCalculator = occurrenceCalculator;
         this.gameRepository = gameRepository;
@@ -137,15 +140,11 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         return readable;
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public GameSeriesOccurrence occurrenceOf(GameSeries series, LocalDate date) {
-        return toOccurrence(series, requireGroup(series.getGroupId()).getTimezone(), date, null);
-    }
-
+    /** A materialized occurrence reports the game's own start, not a recomputation from the current rule. */
     private GameSeriesOccurrence toOccurrence(GameSeries series, String timezone, LocalDate date, Game game) {
-        return new GameSeriesOccurrence(
-                series, date, occurrenceCalculator.startInstant(series, timezone, date), series.isSkipped(date), game);
+        Instant startInstant =
+                game != null ? game.getStartDate() : occurrenceCalculator.startInstant(series, timezone, date);
+        return new GameSeriesOccurrence(series, date, startInstant, series.isSkipped(date), game);
     }
 
     @Override
@@ -187,8 +186,7 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     @Override
     @Transactional
     public GameSeries updateGameSeries(UpdateGameSeriesRequest request, PlaygroundPrincipal principal) {
-        GameSeries series = requireSeries(request.seriesId());
-        authorizeOnSeries(principal, series, PlaygroundResourceAction.UPDATE);
+        GameSeries series = seriesAccess.lockAsAdmin(request.seriesId(), PlaygroundResourceAction.UPDATE, principal);
         requireActive(requireGroup(series.getGroupId()));
         if (series.getStatus() == GameSeriesStatus.ENDED) {
             throw new GameSeriesEndedException(series.getId());
@@ -274,16 +272,13 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     }
 
     /**
-     * Authorizes on an unlocked read, then takes the series row lock (spec §3.1) — the lock is the
-     * first one this transaction acquires, so PR 10's RSVP tombstone hooks inherit the uniform
-     * series-row → rsvp-row lock order (§2.5) and can't deadlock against materialization.
+     * Authorizes, then takes the series row lock (spec §3.1) — the lock is the first one this
+     * transaction acquires, so the RSVP tombstone hooks inherit the uniform series-row → rsvp-row
+     * lock order and can't deadlock against materialization.
      */
     private GameSeries lockForSkipDateChange(
             Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        authorizeOnSeries(principal, requireSeries(seriesId), action);
-        GameSeries series = gameSeriesRepository
-                .findByIdForUpdate(seriesId)
-                .orElseThrow(() -> new GameSeriesNotFoundException(seriesId));
+        GameSeries series = seriesAccess.lockAsAdmin(seriesId, action, principal);
         requireActive(requireGroup(series.getGroupId()));
         return series;
     }

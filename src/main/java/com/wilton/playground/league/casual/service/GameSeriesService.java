@@ -53,10 +53,4 @@ public interface GameSeriesService {
      * group the principal may read, keyed by id. One Cerbos check per distinct group.
      */
     Map<Long, GameSeries> findReadableByIds(Collection<Long> seriesIds, PlaygroundPrincipal principal);
-
-    /**
-     * The occurrence view of {@code date}, computed in the series' group timezone. Its
-     * {@code materializedGame} is null — callers resolving from a game already hold it.
-     */
-    GameSeriesOccurrence occurrenceOf(GameSeries series, LocalDate date);
 }

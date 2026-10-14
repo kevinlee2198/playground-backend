@@ -28,6 +28,15 @@ class GameDefaultsTest {
         }
 
         @Test
+        void unsupportedSport_throwsRequired_notMismatch_evenWithDefaults() {
+            assertThatThrownBy(() -> GameDefaults.requireMatching(SportType.SOFTBALL, new GameDefaults.Baseball(7)))
+                    .isInstanceOf(GameDefaultsRequiredException.class)
+                    .hasMessageContaining("no game defaults support")
+                    .satisfies(e -> assertThat(((GameDefaultsRequiredException) e).getSupportedSports())
+                            .isEqualTo(GameDefaults.SUPPORTED_SPORTS));
+        }
+
+        @Test
         void wrongSport_throwsMismatch() {
             assertThatThrownBy(() -> GameDefaults.requireMatching(
                             SportType.BASKETBALL, new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true)))
