@@ -11,6 +11,7 @@
             "notification :: dto",
             "core :: controller.dto",
             "core :: controller.dto.error",
+            "core :: factory",
             "core :: domain",
             "core :: domain.sport",
             "core :: dto",

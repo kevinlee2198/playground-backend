@@ -729,6 +729,23 @@ type AddUsersToTeamInstanceResponse {
 }
 
 # ============================================================================
+# Add Guest to Team Instance
+# ============================================================================
+
+"""
+Add a named guest (someone without an account) to an existing team instance.
+Guests do not count toward the team-size cap.
+"""
+input AddGuestToTeamInstanceInput {
+  teamInstanceId: ID!
+  displayName: String!
+}
+
+type AddGuestToTeamInstanceResponse {
+  teamInstance: TeamInstance!
+}
+
+# ============================================================================
 # Remove User from Team Instance (Singular)
 # ============================================================================
 
@@ -1130,6 +1147,7 @@ union RemoveGameParticipantResult = RemoveGameParticipantResponse | GameNotFound
 union RemoveGameParticipantsResult = RemoveGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError
 union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
 union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
+union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | TeamInstanceNotFoundError
 union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
 union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
 

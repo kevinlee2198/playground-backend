@@ -1,0 +1,301 @@
+# ============================================================================
+# GameSeries — a Group's recurring game schedule (weekly RRULE subset). Each
+# occurrence can be materialized into a real `Game` by any group member.
+# Member-only: series are reachable only through `Group.gameSeries`,
+# `Game.sourceSeries` and occurrence fields, never through a top-level query.
+# ============================================================================
+
+"""
+Lifecycle of a GameSeries. `ENDED` is terminal: no further updates or
+materializations. Archiving a Group ends all of its series.
+"""
+enum GameSeriesStatus {
+  ACTIVE
+  ENDED
+}
+
+"""
+A recurring casual game. Only sports with `gameDefaults` support can back a
+series — SOFTBALL and SWIM series are impossible (see
+`GameDefaultsRequiredError.supportedSports`).
+"""
+type GameSeries implements Node {
+  id: ID!
+  name: String
+  """
+  Weekly RRULE subset: `FREQ=WEEKLY` only, `INTERVAL` 1 or 2, optional
+  `BYDAY`, and at most one of `UNTIL` (UTC form, within 5 years) / `COUNT`
+  (≤ 260). `INTERVAL=2` week parity anchors on `dtstart`.
+  """
+  rrule: String!
+  """
+  First occurrence. Its wall-clock time in the group's timezone is kept for
+  every occurrence, across DST transitions.
+  """
+  dtstart: DateTime!
+  durationMinutes: Int!
+  locationName: String
+  locationCoordinates: Coordinates
+  sportType: SportType!
+  """Sport-format defaults snapshotted onto every materialized Game."""
+  gameDefaults: GameMetadata!
+  """Occurrence dates (group timezone) that will not be played."""
+  skipDates: [Date!]!
+  maxParticipants: Int
+  status: GameSeriesStatus!
+  """
+  Non-null because series are only ever resolved for members of their group
+  (`Game.sourceSeries` / `Game.group` return null for non-members).
+  """
+  group: Group!
+  """
+  Occurrences within `[from, to]` (group-timezone dates, inclusive), truncated
+  to the first 100 occurrences in ascending date order. `from` must not be
+  after `to`.
+  """
+  upcomingOccurrences(from: Date!, to: Date!): [GameSeriesOccurrence!]!
+}
+
+"""
+One computed occurrence of a series. Virtual — no ID; identified by
+`series` + `localOccurrenceDate`.
+"""
+type GameSeriesOccurrence {
+  series: GameSeries!
+  """The occurrence's date in the group's timezone."""
+  localOccurrenceDate: Date!
+  startInstant: DateTime!
+  isSkipped: Boolean!
+  """The Game materialized for this occurrence, or null if not yet materialized."""
+  materializedGame: Game
+}
+
+type GameSeriesEdge implements Edge {
+  cursor: String!
+  node: GameSeries!
+}
+
+type GameSeriesConnection implements Connection {
+  edges: [GameSeriesEdge!]!
+  pageInfo: PageInfo!
+}
+
+extend type Group {
+  """Game series in this group, newest first. Optional `status` filter."""
+  gameSeries(
+    status: GameSeriesStatus
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): GameSeriesConnection!
+  """Games materialized in this group. Optional `status` filter."""
+  games(
+    status: GameStatus
+    first: Int
+    after: String
+    last: Int
+    before: String
+    sort: GameSort = SCHEDULED_AT_ASC
+  ): GameConnection!
+}
+
+# ============================================================================
+# Input types
+# ============================================================================
+
+input CreateGameSeriesInput {
+  groupId: ID!
+  name: String
+  rrule: String!
+  dtstart: DateTime!
+  durationMinutes: Int!
+  locationName: String
+  locationCoordinates: CoordinatesInput
+  sportType: SportType!
+  """Required; the chosen branch must match `sportType` and specify a format."""
+  gameDefaults: GameMetadataInput!
+  maxParticipants: Int
+}
+
+"""Partial update — omitted fields are unchanged. `sportType` is immutable."""
+input UpdateGameSeriesInput {
+  seriesId: ID!
+  expectedVersion: Long
+  name: String
+  rrule: String
+  dtstart: DateTime
+  durationMinutes: Int
+  locationName: String
+  locationCoordinates: CoordinatesInput
+  gameDefaults: GameMetadataInput
+  maxParticipants: Int
+}
+
+input GameSeriesSkipDateInput {
+  seriesId: ID!
+  """Occurrence date in the group's timezone."""
+  date: Date!
+}
+
+input CreateGameFromSeriesOccurrenceInput {
+  seriesId: ID!
+  """Occurrence date in the group's timezone."""
+  occurrenceDate: Date!
+}
+
+# ============================================================================
+# Response types
+# ============================================================================
+
+type CreateGameSeriesResponse {
+  series: GameSeries!
+}
+
+type UpdateGameSeriesResponse {
+  series: GameSeries!
+}
+
+type EndGameSeriesResponse {
+  series: GameSeries!
+}
+
+type AddGameSeriesSkipDateResponse {
+  series: GameSeries!
+}
+
+type RemoveGameSeriesSkipDateResponse {
+  series: GameSeries!
+}
+
+type CreateGameFromSeriesOccurrenceResponse {
+  game: Game!
+  """False when the occurrence was already materialized and `game` is the existing one."""
+  created: Boolean!
+}
+
+# ============================================================================
+# Error types
+# ============================================================================
+
+"""The series does not exist, or the caller is not a member of its group."""
+type GameSeriesNotFoundError implements Error {
+  message: String!
+  seriesId: ID!
+}
+
+type RRuleInvalidError implements Error {
+  message: String!
+  rrule: String!
+  reason: String!
+}
+
+type GameSeriesEndedError implements Error {
+  message: String!
+  seriesId: ID!
+}
+
+"""The group is archived; its series accept no further writes."""
+type GroupArchivedError implements Error {
+  message: String!
+  groupId: ID!
+}
+
+type OccurrenceSkippedError implements Error {
+  message: String!
+  seriesId: ID!
+  occurrenceDate: Date!
+}
+
+"""The date is not an occurrence of the series' rule (including past COUNT/UNTIL)."""
+type InvalidOccurrenceDateError implements Error {
+  message: String!
+  seriesId: ID!
+  occurrenceDate: Date!
+}
+
+"""
+Occurrences can be materialized from 7 days ago to 7 days ahead, computed in
+the group's timezone. `earliest`/`latest` give the current window.
+"""
+type OccurrenceOutsideMaterializationWindowError implements Error {
+  message: String!
+  seriesId: ID!
+  occurrenceDate: Date!
+  earliest: Date!
+  latest: Date!
+}
+
+# ============================================================================
+# Result unions
+# ============================================================================
+
+union CreateGameSeriesResult =
+    CreateGameSeriesResponse
+  | GroupNotFoundError
+  | InsufficientGroupRoleError
+  | GroupArchivedError
+  | RRuleInvalidError
+  | GameDefaultsRequiredError
+  | GameDefaultsSportMismatchError
+
+union UpdateGameSeriesResult =
+    UpdateGameSeriesResponse
+  | GameSeriesNotFoundError
+  | InsufficientGroupRoleError
+  | GroupArchivedError
+  | GameSeriesEndedError
+  | RRuleInvalidError
+  | GameDefaultsSportMismatchError
+  | StaleWriteError
+
+union EndGameSeriesResult =
+    EndGameSeriesResponse
+  | GameSeriesNotFoundError
+  | InsufficientGroupRoleError
+
+union AddGameSeriesSkipDateResult =
+    AddGameSeriesSkipDateResponse
+  | GameSeriesNotFoundError
+  | InsufficientGroupRoleError
+  | GroupArchivedError
+
+union RemoveGameSeriesSkipDateResult =
+    RemoveGameSeriesSkipDateResponse
+  | GameSeriesNotFoundError
+  | InsufficientGroupRoleError
+  | GroupArchivedError
+
+union CreateGameFromSeriesOccurrenceResult =
+    CreateGameFromSeriesOccurrenceResponse
+  | GameSeriesNotFoundError
+  | GameSeriesEndedError
+  | OccurrenceOutsideMaterializationWindowError
+  | OccurrenceSkippedError
+  | InvalidOccurrenceDateError
+
+# ============================================================================
+# Mutations
+# ============================================================================
+
+extend type Mutation {
+  """Create a weekly series in a group (group admin only)."""
+  createGameSeries(input: CreateGameSeriesInput!): CreateGameSeriesResult!
+  """Update a series (group admin only). Optimistic concurrency via `expectedVersion`."""
+  updateGameSeries(input: UpdateGameSeriesInput!): UpdateGameSeriesResult!
+  """End a series (group admin only). Idempotent."""
+  endGameSeries(seriesId: ID!): EndGameSeriesResult!
+  """Mark an occurrence date as not played (group admin only). Idempotent."""
+  addGameSeriesSkipDate(input: GameSeriesSkipDateInput!): AddGameSeriesSkipDateResult!
+  """Restore a skipped occurrence date (group admin only). Idempotent."""
+  removeGameSeriesSkipDate(input: GameSeriesSkipDateInput!): RemoveGameSeriesSkipDateResult!
+  """
+  Turn one occurrence into a PRIVATE group Game (any group member). Idempotent:
+  a repeat call returns the existing game with `created: false`. Singles
+  formats promote YES RSVPs (and their guests) to participants; team formats
+  start participant-less and teams are formed on game day.
+  """
+  createGameFromSeriesOccurrence(
+    input: CreateGameFromSeriesOccurrenceInput!
+  ): CreateGameFromSeriesOccurrenceResult!
+}

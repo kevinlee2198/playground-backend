@@ -12,6 +12,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
 import java.time.Instant;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
 class GameToGameGraphQLDtoTest {
@@ -49,6 +50,19 @@ class GameToGameGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(StatEntryMode.SELF_REPORT, result.getStatEntryMode());
+    }
+
+    @Test
+    void convert_mapsSourceSeriesFields() {
+        Game game = createGame();
+        game.setSourceSeriesId(77L);
+        game.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
+
+        GameGraphQLDto result = converter.convert(game);
+
+        assertNotNull(result);
+        assertEquals(77L, result.getSourceSeriesId());
+        assertEquals(LocalDate.of(2026, 5, 5), result.getSourceOccurrenceDate());
     }
 
     @Test

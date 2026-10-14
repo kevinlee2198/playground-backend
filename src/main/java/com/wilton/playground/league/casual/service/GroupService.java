@@ -2,12 +2,15 @@ package com.wilton.playground.league.casual.service;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.data.domain.Window;
 
@@ -42,4 +45,14 @@ public interface GroupService {
 
     /** Batch lookup for field resolvers. No auth filter — callers resolve from already-authorized parents. */
     List<Group> findAllByIds(Collection<Long> ids);
+
+    /**
+     * Batch lookup with a live member {@code read} check per group, keyed by id — for resolvers whose
+     * parent (e.g. a {@code Game}) does not imply group membership.
+     */
+    Map<Long, Group> findReadableByIds(Collection<Long> ids, PlaygroundPrincipal principal);
+
+    /** {@code Group.games}: a live member {@code read} check; non-members get an empty window. */
+    Window<Game> findGamesForGroup(
+            Long groupId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal);
 }

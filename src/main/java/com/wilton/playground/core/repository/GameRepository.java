@@ -2,6 +2,10 @@ package com.wilton.playground.core.repository;
 
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
@@ -17,4 +21,15 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     Window<Game> findBySeasonIdAndGameStatus(
             Long seasonId, GameStatus gameStatus, ScrollPosition position, Limit limit, Sort sort);
+
+    Window<Game> findByGroupId(Long groupId, ScrollPosition position, Limit limit, Sort sort);
+
+    Window<Game> findByGroupIdAndGameStatus(
+            Long groupId, GameStatus gameStatus, ScrollPosition position, Limit limit, Sort sort);
+
+    /** The game materialized from one series occurrence, if any (unique per game_series_occurrence_uidx). */
+    Optional<Game> findBySourceSeriesIdAndSourceOccurrenceDate(Long sourceSeriesId, LocalDate sourceOccurrenceDate);
+
+    List<Game> findBySourceSeriesIdAndSourceOccurrenceDateIn(
+            Long sourceSeriesId, Collection<LocalDate> sourceOccurrenceDates);
 }

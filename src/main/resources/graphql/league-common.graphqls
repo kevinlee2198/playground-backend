@@ -90,6 +90,29 @@ type InvalidTimezoneError implements Error {
 }
 
 """
+The chosen sport requires gameDefaults, but the create mutation did not provide
+them. Shared by `createLeague` and `createGameSeries`. `supportedSports` lists
+the sports that can carry defaults, so clients can render an "enter rules for
+sport X" form without hardcoding the list.
+"""
+type GameDefaultsRequiredError implements Error {
+  message: String!
+  sportType: SportType!
+  supportedSports: [SportType!]!
+}
+
+"""
+The gameDefaults branch chosen does not match the target's `sportType`. Clients
+should re-render the input with the matching sport branch selected. Shared by
+`createLeague` and `createGameSeries`.
+"""
+type GameDefaultsSportMismatchError implements Error {
+  message: String!
+  expectedSport: SportType!
+  providedSport: SportType!
+}
+
+"""
 A LeaguePlayer placeholder cannot be hard-deleted because one or more
 `LeagueTeamRoster` rows still reference it. Remove the player from all
 teams first, then retry.

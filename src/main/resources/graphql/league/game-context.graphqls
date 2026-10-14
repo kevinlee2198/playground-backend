@@ -2,8 +2,9 @@
 # League contributions to the core-owned `Game` type. Resolvers live in
 # `league/competition/controller/GameContextLeagueContributor.java`.
 #
-# `Game.group` is deferred to PR 8 (requires the Group type, not yet
-# introduced). `Game.result`, `Game.viewerCanReportResult`, and
+# `Game.group` / `Game.sourceSeries` / `Game.sourceOccurrence` are
+# contributed by the casual track in `group/game-context.graphqls`.
+# `Game.result`, `Game.viewerCanReportResult`, and
 # `Game.viewerCanConfirmResult` are defined in `league/game-result.graphqls`
 # and resolved by `GameResultSchemaContributor` (PR 7). `Game.viewerGameRole`
 # is retyped to a league-aware `GameViewerRole` enum and resolved here in

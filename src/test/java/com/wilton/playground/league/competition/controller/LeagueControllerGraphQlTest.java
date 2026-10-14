@@ -14,9 +14,9 @@ import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
-import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
-import com.wilton.playground.league.exception.LeagueGameDefaultsRequiredException;
-import com.wilton.playground.league.exception.LeagueGameDefaultsSportMismatchException;
+import com.wilton.playground.league.exception.GameDefaultsRequiredException;
+import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import org.junit.jupiter.api.Test;
@@ -27,7 +27,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * Controller-level coverage for {@code createLeague}'s gameDefaults validation errors ({@code
- * LeagueGameDefaultsRequiredError} / {@code LeagueGameDefaultsSportMismatchError}) and for {@code
+ * GameDefaultsRequiredError} / {@code GameDefaultsSportMismatchError}) and for {@code
  * addLeagueMember}'s authorization denial mapping to {@code InsufficientLeagueRoleError}.
  */
 @GraphQlTest(LeagueController.class)
@@ -69,8 +69,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
         stubNoBlockedUsers(p.id());
         stubCreateRequestConverter(SportType.BASKETBALL);
         when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new LeagueGameDefaultsRequiredException(
-                        SportType.BASKETBALL, LeagueGameDefaults.SUPPORTED_SPORTS));
+                .thenThrow(new GameDefaultsRequiredException(SportType.BASKETBALL, GameDefaults.SUPPORTED_SPORTS));
 
         graphQlTester
                 .document("""
@@ -80,14 +79,14 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                             sportType: BASKETBALL, timezone: "America/New_York"
                           }) {
                             __typename
-                            ... on LeagueGameDefaultsRequiredError { message sportType supportedSports }
+                            ... on GameDefaultsRequiredError { message sportType supportedSports }
                           }
                         }
                         """)
                 .execute()
                 .path("createLeague.__typename")
                 .entity(String.class)
-                .isEqualTo("LeagueGameDefaultsRequiredError")
+                .isEqualTo("GameDefaultsRequiredError")
                 .path("createLeague.sportType")
                 .entity(String.class)
                 .isEqualTo("BASKETBALL")
@@ -103,7 +102,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
         stubNoBlockedUsers(p.id());
         stubCreateRequestConverter(SportType.BASKETBALL);
         when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new LeagueGameDefaultsSportMismatchException(SportType.BASKETBALL, SportType.TENNIS));
+                .thenThrow(new GameDefaultsSportMismatchException(SportType.BASKETBALL, SportType.TENNIS));
 
         graphQlTester
                 .document("""
@@ -113,14 +112,14 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                             sportType: BASKETBALL, timezone: "America/New_York"
                           }) {
                             __typename
-                            ... on LeagueGameDefaultsSportMismatchError { message expectedSport providedSport }
+                            ... on GameDefaultsSportMismatchError { message expectedSport providedSport }
                           }
                         }
                         """)
                 .execute()
                 .path("createLeague.__typename")
                 .entity(String.class)
-                .isEqualTo("LeagueGameDefaultsSportMismatchError")
+                .isEqualTo("GameDefaultsSportMismatchError")
                 .path("createLeague.expectedSport")
                 .entity(String.class)
                 .isEqualTo("BASKETBALL")

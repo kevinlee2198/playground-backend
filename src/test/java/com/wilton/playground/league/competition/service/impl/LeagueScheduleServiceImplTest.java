@@ -44,7 +44,6 @@ import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
-import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
@@ -54,6 +53,7 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -177,7 +177,7 @@ class LeagueScheduleServiceImplTest {
         l.setVisibility(LeagueVisibility.PUBLIC);
         l.setStatus(status);
         l.setTimezone("America/New_York");
-        l.setGameDefaults(new LeagueGameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+        l.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
         return l;
     }
 

@@ -5,6 +5,10 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.casual.controller.dto.ArchiveGroupResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.CreateGroupInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.CreateGroupResponseGraphQLDto;
@@ -24,6 +28,7 @@ import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
+import com.wilton.playground.league.competition.controller.dto.GameSort;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidTimezoneError;
 import com.wilton.playground.league.competition.controller.dto.error.SlugUnavailableError;
 import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
@@ -68,6 +73,7 @@ public class GroupController {
     private final ChatRoomService chatRoomService;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
     public GroupController(
@@ -75,12 +81,14 @@ public class GroupController {
             GroupMembershipService groupMembershipService,
             ChatRoomService chatRoomService,
             PlaygroundUserService playgroundUserService,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.groupService = groupService;
         this.groupMembershipService = groupMembershipService;
         this.chatRoomService = chatRoomService;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
     // ============================================================================
@@ -176,6 +184,23 @@ public class GroupController {
         return groupMembershipService
                 .findMembers(source.getId(), role, state, new Scrollable(position, limit, sort))
                 .map(this::toMembershipDto);
+    }
+
+    @SchemaMapping(typeName = "Group", field = "games")
+    public Window<GameGraphQLDto> groupGames(
+            GroupGraphQLDto source,
+            @Argument GameStatus status,
+            @Argument GameSort sort,
+            ScrollSubrange subrange,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        Scrollable scrollable = new Scrollable(
+                GraphQLScrollUtil.defaultKeysetPosition(subrange),
+                GraphQLScrollUtil.defaultLimit(subrange),
+                GameSort.toSort(sort));
+        Window<Game> games = groupService.findGamesForGroup(source.getId(), status, scrollable, effective);
+        Map<Long, GameGraphQLDto> dtosById = gameGraphQLDtoFactory.createMap(games.getContent());
+        return games.map(game -> dtosById.get(game.getId()));
     }
 
     @BatchMapping(typeName = "Group", field = "chatRoom")

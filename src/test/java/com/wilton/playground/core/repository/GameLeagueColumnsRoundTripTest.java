@@ -14,6 +14,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,6 +75,43 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
             gameRepository.save(game);
 
             assertThatThrownBy(entityManager::flush).isInstanceOf(PersistenceException.class);
+        }
+    }
+
+    @Nested
+    class SourceSeriesFinders {
+
+        @Test
+        void findBySourceSeriesIdAndSourceOccurrenceDate_matchesExactOccurrence() {
+            Long seriesId = seedGameSeriesWithoutGroup();
+            Game game = newGame();
+            game.setSourceSeriesId(seriesId);
+            game.setSourceOccurrenceDate(LocalDate.of(2026, 5, 4));
+            Game saved = gameRepository.save(game);
+            entityManager.flush();
+
+            assertThat(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, LocalDate.of(2026, 5, 4)))
+                    .map(Game::getId)
+                    .contains(saved.getId());
+            assertThat(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, LocalDate.of(2026, 5, 11)))
+                    .isEmpty();
+        }
+
+        @Test
+        void findBySourceSeriesIdAndSourceOccurrenceDateIn_returnsOnlyRequestedDates() {
+            Long seriesId = seedGameSeriesWithoutGroup();
+            for (LocalDate date : List.of(LocalDate.of(2026, 5, 4), LocalDate.of(2026, 5, 11))) {
+                Game game = newGame();
+                game.setSourceSeriesId(seriesId);
+                game.setSourceOccurrenceDate(date);
+                gameRepository.save(game);
+            }
+            entityManager.flush();
+
+            List<Game> found = gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(
+                    seriesId, List.of(LocalDate.of(2026, 5, 11), LocalDate.of(2026, 5, 18)));
+
+            assertThat(found).extracting(Game::getSourceOccurrenceDate).containsExactly(LocalDate.of(2026, 5, 11));
         }
     }
 
@@ -174,8 +212,9 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
         Long groupId = insertCasualGroup("core-grp", chatRoomId, creatorId);
         return ((Number) entityManager
                         .createNativeQuery(
-                                "INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes, sport_type) "
-                                        + "VALUES (:groupId, 'FREQ=WEEKLY', '2026-04-20T18:00:00Z', 90, 'BASKETBALL') RETURNING id")
+                                "INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes, sport_type, game_defaults) "
+                                        + "VALUES (:groupId, 'FREQ=WEEKLY', '2026-04-20T18:00:00Z', 90, 'BASKETBALL', "
+                                        + "'{\"sport\":\"BASKETBALL\",\"format\":\"FIVE_ON_FIVE\",\"periods\":4}'::jsonb) RETURNING id")
                         .setParameter("groupId", groupId)
                         .getSingleResult())
                 .longValue();

@@ -196,10 +196,13 @@ public final class SecurityUtil {
             PlaygroundResourceAction resourceAction,
             ResourceAttributeEnricher enricher)
             throws AccessDeniedException {
-        if (!canUserPerformAction(
-                permissionService, playgroundPrincipal, resourceName, entity, resourceAction, enricher)) {
-            throw new AccessDeniedException("User cannot " + resourceAction + " on " + resourceName);
-        }
+        canUserPerformActionStrict(
+                permissionService,
+                convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal),
+                resourceName,
+                entity,
+                resourceAction,
+                enricher);
     }
 
     /**
@@ -222,9 +225,46 @@ public final class SecurityUtil {
             T entity,
             PlaygroundResourceAction resourceAction,
             ResourceAttributeEnricher enricher) {
+        return canUserPerformAction(
+                permissionService,
+                convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal),
+                resourceName,
+                entity,
+                resourceAction,
+                enricher);
+    }
+
+    /**
+     * Variant of {@link #canUserPerformActionStrict(PermissionService, PlaygroundPrincipal, String,
+     * AbstractAuditingEntity, PlaygroundResourceAction, ResourceAttributeEnricher)} for callers that
+     * build a principal carrying extra attributes (e.g. core's group-aware game principal).
+     *
+     * @throws AccessDeniedException if the action is denied
+     */
+    public static <T extends AbstractAuditingEntity<?>> void canUserPerformActionStrict(
+            PermissionService permissionService,
+            PermissionPrincipal permissionPrincipal,
+            String resourceName,
+            T entity,
+            PlaygroundResourceAction resourceAction,
+            ResourceAttributeEnricher enricher)
+            throws AccessDeniedException {
+        if (!canUserPerformAction(
+                permissionService, permissionPrincipal, resourceName, entity, resourceAction, enricher)) {
+            throw new AccessDeniedException("User cannot " + resourceAction + " on " + resourceName);
+        }
+    }
+
+    public static <T extends AbstractAuditingEntity<?>> boolean canUserPerformAction(
+            PermissionService permissionService,
+            PermissionPrincipal permissionPrincipal,
+            String resourceName,
+            T entity,
+            PlaygroundResourceAction resourceAction,
+            ResourceAttributeEnricher enricher) {
         return permissionService
                 .hasPermission(
-                        convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal),
+                        permissionPrincipal,
                         buildPermissionActionsOnResource(resourceName, entity, resourceAction, enricher))
                 .get(resourceAction);
     }
@@ -251,12 +291,30 @@ public final class SecurityUtil {
             PlaygroundResourceAction action,
             Function<T, ResourceAttributeEnricher> enricherFn,
             String denyMessage) {
+        assertBatchPermitted(
+                permissionService,
+                convertPlaygroundUserToPermissionPrincipal(principal),
+                resourceName,
+                entities,
+                action,
+                enricherFn,
+                denyMessage);
+    }
+
+    /** Variant for callers that build a principal carrying extra attributes. */
+    public static <T extends AbstractAuditingEntity<?>> void assertBatchPermitted(
+            PermissionService permissionService,
+            PermissionPrincipal permPrincipal,
+            String resourceName,
+            List<T> entities,
+            PlaygroundResourceAction action,
+            Function<T, ResourceAttributeEnricher> enricherFn,
+            String denyMessage) {
 
         List<PermissionActionsOnResource> checks = entities.stream()
                 .map(e -> buildPermissionActionsOnResource(resourceName, e, action, enricherFn.apply(e)))
                 .toList();
 
-        PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> results =
                 permissionService.hasPermission(permPrincipal, checks);
 

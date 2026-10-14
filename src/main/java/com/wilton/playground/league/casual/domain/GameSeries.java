@@ -2,6 +2,7 @@ package com.wilton.playground.league.casual.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -16,7 +17,9 @@ import jakarta.validation.constraints.NotNull;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.locationtech.jts.geom.Point;
 
 @Entity
@@ -58,6 +61,17 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
     @Column(name = "sport_type")
     @Enumerated(EnumType.STRING)
     private SportType sportType;
+
+    /**
+     * Sport-format defaults snapshotted onto every Game materialized from this series (mirrors
+     * {@code League.gameDefaults}). Required at create time — core's {@code createGameMetadata}
+     * demands per-sport metadata, so a series cannot exist without defaults. Stored as JSONB;
+     * property names within the blob are snake_case per the shared ObjectMapper.
+     */
+    @NotNull
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "game_defaults", columnDefinition = "jsonb")
+    private GameDefaults gameDefaults;
 
     @NotNull
     @JdbcTypeCode(Types.ARRAY)
@@ -148,12 +162,24 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
         this.sportType = sportType;
     }
 
+    public GameDefaults getGameDefaults() {
+        return gameDefaults;
+    }
+
+    public void setGameDefaults(GameDefaults gameDefaults) {
+        this.gameDefaults = gameDefaults;
+    }
+
     public LocalDate[] getSkipDates() {
         return skipDates;
     }
 
     public void setSkipDates(LocalDate[] skipDates) {
         this.skipDates = skipDates;
+    }
+
+    public boolean isSkipped(LocalDate date) {
+        return Arrays.asList(skipDates).contains(date);
     }
 
     public Integer getMaxParticipants() {

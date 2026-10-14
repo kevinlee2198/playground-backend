@@ -30,6 +30,7 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("RemoveGameParticipantsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("AddUserToTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("AddUsersToTeamInstanceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddGuestToTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveUserFromTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveUsersFromTeamInstanceResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("IndividualParticipantWho", b -> b.typeResolver(resolver));
@@ -161,6 +162,13 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("UpdateGroupPlaceholderPlayerResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("DeleteGroupPlaceholderPlayerResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveGroupPlayerResult", b -> b.typeResolver(resolver));
+            // GameSeries unions (casual track, PR 9)
+            wiringBuilder.type("CreateGameSeriesResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpdateGameSeriesResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("EndGameSeriesResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("AddGameSeriesSkipDateResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveGameSeriesSkipDateResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("CreateGameFromSeriesOccurrenceResult", b -> b.typeResolver(resolver));
             // League invitation / invite-link unions
             wiringBuilder.type("SendInvitationsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ResendInvitationResult", b -> b.typeResolver(resolver));

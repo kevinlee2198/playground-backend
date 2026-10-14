@@ -5,6 +5,9 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -64,6 +67,7 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     private final LeaguePermissionContext permissionContext;
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
+    private final GameRepository gameRepository;
 
     @Autowired
     public GroupServiceImpl(
@@ -73,7 +77,8 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             SlugGenerationService slugGenerationService,
             LeaguePermissionContext permissionContext,
             ChatRoomService chatRoomService,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            GameRepository gameRepository) {
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.gameSeriesRepository = gameSeriesRepository;
@@ -81,6 +86,7 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         this.permissionContext = permissionContext;
         this.chatRoomService = chatRoomService;
         this.eventPublisher = eventPublisher;
+        this.gameRepository = gameRepository;
     }
 
     @Override
@@ -243,6 +249,33 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     @Transactional(readOnly = true)
     public List<Group> findAllByIds(Collection<Long> ids) {
         return ids.isEmpty() ? List.of() : groupRepository.findByIdIn(ids);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Group> findReadableByIds(Collection<Long> ids, PlaygroundPrincipal principal) {
+        Map<Long, Group> readable = new HashMap<>();
+        for (Group group : findAllByIds(ids)) {
+            if (permissionContext.isAllowed(
+                    principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.READ)) {
+                readable.put(group.getId(), group);
+            }
+        }
+        return readable;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Game> findGamesForGroup(
+            Long groupId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
+        Map<String, PermissionAttribute> attrs = Map.of("groupId", PermissionAttribute.stringValue(groupId.toString()));
+        if (!permissionContext.isAllowed(principal, resource(groupId, attrs), PlaygroundResourceAction.READ)) {
+            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+        }
+        return status == null
+                ? gameRepository.findByGroupId(groupId, scrollable.position(), scrollable.limit(), scrollable.sort())
+                : gameRepository.findByGroupIdAndGameStatus(
+                        groupId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     private Optional<Group> tryResolveById(String idOrSlug) {

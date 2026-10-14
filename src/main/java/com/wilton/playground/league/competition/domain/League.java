@@ -2,9 +2,9 @@ package com.wilton.playground.league.competition.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
 import com.wilton.playground.league.shared.domain.InvitationOwner;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -90,7 +90,7 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
      */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "game_defaults", columnDefinition = "jsonb")
-    private LeagueGameDefaults gameDefaults;
+    private GameDefaults gameDefaults;
 
     @Version
     @Column(name = "version")
@@ -206,11 +206,11 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
         this.createdByUserId = createdByUserId;
     }
 
-    public LeagueGameDefaults getGameDefaults() {
+    public GameDefaults getGameDefaults() {
         return gameDefaults;
     }
 
-    public void setGameDefaults(LeagueGameDefaults gameDefaults) {
+    public void setGameDefaults(GameDefaults gameDefaults) {
         this.gameDefaults = gameDefaults;
     }
 

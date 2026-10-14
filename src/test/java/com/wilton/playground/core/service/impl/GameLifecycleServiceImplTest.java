@@ -20,13 +20,16 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -54,7 +57,11 @@ class GameLifecycleServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         lifecycleService = new GameLifecycleServiceImpl(
-                gameRepository, permissionService, gameOwnershipResolver, gameEventPublisher);
+                gameRepository,
+                permissionService,
+                gameOwnershipResolver,
+                gameEventPublisher,
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of())));
     }
 
     @Nested

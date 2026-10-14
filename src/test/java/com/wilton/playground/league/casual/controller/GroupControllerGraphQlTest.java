@@ -1,26 +1,39 @@
 package com.wilton.playground.league.casual.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
+import com.wilton.playground.league.competition.controller.dto.GameSort;
 import com.wilton.playground.league.exception.SlugUnavailableException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -47,6 +60,9 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     private static GroupGraphQLDto groupDto() {
         GroupGraphQLDto dto = new GroupGraphQLDto();
@@ -176,5 +192,40 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("archiveGroup.groupId")
                 .entity(String.class)
                 .isEqualTo("99");
+    }
+
+    @Test
+    void groupGames_returnsFactoryBuiltGames_inRequestedSort() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(groupService.resolveByIdOrSlug(eq("99"), any())).thenReturn(Optional.of(new Group()));
+        when(conversionService.convert(any(Group.class), eq(GroupGraphQLDto.class)))
+                .thenReturn(groupDto());
+        Game game = new Game();
+        game.setId(900L);
+        GameGraphQLDto gameDto = new GameGraphQLDto();
+        gameDto.setId(900L);
+        gameDto.setParticipationType(ParticipationType.TEAM);
+        ArgumentCaptor<Scrollable> scrollable = ArgumentCaptor.forClass(Scrollable.class);
+        when(groupService.findGamesForGroup(eq(GROUP_ID), eq(GameStatus.SCHEDULED), scrollable.capture(), any()))
+                .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
+        when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(900L, gameDto));
+
+        graphQlTester
+                .document("""
+                        query {
+                          group(idOrSlug: "99") {
+                            games(status: SCHEDULED, sort: SCHEDULED_AT_DESC, first: 5) {
+                              edges { node { id } }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("group.games.edges[0].node.id")
+                .entity(String.class)
+                .isEqualTo("900");
+        assertThat(scrollable.getValue().sort()).isEqualTo(GameSort.toSort(GameSort.SCHEDULED_AT_DESC));
     }
 }

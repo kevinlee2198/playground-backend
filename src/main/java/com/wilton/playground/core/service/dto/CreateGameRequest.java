@@ -10,6 +10,7 @@ import java.time.LocalDate;
 
 public class CreateGameRequest {
     private Instant startDate;
+    private Instant endDate;
     private SportType sportType;
     private String description;
     private GameMetadataRequest metadata;
@@ -28,6 +29,14 @@ public class CreateGameRequest {
 
     public void setStartDate(Instant startDate) {
         this.startDate = startDate;
+    }
+
+    public Instant getEndDate() {
+        return endDate;
+    }
+
+    public void setEndDate(Instant endDate) {
+        this.endDate = endDate;
     }
 
     public SportType getSportType() {

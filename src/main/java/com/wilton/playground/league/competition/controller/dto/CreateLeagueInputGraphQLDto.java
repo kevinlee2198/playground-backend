@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.controller.dto;
 
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.shared.controller.dto.GameDefaultsInputGraphQLDto;
 
 public record CreateLeagueInputGraphQLDto(
         Long organizationId,
@@ -12,4 +13,4 @@ public record CreateLeagueInputGraphQLDto(
         LeagueVisibility visibility,
         String timezone,
         Long logoResourceId,
-        LeagueGameDefaultsInputGraphQLDto gameDefaults) {}
+        GameDefaultsInputGraphQLDto gameDefaults) {}

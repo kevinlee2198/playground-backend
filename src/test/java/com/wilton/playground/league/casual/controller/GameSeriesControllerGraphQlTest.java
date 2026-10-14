@@ -1,0 +1,518 @@
+package com.wilton.playground.league.casual.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.api.geo.dto.CoordinatesInputGraphQLDto;
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.league.casual.controller.converter.CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest;
+import com.wilton.playground.league.casual.controller.converter.GameSeriesCoordinates;
+import com.wilton.playground.league.casual.controller.converter.GameSeriesToGameSeriesGraphQLDto;
+import com.wilton.playground.league.casual.controller.converter.UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest;
+import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesInputGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.UpdateGameSeriesInputGraphQLDto;
+import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.GameSeriesStatus;
+import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.domain.GroupStatus;
+import com.wilton.playground.league.casual.domain.GroupVisibility;
+import com.wilton.playground.league.casual.service.GameSeriesService;
+import com.wilton.playground.league.casual.service.GroupMembershipService;
+import com.wilton.playground.league.casual.service.GroupService;
+import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
+import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
+import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
+import com.wilton.playground.league.exception.GameDefaultsRequiredException;
+import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
+import com.wilton.playground.league.exception.GameSeriesEndedException;
+import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.GroupArchivedException;
+import com.wilton.playground.league.exception.GroupNotFoundException;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.RRuleInvalidException;
+import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
+import com.wilton.playground.notification.service.ChatRoomService;
+import com.wilton.playground.user.service.PlaygroundUserService;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+@GraphQlTest({GameSeriesController.class, GroupController.class})
+@Import(GameMetadataResponseFactory.class)
+class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
+
+    private static final Long GROUP_ID = 99L;
+    private static final Long SERIES_ID = 300L;
+
+    @MockitoBean
+    private GameSeriesService gameSeriesService;
+
+    @MockitoBean
+    private GroupService groupService;
+
+    @MockitoBean
+    private GroupMembershipService groupMembershipService;
+
+    @MockitoBean
+    private ChatRoomService chatRoomService;
+
+    @MockitoBean
+    private PlaygroundUserService playgroundUserService;
+
+    @MockitoBean
+    private ConversionService conversionService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
+
+    private PlaygroundPrincipal principal;
+
+    @BeforeEach
+    void setUp() {
+        principal = TestConstants.principal1();
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        when(conversionService.convert(any(GameSeries.class), eq(GameSeriesGraphQLDto.class)))
+                .thenAnswer(inv -> new GameSeriesToGameSeriesGraphQLDto().convert(inv.getArgument(0)));
+        when(conversionService.convert(any(CreateGameSeriesInputGraphQLDto.class), eq(CreateGameSeriesRequest.class)))
+                .thenAnswer(inv ->
+                        new CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest().convert(inv.getArgument(0)));
+        when(conversionService.convert(any(UpdateGameSeriesInputGraphQLDto.class), eq(UpdateGameSeriesRequest.class)))
+                .thenAnswer(inv ->
+                        new UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest().convert(inv.getArgument(0)));
+    }
+
+    private static GameSeries series() {
+        GameSeries series = new GameSeries();
+        series.setId(SERIES_ID);
+        series.setGroupId(GROUP_ID);
+        series.setName("Tuesday Run");
+        series.setRrule("FREQ=WEEKLY;BYDAY=TU");
+        series.setDtstart(Instant.parse("2026-04-21T23:00:00Z"));
+        series.setDurationMinutes(90);
+        series.setSportType(SportType.BASKETBALL);
+        series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+        series.setLocationName("Rec Center");
+        series.setLocationGeo(GameSeriesCoordinates.toPoint(new CoordinatesInputGraphQLDto(40.7, -74.0)));
+        series.setStatus(GameSeriesStatus.ACTIVE);
+        return series;
+    }
+
+    private static final String CREATE = """
+            mutation {
+              createGameSeries(input: {
+                groupId: 99, name: "Tuesday Run", rrule: "FREQ=WEEKLY;BYDAY=TU",
+                dtstart: "2026-04-21T23:00:00Z", durationMinutes: 90, sportType: BASKETBALL,
+                locationCoordinates: { latitude: 40.7, longitude: -74.0 },
+                gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+              }) {
+                __typename
+                ... on CreateGameSeriesResponse {
+                  series {
+                    id rrule durationMinutes locationName status skipDates
+                    locationCoordinates { latitude longitude }
+                    gameDefaults { __typename ... on BasketballGameMetadata { format periods } }
+                  }
+                }
+                ... on Error { message }
+                ... on GroupNotFoundError { notFoundGroupId: groupId }
+                ... on InsufficientGroupRoleError { groupId }
+                ... on GroupArchivedError { groupId }
+                ... on RRuleInvalidError { rrule reason }
+                ... on GameDefaultsRequiredError { sportType supportedSports }
+                ... on GameDefaultsSportMismatchError { expectedSport providedSport }
+              }
+            }
+            """;
+
+    @Nested
+    class CreateGameSeries {
+
+        @Test
+        void happyPath_returnsSeriesWithDefaultsAndCoordinates() {
+            when(gameSeriesService.createGameSeries(any(), any())).thenReturn(series());
+
+            graphQlTester
+                    .document(CREATE)
+                    .execute()
+                    .path("createGameSeries.__typename")
+                    .entity(String.class)
+                    .isEqualTo("CreateGameSeriesResponse")
+                    .path("createGameSeries.series.id")
+                    .entity(String.class)
+                    .isEqualTo("300")
+                    .path("createGameSeries.series.gameDefaults.__typename")
+                    .entity(String.class)
+                    .isEqualTo("BasketballGameMetadata")
+                    .path("createGameSeries.series.gameDefaults.periods")
+                    .entity(Integer.class)
+                    .isEqualTo(4)
+                    .path("createGameSeries.series.locationCoordinates.longitude")
+                    .entity(Double.class)
+                    .isEqualTo(-74.0)
+                    .path("createGameSeries.series.status")
+                    .entity(String.class)
+                    .isEqualTo("ACTIVE");
+        }
+
+        private void assertTypename(RuntimeException thrown, String expectedTypename) {
+            when(gameSeriesService.createGameSeries(any(), any())).thenThrow(thrown);
+            graphQlTester
+                    .document(CREATE)
+                    .execute()
+                    .path("createGameSeries.__typename")
+                    .entity(String.class)
+                    .isEqualTo(expectedTypename);
+        }
+
+        @Test
+        void groupNotFound() {
+            assertTypename(new GroupNotFoundException(GROUP_ID), "GroupNotFoundError");
+        }
+
+        @Test
+        void insufficientRole() {
+            assertTypename(new InsufficientGroupRoleException(GROUP_ID, "GROUP_ADMIN"), "InsufficientGroupRoleError");
+        }
+
+        @Test
+        void groupArchived() {
+            assertTypename(new GroupArchivedException(GROUP_ID), "GroupArchivedError");
+        }
+
+        @Test
+        void rruleInvalid_carriesRuleAndReason() {
+            when(gameSeriesService.createGameSeries(any(), any()))
+                    .thenThrow(new RRuleInvalidException("FREQ=DAILY", "only FREQ=WEEKLY is supported"));
+
+            graphQlTester
+                    .document(CREATE)
+                    .execute()
+                    .path("createGameSeries.__typename")
+                    .entity(String.class)
+                    .isEqualTo("RRuleInvalidError")
+                    .path("createGameSeries.reason")
+                    .entity(String.class)
+                    .isEqualTo("only FREQ=WEEKLY is supported");
+        }
+
+        @Test
+        void defaultsRequired() {
+            assertTypename(
+                    new GameDefaultsRequiredException(SportType.BASKETBALL, GameDefaults.SUPPORTED_SPORTS),
+                    "GameDefaultsRequiredError");
+        }
+
+        @Test
+        void defaultsSportMismatch() {
+            assertTypename(
+                    new GameDefaultsSportMismatchException(SportType.BASKETBALL, SportType.TENNIS),
+                    "GameDefaultsSportMismatchError");
+        }
+    }
+
+    @Nested
+    class UpdateEndAndSkipDates {
+
+        private static final String UPDATE = """
+                mutation {
+                  updateGameSeries(input: { seriesId: 300, expectedVersion: 2, name: "Renamed" }) {
+                    __typename
+                    ... on UpdateGameSeriesResponse { series { id name } }
+                    ... on StaleWriteError { entityName entityId }
+                    ... on GameSeriesNotFoundError { seriesId }
+                    ... on GameSeriesEndedError { seriesId }
+                  }
+                }
+                """;
+
+        @Test
+        void update_happyPath() {
+            GameSeries renamed = series();
+            renamed.setName("Renamed");
+            when(gameSeriesService.updateGameSeries(any(), any())).thenReturn(renamed);
+
+            graphQlTester
+                    .document(UPDATE)
+                    .execute()
+                    .path("updateGameSeries.series.name")
+                    .entity(String.class)
+                    .isEqualTo("Renamed");
+        }
+
+        @Test
+        void update_staleWrite() {
+            when(gameSeriesService.updateGameSeries(any(), any()))
+                    .thenThrow(new StaleWriteException("GameSeries", SERIES_ID));
+
+            graphQlTester
+                    .document(UPDATE)
+                    .execute()
+                    .path("updateGameSeries.__typename")
+                    .entity(String.class)
+                    .isEqualTo("StaleWriteError")
+                    .path("updateGameSeries.entityName")
+                    .entity(String.class)
+                    .isEqualTo("GameSeries");
+        }
+
+        @Test
+        void update_notFound() {
+            when(gameSeriesService.updateGameSeries(any(), any()))
+                    .thenThrow(new GameSeriesNotFoundException(SERIES_ID));
+
+            graphQlTester
+                    .document(UPDATE)
+                    .execute()
+                    .path("updateGameSeries.seriesId")
+                    .entity(String.class)
+                    .isEqualTo("300");
+        }
+
+        @Test
+        void update_ended() {
+            when(gameSeriesService.updateGameSeries(any(), any())).thenThrow(new GameSeriesEndedException(SERIES_ID));
+
+            graphQlTester
+                    .document(UPDATE)
+                    .execute()
+                    .path("updateGameSeries.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GameSeriesEndedError");
+        }
+
+        @Test
+        void end_happyPath() {
+            GameSeries ended = series();
+            ended.setStatus(GameSeriesStatus.ENDED);
+            when(gameSeriesService.endGameSeries(eq(SERIES_ID), any())).thenReturn(ended);
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              endGameSeries(seriesId: 300) {
+                                ... on EndGameSeriesResponse { series { status } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("endGameSeries.series.status")
+                    .entity(String.class)
+                    .isEqualTo("ENDED");
+        }
+
+        @Test
+        void end_insufficientRole() {
+            when(gameSeriesService.endGameSeries(eq(SERIES_ID), any()))
+                    .thenThrow(new InsufficientGroupRoleException(GROUP_ID, "GROUP_ADMIN"));
+
+            graphQlTester
+                    .document("""
+                            mutation { endGameSeries(seriesId: 300) { __typename } }
+                            """)
+                    .execute()
+                    .path("endGameSeries.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InsufficientGroupRoleError");
+        }
+
+        @Test
+        void addSkipDate_returnsSeriesWithDate() {
+            GameSeries skipped = series();
+            skipped.setSkipDates(new LocalDate[] {LocalDate.of(2026, 5, 5)});
+            when(gameSeriesService.addGameSeriesSkipDate(eq(SERIES_ID), eq(LocalDate.of(2026, 5, 5)), any()))
+                    .thenReturn(skipped);
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              addGameSeriesSkipDate(input: { seriesId: 300, date: "2026-05-05" }) {
+                                ... on AddGameSeriesSkipDateResponse { series { skipDates } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("addGameSeriesSkipDate.series.skipDates[0]")
+                    .entity(String.class)
+                    .isEqualTo("2026-05-05");
+        }
+
+        @Test
+        void removeSkipDate_groupArchived() {
+            when(gameSeriesService.removeGameSeriesSkipDate(eq(SERIES_ID), any(), any()))
+                    .thenThrow(new GroupArchivedException(GROUP_ID));
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              removeGameSeriesSkipDate(input: { seriesId: 300, date: "2026-05-05" }) {
+                                __typename
+                                ... on GroupArchivedError { groupId }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("removeGameSeriesSkipDate.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GroupArchivedError")
+                    .path("removeGameSeriesSkipDate.groupId")
+                    .entity(String.class)
+                    .isEqualTo("99");
+        }
+    }
+
+    @Nested
+    class GroupGameSeriesAndOccurrences {
+
+        @BeforeEach
+        void stubGroup() {
+            Group group = new Group();
+            group.setId(GROUP_ID);
+            GroupGraphQLDto groupDto = new GroupGraphQLDto();
+            groupDto.setId(GROUP_ID);
+            groupDto.setSlug("hoops");
+            groupDto.setName("Hoops");
+            groupDto.setVisibility(GroupVisibility.UNLISTED);
+            groupDto.setStatus(GroupStatus.ACTIVE);
+            groupDto.setTimezone("America/New_York");
+            when(groupService.resolveByIdOrSlug(eq("99"), any())).thenReturn(Optional.of(group));
+            when(conversionService.convert(any(Group.class), eq(GroupGraphQLDto.class)))
+                    .thenReturn(groupDto);
+            when(gameSeriesService.findForGroup(eq(GROUP_ID), any(), any(Scrollable.class), any()))
+                    .thenReturn(Window.from(List.of(series()), ScrollPosition::offset, false));
+        }
+
+        @Test
+        void groupGameSeries_returnsConnection() {
+            graphQlTester
+                    .document("""
+                            query {
+                              group(idOrSlug: "99") {
+                                gameSeries(first: 10) { edges { node { id name } } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("group.gameSeries.edges[0].node.id")
+                    .entity(String.class)
+                    .isEqualTo("300");
+        }
+
+        @Test
+        void upcomingOccurrences_mapsSkipFlagAndMaterializedGame() {
+            Game game = new Game();
+            game.setId(900L);
+            GameGraphQLDto gameDto = new GameGraphQLDto();
+            gameDto.setId(900L);
+            when(gameSeriesService.upcomingOccurrences(
+                            eq(SERIES_ID), eq(LocalDate.of(2026, 4, 21)), eq(LocalDate.of(2026, 4, 28)), any()))
+                    .thenReturn(List.of(
+                            new GameSeriesOccurrence(
+                                    series(),
+                                    LocalDate.of(2026, 4, 21),
+                                    Instant.parse("2026-04-21T23:00:00Z"),
+                                    true,
+                                    null),
+                            new GameSeriesOccurrence(
+                                    series(),
+                                    LocalDate.of(2026, 4, 28),
+                                    Instant.parse("2026-04-28T23:00:00Z"),
+                                    false,
+                                    game)));
+            when(gameGraphQLDtoFactory.createMap(any())).thenReturn(Map.of(900L, gameDto));
+
+            graphQlTester
+                    .document("""
+                            query {
+                              group(idOrSlug: "99") {
+                                gameSeries(first: 10) {
+                                  edges { node {
+                                    upcomingOccurrences(from: "2026-04-21", to: "2026-04-28") {
+                                      localOccurrenceDate startInstant isSkipped materializedGame { id }
+                                    }
+                                  } }
+                                }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("group.gameSeries.edges[0].node.upcomingOccurrences[0].isSkipped")
+                    .entity(Boolean.class)
+                    .isEqualTo(true)
+                    .path("group.gameSeries.edges[0].node.upcomingOccurrences[0].materializedGame")
+                    .valueIsNull()
+                    .path("group.gameSeries.edges[0].node.upcomingOccurrences[1].materializedGame.id")
+                    .entity(String.class)
+                    .isEqualTo("900")
+                    .path("group.gameSeries.edges[0].node.upcomingOccurrences[1].localOccurrenceDate")
+                    .entity(String.class)
+                    .isEqualTo("2026-04-28");
+        }
+
+        @Test
+        void upcomingOccurrences_fromAfterTo_isAGraphQlError() {
+            when(gameSeriesService.upcomingOccurrences(eq(SERIES_ID), any(), any(), any()))
+                    .thenThrow(new IllegalArgumentException("from must not be after to"));
+
+            graphQlTester
+                    .document("""
+                            query {
+                              group(idOrSlug: "99") {
+                                gameSeries(first: 10) {
+                                  edges { node { upcomingOccurrences(from: "2026-05-01", to: "2026-04-01") { isSkipped } } }
+                                }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .errors()
+                    .expect(error -> error.getMessage().contains("from must not be after to"))
+                    .verify();
+        }
+
+        @Test
+        void seriesGroup_resolves() {
+            Group group = new Group();
+            group.setId(GROUP_ID);
+            when(groupService.findAllByIds(Set.of(GROUP_ID))).thenReturn(List.of(group));
+
+            graphQlTester
+                    .document("""
+                            query {
+                              group(idOrSlug: "99") {
+                                gameSeries(first: 10) { edges { node { group { id } } } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("group.gameSeries.edges[0].node.group.id")
+                    .entity(String.class)
+                    .isEqualTo("99");
+        }
+    }
+}

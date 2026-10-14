@@ -1,4 +1,4 @@
-package com.wilton.playground.league.competition.repository;
+package com.wilton.playground.league.shared.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -8,11 +8,15 @@ import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.PickleballFormat;
 import com.wilton.playground.core.domain.sport.PickleballScoringType;
 import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.service.dto.LeagueGameDefaults;
+import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,10 +29,13 @@ import org.springframework.beans.factory.annotation.Autowired;
  * decision gate for PR 7 step H4 commit 1 is: if any of these round-trips fail under the chosen
  * Jackson configuration, fall back to per-column storage before building the rest of H4 on top.
  */
-class LeagueGameDefaultsRoundTripTest extends AbstractDataJpaTest {
+class GameDefaultsRoundTripTest extends AbstractDataJpaTest {
 
     @Autowired
     private LeagueRepository leagueRepository;
+
+    @Autowired
+    private GameSeriesRepository gameSeriesRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -38,15 +45,15 @@ class LeagueGameDefaultsRoundTripTest extends AbstractDataJpaTest {
 
         @Test
         void basketballVariantRoundTrips() {
-            Long leagueId = saveLeague(
-                    SportType.BASKETBALL, new LeagueGameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+            Long leagueId =
+                    saveLeague(SportType.BASKETBALL, new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
             entityManager.flush();
             entityManager.clear();
 
             League reloaded = leagueRepository.findById(leagueId).orElseThrow();
-            LeagueGameDefaults defaults = reloaded.getGameDefaults();
-            assertThat(defaults).isInstanceOf(LeagueGameDefaults.Basketball.class);
-            LeagueGameDefaults.Basketball basketball = (LeagueGameDefaults.Basketball) defaults;
+            GameDefaults defaults = reloaded.getGameDefaults();
+            assertThat(defaults).isInstanceOf(GameDefaults.Basketball.class);
+            GameDefaults.Basketball basketball = (GameDefaults.Basketball) defaults;
             assertThat(basketball.format()).isEqualTo(BasketballFormat.FIVE_ON_FIVE);
             assertThat(basketball.periods()).isEqualTo(4);
             assertThat(basketball.sport()).isEqualTo(SportType.BASKETBALL);
@@ -54,14 +61,14 @@ class LeagueGameDefaultsRoundTripTest extends AbstractDataJpaTest {
 
         @Test
         void tennisVariantRoundTrips_includingBooleanField() {
-            Long leagueId = saveLeague(SportType.TENNIS, new LeagueGameDefaults.Tennis(TennisFormat.SINGLES, 3, true));
+            Long leagueId = saveLeague(SportType.TENNIS, new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true));
             entityManager.flush();
             entityManager.clear();
 
             League reloaded = leagueRepository.findById(leagueId).orElseThrow();
-            LeagueGameDefaults defaults = reloaded.getGameDefaults();
-            assertThat(defaults).isInstanceOf(LeagueGameDefaults.Tennis.class);
-            LeagueGameDefaults.Tennis tennis = (LeagueGameDefaults.Tennis) defaults;
+            GameDefaults defaults = reloaded.getGameDefaults();
+            assertThat(defaults).isInstanceOf(GameDefaults.Tennis.class);
+            GameDefaults.Tennis tennis = (GameDefaults.Tennis) defaults;
             assertThat(tennis.format()).isEqualTo(TennisFormat.SINGLES);
             assertThat(tennis.bestOf()).isEqualTo(3);
             assertThat(tennis.tiebreakFinalSet()).isTrue();
@@ -71,20 +78,44 @@ class LeagueGameDefaultsRoundTripTest extends AbstractDataJpaTest {
         void pickleballVariantRoundTrips_allFields() {
             Long leagueId = saveLeague(
                     SportType.PICKLEBALL,
-                    new LeagueGameDefaults.Pickleball(
-                            PickleballFormat.SINGLES, 3, 11, true, PickleballScoringType.RALLY));
+                    new GameDefaults.Pickleball(PickleballFormat.SINGLES, 3, 11, true, PickleballScoringType.RALLY));
             entityManager.flush();
             entityManager.clear();
 
             League reloaded = leagueRepository.findById(leagueId).orElseThrow();
-            LeagueGameDefaults defaults = reloaded.getGameDefaults();
-            assertThat(defaults).isInstanceOf(LeagueGameDefaults.Pickleball.class);
-            LeagueGameDefaults.Pickleball pickleball = (LeagueGameDefaults.Pickleball) defaults;
+            GameDefaults defaults = reloaded.getGameDefaults();
+            assertThat(defaults).isInstanceOf(GameDefaults.Pickleball.class);
+            GameDefaults.Pickleball pickleball = (GameDefaults.Pickleball) defaults;
             assertThat(pickleball.format()).isEqualTo(PickleballFormat.SINGLES);
             assertThat(pickleball.bestOf()).isEqualTo(3);
             assertThat(pickleball.pointsPerGame()).isEqualTo(11);
             assertThat(pickleball.winByTwo()).isTrue();
             assertThat(pickleball.scoringType()).isEqualTo(PickleballScoringType.RALLY);
+        }
+
+        @Test
+        void gameSeriesVariantRoundTrips() {
+            Long creatorId = seedUser("series-creator");
+            Long groupId = seedGroup("series-group", creatorId);
+
+            GameSeries series = new GameSeries();
+            series.setGroupId(groupId);
+            series.setName("Tuesday Hoops");
+            series.setRrule("FREQ=WEEKLY");
+            series.setDtstart(Instant.parse("2025-01-08T15:00:00Z"));
+            series.setDurationMinutes(90);
+            series.setSportType(SportType.BASKETBALL);
+            series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.THREE_ON_THREE, 2));
+            Long seriesId = gameSeriesRepository.save(series).getId();
+            entityManager.flush();
+            entityManager.clear();
+
+            GameSeries reloaded = gameSeriesRepository.findById(seriesId).orElseThrow();
+            GameDefaults defaults = reloaded.getGameDefaults();
+            assertThat(defaults).isInstanceOf(GameDefaults.Basketball.class);
+            GameDefaults.Basketball basketball = (GameDefaults.Basketball) defaults;
+            assertThat(basketball.format()).isEqualTo(BasketballFormat.THREE_ON_THREE);
+            assertThat(basketball.periods()).isEqualTo(2);
         }
 
         @Test
@@ -100,7 +131,7 @@ class LeagueGameDefaultsRoundTripTest extends AbstractDataJpaTest {
         @Test
         void unknownJsonField_isIgnored_forForwardCompatibility() {
             // Insert a raw JSONB blob containing an extra unknown field. The
-            // @JsonIgnoreProperties(ignoreUnknown = true) annotation on LeagueGameDefaults must
+            // @JsonIgnoreProperties(ignoreUnknown = true) annotation on GameDefaults must
             // tolerate this so that adding a new variant field later doesn't break old rows.
             // Property names are snake_case per Spring's SNAKE_CASE naming strategy on the
             // shared ObjectMapper used by the JSONB FormatMapper.
@@ -121,7 +152,7 @@ class LeagueGameDefaultsRoundTripTest extends AbstractDataJpaTest {
             entityManager.clear();
 
             League reloaded = leagueRepository.findById(leagueId).orElseThrow();
-            assertThat(reloaded.getGameDefaults()).isInstanceOf(LeagueGameDefaults.Basketball.class);
+            assertThat(reloaded.getGameDefaults()).isInstanceOf(GameDefaults.Basketball.class);
         }
     }
 
@@ -129,7 +160,7 @@ class LeagueGameDefaultsRoundTripTest extends AbstractDataJpaTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private Long saveLeague(SportType sport, LeagueGameDefaults defaults) {
+    private Long saveLeague(SportType sport, GameDefaults defaults) {
         Long creatorId = seedUser(sport + "-creator");
         Long orgId = seedOrganization(sport + "-org", creatorId);
         Long chatRoomId = seedChatRoom(sport + "-chat");
@@ -153,6 +184,16 @@ class LeagueGameDefaultsRoundTripTest extends AbstractDataJpaTest {
                         .createNativeQuery("INSERT INTO playground_user (keycloak_sub, username, display_name, locale) "
                                 + "VALUES (:sub, :sub, :sub, 'en-US') RETURNING id")
                         .setParameter("sub", username)
+                        .getSingleResult())
+                .longValue();
+    }
+
+    private Long seedGroup(String slug, Long creatorId) {
+        return ((Number) entityManager
+                        .createNativeQuery("INSERT INTO casual_group (slug, name, timezone, created_by_id) "
+                                + "VALUES (:slug, :slug, 'America/New_York', :creatorId) RETURNING id")
+                        .setParameter("slug", slug)
+                        .setParameter("creatorId", creatorId)
                         .getSingleResult())
                 .longValue();
     }

@@ -7,6 +7,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import java.time.Instant;
+import java.time.LocalDate;
 
 public class GameGraphQLDto implements HasLocationGraphQLDto {
     private Long id;
@@ -23,6 +24,8 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
     private Long leagueId;
     private Long seasonId;
     private Long groupId;
+    private Long sourceSeriesId;
+    private LocalDate sourceOccurrenceDate;
 
     public Long getId() {
         return id;
@@ -134,5 +137,21 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
 
     public void setGroupId(Long groupId) {
         this.groupId = groupId;
+    }
+
+    public Long getSourceSeriesId() {
+        return sourceSeriesId;
+    }
+
+    public void setSourceSeriesId(Long sourceSeriesId) {
+        this.sourceSeriesId = sourceSeriesId;
+    }
+
+    public LocalDate getSourceOccurrenceDate() {
+        return sourceOccurrenceDate;
+    }
+
+    public void setSourceOccurrenceDate(LocalDate sourceOccurrenceDate) {
+        this.sourceOccurrenceDate = sourceOccurrenceDate;
     }
 }
