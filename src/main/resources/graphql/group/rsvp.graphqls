@@ -1,0 +1,266 @@
+# ============================================================================
+# RSVPs for GameSeries occurrences (PR 10). Every mutation acts on the
+# caller's own row and is member-only: a non-member sees the series as not
+# found. Resolvers live in `league/casual/controller/OccurrenceRsvpController`
+# and `StandingRsvpController`.
+# ============================================================================
+
+"""
+The state of an RSVP. `WAITLIST` is an outcome — a YES that did not fit under
+the series' `maxParticipants` — never something a member asks for.
+"""
+enum RsvpStatus {
+  YES
+  NO
+  MAYBE
+  WAITLIST
+}
+
+"""A member's answer: what `upsertOccurrenceRsvp` and standing RSVPs accept."""
+enum RsvpAnswer {
+  YES
+  NO
+  MAYBE
+}
+
+"""
+How a row came to exist. `STANDING_DERIVED` rows are created from a standing
+RSVP; the first explicit write on one flips it to `EXPLICIT` and the standing
+no longer touches it.
+"""
+enum RsvpSource {
+  STANDING_DERIVED
+  EXPLICIT
+}
+
+"""
+One member's answer for one occurrence. A member plus their `guestName` is a
+party; a guest counts as a slot toward `maxParticipants` and the party is in
+or waitlisted together. Rows freeze when the occurrence is materialized (only
+`withdrawFromOccurrence` changes them after that) and are visible to every
+group member.
+"""
+type OccurrenceRsvp implements Node {
+  id: ID!
+  series: GameSeries!
+  """The occurrence's date in the group's timezone."""
+  localOccurrenceDate: Date!
+  user: User!
+  status: RsvpStatus!
+  source: RsvpSource!
+  """The member's "+1". Set only with a YES answer; replaced on every upsert."""
+  guestName: String
+  """
+  When the row entered the waitlist — the queue is ordered by this (then id).
+  Null unless `status` is WAITLIST.
+  """
+  waitlistedAt: DateTime
+  createdAt: DateTime!
+}
+
+"""
+A member's default answer for a series, applied to the next two weeks of
+occurrences as `STANDING_DERIVED` rows. Explicit answers always win.
+"""
+type StandingRsvp implements Node {
+  id: ID!
+  series: GameSeries!
+  user: User!
+  defaultStatus: RsvpAnswer!
+  """First occurrence date the standing applies to; null means immediately."""
+  startsFromDate: Date
+}
+
+extend type GameSeriesOccurrence {
+  """
+  Every live RSVP on this occurrence — answered members first (by when their
+  current answer was given), then the waitlist in queue order. After
+  materialization this is the frozen who's-coming list. Filter by `status`
+  client-side; the list is bounded by the group's size.
+  """
+  rsvps: [OccurrenceRsvp!]!
+  """The viewer's RSVP on this occurrence, or null (also null for anonymous viewers)."""
+  myRsvp: OccurrenceRsvp
+}
+
+extend type GameSeries {
+  """The viewer's standing RSVP on this series, or null."""
+  myStandingRsvp: StandingRsvp
+}
+
+# ============================================================================
+# Input types
+# ============================================================================
+
+input UpsertOccurrenceRsvpInput {
+  seriesId: ID!
+  """Occurrence date in the group's timezone."""
+  occurrenceDate: Date!
+  answer: RsvpAnswer!
+  """
+  Optional "+1" name (1-100 characters), only with `answer: YES`. Replaces the
+  stored guest: a YES without it drops the guest.
+  """
+  guestName: String
+}
+
+input OccurrenceRsvpTargetInput {
+  seriesId: ID!
+  """Occurrence date in the group's timezone."""
+  occurrenceDate: Date!
+}
+
+input UpsertStandingRsvpInput {
+  seriesId: ID!
+  defaultStatus: RsvpAnswer!
+  """First occurrence date the standing applies to; omit for immediately."""
+  startsFromDate: Date
+}
+
+# ============================================================================
+# Response types
+# ============================================================================
+
+type UpsertOccurrenceRsvpResponse {
+  rsvp: OccurrenceRsvp!
+  """True when the answer was YES and the row is (still) on the waitlist."""
+  wasWaitlisted: Boolean!
+}
+
+type RemoveOccurrenceRsvpResponse {
+  """
+  Null: the caller is now a non-responder for this occurrence. Non-null: a
+  standing RSVP covers the date, so the row was reset to that default instead.
+  """
+  rsvp: OccurrenceRsvp
+}
+
+type WithdrawFromOccurrenceResponse {
+  """The caller's row, now NO."""
+  rsvp: OccurrenceRsvp!
+  """The first member promoted off the waitlist by this withdrawal, if any."""
+  promotedUser: User
+}
+
+type UpsertStandingRsvpResponse {
+  standingRsvp: StandingRsvp!
+}
+
+type RemoveStandingRsvpResponse {
+  """False when the caller had no standing RSVP on the series."""
+  removed: Boolean!
+}
+
+# ============================================================================
+# Error types
+# ============================================================================
+
+"""
+The occurrence already has a Game: RSVPs are frozen. Dropouts use
+`withdrawFromOccurrence`; admins cancel the Game instead of skipping the date.
+"""
+type OccurrenceAlreadyMaterializedError implements Error {
+  message: String!
+  seriesId: ID!
+  occurrenceDate: Date!
+}
+
+"""RSVP writes close once the occurrence (or its Game) has started."""
+type OccurrenceAlreadyStartedError implements Error {
+  message: String!
+  seriesId: ID!
+  occurrenceDate: Date!
+  startInstant: DateTime!
+}
+
+"""Withdrawal is for materialized occurrences; use `upsertOccurrenceRsvp` before that."""
+type OccurrenceNotMaterializedError implements Error {
+  message: String!
+  seriesId: ID!
+  occurrenceDate: Date!
+}
+
+"""The caller has no YES or WAITLIST RSVP on the occurrence to withdraw."""
+type OccurrenceRsvpNotFoundError implements Error {
+  message: String!
+  seriesId: ID!
+  occurrenceDate: Date!
+}
+
+"""The materialized Game is no longer SCHEDULED, so its roster is settled."""
+type GameNotScheduledError implements Error {
+  message: String!
+  gameId: ID!
+  status: GameStatus!
+}
+
+# ============================================================================
+# Result unions
+# ============================================================================
+
+union UpsertOccurrenceRsvpResult =
+    UpsertOccurrenceRsvpResponse
+  | GameSeriesNotFoundError
+  | GameSeriesEndedError
+  | OccurrenceSkippedError
+  | InvalidOccurrenceDateError
+  | OccurrenceAlreadyStartedError
+  | OccurrenceAlreadyMaterializedError
+
+union RemoveOccurrenceRsvpResult =
+    RemoveOccurrenceRsvpResponse
+  | GameSeriesNotFoundError
+  | GameSeriesEndedError
+  | OccurrenceSkippedError
+  | InvalidOccurrenceDateError
+  | OccurrenceAlreadyStartedError
+  | OccurrenceAlreadyMaterializedError
+
+union WithdrawFromOccurrenceResult =
+    WithdrawFromOccurrenceResponse
+  | GameSeriesNotFoundError
+  | OccurrenceNotMaterializedError
+  | GameNotScheduledError
+  | OccurrenceAlreadyStartedError
+  | OccurrenceRsvpNotFoundError
+
+union UpsertStandingRsvpResult =
+    UpsertStandingRsvpResponse
+  | GameSeriesNotFoundError
+  | GameSeriesEndedError
+
+union RemoveStandingRsvpResult =
+    RemoveStandingRsvpResponse
+  | GameSeriesNotFoundError
+
+# ============================================================================
+# Mutations
+# ============================================================================
+
+extend type Mutation {
+  """
+  Answer for one occurrence (group members). A YES that does not fit under
+  `maxParticipants` is waitlisted; leaving YES drains the waitlist. A NO is an
+  answer: the pre-game reminder goes to YES answers and non-responders.
+  """
+  upsertOccurrenceRsvp(input: UpsertOccurrenceRsvpInput!): UpsertOccurrenceRsvpResult!
+  """
+  Clear the caller's answer. Without a standing RSVP the caller becomes a
+  non-responder; with one covering the date the row resets to that default.
+  """
+  removeOccurrenceRsvp(input: OccurrenceRsvpTargetInput!): RemoveOccurrenceRsvpResult!
+  """
+  Drop out of a materialized occurrence while its Game is still SCHEDULED and
+  has not started. The caller's YES/WAITLIST becomes NO, the waitlist is
+  drained, and on singles games the roster follows (the caller's party leaves,
+  promoted parties join); on team games the caller leaves their team.
+  """
+  withdrawFromOccurrence(input: OccurrenceRsvpTargetInput!): WithdrawFromOccurrenceResult!
+  """Set the caller's default answer for a series; applied to the next two weeks immediately."""
+  upsertStandingRsvp(input: UpsertStandingRsvpInput!): UpsertStandingRsvpResult!
+  """
+  Remove the caller's standing RSVP. On an active series the caller's future
+  derived answers go with it (promoting the waitlist); explicit answers stay.
+  """
+  removeStandingRsvp(seriesId: ID!): RemoveStandingRsvpResult!
+}
