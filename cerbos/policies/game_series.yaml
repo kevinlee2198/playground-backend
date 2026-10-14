@@ -44,3 +44,20 @@ resourcePolicy:
       derivedRoles:
         - group_member
         - group_admin
+
+    # RSVPs (PR 10 spec §2.3): member-level verbs on the series rather than separate
+    # occurrence_rsvp / standing_rsvp kinds — those would be identical groupId gates.
+    #   rsvp          upsertOccurrenceRsvp / removeOccurrenceRsvp
+    #   withdraw_rsvp withdrawFromOccurrence (post-materialization dropout)
+    #   standing_rsvp upsertStandingRsvp / removeStandingRsvp
+    # No self-only condition: the services only ever write the caller's own row (requests
+    # carry no userId). If an "RSVP on behalf of" action is ever added, it needs an explicit
+    # ownerId == principal.id condition here.
+    - actions:
+        - rsvp
+        - withdraw_rsvp
+        - standing_rsvp
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - group_member
+        - group_admin
