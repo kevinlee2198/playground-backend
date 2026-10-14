@@ -342,6 +342,148 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void groupAdminWhoDidNotMaterialize_addsAndRemovesPlayersOnASinglesGame() {
+        String dtstart = ZonedDateTime.of(today.minusWeeks(2), LocalTime.of(18, 0), NEW_YORK)
+                .toInstant()
+                .toString();
+        String seriesId = admin.document("""
+                        mutation {
+                          createGameSeries(input: {
+                            groupId: %s, rrule: "FREQ=WEEKLY", dtstart: "%s", durationMinutes: 60,
+                            sportType: TENNIS, gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
+                          }) { ... on CreateGameSeriesResponse { series { id } } }
+                        }
+                        """.formatted(groupId, dtstart))
+                .execute()
+                .path("createGameSeries.series.id")
+                .entity(String.class)
+                .get();
+        String gameId = materialize(member, seriesId, today, true);
+
+        String participantId = admin.document("""
+                        mutation {
+                          addGameParticipant(input: { individual: { gameId: %s, userId: %d } }) {
+                            __typename
+                            ... on AddGameParticipantResponse { participant { ... on IndividualParticipant { id } } }
+                          }
+                        }
+                        """.formatted(gameId, otherMemberId))
+                .execute()
+                .path("addGameParticipant.participant.id")
+                .entity(String.class)
+                .get();
+
+        admin.document("""
+                        mutation {
+                          removeGameParticipant(input: { individual: { id: %s } }) { __typename }
+                        }
+                        """.formatted(participantId))
+                .execute()
+                .path("removeGameParticipant.__typename")
+                .entity(String.class)
+                .isEqualTo("RemoveGameParticipantResponse");
+    }
+
+    @Test
+    void groupAdminWhoDidNotMaterialize_renamesAndDeletesTeams() {
+        String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
+        String gameId = materialize(member, seriesId, today, true);
+        String teamInstanceId = admin.document("""
+                        mutation {
+                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Shirts" } }) {
+                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
+                          }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("addGameParticipant.participant.id")
+                .entity(String.class)
+                .get();
+
+        admin.document("""
+                        mutation {
+                          updateGameParticipant(input: { teamInstance: { id: %s, name: "Skins" } }) {
+                            ... on UpdateGameParticipantResponse { participant { ... on TeamInstance { name } } }
+                          }
+                        }
+                        """.formatted(teamInstanceId))
+                .execute()
+                .path("updateGameParticipant.participant.name")
+                .entity(String.class)
+                .isEqualTo("Skins");
+
+        admin.document("""
+                        mutation {
+                          removeGameParticipant(input: { teamInstance: { id: %s } }) { __typename }
+                        }
+                        """.formatted(teamInstanceId))
+                .execute()
+                .path("removeGameParticipant.__typename")
+                .entity(String.class)
+                .isEqualTo("RemoveGameParticipantResponse");
+    }
+
+    @Test
+    void groupMemberWhoIsNotAParticipant_seesStatsOfTheGroupGame() {
+        String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
+        String gameId = materialize(member, seriesId, today, true);
+        String teamInstanceId = admin.document("""
+                        mutation {
+                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Shirts" } }) {
+                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
+                          }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("addGameParticipant.participant.id")
+                .entity(String.class)
+                .get();
+        // The admin is neither owner nor participant: resolving the team's sport-specific metadata
+        // goes through GameService.getGames(ids) — the JPA query-plan path — for a group admin.
+        admin.document("""
+                        mutation {
+                          addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) {
+                            ... on AddUserToTeamInstanceResponse { teamInstance { metadata { __typename } } }
+                          }
+                        }
+                        """.formatted(teamInstanceId, otherMemberId))
+                .execute()
+                .path("addUserToTeamInstance.teamInstance.metadata.__typename")
+                .entity(String.class)
+                .isEqualTo("BasketballParticipantMetadata");
+        member.document("""
+                        mutation { startGame(input: { id: %s }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("startGame.__typename")
+                .entity(String.class)
+                .isEqualTo("StartGameResponse");
+        member.document("""
+                        mutation {
+                          saveBasketballStats(input: { userId: %d, gameId: %s, assists: 7 }) { __typename }
+                        }
+                        """.formatted(otherMemberId, gameId))
+                .execute()
+                .path("saveBasketballStats.__typename")
+                .entity(String.class)
+                .isEqualTo("SaveBasketballStatsResponse");
+
+        String statsQuery = """
+                query { basketballStats(input: { gameIds: [%s] }, first: 10) { edges { node { assists } } } }
+                """.formatted(gameId);
+        admin.document(statsQuery)
+                .execute()
+                .path("basketballStats.edges[0].node.assists")
+                .entity(Integer.class)
+                .isEqualTo(7);
+        stranger.document(statsQuery)
+                .execute()
+                .path("basketballStats.edges")
+                .entityList(Object.class)
+                .hasSize(0);
+    }
+
+    @Test
     void archivingTheGroup_endsItsSeries_andFreezesSeriesWrites() {
         String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
 

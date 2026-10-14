@@ -288,12 +288,30 @@ public final class SecurityUtil {
             PlaygroundResourceAction action,
             Function<T, ResourceAttributeEnricher> enricherFn,
             String denyMessage) {
+        assertBatchPermitted(
+                permissionService,
+                convertPlaygroundUserToPermissionPrincipal(principal),
+                resourceName,
+                entities,
+                action,
+                enricherFn,
+                denyMessage);
+    }
+
+    /** Variant for callers that build a principal carrying extra attributes. */
+    public static <T extends AbstractAuditingEntity<?>> void assertBatchPermitted(
+            PermissionService permissionService,
+            PermissionPrincipal permPrincipal,
+            String resourceName,
+            List<T> entities,
+            PlaygroundResourceAction action,
+            Function<T, ResourceAttributeEnricher> enricherFn,
+            String denyMessage) {
 
         List<PermissionActionsOnResource> checks = entities.stream()
                 .map(e -> buildPermissionActionsOnResource(resourceName, e, action, enricherFn.apply(e)))
                 .toList();
 
-        PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> results =
                 permissionService.hasPermission(permPrincipal, checks);
 

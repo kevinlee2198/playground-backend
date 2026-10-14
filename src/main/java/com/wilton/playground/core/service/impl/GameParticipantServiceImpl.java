@@ -186,7 +186,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
                 null,
                 PlaygroundResourceAction.CREATE,
@@ -361,7 +361,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
                 PlaygroundResourceAction.UPDATE,
@@ -403,7 +403,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         assertBatchPermitted(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstances,
                 PlaygroundResourceAction.UPDATE,
@@ -488,7 +488,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 gameInviteeResolver.resolve(individualParticipant.getGame().getId());
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
                 individualParticipant,
                 PlaygroundResourceAction.UPDATE,
@@ -529,7 +529,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         assertBatchPermitted(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
                 individualParticipants,
                 PlaygroundResourceAction.UPDATE,
@@ -583,7 +583,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
                 participant,
                 PlaygroundResourceAction.DELETE,
@@ -613,7 +613,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         assertBatchPermitted(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
                 participants,
                 PlaygroundResourceAction.DELETE,
@@ -654,7 +654,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
                 PlaygroundResourceAction.DELETE,
@@ -682,7 +682,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         assertBatchPermitted(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstances,
                 PlaygroundResourceAction.DELETE,
@@ -909,13 +909,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameOwnershipResolver.GameOwnership ownership,
             Long participantUserId,
             GameInviteeResolver.GameInvitees invitees) {
-        return ResourceAttributeEnrichers.individualParticipantContext(
-                ownership.ownerId(),
-                ownership.editorIds(),
-                game.getVisibility(),
-                participantUserId,
-                invitees.pendingInviteeIds(),
-                invitees.acceptedInviteeIds(),
-                game.getGameStatus().name());
+        return ResourceAttributeEnrichers.withGameGroup(
+                ResourceAttributeEnrichers.individualParticipantContext(
+                        ownership.ownerId(),
+                        ownership.editorIds(),
+                        game.getVisibility(),
+                        participantUserId,
+                        invitees.pendingInviteeIds(),
+                        invitees.acceptedInviteeIds(),
+                        game.getGameStatus().name()),
+                game.getGroupId());
     }
 }

@@ -26,7 +26,9 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -106,7 +108,8 @@ class BasketballStatsServiceImplTest {
                 gameEventPublisher,
                 permissionService,
                 gameParticipantUserIdResolver,
-                gameOwnershipResolver);
+                gameOwnershipResolver,
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of())));
         Field emField = BasketballStatsServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
         emField.set(impl, entityManager);

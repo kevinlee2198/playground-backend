@@ -18,6 +18,7 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -58,6 +59,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected final GameParticipantService gameParticipantService;
     protected final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     protected final GameOwnershipResolver gameOwnershipResolver;
+    protected final GamePermissionPrincipals gamePermissionPrincipals;
 
     protected AbstractStatisticService(
             String resourceName,
@@ -67,7 +69,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            GameOwnershipResolver gameOwnershipResolver) {
+            GameOwnershipResolver gameOwnershipResolver,
+            GamePermissionPrincipals gamePermissionPrincipals) {
         this.resourceName = resourceName;
         this.sportType = sportType;
         this.gameService = gameService;
@@ -76,6 +79,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         this.permissionService = permissionService;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.gameOwnershipResolver = gameOwnershipResolver;
+        this.gamePermissionPrincipals = gamePermissionPrincipals;
     }
 
     protected Window<T> getStatistics(
@@ -90,7 +94,9 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
         principal = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
 
-        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+        // Group-aware principal: members of a casual group can read its PRIVATE games' stats.
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
+                principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
         PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, resourceName, "read");
         QueryPlanResult<T> statResult = JpaQueryPlanAdapter.toSpecification(statPlan, Map.of());
 
