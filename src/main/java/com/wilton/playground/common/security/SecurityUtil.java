@@ -222,9 +222,46 @@ public final class SecurityUtil {
             T entity,
             PlaygroundResourceAction resourceAction,
             ResourceAttributeEnricher enricher) {
+        return canUserPerformAction(
+                permissionService,
+                convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal),
+                resourceName,
+                entity,
+                resourceAction,
+                enricher);
+    }
+
+    /**
+     * Variant of {@link #canUserPerformActionStrict(PermissionService, PlaygroundPrincipal, String,
+     * AbstractAuditingEntity, PlaygroundResourceAction, ResourceAttributeEnricher)} for callers that
+     * build a principal carrying extra attributes (e.g. core's group-aware game principal).
+     *
+     * @throws AccessDeniedException if the action is denied
+     */
+    public static <T extends AbstractAuditingEntity<?>> void canUserPerformActionStrict(
+            PermissionService permissionService,
+            PermissionPrincipal permissionPrincipal,
+            String resourceName,
+            T entity,
+            PlaygroundResourceAction resourceAction,
+            ResourceAttributeEnricher enricher)
+            throws AccessDeniedException {
+        if (!canUserPerformAction(
+                permissionService, permissionPrincipal, resourceName, entity, resourceAction, enricher)) {
+            throw new AccessDeniedException("User cannot " + resourceAction + " on " + resourceName);
+        }
+    }
+
+    public static <T extends AbstractAuditingEntity<?>> boolean canUserPerformAction(
+            PermissionService permissionService,
+            PermissionPrincipal permissionPrincipal,
+            String resourceName,
+            T entity,
+            PlaygroundResourceAction resourceAction,
+            ResourceAttributeEnricher enricher) {
         return permissionService
                 .hasPermission(
-                        convertPlaygroundUserToPermissionPrincipal(playgroundPrincipal),
+                        permissionPrincipal,
                         buildPermissionActionsOnResource(resourceName, entity, resourceAction, enricher))
                 .get(resourceAction);
     }

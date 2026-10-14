@@ -14,7 +14,9 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -83,7 +85,25 @@ public final class GameVisibilityAttributeMaps {
                 "request.resource.attr.game_accepted_invitee_ids",
                 gameInvitationByStatus(gamePathFromRoot, GameInvitationStatus.ACCEPTED));
 
+        map.put("request.resource.attr.game_group_id", new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+            List<Long> groupIds = toLongIds(val);
+            return groupIds.isEmpty()
+                    ? cb.disjunction()
+                    : gamePathFromRoot.apply(root).get("groupId").in(groupIds);
+        }));
+
         return Map.copyOf(map);
+    }
+
+    /**
+     * Cerbos renders {@code game_group_id in principal.groupIds} as an {@code in} against a list of
+     * string ids (or, for a single-id comparison, one string); the column is a BIGINT.
+     */
+    public static List<Long> toLongIds(Object cerbosValue) {
+        if (cerbosValue instanceof Collection<?> values) {
+            return values.stream().map(v -> Long.valueOf(v.toString())).toList();
+        }
+        return List.of(Long.valueOf(cerbosValue.toString()));
     }
 
     private static <T> AttributeMapping.PredicateMapping<T> gameMemberByRole(

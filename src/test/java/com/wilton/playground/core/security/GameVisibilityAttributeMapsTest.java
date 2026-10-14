@@ -17,7 +17,8 @@ class GameVisibilityAttributeMapsTest {
         "request.resource.attr.game_editor_ids",
         "request.resource.attr.game_participant_ids",
         "request.resource.attr.game_pending_invitee_ids",
-        "request.resource.attr.game_accepted_invitee_ids"
+        "request.resource.attr.game_accepted_invitee_ids",
+        "request.resource.attr.game_group_id"
     };
 
     @Nested
@@ -26,7 +27,7 @@ class GameVisibilityAttributeMapsTest {
         private final Map<String, AttributeMapping<Game>> map = GameVisibilityAttributeMaps.forJpa(root -> root);
 
         @Test
-        void containsAllSixAttributeMappings() {
+        void containsAllAttributeMappings() {
             assertThat(map).containsOnlyKeys(EXPECTED_KEYS);
         }
 
@@ -34,6 +35,12 @@ class GameVisibilityAttributeMapsTest {
         void visibilityMapping_isPathMapping() {
             assertThat(map.get("request.resource.attr.game_visibility"))
                     .isInstanceOf(AttributeMapping.PathMapping.class);
+        }
+
+        @Test
+        void groupMapping_isPredicateMapping_convertingCerbosStringIdsToLongs() {
+            assertThat(map.get("request.resource.attr.game_group_id"))
+                    .isInstanceOf(AttributeMapping.PredicateMapping.class);
         }
 
         @Test
@@ -50,7 +57,7 @@ class GameVisibilityAttributeMapsTest {
                 GameVisibilityAttributeMaps.forJpa(root -> root.get("game"));
 
         @Test
-        void containsAllSixAttributeMappings() {
+        void containsAllAttributeMappings() {
             assertThat(map).containsOnlyKeys(EXPECTED_KEYS);
         }
 

@@ -24,6 +24,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMediaService;
@@ -81,6 +82,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final GameEventPublisher gameEventPublisher;
     private final GameInviteeResolver gameInviteeResolver;
     private final GuestParticipantRepository guestParticipantRepository;
+    private final GamePermissionPrincipals gamePermissionPrincipals;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -95,7 +97,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameOwnershipResolver gameOwnershipResolver,
             GameEventPublisher gameEventPublisher,
             GameInviteeResolver gameInviteeResolver,
-            GuestParticipantRepository guestParticipantRepository) {
+            GuestParticipantRepository guestParticipantRepository,
+            GamePermissionPrincipals gamePermissionPrincipals) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -108,6 +111,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.gameEventPublisher = gameEventPublisher;
         this.gameInviteeResolver = gameInviteeResolver;
         this.guestParticipantRepository = guestParticipantRepository;
+        this.gamePermissionPrincipals = gamePermissionPrincipals;
     }
 
     @Override
@@ -266,11 +270,13 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         var ownership = gameOwnershipResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+                ResourceAttributeEnrichers.withGameGroup(
+                        ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
+                        game.getGroupId()));
     }
 
     private static GuestParticipant newGuest(String displayName, PlaygroundPrincipal principal) {
@@ -294,7 +300,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 TEAM_INSTANCE_RESOURCE_NAME,
                 null,
                 PlaygroundResourceAction.CREATE,
@@ -327,7 +333,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 TEAM_INSTANCE_RESOURCE_NAME,
                 null,
                 PlaygroundResourceAction.CREATE,
@@ -841,7 +847,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         var invitees = gameInviteeResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
                 action,
@@ -874,14 +880,16 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             memberUserIds =
                     teamInstance.getRoster().stream().map(PlaygroundUser::getId).toList();
         }
-        return ResourceAttributeEnrichers.teamInstanceContext(
-                ownership.ownerId(),
-                ownership.editorIds(),
-                game.getVisibility(),
-                memberUserIds,
-                invitees.pendingInviteeIds(),
-                invitees.acceptedInviteeIds(),
-                game.getGameStatus().name());
+        return ResourceAttributeEnrichers.withGameGroup(
+                ResourceAttributeEnrichers.teamInstanceContext(
+                        ownership.ownerId(),
+                        ownership.editorIds(),
+                        game.getVisibility(),
+                        memberUserIds,
+                        invitees.pendingInviteeIds(),
+                        invitees.acceptedInviteeIds(),
+                        game.getGameStatus().name()),
+                game.getGroupId());
     }
 
     private void validateStatEntryModeForScoreUpdate(

@@ -22,6 +22,15 @@ resourcePolicy:
         - game_owner
         - game_editor
 
+    # Group admins form game-day teams for their group's games (PR 9 §3.6).
+    - actions:
+        - create
+        - add_user
+        - remove_user
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_group_admin
+
     - actions:
         - add_user
       effect: EFFECT_ALLOW

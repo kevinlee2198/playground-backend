@@ -1,5 +1,6 @@
 package com.wilton.playground.league.security;
 
+import com.wilton.playground.core.service.GameGroupAccessLookup;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
@@ -25,7 +26,7 @@ import org.springframework.stereotype.Component;
  * runs at most once per request.
  */
 @Component
-public class LeaguePrincipalAttributeContributor implements LeaguePrincipalAttributes {
+public class LeaguePrincipalAttributeContributor implements LeaguePrincipalAttributes, GameGroupAccessLookup {
 
     private final OrganizationAdminRepository organizationAdminRepository;
     private final LeagueMembershipRepository leagueMembershipRepository;
@@ -74,5 +75,18 @@ public class LeaguePrincipalAttributeContributor implements LeaguePrincipalAttri
     @Override
     public Set<Long> loadCaptainOfLeagueTeamIds(Long userId) {
         return new HashSet<>(leagueTeamRepository.findIdsWhereCaptain(userId));
+    }
+
+    /** {@link GameGroupAccessLookup} — group access for core's group-aware game authorization. */
+    @Override
+    public GroupAccess load(Long userId) {
+        Map<Long, GroupRole> roles = loadGroupRoles(userId);
+        Set<Long> adminGroupIds = new HashSet<>();
+        roles.forEach((groupId, role) -> {
+            if (role == GroupRole.ADMIN) {
+                adminGroupIds.add(groupId);
+            }
+        });
+        return new GroupAccess(roles.keySet(), adminGroupIds);
     }
 }

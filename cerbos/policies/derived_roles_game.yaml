@@ -38,3 +38,28 @@ derivedRoles:
       condition:
         match:
           expr: request.principal.id in request.resource.attr.game_accepted_invitee_ids
+
+    # Casual-group roles for games materialized from a group's GameSeries (PR 9). The game
+    # carries game_group_id; the principal carries the user's active group ids, attached only by
+    # core's GamePermissionPrincipals (absent elsewhere → has() is false → no match). Principal-
+    # side ids keep query plans a plain `game_group_id in [...]` filter. size() > 0 lets the
+    # planner drop the branch for users in no groups.
+    - name: game_group_member
+      parentRoles: ["user"]
+      condition:
+        match:
+          all:
+            of:
+              - expr: has(request.principal.attr.groupMemberIds)
+              - expr: size(request.principal.attr.groupMemberIds) > 0
+              - expr: request.resource.attr.game_group_id in request.principal.attr.groupMemberIds
+
+    - name: game_group_admin
+      parentRoles: ["user"]
+      condition:
+        match:
+          all:
+            of:
+              - expr: has(request.principal.attr.groupAdminIds)
+              - expr: size(request.principal.attr.groupAdminIds) > 0
+              - expr: request.resource.attr.game_group_id in request.principal.attr.groupAdminIds

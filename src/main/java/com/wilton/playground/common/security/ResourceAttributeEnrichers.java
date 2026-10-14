@@ -49,6 +49,27 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_STATUS = "game_status";
     static final String STAT_ENTRY_MODE = "stat_entry_mode";
     static final String TARGET_USER_ID = "target_user_id";
+    static final String GAME_GROUP_ID = "game_group_id";
+
+    /**
+     * Decorates a game-scoped enricher with {@code game_group_id} — the casual group a game was
+     * materialized for — which the {@code game_group_member} / {@code game_group_admin} derived
+     * roles match against the principal's group ids. Omitted for non-group games, so those roles
+     * never match them.
+     *
+     * @param base    the enricher supplying the remaining game attributes
+     * @param groupId the game's {@code group_id}, or null
+     */
+    public static ResourceAttributeEnricher withGameGroup(ResourceAttributeEnricher base, Long groupId) {
+        if (groupId == null) {
+            return base;
+        }
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
+            attrs.put(GAME_GROUP_ID, PermissionAttribute.stringValue(groupId.toString()));
+            return attrs;
+        };
+    }
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_participant_ids,

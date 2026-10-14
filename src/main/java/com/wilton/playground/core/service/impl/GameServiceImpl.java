@@ -31,6 +31,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -122,6 +123,13 @@ public class GameServiceImpl implements GameService {
                                 + " AND gi.status = 'ACCEPTED' AND gi.invitee_id = :" + prefix + ")",
                         Map.of(prefix, SqlFragment.toLong(val)))));
 
+        map.put("request.resource.attr.game_group_id", new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> {
+            List<Long> groupIds = GameVisibilityAttributeMaps.toLongIds(val);
+            return groupIds.isEmpty()
+                    ? new SqlFragment("FALSE", Map.of())
+                    : new SqlFragment("g.group_id IN (:" + prefix + ")", Map.of(prefix, groupIds));
+        }));
+
         return Map.copyOf(map);
     }
 
@@ -135,6 +143,7 @@ public class GameServiceImpl implements GameService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final GameInviteeResolver gameInviteeResolver;
+    private final GamePermissionPrincipals gamePermissionPrincipals;
 
     @Autowired
     public GameServiceImpl(
@@ -147,7 +156,8 @@ public class GameServiceImpl implements GameService {
             GameMemberRepository gameMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            GameInviteeResolver gameInviteeResolver) {
+            GameInviteeResolver gameInviteeResolver,
+            GamePermissionPrincipals gamePermissionPrincipals) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -158,6 +168,7 @@ public class GameServiceImpl implements GameService {
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.gameInviteeResolver = gameInviteeResolver;
+        this.gamePermissionPrincipals = gamePermissionPrincipals;
     }
 
     @Override
@@ -171,17 +182,19 @@ public class GameServiceImpl implements GameService {
             var invitees = gameInviteeResolver.resolve(value.getId());
             canUserPerformActionStrict(
                     permissionService,
-                    principal,
+                    gamePermissionPrincipals.build(principal),
                     GAME_RESOURCE_NAME,
                     value,
                     PlaygroundResourceAction.READ,
-                    ResourceAttributeEnrichers.gameReadContext(
-                            ownership.ownerId(),
-                            ownership.editorIds(),
-                            value.getVisibility(),
-                            participantUserIds,
-                            invitees.pendingInviteeIds(),
-                            invitees.acceptedInviteeIds()));
+                    ResourceAttributeEnrichers.withGameGroup(
+                            ResourceAttributeEnrichers.gameReadContext(
+                                    ownership.ownerId(),
+                                    ownership.editorIds(),
+                                    value.getVisibility(),
+                                    participantUserIds,
+                                    invitees.pendingInviteeIds(),
+                                    invitees.acceptedInviteeIds()),
+                            value.getGroupId()));
         });
         return game;
     }
@@ -208,7 +221,8 @@ public class GameServiceImpl implements GameService {
         }
 
         Specification<Game> baseSpec = (root, query, cb) -> root.get("id").in(ids);
-        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
+                principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         QueryPlanResult<Game> result = JpaQueryPlanAdapter.toSpecification(plan, GAME_ATTR_MAP);
 
@@ -251,7 +265,8 @@ public class GameServiceImpl implements GameService {
             principal = SecurityUtil.getAnonymousUser();
         }
 
-        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
+                principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         SqlQueryPlanResult cerbosResult = SqlQueryPlanAdapter.toSql(plan, GAME_SQL_ATTR_MAP);
 
@@ -369,11 +384,13 @@ public class GameServiceImpl implements GameService {
         var ownership = gameOwnershipResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+                ResourceAttributeEnrichers.withGameGroup(
+                        ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
+                        game.getGroupId()));
 
         callIfNotOmittedRejectNull(
                 request.getStartDate(),

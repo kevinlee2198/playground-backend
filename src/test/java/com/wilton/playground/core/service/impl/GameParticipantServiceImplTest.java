@@ -35,7 +35,9 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -123,7 +125,8 @@ class GameParticipantServiceImplTest {
                 gameOwnershipResolver,
                 gameEventPublisher,
                 gameInviteeResolver,
-                guestParticipantRepository);
+                guestParticipantRepository,
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of())));
         TransactionSynchronizationManager.initSynchronization();
         // Default stub: invitee resolver returns empty lists for any game
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));

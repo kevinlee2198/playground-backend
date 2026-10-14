@@ -32,7 +32,8 @@ resourcePolicy:
         match:
           expr: request.resource.attr.game_visibility != "PRIVATE"
 
-    # PRIVATE games are readable only by involved users
+    # PRIVATE games are readable only by involved users — including members of the casual
+    # group a game was materialized for (PR 9: group games are PRIVATE).
     - actions:
         - read
       effect: EFFECT_ALLOW
@@ -42,8 +43,11 @@ resourcePolicy:
         - game_participant
         - game_pending_invitee
         - game_accepted_invitee
+        - game_group_member
+        - game_group_admin
 
-    # Owner and editor can update, start, end
+    # Owner and editor can update, start, end. Group admins are the operational backstop for
+    # group games when the materializer (the owner) is unavailable.
     - actions:
         - update
         - start
@@ -52,6 +56,7 @@ resourcePolicy:
       derivedRoles:
         - game_owner
         - game_editor
+        - game_group_admin
 
     # Owner and editor can send and cancel invitations
     - actions:

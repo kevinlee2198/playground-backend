@@ -29,6 +29,8 @@ import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -111,7 +113,8 @@ class GameServiceImplTest {
                 gameMemberRepository,
                 playgroundUserRepository,
                 gameParticipantUserIdResolver,
-                gameInviteeResolver);
+                gameInviteeResolver,
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of())));
 
         // Default stub: resolveParticipantUserIds returns empty set for any game
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
