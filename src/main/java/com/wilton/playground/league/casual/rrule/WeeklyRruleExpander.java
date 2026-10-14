@@ -4,6 +4,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -19,9 +20,9 @@ import org.springframework.stereotype.Component;
  * timezone, compared inclusively). A single-day window therefore yields an occurrence only when
  * that date is a genuine occurrence of the whole rule.
  *
- * <p><b>Deliberate subset divergence from RFC 5545:</b> {@code INTERVAL=2} week parity anchors on
- * DTSTART's date — weeks are 7-day blocks starting at DTSTART's weekday — not on {@code WKST}
- * calendar weeks. Absent {@code BYDAY} defaults to DTSTART's weekday.
+ * <p><b>Week parity:</b> {@code INTERVAL=2} counts Monday-start calendar weeks from DTSTART's week —
+ * RFC 5545's default {@code WKST=MO} — so multi-day {@code BYDAY} rules match what standard RRULE
+ * clients preview. Absent {@code BYDAY} defaults to DTSTART's weekday.
  */
 @Component
 public class WeeklyRruleExpander {
@@ -44,12 +45,13 @@ public class WeeklyRruleExpander {
         LocalDate untilDate = rule.until() == null
                 ? null
                 : rule.until().atZone(dtstart.getZone()).toLocalDate();
+        LocalDate anchorWeek = weekStart(dtstartDate);
 
         List<LocalDate> occurrences = new ArrayList<>();
         int matches = 0;
-        LocalDate cursor = startCursor(rule, dtstartDate, from);
+        LocalDate cursor = startCursor(rule, dtstartDate, anchorWeek, from);
         while (!cursor.isAfter(to) && (untilDate == null || !cursor.isAfter(untilDate))) {
-            long weekIndex = ChronoUnit.DAYS.between(dtstartDate, cursor) / 7;
+            long weekIndex = ChronoUnit.WEEKS.between(anchorWeek, weekStart(cursor));
             if (weekIndex % rule.interval() == 0 && byDays.contains(cursor.getDayOfWeek())) {
                 matches++;
                 if (!cursor.isBefore(from)) {
@@ -69,14 +71,21 @@ public class WeeklyRruleExpander {
 
     /**
      * COUNT rules must walk from DTSTART so every match is counted; unbounded/UNTIL rules may
-     * fast-forward to the parity-aligned block boundary at or before the window start.
+     * fast-forward to the start of the parity week containing (or preceding) the window start,
+     * but never before DTSTART.
      */
-    private LocalDate startCursor(RruleSubset rule, LocalDate dtstartDate, LocalDate from) {
+    private static LocalDate startCursor(
+            RruleSubset rule, LocalDate dtstartDate, LocalDate anchorWeek, LocalDate from) {
         if (rule.count() != null || !from.isAfter(dtstartDate)) {
             return dtstartDate;
         }
         long blockDays = 7L * rule.interval();
-        long daysAhead = ChronoUnit.DAYS.between(dtstartDate, from);
-        return dtstartDate.plusDays(daysAhead / blockDays * blockDays);
+        long daysAhead = ChronoUnit.DAYS.between(anchorWeek, from);
+        LocalDate blockStart = anchorWeek.plusDays(daysAhead / blockDays * blockDays);
+        return blockStart.isBefore(dtstartDate) ? dtstartDate : blockStart;
+    }
+
+    private static LocalDate weekStart(LocalDate date) {
+        return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
     }
 }

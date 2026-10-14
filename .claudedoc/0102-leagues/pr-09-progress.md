@@ -612,5 +612,10 @@ None — design review complete, PM + design decisions final (memo: scratchpad
    (`Season.games` still converts without it — pre-existing, out of scope.)
 7. **`GameSeriesNotFoundError.seriesId` is `ID!`**; V1 gains CHECKs for positive
    `duration_minutes` / `max_participants` (service-side `IllegalArgumentException` → BAD_REQUEST).
-8. **Gradle caveat:** `cerbos/policies` is not a test-task input, so a policy-only change can be
+8. **INTERVAL=2 week parity follows RFC 5545 `WKST=MO`** (overturns §2.2's "anchors on dtstart's
+   week and weekday"): with DTSTART-weekday blocks, `INTERVAL=2;BYDAY=MO,FR` from a Wednesday put
+   Monday in the "off" calendar week, disagreeing with every standard RRULE client preview. The
+   anchoring invariant (iterate from DTSTART; COUNT/UNTIL absolute) is unchanged; single-day
+   rules are unaffected. Found in final review.
+9. **Gradle caveat:** `cerbos/policies` is not a test-task input, so a policy-only change can be
    skipped as UP-TO-DATE — run `./gradlew test --rerun` after editing policies.

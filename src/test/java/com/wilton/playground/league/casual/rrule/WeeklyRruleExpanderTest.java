@@ -93,13 +93,37 @@ class WeeklyRruleExpanderTest {
         }
 
         @Test
-        void byDayFiresOnlyInParityWeeks() {
+        void byDayFiresOnlyInParityWeeks_mondayStartWeeksLikeRfc5545() {
+            // DTSTART Wed 2025-01-08 sits in the Mon 01-06 week; parity weeks are 01-06, 01-20, 02-03.
             RruleSubset rule = new RruleSubset(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), null, null);
 
             List<LocalDate> occurrences = expander.expand(rule, DTSTART, date(2025, 1, 8), date(2025, 1, 28));
 
-            assertThat(occurrences)
-                    .containsExactly(date(2025, 1, 10), date(2025, 1, 13), date(2025, 1, 24), date(2025, 1, 27));
+            assertThat(occurrences).containsExactly(date(2025, 1, 10), date(2025, 1, 20), date(2025, 1, 24));
+        }
+
+        @Test
+        void sundayDtstart_belongsToTheWeekStartingTheMondayBefore() {
+            // Sun 2025-01-12 is in the Mon 01-06 week, so the next parity week starts Mon 01-20.
+            ZonedDateTime sunday = ZonedDateTime.of(2025, 1, 12, 10, 0, 0, 0, NEW_YORK);
+            RruleSubset rule = new RruleSubset(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.SUNDAY), null, null);
+
+            assertThat(expander.expand(rule, sunday, date(2025, 1, 12), date(2025, 1, 26)))
+                    .containsExactly(date(2025, 1, 12), date(2025, 1, 20), date(2025, 1, 26));
+        }
+
+        @Test
+        void fastForwardedFarWindowWithByDay_matchesWalkingFromDtstart() {
+            RruleSubset rule = new RruleSubset(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), null, null);
+            LocalDate from = date(2026, 3, 4);
+            LocalDate to = date(2026, 4, 1);
+
+            List<LocalDate> fromDtstart = expander.expand(rule, DTSTART, DTSTART.toLocalDate(), to);
+            List<LocalDate> expected =
+                    fromDtstart.stream().filter(d -> !d.isBefore(from)).toList();
+            assertThat(expected).isNotEmpty();
+
+            assertThat(expander.expand(rule, DTSTART, from, to)).isEqualTo(expected);
         }
 
         @Test
