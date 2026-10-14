@@ -228,22 +228,10 @@ public class SeasonController {
         PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Scrollable scrollable = new Scrollable(position, limit, toGameSort(sort));
+        Scrollable scrollable = new Scrollable(position, limit, GameSort.toSort(sort));
         return seasonService
                 .findGamesForSeason(source.getId(), source.getLeagueId(), status, scrollable, effective)
                 .map(game -> conversionService.convert(game, GameGraphQLDto.class));
-    }
-
-    private static Sort toGameSort(GameSort sort) {
-        GameSort effective = sort == null ? GameSort.SCHEDULED_AT_ASC : sort;
-        return switch (effective) {
-            case SCHEDULED_AT_ASC ->
-                Sort.by("startDate").ascending().and(Sort.by("id").ascending());
-            case SCHEDULED_AT_DESC ->
-                Sort.by("startDate").descending().and(Sort.by("id").descending());
-            case CREATED_AT_DESC ->
-                Sort.by("createdDate").descending().and(Sort.by("id").descending());
-        };
     }
 
     @SchemaMapping(typeName = "Season", field = "standings")

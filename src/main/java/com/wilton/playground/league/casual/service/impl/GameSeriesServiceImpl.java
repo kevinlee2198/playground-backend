@@ -1,5 +1,6 @@
 package com.wilton.playground.league.casual.service.impl;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -29,6 +30,7 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +40,8 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,6 +105,53 @@ public class GameSeriesServiceImpl implements GameSeriesService {
                         skipDates.contains(date),
                         gamesByDate.get(date)))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<GameSeries> findForGroup(
+            Long groupId, GameSeriesStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
+        if (!permissionContext.isAllowed(principal, resource(groupId, null), PlaygroundResourceAction.LIST)) {
+            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+        }
+        return status == null
+                ? gameSeriesRepository.findByGroupId(
+                        groupId, scrollable.position(), scrollable.limit(), scrollable.sort())
+                : gameSeriesRepository.findByGroupIdAndStatus(
+                        groupId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, GameSeries> findReadableByIds(Collection<Long> seriesIds, PlaygroundPrincipal principal) {
+        if (seriesIds.isEmpty()) {
+            return Map.of();
+        }
+        // group_member / group_admin derive from groupId alone, so one check per group suffices.
+        Map<Long, Boolean> readableByGroupId = new HashMap<>();
+        Map<Long, GameSeries> readable = new HashMap<>();
+        for (GameSeries series : gameSeriesRepository.findAllById(seriesIds)) {
+            boolean canRead = readableByGroupId.computeIfAbsent(
+                    series.getGroupId(),
+                    groupId -> permissionContext.isAllowed(
+                            principal, resource(groupId, null), PlaygroundResourceAction.READ));
+            if (canRead) {
+                readable.put(series.getId(), series);
+            }
+        }
+        return readable;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public GameSeriesOccurrence occurrenceOf(GameSeries series, LocalDate date, Game materializedGame) {
+        String timezone = requireGroup(series.getGroupId()).getTimezone();
+        return new GameSeriesOccurrence(
+                series,
+                date,
+                occurrenceCalculator.startInstant(series, timezone, date),
+                Arrays.asList(series.getSkipDates()).contains(date),
+                materializedGame);
     }
 
     @Override

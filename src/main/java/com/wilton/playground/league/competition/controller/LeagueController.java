@@ -50,6 +50,7 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.SlugUnavailableException;
 import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.controller.converter.GameDefaultsToGameMetadataResponse;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
@@ -295,9 +296,7 @@ public class LeagueController {
     // ============================================================================
 
     /**
-     * Renders {@code League.gameDefaults} as the reused {@code GameMetadata} union by dispatching the
-     * stored {@link GameDefaults} through {@link GameMetadataResponseFactory}, which returns
-     * the per-sport DTO instances the union's type resolver recognises. Returns null only
+     * Renders {@code League.gameDefaults} as the reused {@code GameMetadata} union. Returns null only
      * defensively — createLeague requires gameDefaults, so any league created through the API has
      * them.
      */
@@ -307,19 +306,7 @@ public class LeagueController {
         if (defaults == null) {
             return null;
         }
-        return switch (defaults) {
-            case GameDefaults.Basketball b -> gameMetadataResponseFactory.basketballMetadata(b.format(), b.periods());
-            case GameDefaults.Football f -> gameMetadataResponseFactory.footballMetadata(f.format(), f.periods());
-            case GameDefaults.Baseball b -> gameMetadataResponseFactory.baseballMetadata(b.innings());
-            case GameDefaults.Tennis t ->
-                gameMetadataResponseFactory.tennisMetadata(t.format(), t.bestOf(), t.tiebreakFinalSet());
-            case GameDefaults.Volleyball v ->
-                gameMetadataResponseFactory.volleyballMetadata(
-                        v.format(), v.bestOf(), v.pointsPerSet(), v.pointsPerFinalSet(), v.winByTwo());
-            case GameDefaults.Pickleball p ->
-                gameMetadataResponseFactory.pickleballMetadata(
-                        p.format(), p.bestOf(), p.pointsPerGame(), p.winByTwo(), p.scoringType());
-        };
+        return GameDefaultsToGameMetadataResponse.toResponse(gameMetadataResponseFactory, defaults);
     }
 
     @SchemaMapping(typeName = "League", field = "members")

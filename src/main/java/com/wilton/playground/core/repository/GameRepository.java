@@ -22,6 +22,11 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     Window<Game> findBySeasonIdAndGameStatus(
             Long seasonId, GameStatus gameStatus, ScrollPosition position, Limit limit, Sort sort);
 
+    Window<Game> findByGroupId(Long groupId, ScrollPosition position, Limit limit, Sort sort);
+
+    Window<Game> findByGroupIdAndGameStatus(
+            Long groupId, GameStatus gameStatus, ScrollPosition position, Limit limit, Sort sort);
+
     /** The game materialized from one series occurrence, if any (unique per game_series_occurrence_uidx). */
     Optional<Game> findBySourceSeriesIdAndSourceOccurrenceDate(Long sourceSeriesId, LocalDate sourceOccurrenceDate);
 

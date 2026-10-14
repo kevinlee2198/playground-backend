@@ -38,11 +38,14 @@ import com.wilton.playground.core.controller.converter.sport.tennis.TennisTeamMe
 import com.wilton.playground.core.controller.converter.sport.volleyball.VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.sport.volleyball.VolleyballSetScoreToVolleyballSetScoreGraphQLDto;
 import com.wilton.playground.core.controller.converter.sport.volleyball.VolleyballTeamMetadataToVolleyballParticipantMetadataGraphQLDto;
+import com.wilton.playground.league.casual.controller.converter.CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest;
 import com.wilton.playground.league.casual.controller.converter.CreateGroupInputGraphQLDtoToCreateGroupRequest;
 import com.wilton.playground.league.casual.controller.converter.CreateGroupPlaceholderPlayerInputGraphQLDtoToCreateRequest;
+import com.wilton.playground.league.casual.controller.converter.GameSeriesToGameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.GroupMembershipToGroupMembershipGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.GroupPlayerToGroupPlayerGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.GroupToGroupGraphQLDto;
+import com.wilton.playground.league.casual.controller.converter.UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest;
 import com.wilton.playground.league.casual.controller.converter.UpdateGroupInputGraphQLDtoToUpdateGroupRequest;
 import com.wilton.playground.league.casual.controller.converter.UpdateGroupPlaceholderPlayerInputGraphQLDtoToUpdateRequest;
 import com.wilton.playground.league.competition.controller.converter.CopyTeamsFromPreviousSeasonInputGraphQLDtoToCopyTeamsRequest;
@@ -160,6 +163,9 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new CreateDirectMessageInputGraphQLDtoToCreateDirectMessageRequest());
         registry.addConverter(new CreateGameInputGraphQLDtoToCreateGameRequest());
         registry.addConverter(new CreateGroupChatInputGraphQLDtoToCreateGroupChatRequest());
+        registry.addConverter(new CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest());
+        registry.addConverter(new GameSeriesToGameSeriesGraphQLDto());
+        registry.addConverter(new UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest());
         registry.addConverter(new CreateGroupInputGraphQLDtoToCreateGroupRequest());
         registry.addConverter(new CreateGroupPlaceholderPlayerInputGraphQLDtoToCreateRequest());
         registry.addConverter(new GroupMembershipToGroupMembershipGraphQLDto());

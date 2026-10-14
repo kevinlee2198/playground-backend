@@ -14,7 +14,12 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -81,6 +86,9 @@ class GroupServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private GameRepository gameRepository;
+
     private GroupServiceImpl service;
 
     @BeforeEach
@@ -93,7 +101,8 @@ class GroupServiceImplTest {
                 slugGenerationService,
                 permissionContext,
                 chatRoomService,
-                eventPublisher);
+                eventPublisher,
+                gameRepository);
         when(groupRepository.save(any(Group.class))).thenAnswer(inv -> {
             Group group = inv.getArgument(0);
             if (group.getId() == null) {
@@ -406,6 +415,59 @@ class GroupServiceImplTest {
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.empty());
 
             assertThat(service.getChatRoomId(GROUP_ID)).isNull();
+        }
+    }
+
+    @Nested
+    class FindGamesForGroup {
+
+        private final Scrollable scrollable = Scrollable.ofSize(10);
+
+        @Test
+        void member_getsGroupGames_filteredByStatusWhenGiven() {
+            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
+                    .thenReturn(true);
+            Window<Game> window = Window.from(List.of(new Game()), _ -> ScrollPosition.keyset(), false);
+            when(gameRepository.findByGroupIdAndGameStatus(
+                            GROUP_ID,
+                            GameStatus.SCHEDULED,
+                            scrollable.position(),
+                            scrollable.limit(),
+                            scrollable.sort()))
+                    .thenReturn(window);
+
+            assertThat(service.findGamesForGroup(GROUP_ID, GameStatus.SCHEDULED, scrollable, principal()))
+                    .isSameAs(window);
+        }
+
+        @Test
+        void nonMember_getsEmptyWindowWithoutQuerying() {
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
+
+            assertThat(service.findGamesForGroup(GROUP_ID, null, scrollable, principal()))
+                    .isEmpty();
+            verify(gameRepository, never()).findByGroupId(any(), any(), any(), any());
+        }
+    }
+
+    @Nested
+    class FindReadableByIds {
+
+        @Test
+        void keepsOnlyGroupsTheCallerMayRead() {
+            Group readable = group(GROUP_ID, GroupStatus.ACTIVE);
+            Group hidden = group(500L, GroupStatus.ACTIVE);
+            when(groupRepository.findByIdIn(Set.of(GROUP_ID, 500L))).thenReturn(List.of(readable, hidden));
+            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
+                    .thenAnswer(inv -> GROUP_ID.toString().equals(((PermissionResource) inv.getArgument(1)).getId()));
+
+            assertThat(service.findReadableByIds(Set.of(GROUP_ID, 500L), principal()))
+                    .containsOnlyKeys(GROUP_ID);
+        }
+
+        @Test
+        void emptyInput_returnsEmpty() {
+            assertThat(service.findReadableByIds(Set.of(), principal())).isEmpty();
         }
     }
 }

@@ -1,12 +1,18 @@
 package com.wilton.playground.league.casual.service;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import org.springframework.data.domain.Window;
 
 /**
  * Admin-managed lifecycle of recurring casual game series (PR 9 spec §2.5, §4.1–4.2). Every write
@@ -38,4 +44,17 @@ public interface GameSeriesService {
      */
     List<GameSeriesOccurrence> upcomingOccurrences(
             Long seriesId, LocalDate from, LocalDate to, PlaygroundPrincipal principal);
+
+    /** {@code Group.gameSeries}: a live {@code list} check; non-members get an empty window. */
+    Window<GameSeries> findForGroup(
+            Long groupId, GameSeriesStatus status, Scrollable scrollable, PlaygroundPrincipal principal);
+
+    /**
+     * Batch lookup for {@code Game.sourceSeries} / {@code Game.sourceOccurrence}: only series whose
+     * group the principal may read, keyed by id. One Cerbos check per distinct group.
+     */
+    Map<Long, GameSeries> findReadableByIds(Collection<Long> seriesIds, PlaygroundPrincipal principal);
+
+    /** The occurrence view of {@code date}, computed in the series' group timezone. */
+    GameSeriesOccurrence occurrenceOf(GameSeries series, LocalDate date, Game materializedGame);
 }

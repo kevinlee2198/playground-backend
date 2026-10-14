@@ -6,9 +6,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -46,6 +48,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,6 +59,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -551,6 +556,91 @@ class GameSeriesServiceImplTest {
 
             assertThat(result).hasSize(100);
             assertThat(result.getFirst().localOccurrenceDate()).isEqualTo(LocalDate.of(2026, 4, 21));
+        }
+    }
+
+    @Nested
+    class FindForGroup {
+
+        private final Scrollable scrollable = Scrollable.ofSize(10);
+
+        @Test
+        void member_getsTheRepositoryWindow_filteredByStatusWhenGiven() {
+            Window<GameSeries> window = Window.from(List.of(series()), _ -> ScrollPosition.keyset(), false);
+            when(gameSeriesRepository.findByGroupIdAndStatus(
+                            GROUP_ID,
+                            GameSeriesStatus.ACTIVE,
+                            scrollable.position(),
+                            scrollable.limit(),
+                            scrollable.sort()))
+                    .thenReturn(window);
+
+            assertThat(service.findForGroup(GROUP_ID, GameSeriesStatus.ACTIVE, scrollable, principal()))
+                    .isSameAs(window);
+            verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.LIST));
+        }
+
+        @Test
+        void nonMember_getsEmptyWindowWithoutQuerying() {
+            callerIsNonMember();
+
+            assertThat(service.findForGroup(GROUP_ID, null, scrollable, principal()))
+                    .isEmpty();
+            verify(gameSeriesRepository, never()).findByGroupId(any(), any(), any(), any());
+        }
+    }
+
+    @Nested
+    class FindReadableByIds {
+
+        @Test
+        void filtersOutSeriesInGroupsTheCallerCannotRead_oneCheckPerGroup() {
+            GameSeries readableA = series();
+            GameSeries readableB = series();
+            readableB.setId(301L);
+            GameSeries hidden = series();
+            hidden.setId(302L);
+            hidden.setGroupId(500L);
+            when(gameSeriesRepository.findAllById(any())).thenReturn(List.of(readableA, readableB, hidden));
+            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
+                    .thenAnswer(inv -> {
+                        PermissionResource resource = inv.getArgument(1);
+                        return GROUP_ID.toString()
+                                .equals(resource.getAttributes()
+                                        .get("groupId")
+                                        .getAttributeValue()
+                                        .toValue()
+                                        .getStringValue());
+                    });
+
+            Map<Long, GameSeries> result = service.findReadableByIds(Set.of(SERIES_ID, 301L, 302L), principal());
+
+            assertThat(result).containsOnlyKeys(SERIES_ID, 301L);
+            verify(permissionContext, times(2)).isAllowed(any(), any(), eq(PlaygroundResourceAction.READ));
+        }
+
+        @Test
+        void emptyInput_returnsEmpty() {
+            assertThat(service.findReadableByIds(Set.of(), principal())).isEmpty();
+            verify(gameSeriesRepository, never()).findAllById(any());
+        }
+    }
+
+    @Nested
+    class OccurrenceOf {
+
+        @Test
+        void computesStartInstantInGroupTimezoneAndSkipFlag() {
+            GameSeries existing = series();
+            existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 4, 28)});
+            Game game = new Game();
+
+            GameSeriesOccurrence occurrence = service.occurrenceOf(existing, LocalDate.of(2026, 4, 28), game);
+
+            assertThat(occurrence.startInstant()).isEqualTo(Instant.parse("2026-04-28T23:00:00Z"));
+            assertThat(occurrence.skipped()).isTrue();
+            assertThat(occurrence.materializedGame()).isSameAs(game);
+            assertThat(occurrence.series()).isSameAs(existing);
         }
     }
 
