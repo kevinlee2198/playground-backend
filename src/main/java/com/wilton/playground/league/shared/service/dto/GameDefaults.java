@@ -4,12 +4,20 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.FootballFormat;
 import com.wilton.playground.core.domain.sport.PickleballFormat;
 import com.wilton.playground.core.domain.sport.PickleballScoringType;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
+import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import com.wilton.playground.league.exception.GameDefaultsRequiredException;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import java.util.Collections;
@@ -77,6 +85,51 @@ public sealed interface GameDefaults {
         if (defaults.sport() != sport) {
             throw new GameDefaultsSportMismatchException(sport, defaults.sport());
         }
+        // GameMetadataInput's format is optional (it doubles as the update input), but every
+        // scheduled/materialized game needs one — core's metadata format column is required.
+        boolean missingFormat =
+                switch (defaults) {
+                    case Basketball b -> b.format() == null;
+                    case Football f -> f.format() == null;
+                    case Baseball _ -> false;
+                    case Tennis t -> t.format() == null;
+                    case Volleyball v -> v.format() == null;
+                    case Pickleball p -> p.format() == null;
+                };
+        if (missingFormat) {
+            throw new IllegalArgumentException("gameDefaults for " + sport + " must specify a format");
+        }
+    }
+
+    /** The core per-sport metadata request a game created from these defaults is seeded with. */
+    default GameMetadataRequest toGameMetadataRequest() {
+        return switch (this) {
+            case Basketball b -> new BasketballGameMetadataRequest(b.format(), b.periods());
+            case Football f -> new FootballGameMetadataRequest(f.format(), f.periods());
+            case Baseball b -> new BaseballGameMetadataRequest(b.innings());
+            case Tennis t -> new TennisGameMetadataRequest(t.format(), t.bestOf(), t.tiebreakFinalSet());
+            case Volleyball v ->
+                new VolleyballGameMetadataRequest(
+                        v.format(), v.bestOf(), v.pointsPerSet(), v.pointsPerFinalSet(), v.winByTwo());
+            case Pickleball p ->
+                new PickleballGameMetadataRequest(
+                        p.format(), p.bestOf(), p.pointsPerGame(), p.winByTwo(), p.scoringType());
+        };
+    }
+
+    /**
+     * Whether games created from these defaults take individual participants or teams — mirrors
+     * the {@code *GameMetadata.getParticipationType()} core derives from the same format.
+     */
+    default ParticipationType participationType() {
+        return switch (this) {
+            case Basketball b -> b.format().getParticipationType();
+            case Football f -> f.format().getParticipationType();
+            case Baseball _ -> ParticipationType.TEAM;
+            case Tennis t -> t.format().getParticipationType();
+            case Volleyball v -> v.format().getParticipationType();
+            case Pickleball p -> p.format().getParticipationType();
+        };
     }
 
     record Basketball(BasketballFormat format, Integer periods) implements GameDefaults {

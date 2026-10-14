@@ -4,6 +4,8 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -11,8 +13,10 @@ import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
+import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
+import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
@@ -25,7 +29,10 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -44,17 +51,56 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     private final GroupRepository groupRepository;
     private final LeaguePermissionContext permissionContext;
     private final RruleValidator rruleValidator;
+    private final SeriesOccurrenceCalculator occurrenceCalculator;
+    private final GameRepository gameRepository;
 
     @Autowired
     public GameSeriesServiceImpl(
             GameSeriesRepository gameSeriesRepository,
             GroupRepository groupRepository,
             LeaguePermissionContext permissionContext,
-            RruleValidator rruleValidator) {
+            RruleValidator rruleValidator,
+            SeriesOccurrenceCalculator occurrenceCalculator,
+            GameRepository gameRepository) {
         this.gameSeriesRepository = gameSeriesRepository;
         this.groupRepository = groupRepository;
         this.permissionContext = permissionContext;
         this.rruleValidator = rruleValidator;
+        this.occurrenceCalculator = occurrenceCalculator;
+        this.gameRepository = gameRepository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<GameSeriesOccurrence> upcomingOccurrences(
+            Long seriesId, LocalDate from, LocalDate to, PlaygroundPrincipal principal) {
+        if (from.isAfter(to)) {
+            throw new IllegalArgumentException("from must not be after to");
+        }
+        GameSeries series = requireSeries(seriesId);
+        if (!permissionContext.isAllowed(
+                principal, resource(series.getGroupId(), seriesId), PlaygroundResourceAction.READ)) {
+            throw new GameSeriesNotFoundException(seriesId);
+        }
+        String timezone = requireGroup(series.getGroupId()).getTimezone();
+
+        List<LocalDate> dates = occurrenceCalculator.occurrenceDates(series, timezone, from, to);
+        if (dates.isEmpty()) {
+            return List.of();
+        }
+        Map<LocalDate, Game> gamesByDate = new HashMap<>();
+        for (Game game : gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(seriesId, dates)) {
+            gamesByDate.put(game.getSourceOccurrenceDate(), game);
+        }
+        Set<LocalDate> skipDates = Set.of(series.getSkipDates());
+        return dates.stream()
+                .map(date -> new GameSeriesOccurrence(
+                        series,
+                        date,
+                        occurrenceCalculator.startInstant(series, timezone, date),
+                        skipDates.contains(date),
+                        gamesByDate.get(date)))
+                .toList();
     }
 
     @Override

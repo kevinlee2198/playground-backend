@@ -16,13 +16,6 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
-import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeaguePlayer;
@@ -179,7 +172,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         gameRequest.setVisibility(request.visibility());
         gameRequest.setLeagueId(league.getId());
         gameRequest.setSeasonId(seasonId);
-        gameRequest.setMetadata(toGameMetadataRequest(defaults));
+        gameRequest.setMetadata(defaults.toGameMetadataRequest());
         Game game = gameService.createGame(gameRequest, principal);
 
         createTeamInstanceFor(game.getId(), homeTeam, principal);
@@ -341,27 +334,6 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 sourceTeam.getId(),
                 newRoster.size());
         return saved;
-    }
-
-    /**
-     * Snapshots the league's stored {@link GameDefaults} into the core
-     * {@link GameMetadataRequest} variant that {@code GameService.createGame} writes onto the new
-     * game's per-sport metadata row. Exhaustive over the six sealed variants — the compiler enforces
-     * completeness, so no {@code default} branch.
-     */
-    private static GameMetadataRequest toGameMetadataRequest(GameDefaults defaults) {
-        return switch (defaults) {
-            case GameDefaults.Basketball b -> new BasketballGameMetadataRequest(b.format(), b.periods());
-            case GameDefaults.Football f -> new FootballGameMetadataRequest(f.format(), f.periods());
-            case GameDefaults.Baseball b -> new BaseballGameMetadataRequest(b.innings());
-            case GameDefaults.Tennis t -> new TennisGameMetadataRequest(t.format(), t.bestOf(), t.tiebreakFinalSet());
-            case GameDefaults.Volleyball v ->
-                new VolleyballGameMetadataRequest(
-                        v.format(), v.bestOf(), v.pointsPerSet(), v.pointsPerFinalSet(), v.winByTwo());
-            case GameDefaults.Pickleball p ->
-                new PickleballGameMetadataRequest(
-                        p.format(), p.bestOf(), p.pointsPerGame(), p.winByTwo(), p.scoringType());
-        };
     }
 
     private Game requireLeagueGame(Long gameId) {

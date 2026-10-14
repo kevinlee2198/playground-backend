@@ -1,0 +1,362 @@
+package com.wilton.playground.league.casual.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
+import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
+import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.GameSeriesStatus;
+import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.domain.GroupStatus;
+import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
+import com.wilton.playground.league.casual.domain.RsvpStatus;
+import com.wilton.playground.league.casual.repository.GameSeriesRepository;
+import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.casual.repository.OccurrenceRsvpRepository;
+import com.wilton.playground.league.casual.rrule.RruleValidator;
+import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
+import com.wilton.playground.league.casual.rrule.WeeklyRruleExpander;
+import com.wilton.playground.league.casual.service.dto.MaterializationResult;
+import com.wilton.playground.league.exception.GameSeriesEndedException;
+import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
+import com.wilton.playground.league.exception.OccurrenceOutsideMaterializationWindowException;
+import com.wilton.playground.league.exception.OccurrenceSkippedException;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+
+class GameFromSeriesServiceImplTest {
+
+    private static final Long CALLER_ID = 7L;
+    private static final Long GROUP_ID = 99L;
+    private static final Long SERIES_ID = 300L;
+    private static final Long GAME_ID = 900L;
+
+    /** 02:00Z on Tue 2026-05-12 is 22:00 Mon 2026-05-11 in New York: "today" is May 11 there. */
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-05-12T02:00:00Z"), ZoneOffset.UTC);
+
+    /** Mondays, 18:00 New York wall-clock (EDT at anchor). */
+    private static final LocalDate TODAY_NY = LocalDate.of(2026, 5, 11);
+
+    @Mock
+    private GameSeriesRepository gameSeriesRepository;
+
+    @Mock
+    private GroupRepository groupRepository;
+
+    @Mock
+    private LeaguePermissionContext permissionContext;
+
+    @Mock
+    private GameService gameService;
+
+    @Mock
+    private GameParticipantService gameParticipantService;
+
+    @Mock
+    private GameRepository gameRepository;
+
+    @Mock
+    private OccurrenceRsvpRepository occurrenceRsvpRepository;
+
+    private GameFromSeriesServiceImpl service;
+    private GameSeries series;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        service = new GameFromSeriesServiceImpl(
+                gameSeriesRepository,
+                groupRepository,
+                permissionContext,
+                new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
+                gameService,
+                gameParticipantService,
+                gameRepository,
+                occurrenceRsvpRepository,
+                CLOCK);
+
+        series = new GameSeries();
+        series.setId(SERIES_ID);
+        series.setGroupId(GROUP_ID);
+        series.setName("Monday Singles");
+        series.setRrule("FREQ=WEEKLY;BYDAY=MO");
+        series.setDtstart(Instant.parse("2026-04-20T22:00:00Z"));
+        series.setDurationMinutes(90);
+        series.setSportType(SportType.TENNIS);
+        series.setGameDefaults(new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true));
+        series.setStatus(GameSeriesStatus.ACTIVE);
+        when(gameSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.of(series));
+        when(gameSeriesRepository.findByIdForUpdate(SERIES_ID)).thenReturn(Optional.of(series));
+
+        Group group = new Group();
+        group.setId(GROUP_ID);
+        group.setStatus(GroupStatus.ACTIVE);
+        group.setTimezone("America/New_York");
+        when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+
+        when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.MATERIALIZE)))
+                .thenReturn(true);
+        when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDate(eq(SERIES_ID), any()))
+                .thenReturn(Optional.empty());
+        when(gameService.createGame(any(CreateGameRequest.class), any())).thenAnswer(inv -> {
+            Game game = new Game();
+            game.setId(GAME_ID);
+            return game;
+        });
+        when(occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
+                        eq(SERIES_ID), any(), eq(RsvpStatus.YES)))
+                .thenReturn(List.of());
+    }
+
+    private static PlaygroundPrincipal principal() {
+        return TestConstants.principal(CALLER_ID);
+    }
+
+    private static OccurrenceRsvp yes(Long userId, String guestName) {
+        OccurrenceRsvp rsvp = new OccurrenceRsvp();
+        rsvp.setSeriesId(SERIES_ID);
+        rsvp.setLocalOccurrenceDate(TODAY_NY);
+        rsvp.setUserId(userId);
+        rsvp.setStatus(RsvpStatus.YES);
+        rsvp.setGuestName(guestName);
+        return rsvp;
+    }
+
+    @Nested
+    class CreatesGame {
+
+        @Test
+        void buildsCreateGameRequestFromSeries() {
+            MaterializationResult result = service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
+
+            assertThat(result.created()).isTrue();
+            assertThat(result.game().getId()).isEqualTo(GAME_ID);
+            ArgumentCaptor<CreateGameRequest> request = ArgumentCaptor.forClass(CreateGameRequest.class);
+            verify(gameService).createGame(request.capture(), eq(principal()));
+            CreateGameRequest r = request.getValue();
+            assertThat(r.getStartDate()).isEqualTo(Instant.parse("2026-05-11T22:00:00Z"));
+            assertThat(r.getEndDate()).isEqualTo(Instant.parse("2026-05-11T23:30:00Z"));
+            assertThat(r.getSportType()).isEqualTo(SportType.TENNIS);
+            assertThat(r.getGroupId()).isEqualTo(GROUP_ID);
+            assertThat(r.getSourceSeriesId()).isEqualTo(SERIES_ID);
+            assertThat(r.getSourceOccurrenceDate()).isEqualTo(TODAY_NY);
+            assertThat(r.getVisibility()).isEqualTo(GameVisibility.PRIVATE);
+            assertThat(r.getLocation()).isNull();
+            assertThat(r.getLeagueId()).isNull();
+            assertThat(r.getMetadata()).isEqualTo(new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true));
+        }
+
+        @Test
+        void startInstantPreservesWallClockAcrossDst() {
+            // Anchor is in EDT; a December occurrence is EST, still 18:00 wall-clock.
+            series.setDtstart(Instant.parse("2026-11-02T23:00:00Z"));
+            Clock december = Clock.fixed(Instant.parse("2026-12-07T15:00:00Z"), ZoneOffset.UTC);
+            service = new GameFromSeriesServiceImpl(
+                    gameSeriesRepository,
+                    groupRepository,
+                    permissionContext,
+                    new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
+                    gameService,
+                    gameParticipantService,
+                    gameRepository,
+                    occurrenceRsvpRepository,
+                    december);
+
+            service.createGameFromSeriesOccurrence(SERIES_ID, LocalDate.of(2026, 12, 7), principal());
+
+            ArgumentCaptor<CreateGameRequest> request = ArgumentCaptor.forClass(CreateGameRequest.class);
+            verify(gameService).createGame(request.capture(), any());
+            assertThat(request.getValue().getStartDate()).isEqualTo(Instant.parse("2026-12-07T23:00:00Z"));
+        }
+
+        @Test
+        void individualSeries_promotesYesRsvpsAndTheirGuests() {
+            when(occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
+                            SERIES_ID, TODAY_NY, RsvpStatus.YES))
+                    .thenReturn(List.of(yes(20L, "Dave"), yes(21L, null)));
+
+            service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
+
+            ArgumentCaptor<CreateIndividualParticipantRequest> participants =
+                    ArgumentCaptor.forClass(CreateIndividualParticipantRequest.class);
+            verify(gameParticipantService, times(2))
+                    .createIndividualParticipant(participants.capture(), eq(principal()));
+            assertThat(participants.getAllValues())
+                    .extracting(CreateIndividualParticipantRequest::getUserId)
+                    .containsExactly(20L, 21L);
+            assertThat(participants.getAllValues())
+                    .extracting(CreateIndividualParticipantRequest::getGameId)
+                    .containsOnly(GAME_ID);
+            verify(gameParticipantService).createGuestParticipant(GAME_ID, "Dave", principal());
+            verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
+        }
+
+        @Test
+        void teamSeries_writesNoParticipantsButStillFreezesRsvps() {
+            series.setSportType(SportType.BASKETBALL);
+            series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+            when(occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
+                            SERIES_ID, TODAY_NY, RsvpStatus.YES))
+                    .thenReturn(List.of(yes(20L, "Dave")));
+
+            service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
+
+            verify(gameParticipantService, never()).createIndividualParticipant(any(), any());
+            verify(gameParticipantService, never()).createGuestParticipant(anyLong(), anyString(), any());
+            verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
+        }
+    }
+
+    @Nested
+    class Idempotency {
+
+        @Test
+        void existingGame_returnedWithCreatedFalseAndNoSideEffects() {
+            Game existing = new Game();
+            existing.setId(555L);
+            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDate(SERIES_ID, TODAY_NY))
+                    .thenReturn(Optional.of(existing));
+
+            MaterializationResult result = service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
+
+            assertThat(result.created()).isFalse();
+            assertThat(result.game()).isSameAs(existing);
+            verify(gameService, never()).createGame(any(), any());
+            verify(gameParticipantService, never()).createIndividualParticipant(any(), any());
+            verify(occurrenceRsvpRepository, never()).markResolvedToGame(any(), any(), any());
+        }
+
+        @Test
+        void authorizesOnUnlockedRead_thenLocksTheSeriesRow() {
+            service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
+
+            InOrder order = inOrder(gameSeriesRepository, permissionContext);
+            order.verify(gameSeriesRepository).findById(SERIES_ID);
+            order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.MATERIALIZE));
+            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+        }
+    }
+
+    @Nested
+    class Rejections {
+
+        @Test
+        void missingSeries_throwsNotFound() {
+            when(gameSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal()))
+                    .isInstanceOf(GameSeriesNotFoundException.class);
+        }
+
+        @Test
+        void nonMember_throwsNotFound_beforeAnyLockOrStateLeak() {
+            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.MATERIALIZE)))
+                    .thenReturn(false);
+            series.setStatus(GameSeriesStatus.ENDED);
+
+            assertThatThrownBy(() -> service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal()))
+                    .isInstanceOf(GameSeriesNotFoundException.class);
+            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
+            verify(gameService, never()).createGame(any(), any());
+        }
+
+        @Test
+        void endedSeries_throwsEnded() {
+            series.setStatus(GameSeriesStatus.ENDED);
+
+            assertThatThrownBy(() -> service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal()))
+                    .isInstanceOf(GameSeriesEndedException.class);
+        }
+
+        @Test
+        void skippedDate_throwsSkipped() {
+            series.setSkipDates(new LocalDate[] {TODAY_NY});
+
+            assertThatThrownBy(() -> service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal()))
+                    .isInstanceOf(OccurrenceSkippedException.class);
+            verify(gameService, never()).createGame(any(), any());
+        }
+
+        @Test
+        void nonOccurrenceDate_throwsInvalidOccurrence() {
+            assertThatThrownBy(
+                            () -> service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY.plusDays(1), principal()))
+                    .isInstanceOf(InvalidOccurrenceDateException.class);
+        }
+
+        @Test
+        void dateBeyondCount_throwsInvalidOccurrence() {
+            series.setRrule("FREQ=WEEKLY;BYDAY=MO;COUNT=2");
+
+            assertThatThrownBy(() -> service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal()))
+                    .isInstanceOf(InvalidOccurrenceDateException.class);
+        }
+
+        @Test
+        void moreThanSevenDaysAhead_throwsOutsideWindow() {
+            assertThatThrownBy(
+                            () -> service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY.plusDays(14), principal()))
+                    .isInstanceOf(OccurrenceOutsideMaterializationWindowException.class);
+        }
+
+        @Test
+        void moreThanSevenDaysAgo_throwsOutsideWindow() {
+            assertThatThrownBy(() ->
+                            service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY.minusDays(14), principal()))
+                    .isInstanceOf(OccurrenceOutsideMaterializationWindowException.class);
+        }
+
+        @Test
+        void exactlySevenDaysAgoInGroupTimezone_isInWindow_evenThoughEightDaysAgoInUtc() {
+            // UTC "today" is May 12, so May 4 would be 8 days back there; in New York it is 7.
+            MaterializationResult result =
+                    service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY.minusDays(7), principal());
+
+            assertThat(result.created()).isTrue();
+        }
+
+        @Test
+        void exactlySevenDaysAhead_isInWindow() {
+            MaterializationResult result =
+                    service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY.plusDays(7), principal());
+
+            assertThat(result.created()).isTrue();
+        }
+    }
+}

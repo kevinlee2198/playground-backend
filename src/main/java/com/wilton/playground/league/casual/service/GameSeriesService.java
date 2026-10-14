@@ -3,8 +3,10 @@ package com.wilton.playground.league.casual.service;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
+import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Admin-managed lifecycle of recurring casual game series (PR 9 spec §2.5, §4.1–4.2). Every write
@@ -26,4 +28,14 @@ public interface GameSeriesService {
 
     /** Removes {@code date} from the skip list; a no-op if absent. */
     GameSeries removeGameSeriesSkipDate(Long seriesId, LocalDate date, PlaygroundPrincipal principal);
+
+    /**
+     * The series' occurrences within {@code [from, to]} (group-timezone dates, inclusive), ascending,
+     * truncated to the first {@code WeeklyRruleExpander.MAX_OCCURRENCES_PER_CALL}. Member-only — a
+     * live {@code read} check, not just reliance on the parent {@code Group} resolving.
+     *
+     * @throws IllegalArgumentException when {@code from} is after {@code to}
+     */
+    List<GameSeriesOccurrence> upcomingOccurrences(
+            Long seriesId, LocalDate from, LocalDate to, PlaygroundPrincipal principal);
 }

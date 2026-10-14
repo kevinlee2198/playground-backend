@@ -13,8 +13,10 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -23,7 +25,10 @@ import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
+import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
+import com.wilton.playground.league.casual.rrule.WeeklyRruleExpander;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
+import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.exception.GameDefaultsRequiredException;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
@@ -39,6 +44,7 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -71,14 +77,23 @@ class GameSeriesServiceImplTest {
     @Mock
     private LeaguePermissionContext permissionContext;
 
+    @Mock
+    private GameRepository gameRepository;
+
     private GameSeriesServiceImpl service;
     private Group group;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        RruleValidator rruleValidator = new RruleValidator();
         service = new GameSeriesServiceImpl(
-                gameSeriesRepository, groupRepository, permissionContext, new RruleValidator());
+                gameSeriesRepository,
+                groupRepository,
+                permissionContext,
+                rruleValidator,
+                new SeriesOccurrenceCalculator(rruleValidator, new WeeklyRruleExpander()),
+                gameRepository);
         group = group();
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
         when(gameSeriesRepository.save(any(GameSeries.class))).thenAnswer(inv -> {
@@ -475,6 +490,67 @@ class GameSeriesServiceImplTest {
 
             assertThatThrownBy(() -> service.endGameSeries(SERIES_ID, principal()))
                     .isInstanceOf(InsufficientGroupRoleException.class);
+        }
+    }
+
+    @Nested
+    class UpcomingOccurrences {
+
+        @Test
+        void returnsOccurrencesWithStartInstantSkipFlagAndMaterializedGame() {
+            GameSeries existing = series();
+            existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 4, 28)});
+            stubSeries(existing);
+            Game materialized = new Game();
+            materialized.setId(900L);
+            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
+            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
+                    .thenReturn(List.of(materialized));
+
+            List<GameSeriesOccurrence> result = service.upcomingOccurrences(
+                    SERIES_ID, LocalDate.of(2026, 4, 21), LocalDate.of(2026, 5, 5), principal());
+
+            assertThat(result)
+                    .extracting(GameSeriesOccurrence::localOccurrenceDate)
+                    .containsExactly(LocalDate.of(2026, 4, 21), LocalDate.of(2026, 4, 28), LocalDate.of(2026, 5, 5));
+            assertThat(result).extracting(GameSeriesOccurrence::skipped).containsExactly(false, true, false);
+            assertThat(result.get(2).materializedGame()).isSameAs(materialized);
+            assertThat(result.get(0).materializedGame()).isNull();
+            // DTSTART is 19:00 EDT; the wall-clock time carries to every occurrence.
+            assertThat(result.get(0).startInstant()).isEqualTo(Instant.parse("2026-04-21T23:00:00Z"));
+            assertThat(result.get(0).series()).isSameAs(existing);
+        }
+
+        @Test
+        void fromAfterTo_throwsIllegalArgument() {
+            stubSeries(series());
+
+            assertThatThrownBy(() -> service.upcomingOccurrences(
+                            SERIES_ID, LocalDate.of(2026, 5, 5), LocalDate.of(2026, 4, 21), principal()))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void nonMember_throwsNotFound() {
+            stubSeries(series());
+            callerIsNonMember();
+
+            assertThatThrownBy(() -> service.upcomingOccurrences(
+                            SERIES_ID, LocalDate.of(2026, 4, 21), LocalDate.of(2026, 5, 5), principal()))
+                    .isInstanceOf(GameSeriesNotFoundException.class);
+        }
+
+        @Test
+        void longWindow_isTruncatedToTheFirstHundred() {
+            stubSeries(series());
+            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
+                    .thenReturn(List.of());
+
+            List<GameSeriesOccurrence> result = service.upcomingOccurrences(
+                    SERIES_ID, LocalDate.of(2026, 4, 21), LocalDate.of(2030, 4, 21), principal());
+
+            assertThat(result).hasSize(100);
+            assertThat(result.getFirst().localOccurrenceDate()).isEqualTo(LocalDate.of(2026, 4, 21));
         }
     }
 
