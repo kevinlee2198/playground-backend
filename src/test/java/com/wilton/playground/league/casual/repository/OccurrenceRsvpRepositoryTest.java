@@ -201,20 +201,20 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
     class StandingAndDepartureFinders {
 
         @Test
-        void unresolvedLiveDerivedRows_forOneUser() {
+        void unresolvedDerivedRows_forOneUser_tombstonedIncluded() {
             Long derived = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "STANDING_DERIVED", null, null, null);
             insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", null, null, null);
             insertRsvp(USER_A_ID, LocalDate.of(2026, 5, 18), "YES", "STANDING_DERIVED", existingGameId, null, null);
-            insertRsvp(USER_A_ID, LocalDate.of(2026, 5, 25), "YES", "STANDING_DERIVED", null, NOW, null);
+            Long tombstoned =
+                    insertRsvp(USER_A_ID, LocalDate.of(2026, 5, 25), "YES", "STANDING_DERIVED", null, NOW, null);
             insertRsvp(USER_B_ID, OCCURRENCE_DATE, "YES", "STANDING_DERIVED", null, null, null);
             entityManager.clear();
 
             List<OccurrenceRsvp> rows =
-                    occurrenceRsvpRepository
-                            .findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNullAndTombstonedAtIsNull(
-                                    seriesId, USER_A_ID, RsvpSource.STANDING_DERIVED);
+                    occurrenceRsvpRepository.findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNull(
+                            seriesId, USER_A_ID, RsvpSource.STANDING_DERIVED);
 
-            assertThat(rows).extracting(OccurrenceRsvp::getId).containsExactly(derived);
+            assertThat(rows).extracting(OccurrenceRsvp::getId).containsExactlyInAnyOrder(derived, tombstoned);
         }
 
         @Test
@@ -257,7 +257,7 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
     class TombstoneAndUntombstone {
 
         @Test
-        void tombstone_touchesOnlyLiveRowsOfTheOccurrence_andBumpsUpdatedAt() {
+        void tombstone_touchesOnlyLiveRowsOfTheOccurrence_leavingUpdatedAtAlone() {
             Long live = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
             Long alreadyTombstoned = insertRsvp(USER_B_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, NOW, null);
             Long otherDate = insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", null, null, null);
@@ -268,7 +268,7 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(updated).isEqualTo(1);
             assertThat(tombstonedAtOf(live)).isEqualTo(later);
-            assertThat(updatedAtOf(live)).isEqualTo(later);
+            assertThat(updatedAtOf(live)).isEqualTo(NOW);
             assertThat(tombstonedAtOf(alreadyTombstoned)).isEqualTo(NOW);
             assertThat(tombstonedAtOf(otherDate)).isNull();
         }
@@ -280,7 +280,7 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
             Long liveOtherDate = insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", null, NOW, null);
             entityManager.clear();
 
-            int updated = occurrenceRsvpRepository.untombstone(seriesId, OCCURRENCE_DATE, NOW.plusSeconds(1));
+            int updated = occurrenceRsvpRepository.untombstone(seriesId, OCCURRENCE_DATE);
 
             assertThat(updated).isEqualTo(2);
             assertThat(tombstonedAtOf(tombstonedYes)).isNull();

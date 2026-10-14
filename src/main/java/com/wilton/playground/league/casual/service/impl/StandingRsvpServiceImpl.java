@@ -128,8 +128,7 @@ public class StandingRsvpServiceImpl implements StandingRsvpService {
         standing.setStartsFromDate(request.startsFromDate());
         standing = standingRsvpRepository.save(standing);
         // Only the caller's rows change; other members' derived rows are untouched by this edit.
-        Window window = window(series, today);
-        applyStanding(series, standing, window, clock.instant());
+        applyStanding(series, standing, window(series, today), clock.instant());
         log.debug("Standing RSVP {} on series {} for user {}", request.defaultStatus(), series.getId(), principal.id());
         return standing;
     }
@@ -162,12 +161,13 @@ public class StandingRsvpServiceImpl implements StandingRsvpService {
         if (series.getStatus() == GameSeriesStatus.ENDED) {
             return;
         }
-        List<StandingRsvp> standings = new ArrayList<>(standingRsvpRepository.findBySeriesId(seriesId));
+        // Id order makes who gets the last slot deterministic when several standings are derived at once.
+        List<StandingRsvp> standings = standingRsvpRepository.findBySeriesId(seriesId).stream()
+                .sorted(Comparator.comparing(StandingRsvp::getId))
+                .toList();
         if (standings.isEmpty()) {
             return;
         }
-        // Id order makes who gets the last slot deterministic when several standings are derived at once.
-        standings.sort(Comparator.comparing(StandingRsvp::getId));
         Window window = window(series, today(series));
         Instant now = clock.instant();
         for (StandingRsvp standing : standings) {
@@ -263,15 +263,22 @@ public class StandingRsvpServiceImpl implements StandingRsvpService {
      * drains the waitlist. EXPLICIT rows are never touched.
      */
     private void reconcile(GameSeries series, Long userId, LocalDate today, RsvpStatus newDefault, LocalDate newStart) {
-        List<OccurrenceRsvp> derived = rsvpRepository
-                .findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNullAndTombstonedAtIsNull(
-                        series.getId(), userId, RsvpSource.STANDING_DERIVED)
-                .stream()
-                .filter(row -> !row.getLocalOccurrenceDate().isBefore(today))
+        List<OccurrenceRsvp> derived = rsvpRepository.findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNull(
+                series.getId(), userId, RsvpSource.STANDING_DERIVED);
+        // Tombstoned derived rows go too: un-skip would otherwise restore an answer the old standing
+        // gave, and the sweep then skips the date because a row exists. They are re-derived on un-skip.
+        for (OccurrenceRsvp row : derived) {
+            if (row.getTombstonedAt() != null) {
+                rsvpRepository.delete(row);
+            }
+        }
+        List<OccurrenceRsvp> live = derived.stream()
+                .filter(row -> row.getTombstonedAt() == null
+                        && !row.getLocalOccurrenceDate().isBefore(today))
                 .sorted(Comparator.comparing(OccurrenceRsvp::getLocalOccurrenceDate))
                 .toList();
         Instant now = clock.instant();
-        for (OccurrenceRsvp row : derived) {
+        for (OccurrenceRsvp row : live) {
             LocalDate date = row.getLocalOccurrenceDate();
             boolean wasYes = row.getStatus() == RsvpStatus.YES;
             List<OccurrenceRsvp> rows =
@@ -289,9 +296,6 @@ public class StandingRsvpServiceImpl implements StandingRsvpService {
                 RsvpStatus target =
                         newDefault == RsvpStatus.YES ? waitlist.effectiveYes(series, rows, locked) : newDefault;
                 locked.changeStatus(target, now);
-                if (target == RsvpStatus.YES) {
-                    continue;
-                }
             }
             if (wasYes) {
                 waitlist.promoteUpToCap(series, date, rows, null, now);

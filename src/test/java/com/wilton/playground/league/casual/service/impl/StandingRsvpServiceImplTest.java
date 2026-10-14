@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -188,14 +189,14 @@ class StandingRsvpServiceImplTest {
     }
 
     private void stubMyDerivedRows(OccurrenceRsvp... rows) {
-        when(rsvpRepository.findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNullAndTombstonedAtIsNull(
+        when(rsvpRepository.findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNull(
                         SERIES_ID, CALLER_ID, RsvpSource.STANDING_DERIVED))
                 .thenReturn(List.of(rows));
     }
 
     private List<OccurrenceRsvp> savedRows() {
         ArgumentCaptor<OccurrenceRsvp> saved = ArgumentCaptor.forClass(OccurrenceRsvp.class);
-        verify(rsvpRepository, org.mockito.Mockito.atLeast(0)).save(saved.capture());
+        verify(rsvpRepository, atLeast(0)).save(saved.capture());
         return saved.getAllValues();
     }
 
@@ -295,8 +296,7 @@ class StandingRsvpServiceImplTest {
             service.upsertStandingRsvp(standing(RsvpStatus.YES, null), caller());
 
             verify(rsvpRepository, never())
-                    .findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNullAndTombstonedAtIsNull(
-                            any(), any(), any());
+                    .findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNull(any(), any(), any());
         }
 
         @Test
@@ -344,6 +344,19 @@ class StandingRsvpServiceImplTest {
 
             assertThat(derivedNo.getStatus()).isEqualTo(RsvpStatus.WAITLIST);
             assertThat(derivedNo.getWaitlistedAt()).isEqualTo(CLOCK.instant());
+        }
+
+        @Test
+        void tombstonedDerivedRows_areDeletedOnAnyChange_withoutLockingTheirOccurrence() {
+            existingStanding(RsvpStatus.YES, null);
+            OccurrenceRsvp tombstoned = row(CALLER_ID, MAY_18, RsvpStatus.YES, RsvpSource.STANDING_DERIVED, null);
+            tombstoned.setTombstonedAt(T0);
+            stubMyDerivedRows(tombstoned);
+
+            service.upsertStandingRsvp(standing(RsvpStatus.NO, null), caller());
+
+            verify(rsvpRepository).delete(tombstoned);
+            verify(rsvpRepository, never()).findBySeriesIdAndLocalOccurrenceDateForUpdate(SERIES_ID, MAY_18);
         }
 
         @Test
@@ -397,8 +410,7 @@ class StandingRsvpServiceImplTest {
 
             verify(standingRsvpRepository).delete(standing);
             verify(rsvpRepository, never())
-                    .findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNullAndTombstonedAtIsNull(
-                            any(), any(), any());
+                    .findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNull(any(), any(), any());
         }
     }
 

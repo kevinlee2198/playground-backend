@@ -171,6 +171,8 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
             request.setGameId(game.getId());
             request.setUserId(rsvp.getUserId());
             gameParticipantService.createIndividualParticipant(request, principal);
+            // Keeps the managed row consistent with markResolvedToGame's bulk update below.
+            rsvp.setResolvedToGameId(game.getId());
             if (rsvp.getGuestName() != null) {
                 // Recorded so a later withdrawal can remove the whole party (PR 10 spec §4.3).
                 rsvp.setPromotedGuestParticipantId(gameParticipantService

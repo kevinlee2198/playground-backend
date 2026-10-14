@@ -5,8 +5,8 @@
 **Requirements ref:** §3.14–3.15, §4.1 (`GameSeries.myStandingRsvp`, `GameSeriesOccurrence.rsvps`),
 §4.10, §8 (#13/#14), design §5.4, §5.5, §14.2, §15.5
 **Depends on:** PR 9 (GameSeries + materialization, merged as #143).
-**Status:** **Spec final** — design + PM reviews incorporated, §8 decisions user-approved. Implementing
-steps A–G (see §9 for deviations taken during implementation).
+**Status:** **Implemented** — steps A–G landed on the branch (see §9 for the deviations taken during
+implementation). The spec below is preserved as the design record.
 
 > **Plan review incorporated.** Every §PR-10 claim in the implementation plan was verified against
 > `main`. Material corrections, all folded in below:
@@ -731,3 +731,59 @@ YES; `promoted_guest_participant_id` so withdrawal removes the party; TEAM withd
 caller from their team; `rsvps` has no `status` argument; `actualStatus` dropped;
 `OccurrenceRsvpChangedEvent`/`StandingRsvpChangedEvent` dropped; `updateGameSeries` gains the
 pessimistic lock; PR 9 follow-ups (§2.9, §2.10, §3.5, §4.5) in scope.
+
+---
+
+## 9. Implementation notes — deviations from the spec
+
+1. **Membership re-check lives in `SeriesAccess.lockAsActiveMember`** (§3.1 put it in the RSVP
+   services). Both RSVP services use it; materialization keeps the plain `lockAsMember` (Cerbos
+   already excludes departed members and there is no cleanup race to close there).
+2. **`occurrenceOf` deleted outright** (§2.9): `GameContextGroupContributor` builds the occurrence
+   DTO from the game (`startInstant = game.startDate`), and `upcomingOccurrences` does the same for
+   materialized dates. No batch replacement was needed.
+3. **`GameDefaultsRequiredException.unsupportedSport(...)`** factory carries the "no game defaults
+   support" message; the existing constructor keeps the "omitted" message (§2.10).
+4. **Promotion primitive signature:** `OccurrenceWaitlist.promoteUpToCap(series, date, lockedRows,
+   gameId, now)` returns the promoted rows; the cap-raise hook is
+   `OccurrenceRsvpService.promoteUpToCapForFutureOccurrences(series)` (one lock + promote per
+   future waitlisted date). Departed members are skipped with one membership lookup per
+   promotion attempt.
+5. **Departure cleanup** (§3.6) deletes tombstoned/past unresolved rows **without** locking their
+   occurrence rows (nothing to promote); only live YES rows take the occurrence lock. Frozen rows
+   on SCHEDULED, not-yet-started games go through the same `withdraw` routine as a user withdrawal,
+   with the system user as the actor for every participant write.
+6. **`WithdrawalResult` carries `promotedUserId`**, resolved to `promotedUser` by a `@BatchMapping`
+   on `WithdrawFromOccurrenceResponse`.
+7. **`rsvps` display order** is computed in memory: `waitlistedAt` nulls first (answered rows),
+   then `updatedAt`, then id — the repository finder has no `OrderBy`.
+8. **`promotedGuestParticipantId` persists via dirty checking** before `markResolvedToGame`'s native
+   update (Hibernate auto-flushes before native SQL); the withdrawal integration scenario proves it
+   (Alice is removed with Bob).
+9. **Integration fixtures anchor today's occurrence two hours ahead** (`now + 2h` in New York, with
+   the date taken from that instant) so the start-instant cutoff never bites a test that runs late
+   in the day; the "started" scenario anchors one hour back.
+10. **`GameNotScheduledError.status` reuses core's `GameStatus` enum** in the schema.
+11. **Gradle caveat** (PR 9 §9.9) still applies: `cerbos/policies` is not a test input — step A was
+    verified with `./gradlew test --rerun`.
+
+**Final code review (post-implementation) — corrections folded in:**
+
+12. **A held YES is never demoted on a re-tap** (§2.5 gap): `effectiveYes` excludes the caller's own
+    slot, so under a lowered cap a YES member re-tapping YES would have been waitlisted. The cap is
+    re-evaluated only when the party grows (a guest is added); a same-or-smaller party keeps YES.
+13. **Promotion runs after every upsert/remove**, not only when a YES leaves: dropping a guest frees
+    a slot too. `promoteUpToCap` is a no-op without room.
+14. **Standing changes also delete the member's tombstoned derived rows** (§2.6 spec gap): un-skip
+    would otherwise restore an answer the old standing gave, and the sweep would then skip the date
+    because a row exists. They are re-derived from the current standing on un-skip.
+15. **Promotions skip started occurrences** (§3.7 consistency): un-skip, cap raise and departure
+    only drain waitlists for occurrences whose start instant is still ahead.
+16. **Bulk updates leave `updated_at` alone** (tombstone, untombstone, and PR 9's
+    `markResolvedToGame`): it tracks when a member's answer last changed, which orders `rsvps`.
+17. **Materialization sets `resolvedToGameId` on the promoted rows** so the managed entities agree
+    with the native bulk update if anything dirties them later in the transaction.
+18. **Departure batch-loads the frozen rows' games** (`findAllById`).
+19. **Integration fixture window:** the standing scenario derives expectations from the sweep's own
+    "today" (two occurrences when the fixture anchor has crossed midnight, three otherwise), so the
+    test holds in the 22:00–24:00 New York window.

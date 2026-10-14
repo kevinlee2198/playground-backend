@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -226,7 +227,7 @@ class OccurrenceWaitlistTest {
                     series, DATE, List.of(waitlisted(1L, null, T0), waitlisted(2L, null, T0)), 900L, NOW);
 
             ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
-            verify(eventPublisher, org.mockito.Mockito.times(2)).publishEvent(events.capture());
+            verify(eventPublisher, times(2)).publishEvent(events.capture());
             assertThat(events.getAllValues())
                     .containsExactly(
                             new WaitlistPromotedEvent(SERIES_ID, DATE, 1L, 900L),

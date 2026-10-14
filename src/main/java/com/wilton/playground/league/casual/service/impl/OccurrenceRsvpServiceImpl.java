@@ -16,7 +16,6 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
-import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
 import com.wilton.playground.league.casual.domain.RsvpSource;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
@@ -53,6 +52,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -154,26 +154,19 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
 
         List<OccurrenceRsvp> rows = lockRows(series, date);
         OccurrenceRsvp mine = find(rows, principal.id());
-        boolean wasYes = mine != null && mine.getStatus() == RsvpStatus.YES;
         if (mine == null) {
             mine = newRow(series, date, principal.id());
             rows.add(mine);
         }
+        boolean partyGrew = OccurrenceWaitlist.partySize(mine) == 1 && guestName != null;
         mine.setGuestName(guestName);
-        RsvpStatus target = request.answer();
-        if (target == RsvpStatus.YES) {
-            // A repeated YES while waitlisted keeps its queue position rather than re-evaluating.
-            target = mine.getStatus() == RsvpStatus.WAITLIST
-                    ? RsvpStatus.WAITLIST
-                    : waitlist.effectiveYes(series, rows, mine);
-        }
+        RsvpStatus target = resolveTarget(series, rows, mine, request.answer(), partyGrew);
         Instant now = clock.instant();
         mine.changeStatus(target, now);
         mine.setSource(RsvpSource.EXPLICIT);
         mine = rsvpRepository.save(mine);
-        if (wasYes && target != RsvpStatus.YES) {
-            waitlist.promoteUpToCap(series, date, rows, null, now);
-        }
+        // Unconditional: leaving YES or dropping a guest both free room, and it is a no-op without any.
+        waitlist.promoteUpToCap(series, date, rows, null, now);
         log.debug("RSVP {} on series {} {} by user {}", target, series.getId(), date, principal.id());
         return new UpsertOccurrenceRsvpResult(
                 mine, request.answer() == RsvpStatus.YES && target == RsvpStatus.WAITLIST);
@@ -188,7 +181,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         if (mine == null) {
             return null;
         }
-        boolean wasYes = mine.getStatus() == RsvpStatus.YES;
         Instant now = clock.instant();
         StandingRsvp standing = standingRsvpRepository
                 .findBySeriesIdAndUserId(seriesId, principal.id())
@@ -198,25 +190,14 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
             // "Clear my answer" under a standing RSVP means "back to my default": the sweep would
             // re-create the row anyway, so a non-responder state could not be honored (§4.2).
             mine.setGuestName(null);
-            RsvpStatus target = standing.getDefaultStatus();
-            if (target == RsvpStatus.YES) {
-                target = mine.getStatus() == RsvpStatus.WAITLIST
-                        ? RsvpStatus.WAITLIST
-                        : waitlist.effectiveYes(series, rows, mine);
-            }
-            mine.changeStatus(target, now);
+            mine.changeStatus(resolveTarget(series, rows, mine, standing.getDefaultStatus(), false), now);
             mine.setSource(RsvpSource.STANDING_DERIVED);
-            if (wasYes && target != RsvpStatus.YES) {
-                waitlist.promoteUpToCap(series, date, rows, null, now);
-            }
-            return mine;
+        } else {
+            rows.remove(mine);
+            rsvpRepository.delete(mine);
         }
-        rows.remove(mine);
-        rsvpRepository.delete(mine);
-        if (wasYes) {
-            waitlist.promoteUpToCap(series, date, rows, null, now);
-        }
-        return null;
+        waitlist.promoteUpToCap(series, date, rows, null, now);
+        return standing == null ? null : mine;
     }
 
     @Override
@@ -231,7 +212,7 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
 
         List<OccurrenceRsvp> rows = lockRows(series, date);
         OccurrenceRsvp mine = find(rows, principal.id());
-        if (mine == null || (mine.getStatus() != RsvpStatus.YES && mine.getStatus() != RsvpStatus.WAITLIST)) {
+        if (mine == null || !isYesOrWaitlist(mine)) {
             throw new OccurrenceRsvpNotFoundException(seriesId, date);
         }
         List<OccurrenceRsvp> promoted = withdraw(series, game, mine, rows, principal);
@@ -253,25 +234,24 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     @Transactional
     public void untombstoneOccurrence(GameSeries series, LocalDate date) {
         Instant now = clock.instant();
-        rsvpRepository.untombstone(series.getId(), date, now);
+        rsvpRepository.untombstone(series.getId(), date);
         // The cap may have been raised while the date was skipped; cap-raise skips tombstoned rows.
-        waitlist.promoteUpToCap(series, date, lockRows(series, date), null, now);
+        promoteIfOpen(series, date, now);
     }
 
     @Override
     @Transactional
     public void promoteUpToCapForFutureOccurrences(GameSeries series) {
-        String timezone = requireGroup(series.getGroupId()).getTimezone();
-        LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(timezone)));
-        Set<LocalDate> dates = new HashSet<>();
+        LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(timezone(series))));
+        Set<LocalDate> dates = new TreeSet<>();
         for (OccurrenceRsvp row : rsvpRepository
                 .findBySeriesIdAndStatusAndResolvedToGameIdIsNullAndTombstonedAtIsNullAndLocalOccurrenceDateGreaterThanEqual(
                         series.getId(), RsvpStatus.WAITLIST, today)) {
             dates.add(row.getLocalOccurrenceDate());
         }
         Instant now = clock.instant();
-        for (LocalDate date : dates.stream().sorted().toList()) {
-            waitlist.promoteUpToCap(series, date, lockRows(series, date), null, now);
+        for (LocalDate date : dates) {
+            promoteIfOpen(series, date, now);
         }
     }
 
@@ -296,22 +276,25 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
                 rsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNull(seriesIds, userId)) {
             GameSeries series = seriesById.get(row.getSeriesId());
             boolean liveYes = row.getTombstonedAt() == null && row.getStatus() == RsvpStatus.YES;
+            rsvpRepository.delete(row);
             if (liveYes) {
-                List<OccurrenceRsvp> rows = lockRows(series, row.getLocalOccurrenceDate());
-                rows.removeIf(r -> r.getId().equals(row.getId()));
-                rsvpRepository.delete(row);
-                waitlist.promoteUpToCap(series, row.getLocalOccurrenceDate(), rows, null, now);
-            } else {
-                rsvpRepository.delete(row);
+                promoteIfOpen(series, row.getLocalOccurrenceDate(), now);
             }
         }
         // Frozen rows on games not yet played: withdraw, so the slot and the roster are freed.
-        for (OccurrenceRsvp row :
-                rsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(seriesIds, userId)) {
-            if (row.getStatus() != RsvpStatus.YES && row.getStatus() != RsvpStatus.WAITLIST) {
-                continue;
+        List<OccurrenceRsvp> frozen =
+                rsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(seriesIds, userId).stream()
+                        .filter(OccurrenceRsvpServiceImpl::isYesOrWaitlist)
+                        .toList();
+        Map<Long, Game> gamesById = new HashMap<>();
+        if (!frozen.isEmpty()) {
+            for (Game game : gameRepository.findAllById(
+                    frozen.stream().map(OccurrenceRsvp::getResolvedToGameId).toList())) {
+                gamesById.put(game.getId(), game);
             }
-            Game game = gameRepository.findById(row.getResolvedToGameId()).orElse(null);
+        }
+        for (OccurrenceRsvp row : frozen) {
+            Game game = gamesById.get(row.getResolvedToGameId());
             if (game == null || game.getGameStatus() != GameStatus.SCHEDULED || !now.isBefore(game.getStartDate())) {
                 continue;
             }
@@ -377,7 +360,7 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         if (series.getStatus() == GameSeriesStatus.ENDED) {
             throw new GameSeriesEndedException(seriesId);
         }
-        String timezone = requireGroup(series.getGroupId()).getTimezone();
+        String timezone = timezone(series);
         if (series.isSkipped(date)) {
             throw new OccurrenceSkippedException(seriesId, date);
         }
@@ -395,6 +378,29 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
             throw new OccurrenceAlreadyMaterializedException(seriesId, date);
         }
         return series;
+    }
+
+    /**
+     * A YES is capped, with two exceptions: a repeated YES while waitlisted keeps its queue position
+     * rather than re-evaluating, and a held YES keeps its slot unless the party grew — otherwise a
+     * lowered cap would demote members who re-tap YES (no demotion, §2.5).
+     */
+    private RsvpStatus resolveTarget(
+            GameSeries series, List<OccurrenceRsvp> rows, OccurrenceRsvp row, RsvpStatus answer, boolean partyGrew) {
+        if (answer != RsvpStatus.YES) {
+            return answer;
+        }
+        if (row.getStatus() == RsvpStatus.WAITLIST || (row.getStatus() == RsvpStatus.YES && !partyGrew)) {
+            return row.getStatus();
+        }
+        return waitlist.effectiveYes(series, rows, row);
+    }
+
+    /** Promotions only matter for occurrences that have not started (§3.7). */
+    private void promoteIfOpen(GameSeries series, LocalDate date, Instant now) {
+        if (now.isBefore(occurrenceCalculator.startInstant(series, timezone(series), date))) {
+            waitlist.promoteUpToCap(series, date, lockRows(series, date), null, now);
+        }
     }
 
     private void requireWithdrawable(Long seriesId, LocalDate date, Game game) {
@@ -489,6 +495,10 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
                 .orElse(null);
     }
 
+    private static boolean isYesOrWaitlist(OccurrenceRsvp row) {
+        return row.getStatus() == RsvpStatus.YES || row.getStatus() == RsvpStatus.WAITLIST;
+    }
+
     private static OccurrenceRsvp newRow(GameSeries series, LocalDate date, Long userId) {
         OccurrenceRsvp row = new OccurrenceRsvp();
         row.setSeriesId(series.getId());
@@ -497,8 +507,11 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         return row;
     }
 
-    private Group requireGroup(Long groupId) {
-        return groupRepository.findById(groupId).orElseThrow(() -> new GroupNotFoundException(groupId));
+    private String timezone(GameSeries series) {
+        return groupRepository
+                .findById(series.getGroupId())
+                .orElseThrow(() -> new GroupNotFoundException(series.getGroupId()))
+                .getTimezone();
     }
 
     static String normalizeGuestName(String guestName, RsvpStatus answer) {

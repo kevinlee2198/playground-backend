@@ -45,8 +45,8 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
     List<OccurrenceRsvp> findBySeriesIdAndLocalOccurrenceDateIn(
             Long seriesId, Collection<LocalDate> localOccurrenceDates);
 
-    /** A user's unresolved, live rows of one source in a series (standing-change reconciliation). */
-    List<OccurrenceRsvp> findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNullAndTombstonedAtIsNull(
+    /** A user's unresolved rows of one source in a series, tombstoned included (standing-change reconciliation). */
+    List<OccurrenceRsvp> findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNull(
             Long seriesId, Long userId, RsvpSource source);
 
     /** A departing member's unresolved rows across series, tombstoned included. */
@@ -63,10 +63,11 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
     /**
      * Skip-date hook: tombstones every live row of the occurrence. No {@code clearAutomatically}: the
      * caller holds the locked, edited {@code GameSeries}, and no RSVP entity is loaded before this
-     * runs (PR 10 spec §2.2, §4.5).
+     * runs (PR 10 spec §2.2, §4.5). Bulk updates leave {@code updatedAt} alone — it tracks when the
+     * member's answer last changed, which orders {@code GameSeriesOccurrence.rsvps}.
      */
     @Modifying
-    @Query("update OccurrenceRsvp r set r.tombstonedAt = :now, r.updatedAt = :now "
+    @Query("update OccurrenceRsvp r set r.tombstonedAt = :now "
             + "where r.seriesId = :seriesId and r.localOccurrenceDate = :localOccurrenceDate "
             + "  and r.tombstonedAt is null")
     int tombstone(
@@ -76,17 +77,14 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
 
     /** Un-skip hook: restores every tombstoned row of the occurrence with its prior status. */
     @Modifying
-    @Query("update OccurrenceRsvp r set r.tombstonedAt = null, r.updatedAt = :now "
+    @Query("update OccurrenceRsvp r set r.tombstonedAt = null "
             + "where r.seriesId = :seriesId and r.localOccurrenceDate = :localOccurrenceDate "
             + "  and r.tombstonedAt is not null")
-    int untombstone(
-            @Param("seriesId") Long seriesId,
-            @Param("localOccurrenceDate") LocalDate localOccurrenceDate,
-            @Param("now") Instant now);
+    int untombstone(@Param("seriesId") Long seriesId, @Param("localOccurrenceDate") LocalDate localOccurrenceDate);
 
     @Modifying
     @Query(
-            value = "UPDATE occurrence_rsvp SET resolved_to_game_id = :gameId, updated_at = NOW() "
+            value = "UPDATE occurrence_rsvp SET resolved_to_game_id = :gameId "
                     + "WHERE series_id = :seriesId AND local_occurrence_date = :localOccurrenceDate "
                     + "  AND resolved_to_game_id IS NULL "
                     + "  AND tombstoned_at IS NULL",

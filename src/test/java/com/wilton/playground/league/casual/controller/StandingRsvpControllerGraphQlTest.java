@@ -162,30 +162,24 @@ class StandingRsvpControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo(new UpsertStandingRsvpRequest(SERIES_ID, RsvpStatus.YES, LocalDate.of(2026, 5, 18)));
         }
 
-        @Test
-        void notFound() {
-            when(standingRsvpService.upsertStandingRsvp(any(), any()))
-                    .thenThrow(new GameSeriesNotFoundException(SERIES_ID));
-
+        private void assertTypename(RuntimeException thrown, String expected) {
+            when(standingRsvpService.upsertStandingRsvp(any(), any())).thenThrow(thrown);
             graphQlTester
                     .document(UPSERT)
                     .execute()
                     .path("upsertStandingRsvp.__typename")
                     .entity(String.class)
-                    .isEqualTo("GameSeriesNotFoundError");
+                    .isEqualTo(expected);
+        }
+
+        @Test
+        void notFound() {
+            assertTypename(new GameSeriesNotFoundException(SERIES_ID), "GameSeriesNotFoundError");
         }
 
         @Test
         void ended() {
-            when(standingRsvpService.upsertStandingRsvp(any(), any()))
-                    .thenThrow(new GameSeriesEndedException(SERIES_ID));
-
-            graphQlTester
-                    .document(UPSERT)
-                    .execute()
-                    .path("upsertStandingRsvp.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameSeriesEndedError");
+            assertTypename(new GameSeriesEndedException(SERIES_ID), "GameSeriesEndedError");
         }
 
         @Test

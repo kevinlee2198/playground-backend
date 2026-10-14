@@ -410,6 +410,41 @@ class OccurrenceRsvpServiceImplTest {
         }
 
         @Test
+        void heldYesUnderALoweredCap_staysYesOnReTap_noDemotion() {
+            series.setMaxParticipants(1);
+            OccurrenceRsvp mine = yes(CALLER_ID);
+            yes(OTHER_ID);
+
+            UpsertOccurrenceRsvpResult result = service.upsertOccurrenceRsvp(answer(RsvpStatus.YES, null), caller());
+
+            assertThat(result.rsvp()).isSameAs(mine);
+            assertThat(mine.getStatus()).isEqualTo(RsvpStatus.YES);
+            assertThat(result.wasWaitlisted()).isFalse();
+        }
+
+        @Test
+        void guestAddedToAHeldYesAtCap_waitlistsTheParty() {
+            OccurrenceRsvp mine = yes(CALLER_ID);
+            yes(OTHER_ID);
+
+            UpsertOccurrenceRsvpResult result = service.upsertOccurrenceRsvp(answer(RsvpStatus.YES, "Alice"), caller());
+
+            assertThat(mine.getStatus()).isEqualTo(RsvpStatus.WAITLIST);
+            assertThat(result.wasWaitlisted()).isTrue();
+        }
+
+        @Test
+        void droppingAGuest_freesASlot_andPromotes() {
+            OccurrenceRsvp mine = row(CALLER_ID, RsvpStatus.YES, RsvpSource.EXPLICIT, "Alice", null);
+            OccurrenceRsvp queued = waitlisted(OTHER_ID, null);
+
+            service.upsertOccurrenceRsvp(answer(RsvpStatus.YES, null), caller());
+
+            assertThat(mine.getStatus()).isEqualTo(RsvpStatus.YES);
+            assertThat(queued.getStatus()).isEqualTo(RsvpStatus.YES);
+        }
+
+        @Test
         void userWriteOnDerivedRow_flipsToExplicit_andReplacesGuest() {
             OccurrenceRsvp mine = row(CALLER_ID, RsvpStatus.YES, RsvpSource.STANDING_DERIVED, "Alice", null);
 
@@ -459,6 +494,22 @@ class OccurrenceRsvpServiceImplTest {
             assertThat(mine.getGuestName()).isNull();
             assertThat(queued.getStatus()).isEqualTo(RsvpStatus.YES);
             verify(rsvpRepository, never()).delete(any());
+        }
+
+        @Test
+        void standingYesCoveringAHeldYesWithGuest_keepsYes_andTheFreedGuestSlotPromotes() {
+            OccurrenceRsvp mine = row(CALLER_ID, RsvpStatus.YES, RsvpSource.EXPLICIT, "Alice", null);
+            OccurrenceRsvp queued = waitlisted(OTHER_ID, null);
+            StandingRsvp standing = new StandingRsvp();
+            standing.setDefaultStatus(RsvpStatus.YES);
+            when(standingRsvpRepository.findBySeriesIdAndUserId(SERIES_ID, CALLER_ID))
+                    .thenReturn(Optional.of(standing));
+
+            assertThat(service.removeOccurrenceRsvp(SERIES_ID, DATE, caller())).isSameAs(mine);
+
+            assertThat(mine.getStatus()).isEqualTo(RsvpStatus.YES);
+            assertThat(mine.getGuestName()).isNull();
+            assertThat(queued.getStatus()).isEqualTo(RsvpStatus.YES);
         }
 
         @Test
@@ -663,9 +714,34 @@ class OccurrenceRsvpServiceImplTest {
             service.untombstoneOccurrence(series, DATE);
 
             InOrder order = inOrder(rsvpRepository);
-            order.verify(rsvpRepository).untombstone(SERIES_ID, DATE, CLOCK.instant());
+            order.verify(rsvpRepository).untombstone(SERIES_ID, DATE);
             order.verify(rsvpRepository).findBySeriesIdAndLocalOccurrenceDateForUpdate(SERIES_ID, DATE);
             assertThat(queued.getStatus()).isEqualTo(RsvpStatus.YES);
+        }
+
+        @Test
+        void untombstone_onAStartedOccurrence_restoresWithoutPromoting() {
+            service.untombstoneOccurrence(series, STARTED);
+
+            verify(rsvpRepository).untombstone(SERIES_ID, STARTED);
+            verify(rsvpRepository, never()).findBySeriesIdAndLocalOccurrenceDateForUpdate(any(), any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void capRaise_skipsAStartedOccurrence() {
+            series.setMaxParticipants(5);
+            OccurrenceRsvp startedQueue = row(THIRD_ID, RsvpStatus.WAITLIST, RsvpSource.EXPLICIT, null, T0);
+            startedQueue.setLocalOccurrenceDate(STARTED);
+            when(rsvpRepository
+                            .findBySeriesIdAndStatusAndResolvedToGameIdIsNullAndTombstonedAtIsNullAndLocalOccurrenceDateGreaterThanEqual(
+                                    SERIES_ID, RsvpStatus.WAITLIST, STARTED))
+                    .thenReturn(List.of(startedQueue));
+
+            service.promoteUpToCapForFutureOccurrences(series);
+
+            verify(rsvpRepository, never()).findBySeriesIdAndLocalOccurrenceDateForUpdate(any(), any());
+            assertThat(startedQueue.getStatus()).isEqualTo(RsvpStatus.WAITLIST);
         }
 
         @Test
@@ -712,6 +788,10 @@ class OccurrenceRsvpServiceImplTest {
             OccurrenceRsvp liveYes = yes(CALLER_ID);
             yes(OTHER_ID);
             OccurrenceRsvp queued = waitlisted(THIRD_ID, null);
+            // The re-lock after the delete auto-flushes it, so the DB no longer returns the row.
+            when(rsvpRepository.findBySeriesIdAndLocalOccurrenceDateForUpdate(SERIES_ID, DATE))
+                    .thenAnswer(_ -> new ArrayList<>(
+                            rows.stream().filter(r -> r != liveYes).toList()));
             OccurrenceRsvp tombstonedYes = new OccurrenceRsvp();
             tombstonedYes.setId(nextId++);
             tombstonedYes.setSeriesId(SERIES_ID);
@@ -743,12 +823,11 @@ class OccurrenceRsvpServiceImplTest {
             future.setGameStatus(GameStatus.SCHEDULED);
             future.setStartDate(Instant.parse("2026-06-01T22:00:00Z"));
             singlesGame(future);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(future));
             Game played = new Game();
             played.setId(901L);
             played.setGameStatus(GameStatus.SCHEDULED);
             played.setStartDate(Instant.parse("2026-05-11T22:00:00Z"));
-            when(gameRepository.findById(901L)).thenReturn(Optional.of(played));
+            when(gameRepository.findAllById(any())).thenReturn(List.of(future, played));
             when(rsvpRepository.findBySeriesIdAndLocalOccurrenceDateForUpdate(SERIES_ID, DATE.plusWeeks(2)))
                     .thenReturn(new ArrayList<>(List.of(frozenOnFutureGame)));
             IndividualParticipant myParticipant = new IndividualParticipant();
