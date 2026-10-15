@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,7 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
+import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.domain.SystemChatMessage;
 import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
 import com.wilton.playground.notification.exception.InvalidRoleTransitionException;
@@ -967,6 +969,146 @@ class ChatRoomServiceImplTest {
             assertEquals(ChatRoomRole.ADMIN, memberCaptor.getValue().getRole());
             assertEquals(result, memberCaptor.getValue().getChatRoom());
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // syncMember / removeSyncedMember (league + casual-group membership sync)
+    // -------------------------------------------------------------------------
+
+    @Nested
+    class SyncMember {
+
+        @Test
+        void newUserOnLeagueRoom_createsMemberWithRoleSystemMessageAndEvents() {
+            LeagueChatRoom room = createLeagueChatRoom(1L);
+            SystemChatMessage sysMsg = createSystemMessage(100L);
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
+            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.empty());
+            when(chatRoomMemberRepository.save(any(ChatRoomMember.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+            when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
+            when(chatRoomRepository.getReferenceById(1L)).thenReturn(room);
+            when(chatMessageRepository.save(any())).thenReturn(sysMsg);
+
+            ChatRoomMember result = chatRoomService.syncMember(1L, 40L, ChatRoomRole.ADMIN);
+
+            assertEquals(ChatRoomRole.ADMIN, result.getRole());
+            assertEquals(room, result.getChatRoom());
+            verify(chatMessageRepository).save(any(SystemChatMessage.class));
+            verify(chatEventPublisher, times(2)).publishAfterCommit(any());
+        }
+
+        @Test
+        void existingMemberSameRole_isNoOp() {
+            CasualGroupChatRoom room = createCasualGroupChatRoom(1L);
+            ChatRoomMember existing = createMember(30L, 40L, ChatRoomRole.MEMBER);
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
+            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.of(existing));
+
+            ChatRoomMember result = chatRoomService.syncMember(1L, 40L, ChatRoomRole.MEMBER);
+
+            assertEquals(existing, result);
+            verify(chatRoomMemberRepository, never()).save(any());
+            verify(chatMessageRepository, never()).save(any());
+            verify(chatEventPublisher, never()).publishAfterCommit(any());
+        }
+
+        @Test
+        void existingMemberDifferentRole_updatesRoleWithoutMessageOrEvents() {
+            LeagueChatRoom room = createLeagueChatRoom(1L);
+            ChatRoomMember existing = createMember(30L, 40L, ChatRoomRole.MEMBER);
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
+            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.of(existing));
+            when(chatRoomMemberRepository.save(any(ChatRoomMember.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+
+            ChatRoomMember result = chatRoomService.syncMember(1L, 40L, ChatRoomRole.ADMIN);
+
+            assertEquals(ChatRoomRole.ADMIN, result.getRole());
+            verify(chatRoomMemberRepository).save(existing);
+            verify(chatMessageRepository, never()).save(any());
+            verify(chatEventPublisher, never()).publishAfterCommit(any());
+        }
+
+        @Test
+        void nonAggregateRoom_throwsIllegalArgumentException() {
+            GroupChatRoom room = createGroupChatRoom(1L);
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
+
+            assertThrows(
+                    IllegalArgumentException.class, () -> chatRoomService.syncMember(1L, 40L, ChatRoomRole.MEMBER));
+            verify(chatRoomMemberRepository, never()).save(any());
+        }
+
+        @Test
+        void missingRoom_throwsResourceNotFoundException() {
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    ResourceNotFoundException.class, () -> chatRoomService.syncMember(1L, 40L, ChatRoomRole.MEMBER));
+        }
+    }
+
+    @Nested
+    class RemoveSyncedMember {
+
+        @Test
+        void presentMember_deletesWithSystemMessageAndEvents() {
+            LeagueChatRoom room = createLeagueChatRoom(1L);
+            ChatRoomMember existing = createMember(30L, 40L, ChatRoomRole.MEMBER);
+            SystemChatMessage sysMsg = createSystemMessage(100L);
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
+            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.of(existing));
+            when(chatRoomRepository.getReferenceById(1L)).thenReturn(room);
+            when(chatMessageRepository.save(any())).thenReturn(sysMsg);
+
+            chatRoomService.removeSyncedMember(1L, 40L);
+
+            verify(chatRoomMemberRepository).deleteById(30L);
+            verify(chatMessageRepository).save(any(SystemChatMessage.class));
+            verify(chatEventPublisher, times(2)).publishAfterCommit(any());
+        }
+
+        @Test
+        void absentMember_isNoOp() {
+            LeagueChatRoom room = createLeagueChatRoom(1L);
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
+            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.empty());
+
+            chatRoomService.removeSyncedMember(1L, 40L);
+
+            verify(chatRoomMemberRepository, never()).deleteById(any());
+            verify(chatMessageRepository, never()).save(any());
+            verify(chatEventPublisher, never()).publishAfterCommit(any());
+        }
+
+        @Test
+        void nonAggregateRoom_throwsIllegalArgumentException() {
+            GroupChatRoom room = createGroupChatRoom(1L);
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
+
+            assertThrows(IllegalArgumentException.class, () -> chatRoomService.removeSyncedMember(1L, 40L));
+        }
+    }
+
+    private LeagueChatRoom createLeagueChatRoom(Long id) {
+        LeagueChatRoom chatRoom = new LeagueChatRoom();
+        chatRoom.setId(id);
+        chatRoom.setLeagueId(7L);
+        chatRoom.setName("League 7");
+        return chatRoom;
+    }
+
+    private CasualGroupChatRoom createCasualGroupChatRoom(Long id) {
+        CasualGroupChatRoom chatRoom = new CasualGroupChatRoom();
+        chatRoom.setId(id);
+        chatRoom.setGroupId(8L);
+        chatRoom.setName("Group 8");
+        return chatRoom;
     }
 
     private GroupChatRoom createGroupChatRoom(Long id) {

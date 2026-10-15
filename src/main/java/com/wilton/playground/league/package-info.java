@@ -8,6 +8,7 @@
             "user :: dto",
             "notification :: domain",
             "notification :: service",
+            "notification :: service.dto",
             "notification :: dto",
             "core :: controller.dto",
             "core :: controller.dto.error",

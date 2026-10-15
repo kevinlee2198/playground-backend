@@ -43,6 +43,23 @@ public interface ChatRoomService {
      */
     CasualGroupChatRoom createCasualGroupChatRoom(Long groupId, Long creatorUserId);
 
+    /**
+     * Mirrors a league / casual-group membership onto its backing chat room. Internal: called by the
+     * league module's membership-sync listener after the aggregate has already authorized the change,
+     * so no Cerbos check and no mutual-follow requirement here. Upsert semantics: creates the member
+     * (with a MEMBER_JOINED system message and the usual chat events) when absent, updates the role
+     * silently when it differs, and is a no-op when the row already matches. Only
+     * {@link LeagueChatRoom} / {@link CasualGroupChatRoom} rooms may be synced.
+     */
+    ChatRoomMember syncMember(Long chatRoomId, Long userId, ChatRoomRole role);
+
+    /**
+     * Removes a league / casual-group member from its backing chat room. Internal counterpart of
+     * {@link #syncMember}: no Cerbos, no caller-membership requirement, no-op when the user is not a
+     * member. Emits a MEMBER_LEFT system message and the usual chat events when a row is removed.
+     */
+    void removeSyncedMember(Long chatRoomId, Long userId);
+
     Window<ChatRoomMember> getChatRoomMembers(
             Set<Long> memberIds, Scrollable scrollable, PlaygroundPrincipal principal);
 

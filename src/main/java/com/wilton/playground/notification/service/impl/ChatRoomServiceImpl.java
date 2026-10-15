@@ -257,6 +257,81 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         return saved;
     }
 
+    @Override
+    @Transactional
+    public ChatRoomMember syncMember(Long chatRoomId, Long userId, ChatRoomRole role) {
+        ChatRoom chatRoom = requireAggregateChatRoom(chatRoomId);
+
+        Optional<ChatRoomMember> existing = chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
+        if (existing.isPresent()) {
+            ChatRoomMember member = existing.get();
+            if (member.getRole() == role) {
+                return member;
+            }
+            member.setRole(role);
+            log.debug("Synced member {} role to {} in chat room {}", userId, role, chatRoomId);
+            return chatRoomMemberRepository.save(member);
+        }
+
+        ChatRoomMember chatRoomMember = createChatRoomMember(chatRoom, role, userId);
+        publishMemberChange(chatRoomId, userId, SystemChatMessageType.MEMBER_JOINED, chatRoomMember.getCreatedDate());
+        log.debug("Synced member {} added to chat room {} as {}", userId, chatRoomId, role);
+        return chatRoomMember;
+    }
+
+    @Override
+    @Transactional
+    public void removeSyncedMember(Long chatRoomId, Long userId) {
+        requireAggregateChatRoom(chatRoomId);
+
+        Optional<ChatRoomMember> existing = chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
+        if (existing.isEmpty()) {
+            return;
+        }
+
+        chatRoomMemberRepository.deleteById(existing.get().getId());
+        publishMemberChange(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT, Instant.now());
+        log.debug("Synced member {} removed from chat room {}", userId, chatRoomId);
+    }
+
+    /** Sync is only defined for rooms that mirror a league / casual-group membership. */
+    private ChatRoom requireAggregateChatRoom(Long chatRoomId) {
+        ChatRoom chatRoom = chatRoomRepository
+                .findById(chatRoomId)
+                .orElseThrow(() -> new ResourceNotFoundException(CHAT_ROOM_RESOURCE_NAME, "id", chatRoomId));
+        if (!(chatRoom instanceof LeagueChatRoom) && !(chatRoom instanceof CasualGroupChatRoom)) {
+            throw new IllegalArgumentException(
+                    "Chat room " + chatRoomId + " is not a league or casual-group room; membership sync not allowed");
+        }
+        return chatRoom;
+    }
+
+    /** Saves the MEMBER_JOINED / MEMBER_LEFT system message and publishes the member + message events after commit. */
+    private void publishMemberChange(
+            Long chatRoomId, Long userId, SystemChatMessageType type, Instant memberEventDate) {
+        SystemChatMessage savedSystemMessage =
+                chatMessageRepository.save(createMemberSystemMessage(chatRoomId, userId, type));
+
+        if (type == SystemChatMessageType.MEMBER_JOINED) {
+            ChatRoomMemberAddedEvent memberEvent = new ChatRoomMemberAddedEvent();
+            memberEvent.setChatRoomId(chatRoomId);
+            memberEvent.setCreatedDate(memberEventDate);
+            chatEventPublisher.publishAfterCommit(memberEvent);
+        } else {
+            ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
+            memberEvent.setChatRoomId(chatRoomId);
+            memberEvent.setCreatedDate(memberEventDate);
+            memberEvent.setUserId(userId);
+            chatEventPublisher.publishAfterCommit(memberEvent);
+        }
+
+        ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
+        messageEvent.setChatRoomId(chatRoomId);
+        messageEvent.setChatMessageId(savedSystemMessage.getId());
+        messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
+        chatEventPublisher.publishAfterCommit(messageEvent);
+    }
+
     private Set<Long> filterUsersFromCreateChatRoomRequest(Set<Long> members, PlaygroundPrincipal principal) {
         return members.stream()
                 .filter(userId -> !principal.id().equals(userId))
