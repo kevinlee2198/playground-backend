@@ -1,0 +1,188 @@
+# ============================================================================
+# League / group notification types (requirements §8). Each implements the
+# `Notification` interface from user.graphqls and is returned by the existing
+# `notifications` connection and `notificationEvents` subscription. Links are
+# resolved by `LeagueNotificationController`.
+#
+# Nullability: a link is nullable when its target can be hard-deleted or
+# filtered out by the viewer's read permission after the notification was
+# written (Game, Season, Invitation, InviteLink). League, Group and GameSeries
+# are archive-only and stay non-null. A null in a non-null link would blank the
+# viewer's whole notifications page.
+# ============================================================================
+
+"""#1 — You were invited to a league or group."""
+type InvitationReceivedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The invitation. Null if it no longer exists."""
+  invitation: Invitation
+  """Who sent the invitation."""
+  inviter: User!
+}
+
+"""#2 — Someone accepted an invitation you sent."""
+type InvitationAcceptedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The invitation. Null if it no longer exists."""
+  invitation: Invitation
+  acceptedBy: User!
+}
+
+"""#3 — Someone declined an invitation you sent."""
+type InvitationDeclinedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The invitation. Null if it no longer exists."""
+  invitation: Invitation
+  declinedBy: User!
+}
+
+"""#4 — Someone joined through an invite link you created."""
+type InviteLinkRedeemedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The invite link. Null if it no longer exists."""
+  inviteLink: InviteLink
+  redeemedBy: User!
+}
+
+"""#5 — You were added to a league."""
+type LeagueMemberAddedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  league: League!
+  """Who added you — the inviter or admin. Null for a system-driven change."""
+  addedBy: User
+}
+
+"""#5 — You were added to a group."""
+type GroupMemberAddedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  group: Group!
+  """Who added you — the inviter or admin. Null for a system-driven change."""
+  addedBy: User
+}
+
+"""#6 — You were removed from a league."""
+type LeagueMemberRemovedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  league: League!
+  """The admin who removed you. Null for a system-driven change."""
+  removedBy: User
+}
+
+"""#6 — You were removed from a group."""
+type GroupMemberRemovedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  group: Group!
+  """The admin who removed you. Null for a system-driven change."""
+  removedBy: User
+}
+
+"""#7 — A season in one of your leagues changed status."""
+type SeasonStatusChangedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The season. Null if it has since been deleted."""
+  season: Season
+  previousStatus: SeasonStatus!
+  newStatus: SeasonStatus!
+}
+
+"""#8 — A league game you play in was scheduled."""
+type GameScheduledNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+}
+
+"""#9 — A league game you play in was rescheduled."""
+type GameRescheduledNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game, carrying its new start time. Null if deleted or no longer visible to you."""
+  game: Game
+  """The start time before the change."""
+  previousStartDate: DateTime!
+}
+
+"""#10 — A league game you play in was cancelled."""
+type GameCancelledNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+}
+
+"""#11 — A league game you play in, or captain for, was forfeited."""
+type GameForfeitedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+}
+
+"""#14 — You were promoted from the waitlist to YES for a series occurrence."""
+type RsvpWaitlistPromotedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  series: GameSeries!
+  occurrenceDate: Date!
+  """
+  The materialized game, when the promotion happened after materialization.
+  Null before materialization, or if the game is deleted or not visible to you.
+  """
+  game: Game
+}
+
+"""#15 — Someone reported an issue with a game you administer or manage."""
+type GameIssueReportedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+  reporter: User!
+  concernType: GameIssueConcernType!
+  note: String
+}
+
+"""#16 — A result was reported for a league game you captain."""
+type GameResultReportedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+  reporter: User!
+}
+
+"""#17 — The result of a league game you play in or administer was confirmed."""
+type GameResultConfirmedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+  confirmedBy: User!
+}

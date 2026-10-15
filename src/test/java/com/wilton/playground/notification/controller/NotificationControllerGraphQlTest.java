@@ -9,6 +9,8 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
@@ -201,5 +203,46 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("readNotifications.notifications[1].isRead")
                 .entity(Boolean.class)
                 .isEqualTo(true);
+    }
+
+    @Test
+    void notifications_followRequestTypes_resolveToTheirConcreteTypes() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+
+        Notification received = new Notification();
+        received.setId(1L);
+        Notification approved = new Notification();
+        approved.setId(2L);
+
+        FollowRequestReceivedNotificationGraphQLDto receivedDto = new FollowRequestReceivedNotificationGraphQLDto();
+        receivedDto.setId(1L);
+        FollowRequestApprovedNotificationGraphQLDto approvedDto = new FollowRequestApprovedNotificationGraphQLDto();
+        approvedDto.setId(2L);
+
+        when(notificationService.getNotifications(any(), any()))
+                .thenReturn(Window.from(List.of(received, approved), ScrollPosition::offset, false));
+        when(conversionService.convert(eq(received), eq(NotificationGraphQLDto.class)))
+                .thenReturn(receivedDto);
+        when(conversionService.convert(eq(approved), eq(NotificationGraphQLDto.class)))
+                .thenReturn(approvedDto);
+
+        // Regression: the Notification type resolver had no arm for these two DTOs, so any
+        // notifications page containing one failed type resolution.
+        graphQlTester
+                .document("""
+                        query {
+                          notifications(first: 10) {
+                            edges { node { __typename id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("notifications.edges[0].node.__typename")
+                .entity(String.class)
+                .isEqualTo("FollowRequestReceivedNotification")
+                .path("notifications.edges[1].node.__typename")
+                .entity(String.class)
+                .isEqualTo("FollowRequestApprovedNotification");
     }
 }
