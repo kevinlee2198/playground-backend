@@ -134,7 +134,11 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
 
         eventPublisher.publishEvent(new GroupCreatedEvent(saved.getId(), chatRoom.getId(), principal.id()));
         eventPublisher.publishEvent(new GroupMembershipChangedEvent(
-                saved.getId(), List.of(new MembershipAdded(principal.id(), GroupRole.ADMIN)), List.of(), List.of()));
+                saved.getId(),
+                List.of(new MembershipAdded(principal.id(), GroupRole.ADMIN)),
+                List.of(),
+                List.of(),
+                principal.id()));
         log.debug("Group {} created", saved.getId());
         return saved;
     }

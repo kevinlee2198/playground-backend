@@ -192,6 +192,7 @@ class GroupServiceImplTest {
                     .containsExactly(new GroupMembershipChangedEvent.MembershipAdded(CREATOR_ID, GroupRole.ADMIN));
             assertThat(changed.removedUserIds()).isEmpty();
             assertThat(changed.roleChanges()).isEmpty();
+            assertThat(changed.actorUserId()).isEqualTo(CREATOR_ID);
         }
 
         @Test

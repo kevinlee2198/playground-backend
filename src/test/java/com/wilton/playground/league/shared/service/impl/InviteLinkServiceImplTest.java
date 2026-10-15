@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -24,6 +25,7 @@ import com.wilton.playground.league.shared.domain.InviteLink;
 import com.wilton.playground.league.shared.domain.InviteLinkRedemption;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
 import com.wilton.playground.league.shared.repository.InviteLinkRedemptionRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -42,6 +44,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -71,6 +74,9 @@ class InviteLinkServiceImplTest {
     @Mock
     private LeaguePermissionContext permissionContext;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private InviteLinkServiceImpl service;
 
     @BeforeEach
@@ -83,7 +89,8 @@ class InviteLinkServiceImplTest {
                 leagueMembershipFacade,
                 groupMembershipFacade,
                 leaguePlayerFacade,
-                permissionContext);
+                permissionContext,
+                eventPublisher);
         when(inviteLinkRepository.save(any(InviteLink.class))).thenAnswer(inv -> inv.getArgument(0));
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
     }
@@ -231,6 +238,8 @@ class InviteLinkServiceImplTest {
             verify(inviteLinkRedemptionRepository).save(any(InviteLinkRedemption.class));
             verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(REDEEMER_ID), any(), anyLong());
             verify(leaguePlayerFacade).createOrReactivate(eq(10L), eq(REDEEMER_ID), any());
+            verify(eventPublisher)
+                    .publishEvent(new InviteLinkRedeemedEvent(5L, OwnerType.LEAGUE, 10L, CREATOR_ID, REDEEMER_ID));
         }
 
         @Test
@@ -277,6 +286,8 @@ class InviteLinkServiceImplTest {
             assertThat(result.alreadyMember()).isTrue();
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
             verify(inviteLinkRedemptionRepository, never()).save(any(InviteLinkRedemption.class));
+            // Requirements Q4: a repeat visit is a silent success — no #4 for the issuer.
+            verifyNoInteractions(eventPublisher);
         }
 
         @Test

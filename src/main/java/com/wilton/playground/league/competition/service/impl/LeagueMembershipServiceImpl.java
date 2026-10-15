@@ -89,7 +89,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         LeagueMembership saved = membershipRepository.save(membership);
 
         eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
-                leagueId, List.of(new MembershipAdded(userId, role)), List.of(), List.of()));
+                leagueId, List.of(new MembershipAdded(userId, role)), List.of(), List.of(), invitedById));
         log.debug("Membership added: league={}, user={}, role={}", leagueId, userId, role);
         return saved;
     }
@@ -130,7 +130,8 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         member.setDepartedAt(Instant.now());
         member.setDepartureReason(DepartureReason.REMOVED);
         LeagueMembership saved = membershipRepository.save(member);
-        eventPublisher.publishEvent(new LeagueMembershipChangedEvent(leagueId, List.of(), List.of(userId), List.of()));
+        eventPublisher.publishEvent(
+                new LeagueMembershipChangedEvent(leagueId, List.of(), List.of(userId), List.of(), principal.id()));
         return saved;
     }
 
@@ -146,8 +147,8 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         member.setDepartedAt(Instant.now());
         member.setDepartureReason(DepartureReason.LEFT);
         LeagueMembership saved = membershipRepository.save(member);
-        eventPublisher.publishEvent(
-                new LeagueMembershipChangedEvent(leagueId, List.of(), List.of(principal.id()), List.of()));
+        eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
+                leagueId, List.of(), List.of(principal.id()), List.of(), principal.id()));
         return saved;
     }
 
@@ -197,7 +198,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         member.setRole(newRole);
         LeagueMembership saved = membershipRepository.save(member);
         eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
-                leagueId, List.of(), List.of(), List.of(new RoleChange(userId, newRole))));
+                leagueId, List.of(), List.of(), List.of(new RoleChange(userId, newRole)), principal.id()));
         return saved;
     }
 

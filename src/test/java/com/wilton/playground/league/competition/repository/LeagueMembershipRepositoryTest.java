@@ -9,6 +9,7 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -99,6 +100,39 @@ class LeagueMembershipRepositoryTest extends AbstractDataJpaTest {
                     leagueMembershipRepository.countByLeagueIdAndRoleAndDepartedAtIsNull(leagueId, LeagueRole.ADMIN);
 
             assertThat(activeAdmins).isEqualTo(1);
+        }
+    }
+
+    @Nested
+    class ActiveListFinders {
+
+        @Test
+        void findByLeagueIdAndDepartedAtIsNull_returnsOnlyActiveRows() {
+            leagueMembershipRepository.save(buildMembership(CREATOR_ID, LeagueRole.ADMIN, null));
+            leagueMembershipRepository.save(buildMembership(USER_A_ID, LeagueRole.MEMBER, null));
+            leagueMembershipRepository.save(
+                    buildMembership(USER_B_ID, LeagueRole.MEMBER, Instant.parse("2026-04-01T00:00:00Z")));
+            entityManager.flush();
+            entityManager.clear();
+
+            List<LeagueMembership> active = leagueMembershipRepository.findByLeagueIdAndDepartedAtIsNull(leagueId);
+
+            assertThat(active).extracting(LeagueMembership::getUserId).containsExactlyInAnyOrder(CREATOR_ID, USER_A_ID);
+        }
+
+        @Test
+        void findByLeagueIdAndRoleAndDepartedAtIsNull_returnsOnlyActiveRowsOfRole() {
+            leagueMembershipRepository.save(buildMembership(CREATOR_ID, LeagueRole.ADMIN, null));
+            leagueMembershipRepository.save(buildMembership(USER_A_ID, LeagueRole.MEMBER, null));
+            leagueMembershipRepository.save(
+                    buildMembership(USER_B_ID, LeagueRole.ADMIN, Instant.parse("2026-04-01T00:00:00Z")));
+            entityManager.flush();
+            entityManager.clear();
+
+            List<LeagueMembership> admins =
+                    leagueMembershipRepository.findByLeagueIdAndRoleAndDepartedAtIsNull(leagueId, LeagueRole.ADMIN);
+
+            assertThat(admins).extracting(LeagueMembership::getUserId).containsExactly(CREATOR_ID);
         }
     }
 

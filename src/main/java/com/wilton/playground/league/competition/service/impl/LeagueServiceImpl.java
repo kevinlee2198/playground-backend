@@ -142,7 +142,11 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         eventPublisher.publishEvent(
                 new LeagueCreatedEvent(saved.getId(), saved.getOrganizationId(), chatRoom.getId(), principal.id()));
         eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
-                saved.getId(), List.of(new MembershipAdded(principal.id(), LeagueRole.ADMIN)), List.of(), List.of()));
+                saved.getId(),
+                List.of(new MembershipAdded(principal.id(), LeagueRole.ADMIN)),
+                List.of(),
+                List.of(),
+                principal.id()));
         log.debug("League {} created under org {}", saved.getId(), saved.getOrganizationId());
         return saved;
     }

@@ -28,6 +28,9 @@ import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
+import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
+import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -50,6 +53,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -82,6 +86,9 @@ class InvitationServiceImplTest {
     @Mock
     private PlaygroundUserService playgroundUserService;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private InvitationServiceImpl service;
 
     @BeforeEach
@@ -95,7 +102,8 @@ class InvitationServiceImplTest {
                 groupMembershipFacade,
                 leaguePlayerFacade,
                 permissionContext,
-                playgroundUserService);
+                playgroundUserService,
+                eventPublisher);
 
         // Default: repository save returns the argument unchanged so the service can read back
         // the persisted row. Tests override when a specific id is needed.
@@ -224,6 +232,20 @@ class InvitationServiceImplTest {
             assertThat(persisted.getRole()).isEqualTo(MembershipRole.ADMIN);
             assertThat(persisted.getToken()).isNotBlank();
             assertThat(persisted.getExpiresAt()).isAfter(Instant.now());
+            verify(eventPublisher)
+                    .publishEvent(new InvitationSentEvent(persisted.getId(), OwnerType.GROUP, 11L, 42L, SENDER_ID));
+        }
+
+        @Test
+        void emailOnlyRecipient_publishesSentEventWithNullInvitee() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(null, "a@b.com")), MembershipRole.MEMBER);
+
+            SendInvitationsResult result = service.sendInvitations(request, principal(SENDER_ID));
+
+            Invitation persisted = result.invitations().get(0);
+            verify(eventPublisher)
+                    .publishEvent(new InvitationSentEvent(persisted.getId(), OwnerType.LEAGUE, 10L, null, SENDER_ID));
         }
 
         @Test
@@ -261,6 +283,8 @@ class InvitationServiceImplTest {
 
             assertThat(updated.getExpiresAt()).isAfter(oldExpiry);
             verify(rateLimiter).tryConsumeOrThrow("resendInvitation:5", 1);
+            // Resend is a reminder, not a new invitation — no second #1 row.
+            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
@@ -363,6 +387,7 @@ class InvitationServiceImplTest {
             verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(42L), any(), anyLong());
             verify(leaguePlayerFacade).createOrReactivate(eq(10L), eq(42L), any());
             verify(groupMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
+            verify(eventPublisher).publishEvent(new InvitationAcceptedEvent(5L, OwnerType.LEAGUE, 10L, 1L, 42L));
         }
 
         @Test
@@ -433,6 +458,7 @@ class InvitationServiceImplTest {
             Invitation updated = service.declineInvitation(5L, principal(INVITEE_ID));
 
             assertThat(updated.getStatus()).isEqualTo(InvitationStatus.DECLINED);
+            verify(eventPublisher).publishEvent(new InvitationDeclinedEvent(5L, OwnerType.LEAGUE, 10L, 1L, 42L));
         }
 
         @Test

@@ -22,4 +22,7 @@ public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
     Window<GameMember> findWithUserByGameId(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<GameMember> findByGameId(Long gameId, ScrollPosition position, Limit limit, Sort sort);
+
+    /** Unpaged OWNER + EDITOR members of one game — league notification recipients (#15). */
+    List<GameMember> findByGameId(Long gameId);
 }
