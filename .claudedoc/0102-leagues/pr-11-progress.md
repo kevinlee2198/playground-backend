@@ -4,7 +4,8 @@
 **Plan ref:** `.claudedoc/0102-leagues/implementation-plan.md` §PR 11
 **Requirements ref:** §4.12 (`reportGameIssue`), §6 (events), §8 (notification catalog), design §9.3, §9.4, §15.5
 **Depends on:** PR 10 (merged as #144). All event producers PR 11 consumes exist on `main`.
-**Status:** **Spec approved — implementation not started.**
+**Status:** **In progress** — steps A–E committed; F (fan-out listener) has RED tests written but
+uncommitted; G and H not started. See §9 for deviations taken so far.
 
 > **Plan review incorporated.** Every §PR-11 claim in the implementation plan was verified against
 > `main`. The section was written against APIs that do not exist, and the corrections reshape the PR:
@@ -647,4 +648,19 @@ every step from B on.
 
 ## 9. Implementation notes — deviations from the spec
 
-_(filled in during implementation)_
+Progress (commits on `0102-leagues/pr-11-notifications`): A `d9b0feb` spec · B `a62b9fa` service.dto
+export + ChatRoomService sync methods · C `8a3b792` invitation events + membership actor + finders ·
+D `80bc25d` reportGameIssue · E `75093cf` 17 templates + GraphQL types + LeagueNotificationController.
+
+1. **Unreadable game in `reportGameIssue` (step D).** §2.8 assumed `getGameStrict` throws
+   `ResourceNotFoundException` for an unreadable game. It does not: the Cerbos READ check inside
+   `getGame` throws `AccessDeniedException`. The controller maps **both** to `GameNotFoundError` so a
+   caller cannot probe for private games; the service javadoc documents both exceptions.
+2. **No dedicated repository tests for two finders (step C).**
+   `GroupMembershipRepository.findByGroupIdAndRoleAndDepartedAtIsNull` and
+   `GameMemberRepository.findByGameId(Long)` have no `@DataJpaTest` of their own. Derived-query names
+   are validated when any `@DataJpaTest` context starts (it did, green), and step H's integration tests
+   exercise both. `LeagueMembershipRepository`'s two list finders do have tests.
+3. **Mutation check on `@Valid` (step D).** Removing `@Valid` from `reportGameIssue` turns the
+   1000-character note test red, confirming the test guards the annotation rather than passing on an
+   unrelated GraphQL error.
