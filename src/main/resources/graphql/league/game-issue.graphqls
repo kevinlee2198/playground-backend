@@ -1,0 +1,39 @@
+# ============================================================================
+# Game issue reports (requirements §4.12). A report is not persisted: it is
+# delivered as notification #15 GAME_ISSUE_REPORTED to the owning league or
+# group admins plus the game's owner and editors. Backed by
+# `GameIssueReportService` + `GameIssueController`.
+# ============================================================================
+
+"""What a game issue report is about."""
+enum GameIssueConcernType {
+  INCORRECT_SCORE
+  INCORRECT_SCHEDULE
+  INCORRECT_ROSTER
+  CONDUCT
+  OTHER
+}
+
+input ReportGameIssueInput {
+  gameId: ID!
+  concernType: GameIssueConcernType!
+  """Optional free-text detail, at most 1000 characters."""
+  note: String
+}
+
+type ReportGameIssueResponse {
+  gameId: ID!
+}
+
+union ReportGameIssueResult =
+    ReportGameIssueResponse
+  | GameNotFoundError
+  | RateLimitError
+
+extend type Mutation {
+  """
+  Report a problem with a game the viewer can read. Rate-limited to 3 reports
+  per 24h per viewer. A game the viewer cannot read returns GameNotFoundError.
+  """
+  reportGameIssue(input: ReportGameIssueInput!): ReportGameIssueResult!
+}
