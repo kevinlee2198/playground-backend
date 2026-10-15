@@ -233,7 +233,7 @@ League-scoped roster entry. Real user OR placeholder.
 - `departedAt: DateTime?`
 - `departureReason: DepartureReason?`
 
-**Invariants:** `(groupId, userId)` unique among non-departed rows. `LastAdminError`. Emits `GroupMembershipChangedEvent` for chat sync.
+**Invariants:** `(groupId, userId)` unique among non-departed rows. `LastAdminError`. Emits `GroupMembershipChangedEvent` for chat sync. *(PR 10)* Departure drops the member's standing RSVPs and all unresolved occurrence RSVPs in the group's ACTIVE series (with waitlist promotion) and withdraws them from future SCHEDULED materialized games, in the same transaction.
 
 ### 3.11 GroupPlayer (casual/)
 
@@ -291,13 +291,27 @@ Composite key: `(seriesId, localOccurrenceDate, userId)`.
 - `resolvedToGameId: Long?`
 - `createdAt`, `updatedAt`
 
-**Invariants:**
-- YES when cap reached → `WAITLIST` instead. Result surfaces `actualStatus` + `wasWaitlisted`.
-- YES drop promotes oldest WAITLIST in same transaction (notification #14).
-- `source` defaults `EXPLICIT`; set `STANDING_DERIVED` only by materialization job.
-- User write on `STANDING_DERIVED` row flips to `EXPLICIT`, frozen from sweep.
-- Skip-date tombstones existing RSVPs for that `(seriesId, date)`.
-- Post-materialization: read-only; `resolvedToGameId` set.
+**Invariants** *(amended by PR 10 spec):*
+- A party = the member + their guest (`guestName`); **a guest counts as a slot** toward
+  `maxParticipants` and the party is all-or-nothing. YES when the party doesn't fit → `WAITLIST`
+  instead. Result surfaces the row (its `status` is the actual status) + `wasWaitlisted`.
+- Waitlist is FIFO by `waitlistedAt` (time the row entered WAITLIST; re-entry goes to the back; a
+  repeated YES keeps the position). Any slot opening (YES→other, remove, withdraw, standing change,
+  departure, cap raise, un-skip) promotes oldest-first **while under the current cap**, skipping
+  parties that don't fit (notification #14 per promotion). No demotion when the cap is lowered —
+  it applies by attrition.
+- `source` defaults `EXPLICIT`; `STANDING_DERIVED` rows are created by the sweep (nightly job,
+  `upsertStandingRsvp`'s immediate apply, un-skip).
+- User write on `STANDING_DERIVED` row flips to `EXPLICIT`, frozen from sweep. Promotions keep `source`.
+- Removing an RSVP covered by a standing RSVP reverts it to the standing default; otherwise the
+  member becomes a non-responder.
+- Skip-date tombstones existing RSVPs for that `(seriesId, date)` (no promotion); un-skip restores
+  them with prior status and queue position, then drains the waitlist up to the cap. Skip-dating a
+  materialized occurrence → `OccurrenceAlreadyMaterializedError` (cancel the game instead).
+- RSVP writes (upsert/remove/withdraw) are rejected once the occurrence's start instant has passed.
+- Post-materialization: read-only, `resolvedToGameId` set — except `withdrawFromOccurrence`
+  (own YES/WAITLIST row → NO, promotion, participant/party removal; game SCHEDULED and not started).
+  Late-join after materialization is not in v1.
 
 ### 3.15 StandingRsvp (casual/)
 
@@ -307,10 +321,10 @@ Composite key: `(seriesId, localOccurrenceDate, userId)`.
 - `defaultStatus: RsvpStatus` — `YES | NO | MAYBE`
 - `startsFromDate: LocalDate?`
 
-**Invariants:**
+**Invariants** *(amended by PR 10 spec):*
 - `(seriesId, userId)` unique.
-- `StandingRsvpMaterializationJob` (Quartz, nightly) sweeps upcoming 14-day window; `upsertStandingRsvp` triggers immediate sweep for affected series.
-- Standing change sweeps future `STANDING_DERIVED` rows; leaves `EXPLICIT` alone.
+- `StandingRsvpMaterializationJob` (Quartz, nightly) sweeps upcoming 14-day window; `upsertStandingRsvp` applies the caller's standing immediately.
+- Standing change reconciles the user's future `STANDING_DERIVED` rows in place (only rows whose derived answer changes move; a `startsFromDate`-only edit keeps a held YES); leaves `EXPLICIT` alone. `removeStandingRsvp` on an ENDED series deletes only the standing row.
 - Waitlist-on-auto-apply: standing YES at cap materializes `WAITLIST`.
 
 ### 3.16 Invitation (shared/)
@@ -622,9 +636,10 @@ Players:
 
 ### 4.10 Mutations — RSVP
 
-- `upsertOccurrenceRsvp(input): UpsertOccurrenceRsvpResult!` — upsert. Result: `actualStatus`, `wasWaitlisted`. Flips STANDING_DERIVED → EXPLICIT on user-initiated writes.
-- `removeOccurrenceRsvp(input): RemoveOccurrenceRsvpResult!`
-- `upsertStandingRsvp(input): UpsertStandingRsvpResult!` — triggers sweep.
+- `upsertOccurrenceRsvp(input): UpsertOccurrenceRsvpResult!` — upsert of the caller's own row (`answer: YES|NO|MAYBE`, optional `guestName` with YES). Result: `rsvp` (its `status` is the actual status), `wasWaitlisted`. Flips STANDING_DERIVED → EXPLICIT on user-initiated writes.
+- `removeOccurrenceRsvp(input): RemoveOccurrenceRsvpResult!` — result `rsvp` is null (non-responder) or the row re-derived from the caller's standing RSVP.
+- `withdrawFromOccurrence(input): WithdrawFromOccurrenceResult!` *(PR 10)* — post-materialization dropout of the caller's YES/WAITLIST row; promotes the waitlist; swaps participants on singles games.
+- `upsertStandingRsvp(input): UpsertStandingRsvpResult!` — applies immediately.
 - `removeStandingRsvp(seriesId): RemoveStandingRsvpResult!`
 
 ### 4.11 Mutations — Invitations & Links
@@ -757,9 +772,9 @@ Two REST endpoints in a new `league/ical/` package:
 8. `group`
 9. `group_membership`
 10. `group_player`
-11. `game_series`
-12. `occurrence_rsvp`
-13. `standing_rsvp`
+11. `game_series` — *(PR 10)* also carries the member-level RSVP verbs `rsvp` / `withdraw_rsvp` / `standing_rsvp`
+12. ~~`occurrence_rsvp`~~ — *(PR 10)* not a separate kind; see 11
+13. ~~`standing_rsvp`~~ — *(PR 10)* not a separate kind; see 11
 14. `invitation`
 15. `invite_link`
 16. **`game_result`** — report / confirm / dispute / read. League-owned. Derived from game's `leagueId` (and thence season, org). `confirm` / `dispute` require principal to be captain of the opposing team OR League admin.

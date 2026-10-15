@@ -259,6 +259,7 @@ union AddGameSeriesSkipDateResult =
   | GameSeriesNotFoundError
   | InsufficientGroupRoleError
   | GroupArchivedError
+  | OccurrenceAlreadyMaterializedError
 
 union RemoveGameSeriesSkipDateResult =
     RemoveGameSeriesSkipDateResponse
@@ -281,13 +282,25 @@ union CreateGameFromSeriesOccurrenceResult =
 extend type Mutation {
   """Create a weekly series in a group (group admin only)."""
   createGameSeries(input: CreateGameSeriesInput!): CreateGameSeriesResult!
-  """Update a series (group admin only). Optimistic concurrency via `expectedVersion`."""
+  """
+  Update a series (group admin only). Optimistic concurrency via `expectedVersion`.
+  Raising `maxParticipants` promotes waitlisted parties on upcoming occurrences;
+  lowering it never demotes anyone — the lower cap applies as members drop out.
+  """
   updateGameSeries(input: UpdateGameSeriesInput!): UpdateGameSeriesResult!
   """End a series (group admin only). Idempotent."""
   endGameSeries(seriesId: ID!): EndGameSeriesResult!
-  """Mark an occurrence date as not played (group admin only). Idempotent."""
+  """
+  Mark an occurrence date as not played (group admin only). Idempotent. Its
+  RSVPs are set aside (not promoted) and come back if the date is restored. A
+  materialized occurrence cannot be skipped — cancel its Game instead.
+  """
   addGameSeriesSkipDate(input: GameSeriesSkipDateInput!): AddGameSeriesSkipDateResult!
-  """Restore a skipped occurrence date (group admin only). Idempotent."""
+  """
+  Restore a skipped occurrence date (group admin only). Idempotent. Its RSVPs
+  return with their prior answers and queue positions, the waitlist is drained
+  up to the cap, and standing RSVPs are applied to it.
+  """
   removeGameSeriesSkipDate(input: GameSeriesSkipDateInput!): RemoveGameSeriesSkipDateResult!
   """
   Turn one occurrence into a PRIVATE group Game (any group member). Idempotent:

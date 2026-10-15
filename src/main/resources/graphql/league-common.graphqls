@@ -90,10 +90,12 @@ type InvalidTimezoneError implements Error {
 }
 
 """
-The chosen sport requires gameDefaults, but the create mutation did not provide
-them. Shared by `createLeague` and `createGameSeries`. `supportedSports` lists
-the sports that can carry defaults, so clients can render an "enter rules for
-sport X" form without hardcoding the list.
+Either the create mutation did not provide gameDefaults for a sport that
+requires them, or `sportType` has no game-defaults support at all (so no
+league or series can be created for it). Shared by `createLeague` and
+`createGameSeries`. `supportedSports` lists the sports that can carry
+defaults, so clients can render an "enter rules for sport X" form without
+hardcoding the list.
 """
 type GameDefaultsRequiredError implements Error {
   message: String!

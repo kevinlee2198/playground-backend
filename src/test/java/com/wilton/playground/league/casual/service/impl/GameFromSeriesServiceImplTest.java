@@ -18,6 +18,7 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.repository.GameRepository;
@@ -33,6 +34,7 @@ import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
+import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.repository.OccurrenceRsvpRepository;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
@@ -80,6 +82,9 @@ class GameFromSeriesServiceImplTest {
     private GroupRepository groupRepository;
 
     @Mock
+    private GroupMembershipRepository membershipRepository;
+
+    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
@@ -101,9 +106,8 @@ class GameFromSeriesServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new GameFromSeriesServiceImpl(
-                gameSeriesRepository,
+                new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository),
                 groupRepository,
-                permissionContext,
                 new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                 gameService,
                 gameParticipantService,
@@ -121,7 +125,7 @@ class GameFromSeriesServiceImplTest {
         series.setSportType(SportType.TENNIS);
         series.setGameDefaults(new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true));
         series.setStatus(GameSeriesStatus.ACTIVE);
-        when(gameSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.of(series));
+        when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.of(GROUP_ID));
         when(gameSeriesRepository.findByIdForUpdate(SERIES_ID)).thenReturn(Optional.of(series));
 
         Group group = new Group();
@@ -153,7 +157,7 @@ class GameFromSeriesServiceImplTest {
         rsvp.setSeriesId(SERIES_ID);
         rsvp.setLocalOccurrenceDate(TODAY_NY);
         rsvp.setUserId(userId);
-        rsvp.setStatus(RsvpStatus.YES);
+        rsvp.changeStatus(RsvpStatus.YES, CLOCK.instant());
         rsvp.setGuestName(guestName);
         return rsvp;
     }
@@ -188,9 +192,8 @@ class GameFromSeriesServiceImplTest {
             series.setDtstart(Instant.parse("2026-11-02T23:00:00Z"));
             Clock december = Clock.fixed(Instant.parse("2026-12-07T15:00:00Z"), ZoneOffset.UTC);
             service = new GameFromSeriesServiceImpl(
-                    gameSeriesRepository,
+                    new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository),
                     groupRepository,
-                    permissionContext,
                     new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                     gameService,
                     gameParticipantService,
@@ -206,10 +209,15 @@ class GameFromSeriesServiceImplTest {
         }
 
         @Test
-        void individualSeries_promotesYesRsvpsAndTheirGuests() {
+        void individualSeries_promotesYesRsvpsAndTheirGuests_recordingTheGuestParticipant() {
+            OccurrenceRsvp withGuest = yes(20L, "Dave");
             when(occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
                             SERIES_ID, TODAY_NY, RsvpStatus.YES))
-                    .thenReturn(List.of(yes(20L, "Dave"), yes(21L, null)));
+                    .thenReturn(List.of(withGuest, yes(21L, null)));
+            IndividualParticipant guestParticipant = new IndividualParticipant();
+            guestParticipant.setId(4242L);
+            when(gameParticipantService.createGuestParticipant(GAME_ID, "Dave", 20L, principal()))
+                    .thenReturn(guestParticipant);
 
             service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
 
@@ -223,7 +231,9 @@ class GameFromSeriesServiceImplTest {
             assertThat(participants.getAllValues())
                     .extracting(CreateIndividualParticipantRequest::getGameId)
                     .containsOnly(GAME_ID);
-            verify(gameParticipantService).createGuestParticipant(GAME_ID, "Dave", principal());
+            // Attributed to the RSVP's member, and recorded so a withdrawal can remove the party.
+            verify(gameParticipantService).createGuestParticipant(GAME_ID, "Dave", 20L, principal());
+            assertThat(withGuest.getPromotedGuestParticipantId()).isEqualTo(4242L);
             verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
         }
 
@@ -238,7 +248,7 @@ class GameFromSeriesServiceImplTest {
             service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
 
             verify(gameParticipantService, never()).createIndividualParticipant(any(), any());
-            verify(gameParticipantService, never()).createGuestParticipant(anyLong(), anyString(), any());
+            verify(gameParticipantService, never()).createGuestParticipant(anyLong(), anyString(), anyLong(), any());
             verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
         }
     }
@@ -263,13 +273,15 @@ class GameFromSeriesServiceImplTest {
         }
 
         @Test
-        void authorizesOnUnlockedRead_thenLocksTheSeriesRow() {
+        void authorizesOnAScalarRead_thenLocksTheSeriesRow() {
             service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
 
             InOrder order = inOrder(gameSeriesRepository, permissionContext);
-            order.verify(gameSeriesRepository).findById(SERIES_ID);
+            order.verify(gameSeriesRepository).findGroupIdById(SERIES_ID);
             order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.MATERIALIZE));
             order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+            // No managed entity before the lock: a load-then-lock would version-check (spec §3.5).
+            verify(gameSeriesRepository, never()).findById(any());
         }
     }
 
@@ -278,7 +290,7 @@ class GameFromSeriesServiceImplTest {
 
         @Test
         void missingSeries_throwsNotFound() {
-            when(gameSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.empty());
+            when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal()))
                     .isInstanceOf(GameSeriesNotFoundException.class);

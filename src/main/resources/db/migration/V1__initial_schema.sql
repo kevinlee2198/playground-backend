@@ -1542,13 +1542,20 @@ CREATE TABLE occurrence_rsvp (
     guest_name            TEXT,
     resolved_to_game_id   BIGINT REFERENCES game(id) ON DELETE SET NULL,
     tombstoned_at         TIMESTAMPTZ,
+    -- When the row entered WAITLIST (FIFO key; re-entry gets a fresh value). NULL otherwise.
+    waitlisted_at         TIMESTAMPTZ,
+    -- The guest's individual_participant row created at materialization (INDIVIDUAL games),
+    -- so a later withdrawal can remove the whole party.
+    promoted_guest_participant_id BIGINT REFERENCES individual_participant(id) ON DELETE SET NULL,
     created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT occurrence_rsvp_waitlisted_at_iff_waitlist
+        CHECK ((status = 'WAITLIST') = (waitlisted_at IS NOT NULL))
 );
 CREATE UNIQUE INDEX occurrence_rsvp_identity_uidx
     ON occurrence_rsvp(series_id, local_occurrence_date, user_id);
 CREATE INDEX occurrence_rsvp_waitlist_idx
-    ON occurrence_rsvp(series_id, local_occurrence_date, created_at)
+    ON occurrence_rsvp(series_id, local_occurrence_date, waitlisted_at, id)
     WHERE status = 'WAITLIST';
 CREATE INDEX occurrence_rsvp_user_upcoming_idx
     ON occurrence_rsvp(user_id, local_occurrence_date)

@@ -88,6 +88,28 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class FindByGroupIdAndStatusOrderByIdAsc {
+
+        @Test
+        void locksActiveSeriesInAscendingIdOrder() {
+            GameSeries second = gameSeriesRepository.save(buildSeries());
+            GameSeries first = gameSeriesRepository.save(buildSeries());
+            GameSeries ended = buildSeries();
+            ended.setStatus(GameSeriesStatus.ENDED);
+            gameSeriesRepository.save(ended);
+            entityManager.flush();
+            entityManager.clear();
+
+            List<GameSeries> locked =
+                    gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(groupId, GameSeriesStatus.ACTIVE);
+
+            List<Long> expected =
+                    List.of(second.getId(), first.getId()).stream().sorted().toList();
+            assertThat(locked).extracting(GameSeries::getId).containsExactlyElementsOf(expected);
+        }
+    }
+
+    @Nested
     class FindByIdForUpdate {
 
         @Test
@@ -99,6 +121,25 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
             Optional<GameSeries> locked = gameSeriesRepository.findByIdForUpdate(series.getId());
             assertThat(locked).isPresent();
             assertThat(locked.get().getId()).isEqualTo(series.getId());
+        }
+    }
+
+    @Nested
+    class FindGroupIdById {
+
+        @Test
+        void returnsTheGroupIdWithoutManagingTheEntity() {
+            GameSeries series = gameSeriesRepository.save(buildSeries());
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(gameSeriesRepository.findGroupIdById(series.getId())).contains(groupId);
+            assertThat(entityManager.contains(series)).isFalse();
+        }
+
+        @Test
+        void missing_isEmpty() {
+            assertThat(gameSeriesRepository.findGroupIdById(-1L)).isEmpty();
         }
     }
 

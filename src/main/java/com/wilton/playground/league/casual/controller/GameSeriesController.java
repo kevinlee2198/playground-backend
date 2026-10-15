@@ -24,6 +24,7 @@ import com.wilton.playground.league.casual.controller.dto.error.GameSeriesNotFou
 import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
 import com.wilton.playground.league.casual.controller.dto.error.GroupNotFoundError;
 import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
+import com.wilton.playground.league.casual.controller.dto.error.OccurrenceAlreadyMaterializedError;
 import com.wilton.playground.league.casual.controller.dto.error.RRuleInvalidError;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
@@ -43,6 +44,7 @@ import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.RRuleInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.controller.converter.GameDefaultsToGameMetadataResponse;
@@ -263,6 +265,8 @@ public class GameSeriesController {
             case GameSeriesNotFoundException nf -> new GameSeriesNotFoundError(nf.getMessage(), nf.getSeriesId());
             case InsufficientGroupRoleException ir -> new InsufficientGroupRoleError(ir.getMessage(), ir.getGroupId());
             case GroupArchivedException ga -> new GroupArchivedError(ga.getMessage(), ga.getGroupId());
+            case OccurrenceAlreadyMaterializedException am ->
+                new OccurrenceAlreadyMaterializedError(am.getMessage(), am.getSeriesId(), am.getOccurrenceDate());
             default -> throw e;
         };
     }

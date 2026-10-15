@@ -25,10 +25,13 @@ import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
+import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
 import com.wilton.playground.league.casual.rrule.WeeklyRruleExpander;
+import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
+import com.wilton.playground.league.casual.service.StandingRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
@@ -39,6 +42,7 @@ import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.RRuleInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -85,6 +89,15 @@ class GameSeriesServiceImplTest {
     @Mock
     private GameRepository gameRepository;
 
+    @Mock
+    private GroupMembershipRepository membershipRepository;
+
+    @Mock
+    private OccurrenceRsvpService occurrenceRsvpService;
+
+    @Mock
+    private StandingRsvpService standingRsvpService;
+
     private GameSeriesServiceImpl service;
     private Group group;
 
@@ -96,9 +109,12 @@ class GameSeriesServiceImplTest {
                 gameSeriesRepository,
                 groupRepository,
                 permissionContext,
+                new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository),
                 rruleValidator,
                 new SeriesOccurrenceCalculator(rruleValidator, new WeeklyRruleExpander()),
-                gameRepository);
+                gameRepository,
+                occurrenceRsvpService,
+                standingRsvpService);
         group = group();
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
         when(gameSeriesRepository.save(any(GameSeries.class))).thenAnswer(inv -> {
@@ -155,6 +171,7 @@ class GameSeriesServiceImplTest {
 
     private void stubSeries(GameSeries series) {
         when(gameSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.of(series));
+        when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.of(series.getGroupId()));
         when(gameSeriesRepository.findByIdForUpdate(SERIES_ID)).thenReturn(Optional.of(series));
     }
 
@@ -347,7 +364,7 @@ class GameSeriesServiceImplTest {
 
         @Test
         void missingSeries_throwsNotFound() {
-            when(gameSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.empty());
+            when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.updateGameSeries(updateRequest(null), principal()))
                     .isInstanceOf(GameSeriesNotFoundException.class);
@@ -361,6 +378,20 @@ class GameSeriesServiceImplTest {
             assertThatThrownBy(() -> service.updateGameSeries(updateRequest(null), principal()))
                     .isInstanceOf(GameSeriesNotFoundException.class);
             verify(gameSeriesRepository, never()).save(any());
+            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
+        }
+
+        @Test
+        void authorizesOnAScalarRead_thenLocksTheSeriesRow() {
+            stubSeries(series());
+
+            service.updateGameSeries(updateRequest(null), principal());
+
+            InOrder order = inOrder(gameSeriesRepository, permissionContext);
+            order.verify(gameSeriesRepository).findGroupIdById(SERIES_ID);
+            order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
+            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+            verify(gameSeriesRepository, never()).findById(any());
         }
 
         @Test
@@ -409,6 +440,35 @@ class GameSeriesServiceImplTest {
 
             assertThatThrownBy(() -> service.updateGameSeries(updateRequest(null), principal()))
                     .isInstanceOf(GroupArchivedException.class);
+        }
+
+        @Test
+        void raisedCap_drainsFutureWaitlists_afterTheSave() {
+            GameSeries existing = series();
+            existing.setMaxParticipants(4);
+            stubSeries(existing);
+
+            service.updateGameSeries(
+                    new UpdateGameSeriesRequest(SERIES_ID, null, null, null, null, null, null, null, null, 6),
+                    principal());
+
+            InOrder order = inOrder(gameSeriesRepository, occurrenceRsvpService);
+            order.verify(gameSeriesRepository).save(existing);
+            order.verify(occurrenceRsvpService).promoteUpToCapForFutureOccurrences(existing);
+        }
+
+        @Test
+        void loweredOrUnchangedCap_doesNotPromote() {
+            GameSeries existing = series();
+            existing.setMaxParticipants(4);
+            stubSeries(existing);
+
+            service.updateGameSeries(
+                    new UpdateGameSeriesRequest(SERIES_ID, null, null, null, null, null, null, null, null, 3),
+                    principal());
+            service.updateGameSeries(updateRequest(null), principal());
+
+            verify(occurrenceRsvpService, never()).promoteUpToCapForFutureOccurrences(any());
         }
 
         @Test
@@ -527,6 +587,22 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
+        void materializedOccurrence_reportsTheGamesOwnStart_notTheCurrentRule() {
+            stubSeries(series());
+            Game materialized = new Game();
+            materialized.setId(900L);
+            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
+            materialized.setStartDate(Instant.parse("2026-05-05T22:00:00Z"));
+            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
+                    .thenReturn(List.of(materialized));
+
+            List<GameSeriesOccurrence> result = service.upcomingOccurrences(
+                    SERIES_ID, LocalDate.of(2026, 5, 5), LocalDate.of(2026, 5, 5), principal());
+
+            assertThat(result.getFirst().startInstant()).isEqualTo(Instant.parse("2026-05-05T22:00:00Z"));
+        }
+
+        @Test
         void fromAfterTo_throwsIllegalArgument() {
             stubSeries(series());
 
@@ -627,23 +703,6 @@ class GameSeriesServiceImplTest {
     }
 
     @Nested
-    class OccurrenceOf {
-
-        @Test
-        void computesStartInstantInGroupTimezoneAndSkipFlag() {
-            GameSeries existing = series();
-            existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 4, 28)});
-
-            GameSeriesOccurrence occurrence = service.occurrenceOf(existing, LocalDate.of(2026, 4, 28));
-
-            assertThat(occurrence.startInstant()).isEqualTo(Instant.parse("2026-04-28T23:00:00Z"));
-            assertThat(occurrence.skipped()).isTrue();
-            assertThat(occurrence.materializedGame()).isNull();
-            assertThat(occurrence.series()).isSameAs(existing);
-        }
-    }
-
-    @Nested
     class SkipDates {
 
         private final LocalDate date = LocalDate.of(2026, 5, 5);
@@ -691,15 +750,79 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
+        void add_rejectsAMaterializedOccurrence_beforeTouchingTheArray() {
+            GameSeries existing = series();
+            stubSeries(existing);
+            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDate(SERIES_ID, date))
+                    .thenReturn(Optional.of(new Game()));
+
+            assertThatThrownBy(() -> service.addGameSeriesSkipDate(SERIES_ID, date, principal()))
+                    .isInstanceOf(OccurrenceAlreadyMaterializedException.class);
+            assertThat(existing.getSkipDates()).isEmpty();
+            verify(gameSeriesRepository, never()).save(any());
+            verify(occurrenceRsvpService, never()).tombstoneOccurrence(any(), any());
+        }
+
+        @Test
+        void add_savesThenTombstonesTheOccurrence_withoutPromotion() {
+            GameSeries existing = series();
+            stubSeries(existing);
+
+            service.addGameSeriesSkipDate(SERIES_ID, date, principal());
+
+            InOrder order = inOrder(gameSeriesRepository, occurrenceRsvpService);
+            order.verify(gameSeriesRepository).save(existing);
+            order.verify(occurrenceRsvpService).tombstoneOccurrence(existing, date);
+            verify(occurrenceRsvpService, never()).untombstoneOccurrence(any(), any());
+        }
+
+        @Test
+        void add_existingDate_doesNotTombstoneAgain() {
+            GameSeries existing = series();
+            existing.setSkipDates(new LocalDate[] {date});
+            stubSeries(existing);
+
+            service.addGameSeriesSkipDate(SERIES_ID, date, principal());
+
+            verify(occurrenceRsvpService, never()).tombstoneOccurrence(any(), any());
+        }
+
+        @Test
+        void remove_savesThenUntombstonesThenSweepsStandings() {
+            GameSeries existing = series();
+            existing.setSkipDates(new LocalDate[] {date});
+            stubSeries(existing);
+
+            service.removeGameSeriesSkipDate(SERIES_ID, date, principal());
+
+            InOrder order = inOrder(gameSeriesRepository, occurrenceRsvpService, standingRsvpService);
+            order.verify(gameSeriesRepository).save(existing);
+            order.verify(occurrenceRsvpService).untombstoneOccurrence(existing, date);
+            order.verify(standingRsvpService).sweepForSeries(SERIES_ID);
+        }
+
+        @Test
+        void remove_absentDate_touchesNoRsvps() {
+            stubSeries(series());
+
+            service.removeGameSeriesSkipDate(SERIES_ID, date, principal());
+
+            verify(occurrenceRsvpService, never()).untombstoneOccurrence(any(), any());
+            verify(standingRsvpService, never()).sweepForSeries(any());
+        }
+
+        @Test
         void add_authorizesBeforeTakingTheSeriesLock() {
             stubSeries(series());
 
             service.addGameSeriesSkipDate(SERIES_ID, date, principal());
 
             InOrder order = inOrder(gameSeriesRepository, permissionContext);
-            order.verify(gameSeriesRepository).findById(SERIES_ID);
+            order.verify(gameSeriesRepository).findGroupIdById(SERIES_ID);
             order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.ADD_SKIP_DATE));
             order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+            // No managed entity before the lock: a load-then-lock would version-check (spec §3.5).
+            verify(gameSeriesRepository, never()).findById(any());
         }
 
         @Test

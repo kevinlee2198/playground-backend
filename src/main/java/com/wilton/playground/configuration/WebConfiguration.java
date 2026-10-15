@@ -45,6 +45,8 @@ import com.wilton.playground.league.casual.controller.converter.GameSeriesToGame
 import com.wilton.playground.league.casual.controller.converter.GroupMembershipToGroupMembershipGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.GroupPlayerToGroupPlayerGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.GroupToGroupGraphQLDto;
+import com.wilton.playground.league.casual.controller.converter.OccurrenceRsvpToOccurrenceRsvpGraphQLDto;
+import com.wilton.playground.league.casual.controller.converter.StandingRsvpToStandingRsvpGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest;
 import com.wilton.playground.league.casual.controller.converter.UpdateGroupInputGraphQLDtoToUpdateGroupRequest;
 import com.wilton.playground.league.casual.controller.converter.UpdateGroupPlaceholderPlayerInputGraphQLDtoToUpdateRequest;
@@ -166,6 +168,8 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest());
         registry.addConverter(new GameSeriesToGameSeriesGraphQLDto());
         registry.addConverter(new UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest());
+        registry.addConverter(new OccurrenceRsvpToOccurrenceRsvpGraphQLDto());
+        registry.addConverter(new StandingRsvpToStandingRsvpGraphQLDto());
         registry.addConverter(new CreateGroupInputGraphQLDtoToCreateGroupRequest());
         registry.addConverter(new CreateGroupPlaceholderPlayerInputGraphQLDtoToCreateRequest());
         registry.addConverter(new GroupMembershipToGroupMembershipGraphQLDto());

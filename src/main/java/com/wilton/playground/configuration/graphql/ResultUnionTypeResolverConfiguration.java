@@ -169,6 +169,12 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("AddGameSeriesSkipDateResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("RemoveGameSeriesSkipDateResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("CreateGameFromSeriesOccurrenceResult", b -> b.typeResolver(resolver));
+            // RSVP unions (casual track, PR 10)
+            wiringBuilder.type("UpsertOccurrenceRsvpResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveOccurrenceRsvpResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("WithdrawFromOccurrenceResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("UpsertStandingRsvpResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RemoveStandingRsvpResult", b -> b.typeResolver(resolver));
             // League invitation / invite-link unions
             wiringBuilder.type("SendInvitationsResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ResendInvitationResult", b -> b.typeResolver(resolver));

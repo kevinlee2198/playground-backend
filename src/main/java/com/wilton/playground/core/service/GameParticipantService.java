@@ -47,6 +47,14 @@ public interface GameParticipantService {
     IndividualParticipant createGuestParticipant(Long gameId, String displayName, PlaygroundPrincipal principal);
 
     /**
+     * As {@link #createGuestParticipant(Long, String, PlaygroundPrincipal)} but attributing the guest
+     * to {@code addedByUserId} rather than the caller — for system-driven adds on behalf of a member
+     * (e.g. a waitlist promotion), since the system principal is not a user row.
+     */
+    IndividualParticipant createGuestParticipant(
+            Long gameId, String displayName, Long addedByUserId, PlaygroundPrincipal principal);
+
+    /**
      * Adds a named, account-less guest to a team's {@code team_instance_guests}. Authorized as
      * {@code update} on the parent game (managers only). Guests do not count toward the team-size
      * cap, which governs registered roster members.

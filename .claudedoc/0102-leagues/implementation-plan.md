@@ -499,6 +499,26 @@ Per CLAUDE.md ("always add changes to the V1 flyway" — this app has no consume
 
 **Depends on:** PR 9.
 
+> **Spec amendments (`pr-10-progress.md`, verified against `main`; user-approved):**
+> `tombstoneFor`/`untombstoneFor` and the 3-column `In` finder don't exist — built there.
+> **"Flyway migrations: none" is overturned** (V1 edit): `occurrence_rsvp.waitlisted_at` (+ CHECK,
+> waitlist index re-keyed) because design §14.2's `created_at` FIFO lets a stale NO→YES jump the
+> queue, and `promoted_guest_participant_id` so withdrawal removes the whole party. `rsvps(status)`
+> loses its argument (a `@BatchMapping` cannot bind `@Argument`). `actualStatus` is dropped (it is
+> `rsvp.status`). `OccurrenceRsvpChangedEvent`/`StandingRsvpChangedEvent` dropped (no consumer);
+> `WaitlistPromotedEvent` kept. **No `occurrence_rsvp.yaml`/`standing_rsvp.yaml`**: member verbs
+> `rsvp`/`withdraw_rsvp`/`standing_rsvp` on `game_series.yaml` (same `league_roles` mechanism).
+> `updateStandingDerivedFuture` (PR 1) deleted — standing changes reconcile in place. Guests count
+> toward `maxParticipants` (parties all-or-nothing); one `promoteUpToCap` primitive (lowered cap
+> applies by attrition; cap raise / un-skip drain the waitlist). RSVP writes close at the occurrence
+> start. Removing a standing-covered RSVP reverts to the standing default. Membership departure
+> drops the member's RSVPs in-transaction and withdraws them from future SCHEDULED games.
+> Skip-dating a materialized occurrence errors (`OccurrenceAlreadyMaterializedError`, the previously
+> unused exception's producer). PR 9 follow-ups folded in (projection auth read, `GameDefaultsRequiredError`
+> reachability, `Game.sourceOccurrence` N+1 + `startInstant` from the game). The "concurrent YES"
+> and "no deadlock" criteria are satisfied by the series-row lock argument (PR 9 §3.4 stance).
+> Post-materialization late-join deferred to a follow-up.
+
 **Scope:**
 - **Services:**
   - `league/casual/service/OccurrenceRsvpService.java` (+ impl) — `upsertOccurrenceRsvp`, `removeOccurrenceRsvp`. Waitlist promotion per design §14.2 with the lock ordering: `findByIdForUpdate(seriesId)` → `findBySeriesIdAndLocalOccurrenceDateForUpdate`. `STANDING_DERIVED → EXPLICIT` flip on user-initiated write. Tombstone rule on skip-date (set `tombstoned_at` on existing RSVPs for `(seriesId, date)`). **`withdrawFromOccurrence(seriesId, date)`** (required per PR 9's PM review): post-materialization dropout — flips the caller's frozen YES row to NO, promotes the oldest WAITLIST entry (#14), thereby correcting the #13 reminder audience.

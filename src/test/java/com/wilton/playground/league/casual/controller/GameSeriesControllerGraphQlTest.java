@@ -41,6 +41,7 @@ import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.RRuleInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
@@ -358,6 +359,29 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                             """)
                     .execute()
                     .path("addGameSeriesSkipDate.series.skipDates[0]")
+                    .entity(String.class)
+                    .isEqualTo("2026-05-05");
+        }
+
+        @Test
+        void addSkipDate_onAMaterializedOccurrence_isAnError() {
+            when(gameSeriesService.addGameSeriesSkipDate(eq(SERIES_ID), eq(LocalDate.of(2026, 5, 5)), any()))
+                    .thenThrow(new OccurrenceAlreadyMaterializedException(SERIES_ID, LocalDate.of(2026, 5, 5)));
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              addGameSeriesSkipDate(input: { seriesId: 300, date: "2026-05-05" }) {
+                                __typename
+                                ... on OccurrenceAlreadyMaterializedError { occurrenceDate }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("addGameSeriesSkipDate.__typename")
+                    .entity(String.class)
+                    .isEqualTo("OccurrenceAlreadyMaterializedError")
+                    .path("addGameSeriesSkipDate.occurrenceDate")
                     .entity(String.class)
                     .isEqualTo("2026-05-05");
         }
