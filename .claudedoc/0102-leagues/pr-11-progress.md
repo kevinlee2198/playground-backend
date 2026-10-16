@@ -4,8 +4,8 @@
 **Plan ref:** `.claudedoc/0102-leagues/implementation-plan.md` §PR 11
 **Requirements ref:** §4.12 (`reportGameIssue`), §6 (events), §8 (notification catalog), design §9.3, §9.4, §15.5
 **Depends on:** PR 10 (merged as #144). All event producers PR 11 consumes exist on `main`.
-**Status:** **In progress** — steps A–E committed; F (fan-out listener) has RED tests written but
-uncommitted; G and H not started. See §9 for deviations taken so far.
+**Status:** **Implementation complete** — steps A–H committed, `./gradlew test` green. PR description
+draft: `pr-11-pr-description.md`. See §9 for deviations.
 
 > **Plan review incorporated.** Every §PR-11 claim in the implementation plan was verified against
 > `main`. The section was written against APIs that do not exist, and the corrections reshape the PR:
@@ -589,9 +589,9 @@ every step from B on.
   throwing handler would otherwise pass silently at a 5 s cost.
 
 **Acceptance (plan §PR 11, restated against real APIs):**
-- [ ] create League → invite → accept ⇒ `ChatRoomMember` row with role matching the membership.
-- [ ] promote/demote ⇒ `ChatRoomMember.role` updated (eventually, after-commit listener).
-- [ ] notification delivery verified via `notification` table assertions through the GraphQL
+- [x] create League → invite → accept ⇒ `ChatRoomMember` row with role matching the membership.
+- [x] promote/demote ⇒ `ChatRoomMember.role` updated (eventually, after-commit listener).
+- [x] notification delivery verified via `notification` table assertions through the GraphQL
   `notifications` query (no email in scope).
 
 ---
@@ -650,7 +650,9 @@ every step from B on.
 
 Progress (commits on `0102-leagues/pr-11-notifications`): A `d9b0feb` spec · B `a62b9fa` service.dto
 export + ChatRoomService sync methods · C `8a3b792` invitation events + membership actor + finders ·
-D `80bc25d` reportGameIssue · E `75093cf` 17 templates + GraphQL types + LeagueNotificationController.
+D `80bc25d` reportGameIssue · E `75093cf` 17 templates + GraphQL types + LeagueNotificationController ·
+F `09cb027` fan-out listener + NotificationRecipients · G `13b2f83` chat sync listener ·
+H integration tests + requirements amendments (§7.1) + PR description.
 
 1. **Unreadable game in `reportGameIssue` (step D).** §2.8 assumed `getGameStrict` throws
    `ResourceNotFoundException` for an unreadable game. It does not: the Cerbos READ check inside
@@ -664,3 +666,16 @@ D `80bc25d` reportGameIssue · E `75093cf` 17 templates + GraphQL types + League
 3. **Mutation check on `@Valid` (step D).** Removing `@Valid` from `reportGameIssue` turns the
    1000-character note test red, confirming the test guards the annotation rather than passing on an
    unrelated GraphQL error.
+4. **One publish per membership event (step F).** A membership event carrying both `added` and
+   `removedUserIds` produces one `notificationPublisher.publish(List)` call with both templates' rows,
+   rather than one call per template. No behavior difference; keeps "one publish per handler".
+5. **Integration tests wait for the publication drain instead of a notification count (step H).**
+   §6 implied `awaitNotificationCount`. The tests instead wait until `event_publication` has no
+   incomplete rows (FAILED included) and then assert. This proves a listener didn't throw, and it makes
+   "X was *not* notified" assertions meaningful because nothing is still in flight. Mutation check:
+   disabling actor removal turns 3 of the 6 notification scenarios red.
+6. **Extra integration coverage (step H).** #8 (`GameScheduled` reaches both rosters, not the
+   scheduling admin) and the group variant of #5 were asserted in passing. #7, #9–#11 and #3 / #4 are
+   unit-tested only.
+7. **Stale javadoc corrected.** `LeagueChatRoomLookup` / `GroupChatRoomLookup` said "used by the
+   notification module … lands in PR 11". They now name `LeagueChatRoomSyncListener` as the consumer.
