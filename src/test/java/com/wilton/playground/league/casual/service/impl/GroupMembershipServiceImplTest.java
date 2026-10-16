@@ -197,6 +197,8 @@ class GroupMembershipServiceImplTest {
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().added())
                     .containsExactly(new MembershipAdded(TARGET_USER_ID, GroupRole.MEMBER));
+            // The actor is whoever invited / added, never the new member — PR 11's fan-out skips the actor.
+            assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(CALLER_ID);
         }
 
         @Test
@@ -236,6 +238,7 @@ class GroupMembershipServiceImplTest {
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().roleChanges())
                     .containsExactly(new RoleChange(TARGET_USER_ID, GroupRole.ADMIN));
+            assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(CALLER_ID);
         }
 
         @Test
@@ -309,6 +312,7 @@ class GroupMembershipServiceImplTest {
                     ArgumentCaptor.forClass(GroupMembershipChangedEvent.class);
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().removedUserIds()).containsExactly(TARGET_USER_ID);
+            assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(CALLER_ID);
             // RSVP cleanup runs in the same transaction, before the after-commit event.
             InOrder order = inOrder(occurrenceRsvpService, eventPublisher);
             order.verify(occurrenceRsvpService).dropRsvpsForDepartedMember(GROUP_ID, TARGET_USER_ID);
@@ -341,6 +345,8 @@ class GroupMembershipServiceImplTest {
                     ArgumentCaptor.forClass(GroupMembershipChangedEvent.class);
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().removedUserIds()).containsExactly(CALLER_ID);
+            // Leaving is self-actored: the fan-out's actor rule suppresses "you were removed".
+            assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(CALLER_ID);
             verify(occurrenceRsvpService).dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID);
         }
 

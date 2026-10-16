@@ -149,6 +149,8 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("ReportGameResultWithScoreResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("ConfirmGameResultResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("DisputeGameResultResult", b -> b.typeResolver(resolver));
+            // League game-issue unions (PR 11)
+            wiringBuilder.type("ReportGameIssueResult", b -> b.typeResolver(resolver));
             // Group unions (casual track)
             wiringBuilder.type("CreateGroupResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UpdateGroupResult", b -> b.typeResolver(resolver));

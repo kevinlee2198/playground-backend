@@ -23,6 +23,9 @@ public interface GroupMembershipRepository extends JpaRepository<GroupMembership
 
     long countByGroupIdAndRoleAndDepartedAtIsNull(Long groupId, GroupRole role);
 
+    /** Unpaged active members of one role — notification recipient resolution (group admins). */
+    List<GroupMembership> findByGroupIdAndRoleAndDepartedAtIsNull(Long groupId, GroupRole role);
+
     Window<GroupMembership> findByGroupIdAndDepartedAtIsNull(
             Long groupId, ScrollPosition position, Limit limit, Sort sort);
 

@@ -92,7 +92,7 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         GroupMembership saved = membershipRepository.save(membership);
 
         eventPublisher.publishEvent(new GroupMembershipChangedEvent(
-                groupId, List.of(new MembershipAdded(userId, role)), List.of(), List.of()));
+                groupId, List.of(new MembershipAdded(userId, role)), List.of(), List.of(), invitedById));
         log.debug("Membership added: group={}, user={}, role={}", groupId, userId, role);
         return saved;
     }
@@ -133,7 +133,8 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         member.setDepartureReason(DepartureReason.REMOVED);
         GroupMembership saved = membershipRepository.save(member);
         occurrenceRsvpService.dropRsvpsForDepartedMember(groupId, userId);
-        eventPublisher.publishEvent(new GroupMembershipChangedEvent(groupId, List.of(), List.of(userId), List.of()));
+        eventPublisher.publishEvent(
+                new GroupMembershipChangedEvent(groupId, List.of(), List.of(userId), List.of(), principal.id()));
         return saved;
     }
 
@@ -150,8 +151,8 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         member.setDepartureReason(DepartureReason.LEFT);
         GroupMembership saved = membershipRepository.save(member);
         occurrenceRsvpService.dropRsvpsForDepartedMember(groupId, principal.id());
-        eventPublisher.publishEvent(
-                new GroupMembershipChangedEvent(groupId, List.of(), List.of(principal.id()), List.of()));
+        eventPublisher.publishEvent(new GroupMembershipChangedEvent(
+                groupId, List.of(), List.of(principal.id()), List.of(), principal.id()));
         return saved;
     }
 
@@ -205,7 +206,7 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         member.setRole(newRole);
         GroupMembership saved = membershipRepository.save(member);
         eventPublisher.publishEvent(new GroupMembershipChangedEvent(
-                groupId, List.of(), List.of(), List.of(new RoleChange(userId, newRole))));
+                groupId, List.of(), List.of(), List.of(new RoleChange(userId, newRole)), principal.id()));
         return saved;
     }
 

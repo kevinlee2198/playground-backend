@@ -1,0 +1,419 @@
+package com.wilton.playground.league.shared.controller;
+
+import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
+import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.repository.GameSeriesRepository;
+import com.wilton.playground.league.casual.service.GroupService;
+import com.wilton.playground.league.competition.controller.BatchUserResolver;
+import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
+import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.Season;
+import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.shared.controller.dto.InvitationGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.InviteLinkGraphQLDto;
+import com.wilton.playground.league.shared.domain.Invitation;
+import com.wilton.playground.league.shared.domain.InviteLink;
+import com.wilton.playground.league.shared.repository.InvitationRepository;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.RsvpWaitlistPromotedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Field resolvers for the league / group notification types (PR 11). The notifications themselves
+ * are served by the notification module's {@code notifications} connection — only to their
+ * recipient — and their DTOs carry ids only. Two resolution models, deliberately:
+ *
+ * <ul>
+ *   <li>{@code game} links are Cerbos-filtered through {@code GameService.getGames}, exactly like
+ *       {@code GameStartedNotification.game}. A game the viewer can no longer read resolves to null.
+ *   <li>League aggregates (league, group, season, series, invitation, invite link) are read
+ *       unfiltered, following {@code GameContextLeagueContributor}: these are the recipient's own
+ *       notifications about aggregates they are or were part of, so a removed member still sees the
+ *       league they were removed from.
+ * </ul>
+ */
+@RestController
+public class LeagueNotificationController {
+
+    private final PlaygroundUserService playgroundUserService;
+    private final GameService gameService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
+    private final LeagueService leagueService;
+    private final GroupService groupService;
+    private final SeasonRepository seasonRepository;
+    private final GameSeriesRepository gameSeriesRepository;
+    private final InvitationRepository invitationRepository;
+    private final InviteLinkRepository inviteLinkRepository;
+    private final ConversionService conversionService;
+
+    @Autowired
+    public LeagueNotificationController(
+            PlaygroundUserService playgroundUserService,
+            GameService gameService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory,
+            LeagueService leagueService,
+            GroupService groupService,
+            SeasonRepository seasonRepository,
+            GameSeriesRepository gameSeriesRepository,
+            InvitationRepository invitationRepository,
+            InviteLinkRepository inviteLinkRepository,
+            ConversionService conversionService) {
+        this.playgroundUserService = playgroundUserService;
+        this.gameService = gameService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
+        this.leagueService = leagueService;
+        this.groupService = groupService;
+        this.seasonRepository = seasonRepository;
+        this.gameSeriesRepository = gameSeriesRepository;
+        this.invitationRepository = invitationRepository;
+        this.inviteLinkRepository = inviteLinkRepository;
+        this.conversionService = conversionService;
+    }
+
+    // --- #1-#4 invitations ---------------------------------------------------------------------
+
+    @BatchMapping(typeName = "InvitationReceivedNotification", field = "invitation")
+    public Map<InvitationReceivedNotificationGraphQLDto, InvitationGraphQLDto> invitationReceivedInvitation(
+            List<InvitationReceivedNotificationGraphQLDto> notifications) {
+        return invitations(notifications, InvitationReceivedNotificationGraphQLDto::getInvitationId);
+    }
+
+    @BatchMapping(typeName = "InvitationReceivedNotification", field = "inviter")
+    public Map<InvitationReceivedNotificationGraphQLDto, UserGraphQLDto> invitationReceivedInviter(
+            List<InvitationReceivedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, InvitationReceivedNotificationGraphQLDto::getInviterId, principal);
+    }
+
+    @BatchMapping(typeName = "InvitationAcceptedNotification", field = "invitation")
+    public Map<InvitationAcceptedNotificationGraphQLDto, InvitationGraphQLDto> invitationAcceptedInvitation(
+            List<InvitationAcceptedNotificationGraphQLDto> notifications) {
+        return invitations(notifications, InvitationAcceptedNotificationGraphQLDto::getInvitationId);
+    }
+
+    @BatchMapping(typeName = "InvitationAcceptedNotification", field = "acceptedBy")
+    public Map<InvitationAcceptedNotificationGraphQLDto, UserGraphQLDto> invitationAcceptedBy(
+            List<InvitationAcceptedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, InvitationAcceptedNotificationGraphQLDto::getAccepterId, principal);
+    }
+
+    @BatchMapping(typeName = "InvitationDeclinedNotification", field = "invitation")
+    public Map<InvitationDeclinedNotificationGraphQLDto, InvitationGraphQLDto> invitationDeclinedInvitation(
+            List<InvitationDeclinedNotificationGraphQLDto> notifications) {
+        return invitations(notifications, InvitationDeclinedNotificationGraphQLDto::getInvitationId);
+    }
+
+    @BatchMapping(typeName = "InvitationDeclinedNotification", field = "declinedBy")
+    public Map<InvitationDeclinedNotificationGraphQLDto, UserGraphQLDto> invitationDeclinedBy(
+            List<InvitationDeclinedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, InvitationDeclinedNotificationGraphQLDto::getDeclinerId, principal);
+    }
+
+    @BatchMapping(typeName = "InviteLinkRedeemedNotification", field = "inviteLink")
+    public Map<InviteLinkRedeemedNotificationGraphQLDto, InviteLinkGraphQLDto> inviteLinkRedeemedLink(
+            List<InviteLinkRedeemedNotificationGraphQLDto> notifications) {
+        return aggregates(
+                notifications,
+                InviteLinkRedeemedNotificationGraphQLDto::getInviteLinkId,
+                inviteLinkRepository::findAllById,
+                InviteLink::getId,
+                InviteLinkGraphQLDto.class);
+    }
+
+    @BatchMapping(typeName = "InviteLinkRedeemedNotification", field = "redeemedBy")
+    public Map<InviteLinkRedeemedNotificationGraphQLDto, UserGraphQLDto> inviteLinkRedeemedBy(
+            List<InviteLinkRedeemedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, InviteLinkRedeemedNotificationGraphQLDto::getRedeemerId, principal);
+    }
+
+    // --- #5 / #6 memberships -------------------------------------------------------------------
+
+    @BatchMapping(typeName = "LeagueMemberAddedNotification", field = "league")
+    public Map<LeagueMemberAddedNotificationGraphQLDto, LeagueGraphQLDto> leagueMemberAddedLeague(
+            List<LeagueMemberAddedNotificationGraphQLDto> notifications) {
+        return leagues(notifications, LeagueMemberAddedNotificationGraphQLDto::getLeagueId);
+    }
+
+    @BatchMapping(typeName = "LeagueMemberAddedNotification", field = "addedBy")
+    public Map<LeagueMemberAddedNotificationGraphQLDto, UserGraphQLDto> leagueMemberAddedBy(
+            List<LeagueMemberAddedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, LeagueMemberAddedNotificationGraphQLDto::getActorId, principal);
+    }
+
+    @BatchMapping(typeName = "GroupMemberAddedNotification", field = "group")
+    public Map<GroupMemberAddedNotificationGraphQLDto, GroupGraphQLDto> groupMemberAddedGroup(
+            List<GroupMemberAddedNotificationGraphQLDto> notifications) {
+        return groups(notifications, GroupMemberAddedNotificationGraphQLDto::getGroupId);
+    }
+
+    @BatchMapping(typeName = "GroupMemberAddedNotification", field = "addedBy")
+    public Map<GroupMemberAddedNotificationGraphQLDto, UserGraphQLDto> groupMemberAddedBy(
+            List<GroupMemberAddedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, GroupMemberAddedNotificationGraphQLDto::getActorId, principal);
+    }
+
+    @BatchMapping(typeName = "LeagueMemberRemovedNotification", field = "league")
+    public Map<LeagueMemberRemovedNotificationGraphQLDto, LeagueGraphQLDto> leagueMemberRemovedLeague(
+            List<LeagueMemberRemovedNotificationGraphQLDto> notifications) {
+        return leagues(notifications, LeagueMemberRemovedNotificationGraphQLDto::getLeagueId);
+    }
+
+    @BatchMapping(typeName = "LeagueMemberRemovedNotification", field = "removedBy")
+    public Map<LeagueMemberRemovedNotificationGraphQLDto, UserGraphQLDto> leagueMemberRemovedBy(
+            List<LeagueMemberRemovedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, LeagueMemberRemovedNotificationGraphQLDto::getActorId, principal);
+    }
+
+    @BatchMapping(typeName = "GroupMemberRemovedNotification", field = "group")
+    public Map<GroupMemberRemovedNotificationGraphQLDto, GroupGraphQLDto> groupMemberRemovedGroup(
+            List<GroupMemberRemovedNotificationGraphQLDto> notifications) {
+        return groups(notifications, GroupMemberRemovedNotificationGraphQLDto::getGroupId);
+    }
+
+    @BatchMapping(typeName = "GroupMemberRemovedNotification", field = "removedBy")
+    public Map<GroupMemberRemovedNotificationGraphQLDto, UserGraphQLDto> groupMemberRemovedBy(
+            List<GroupMemberRemovedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, GroupMemberRemovedNotificationGraphQLDto::getActorId, principal);
+    }
+
+    // --- #7 season ---------------------------------------------------------------------------
+
+    @BatchMapping(typeName = "SeasonStatusChangedNotification", field = "season")
+    public Map<SeasonStatusChangedNotificationGraphQLDto, SeasonGraphQLDto> seasonStatusChangedSeason(
+            List<SeasonStatusChangedNotificationGraphQLDto> notifications) {
+        return aggregates(
+                notifications,
+                SeasonStatusChangedNotificationGraphQLDto::getSeasonId,
+                seasonRepository::findAllById,
+                Season::getId,
+                SeasonGraphQLDto.class);
+    }
+
+    // --- #8-#11 schedule -----------------------------------------------------------------------
+
+    @BatchMapping(typeName = "GameScheduledNotification", field = "game")
+    public Map<GameScheduledNotificationGraphQLDto, GameGraphQLDto> gameScheduledGame(
+            List<GameScheduledNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(notifications, GameScheduledNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "GameRescheduledNotification", field = "game")
+    public Map<GameRescheduledNotificationGraphQLDto, GameGraphQLDto> gameRescheduledGame(
+            List<GameRescheduledNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(notifications, GameRescheduledNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "GameCancelledNotification", field = "game")
+    public Map<GameCancelledNotificationGraphQLDto, GameGraphQLDto> gameCancelledGame(
+            List<GameCancelledNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(notifications, GameCancelledNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "GameForfeitedNotification", field = "game")
+    public Map<GameForfeitedNotificationGraphQLDto, GameGraphQLDto> gameForfeitedGame(
+            List<GameForfeitedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(notifications, GameForfeitedNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    // --- #14 waitlist --------------------------------------------------------------------------
+
+    @BatchMapping(typeName = "RsvpWaitlistPromotedNotification", field = "series")
+    public Map<RsvpWaitlistPromotedNotificationGraphQLDto, GameSeriesGraphQLDto> waitlistPromotedSeries(
+            List<RsvpWaitlistPromotedNotificationGraphQLDto> notifications) {
+        return aggregates(
+                notifications,
+                RsvpWaitlistPromotedNotificationGraphQLDto::getSeriesId,
+                gameSeriesRepository::findAllById,
+                GameSeries::getId,
+                GameSeriesGraphQLDto.class);
+    }
+
+    @BatchMapping(typeName = "RsvpWaitlistPromotedNotification", field = "game")
+    public Map<RsvpWaitlistPromotedNotificationGraphQLDto, GameGraphQLDto> waitlistPromotedGame(
+            List<RsvpWaitlistPromotedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(
+                notifications, RsvpWaitlistPromotedNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    // --- #15-#17 issues and results ------------------------------------------------------------
+
+    @BatchMapping(typeName = "GameIssueReportedNotification", field = "game")
+    public Map<GameIssueReportedNotificationGraphQLDto, GameGraphQLDto> gameIssueReportedGame(
+            List<GameIssueReportedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(notifications, GameIssueReportedNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "GameIssueReportedNotification", field = "reporter")
+    public Map<GameIssueReportedNotificationGraphQLDto, UserGraphQLDto> gameIssueReporter(
+            List<GameIssueReportedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, GameIssueReportedNotificationGraphQLDto::getReporterId, principal);
+    }
+
+    @BatchMapping(typeName = "GameResultReportedNotification", field = "game")
+    public Map<GameResultReportedNotificationGraphQLDto, GameGraphQLDto> gameResultReportedGame(
+            List<GameResultReportedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(notifications, GameResultReportedNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "GameResultReportedNotification", field = "reporter")
+    public Map<GameResultReportedNotificationGraphQLDto, UserGraphQLDto> gameResultReporter(
+            List<GameResultReportedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, GameResultReportedNotificationGraphQLDto::getReporterId, principal);
+    }
+
+    @BatchMapping(typeName = "GameResultConfirmedNotification", field = "game")
+    public Map<GameResultConfirmedNotificationGraphQLDto, GameGraphQLDto> gameResultConfirmedGame(
+            List<GameResultConfirmedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(
+                notifications, GameResultConfirmedNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "GameResultConfirmedNotification", field = "confirmedBy")
+    public Map<GameResultConfirmedNotificationGraphQLDto, UserGraphQLDto> gameResultConfirmedBy(
+            List<GameResultConfirmedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, GameResultConfirmedNotificationGraphQLDto::getConfirmerId, principal);
+    }
+
+    // --- helpers -------------------------------------------------------------------------------
+
+    private <T> Map<T, UserGraphQLDto> users(
+            List<T> notifications, Function<T, Long> userId, PlaygroundPrincipal principal) {
+        return BatchUserResolver.resolveBatch(
+                notifications, userId, principal, playgroundUserService, conversionService);
+    }
+
+    /** Cerbos-filtered: games the viewer cannot read are absent from the result and map to null. */
+    private <T> Map<T, GameGraphQLDto> games(
+            List<T> notifications,
+            Function<T, Long> gameId,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        Set<Long> ids = collectIds(notifications, gameId);
+        Map<Long, GameGraphQLDto> byId = new HashMap<>();
+        if (!ids.isEmpty()) {
+            byId.putAll(gameGraphQLDtoFactory.createMap(gameService
+                    .getGames(ids, Scrollable.ofSize(ids.size()), principal, blockedUserContext)
+                    .getContent()));
+        }
+        return bySource(notifications, gameId, byId);
+    }
+
+    private <T> Map<T, LeagueGraphQLDto> leagues(List<T> notifications, Function<T, Long> leagueId) {
+        return aggregates(notifications, leagueId, leagueService::findAllByIds, League::getId, LeagueGraphQLDto.class);
+    }
+
+    private <T> Map<T, GroupGraphQLDto> groups(List<T> notifications, Function<T, Long> groupId) {
+        return aggregates(notifications, groupId, groupService::findAllByIds, Group::getId, GroupGraphQLDto.class);
+    }
+
+    private <T> Map<T, InvitationGraphQLDto> invitations(List<T> notifications, Function<T, Long> invitationId) {
+        return aggregates(
+                notifications,
+                invitationId,
+                invitationRepository::findAllById,
+                Invitation::getId,
+                InvitationGraphQLDto.class);
+    }
+
+    /** Unfiltered batch read of a league aggregate; ids with no row (deleted) map to null. */
+    private <T, E, D> Map<T, D> aggregates(
+            List<T> notifications,
+            Function<T, Long> sourceId,
+            Function<Set<Long>, ? extends Iterable<E>> loader,
+            Function<E, Long> entityId,
+            Class<D> dtoType) {
+        Set<Long> ids = collectIds(notifications, sourceId);
+        Map<Long, D> byId = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (E entity : loader.apply(ids)) {
+                byId.put(entityId.apply(entity), conversionService.convert(entity, dtoType));
+            }
+        }
+        return bySource(notifications, sourceId, byId);
+    }
+
+    private static <T> Set<Long> collectIds(List<T> notifications, Function<T, Long> id) {
+        Set<Long> ids = new HashSet<>();
+        for (T notification : notifications) {
+            Long value = id.apply(notification);
+            if (value != null) {
+                ids.add(value);
+            }
+        }
+        return ids;
+    }
+
+    /** HashMap, not Collectors.toMap: values are null for missing / filtered targets. */
+    private static <T, D> Map<T, D> bySource(List<T> notifications, Function<T, Long> id, Map<Long, D> byId) {
+        Map<T, D> result = new HashMap<>();
+        for (T notification : notifications) {
+            Long value = id.apply(notification);
+            result.put(notification, value == null ? null : byId.get(value));
+        }
+        return result;
+    }
+}

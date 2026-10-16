@@ -76,6 +76,7 @@ import com.wilton.playground.league.shared.controller.converter.CreateInviteLink
 import com.wilton.playground.league.shared.controller.converter.InvitationToInvitationGraphQLDto;
 import com.wilton.playground.league.shared.controller.converter.InviteLinkToInviteLinkGraphQLDto;
 import com.wilton.playground.league.shared.controller.converter.InvitePreviewToInvitePreviewGraphQLDto;
+import com.wilton.playground.league.shared.controller.converter.ReportGameIssueInputGraphQLDtoToReportGameIssueRequest;
 import com.wilton.playground.league.shared.controller.converter.SendInvitationsInputGraphQLDtoToSendInvitationsRequest;
 import com.wilton.playground.notification.controller.converter.AbstractChatEventToChatEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatMessageToChatMessageGraphQLDto;
@@ -250,6 +251,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new SaveVolleyballStatsInputGraphQLDtoToVolleyballStatsSaveRequest());
         registry.addConverter(new SendChatMessageInputGraphQLDtoToSendChatMessageRequest());
         registry.addConverter(new SendInvitationsInputGraphQLDtoToSendInvitationsRequest());
+        registry.addConverter(new ReportGameIssueInputGraphQLDtoToReportGameIssueRequest());
         registry.addConverter(new StartLivestreamInputGraphQLDtoToStartLivestreamRequest());
         registry.addConverter(new TeamInstanceToTeamGraphQLDto());
         registry.addConverter(new TennisGameMetadataToTennisGameMetadataGraphQLDto());

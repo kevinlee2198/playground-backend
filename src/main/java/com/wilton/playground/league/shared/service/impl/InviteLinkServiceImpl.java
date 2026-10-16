@@ -17,6 +17,7 @@ import com.wilton.playground.league.shared.domain.InviteLink;
 import com.wilton.playground.league.shared.domain.InviteLinkRedemption;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
 import com.wilton.playground.league.shared.repository.InviteLinkRedemptionRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -34,6 +35,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +56,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     private final GroupMembershipFacade groupMembershipFacade;
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
+    private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom secureRandom;
 
     @Autowired
@@ -64,7 +67,8 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             LeagueMembershipFacade leagueMembershipFacade,
             GroupMembershipFacade groupMembershipFacade,
             LeaguePlayerFacade leaguePlayerFacade,
-            LeaguePermissionContext permissionContext) {
+            LeaguePermissionContext permissionContext,
+            ApplicationEventPublisher eventPublisher) {
         this.inviteLinkRepository = inviteLinkRepository;
         this.inviteLinkRedemptionRepository = inviteLinkRedemptionRepository;
         this.rateLimiter = rateLimiter;
@@ -72,6 +76,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         this.groupMembershipFacade = groupMembershipFacade;
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
+        this.eventPublisher = eventPublisher;
         this.secureRandom = new SecureRandom();
     }
 
@@ -184,6 +189,8 @@ public class InviteLinkServiceImpl implements InviteLinkService {
                     link.getOwnerId(), principal.id(), toGroupRole(link.getRole()), link.getCreatedById());
         }
 
+        eventPublisher.publishEvent(new InviteLinkRedeemedEvent(
+                link.getId(), link.getOwnerType(), link.getOwnerId(), link.getCreatedById(), principal.id()));
         log.debug("Invite link {} redeemed by user {}", link.getId(), principal.id());
         return new RedeemInviteLinkResult(link, false);
     }

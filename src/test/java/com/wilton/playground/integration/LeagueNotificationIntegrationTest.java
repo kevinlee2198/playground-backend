@@ -1,0 +1,571 @@
+package com.wilton.playground.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import jakarta.persistence.EntityManagerFactory;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import org.awaitility.Awaitility;
+import org.hibernate.SessionFactory;
+import org.hibernate.StatelessSession;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+
+/**
+ * PR 11 notification fan-out end to end: league events → {@code LeagueNotificationFanoutListener} →
+ * {@code notification} rows → the typed {@code notifications} query with resolved links. Each
+ * scenario waits for every event publication to complete before asserting, which both lets the
+ * async listeners finish and makes "nobody else was notified" assertions meaningful.
+ */
+class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String NOTIFICATIONS_QUERY = """
+            query {
+              notifications(first: 50) { edges { node {
+                __typename
+                ... on InvitationReceivedNotification { invitation { id } inviter { id } }
+                ... on InvitationAcceptedNotification { invitation { id } acceptedBy { id } }
+                ... on LeagueMemberAddedNotification { league { id } addedBy { id } }
+                ... on LeagueMemberRemovedNotification { league { id } removedBy { id } }
+                ... on GroupMemberAddedNotification { group { id } addedBy { id } }
+                ... on GameScheduledNotification { game { id } }
+                ... on RsvpWaitlistPromotedNotification { series { id } occurrenceDate game { id } }
+                ... on GameIssueReportedNotification { game { id } reporter { id } concernType note }
+                ... on GameResultReportedNotification { game { id } reporter { id } }
+                ... on GameResultConfirmedNotification { game { id } confirmedBy { id } }
+              } } }
+            }
+            """;
+
+    @Autowired
+    private EntityManagerFactory emf;
+
+    @Test
+    void inviteAccepted_notifiesInviteeOfInvitationAndMembership_andInviterOfAcceptance() {
+        HttpGraphQlTester admin = provisionedTester("n-invite-admin");
+        Long adminId = getCurrentUserId(admin);
+        Long leagueId = createLeague(admin, "Invite League");
+        HttpGraphQlTester member = provisionedTester("n-invite-member");
+        Long memberId = getCurrentUserId(member);
+
+        String invitationId = sendInvitation(admin, leagueId, memberId);
+        acceptInvitation(member, invitationId);
+        awaitNoIncompletePublications();
+
+        List<Map<String, Object>> memberNotifications = notifications(member);
+        assertThat(typenames(memberNotifications))
+                .containsExactlyInAnyOrder("InvitationReceivedNotification", "LeagueMemberAddedNotification");
+        Map<String, Object> received = single(memberNotifications, "InvitationReceivedNotification");
+        assertThat(id(received, "invitation")).isEqualTo(invitationId);
+        assertThat(id(received, "inviter")).isEqualTo(String.valueOf(adminId));
+        Map<String, Object> added = single(memberNotifications, "LeagueMemberAddedNotification");
+        assertThat(id(added, "league")).isEqualTo(String.valueOf(leagueId));
+        assertThat(id(added, "addedBy")).isEqualTo(String.valueOf(adminId));
+
+        List<Map<String, Object>> adminNotifications = notifications(admin);
+        assertThat(typenames(adminNotifications)).containsExactly("InvitationAcceptedNotification");
+        Map<String, Object> accepted = adminNotifications.getFirst();
+        assertThat(id(accepted, "invitation")).isEqualTo(invitationId);
+        assertThat(id(accepted, "acceptedBy")).isEqualTo(String.valueOf(memberId));
+    }
+
+    @Test
+    void removedMemberIsNotified_butLeavingMemberIsNot() {
+        HttpGraphQlTester admin = provisionedTester("n-remove-admin");
+        Long adminId = getCurrentUserId(admin);
+        Long leagueId = createLeague(admin, "Remove League");
+        HttpGraphQlTester removed = provisionedTester("n-removed");
+        Long removedId = getCurrentUserId(removed);
+        HttpGraphQlTester leaver = provisionedTester("n-leaver");
+        Long leaverId = getCurrentUserId(leaver);
+        acceptInvitation(removed, sendInvitation(admin, leagueId, removedId));
+        acceptInvitation(leaver, sendInvitation(admin, leagueId, leaverId));
+
+        admin.document("""
+                        mutation { removeLeagueMember(input: { leagueId: "%d", userId: "%d" }) { __typename } }
+                        """.formatted(leagueId, removedId))
+                .execute()
+                .path("removeLeagueMember.__typename")
+                .entity(String.class)
+                .isEqualTo("RemoveLeagueMemberResponse");
+        leaver.document("""
+                        mutation { leaveLeague(leagueId: "%d") { __typename } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("leaveLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("LeaveLeagueResponse");
+        awaitNoIncompletePublications();
+
+        // The league link still resolves for a member who is no longer in it.
+        Map<String, Object> removal = single(notifications(removed), "LeagueMemberRemovedNotification");
+        assertThat(id(removal, "league")).isEqualTo(String.valueOf(leagueId));
+        assertThat(id(removal, "removedBy")).isEqualTo(String.valueOf(adminId));
+
+        assertThat(typenames(notifications(leaver))).doesNotContain("LeagueMemberRemovedNotification");
+        assertThat(typenames(notifications(admin)))
+                .containsExactly("InvitationAcceptedNotification", "InvitationAcceptedNotification");
+    }
+
+    @Test
+    void captainReports_onlyOpposingCaptainNotified_thenConfirm_notifiesRostersAndAdminsOnce() {
+        HttpGraphQlTester admin = provisionedTester("n-result-admin");
+        Long leagueId = createLeague(admin, "Result League");
+        Long seasonId = createSeason(admin, leagueId);
+        HttpGraphQlTester rick = authenticatedTester("n-rick");
+        Long rickTeamId = provisionLeagueMemberAsCaptain(admin, rick, leagueId, seasonId, "Reds");
+        Long rickId = getCurrentUserId(rick);
+        HttpGraphQlTester morty = authenticatedTester("n-morty");
+        Long mortyTeamId = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
+        Long mortyId = getCurrentUserId(morty);
+        // Rick is both on a roster and a league admin: the confirmation must reach him once.
+        admin.document("""
+                        mutation { promoteToLeagueAdmin(input: { leagueId: "%d", userId: "%d" }) { __typename } }
+                        """.formatted(leagueId, rickId))
+                .execute()
+                .path("promoteToLeagueAdmin.__typename")
+                .entity(String.class)
+                .isEqualTo("PromoteToLeagueAdminResponse");
+
+        Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, mortyTeamId);
+        awaitNoIncompletePublications();
+        // #8 reaches both rosters, not the scheduling admin.
+        assertThat(id(single(notifications(rick), "GameScheduledNotification"), "game"))
+                .isEqualTo(String.valueOf(gameId));
+        assertThat(id(single(notifications(morty), "GameScheduledNotification"), "game"))
+                .isEqualTo(String.valueOf(gameId));
+        assertThat(typenames(notifications(admin))).doesNotContain("GameScheduledNotification");
+
+        reportWithScore(rick, gameId);
+        awaitNoIncompletePublications();
+        Map<String, Object> reported = single(notifications(morty), "GameResultReportedNotification");
+        assertThat(id(reported, "game")).isEqualTo(String.valueOf(gameId));
+        assertThat(id(reported, "reporter")).isEqualTo(String.valueOf(rickId));
+        assertThat(typenames(notifications(rick))).doesNotContain("GameResultReportedNotification");
+        assertThat(typenames(notifications(admin))).doesNotContain("GameResultReportedNotification");
+
+        morty.document("""
+                        mutation { confirmGameResult(input: { gameId: "%d" }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("ConfirmGameResultResponse");
+        awaitNoIncompletePublications();
+        for (HttpGraphQlTester recipient : List.of(rick, admin)) {
+            Map<String, Object> confirmed = single(notifications(recipient), "GameResultConfirmedNotification");
+            assertThat(id(confirmed, "game")).isEqualTo(String.valueOf(gameId));
+            assertThat(id(confirmed, "confirmedBy")).isEqualTo(String.valueOf(mortyId));
+        }
+        assertThat(typenames(notifications(morty))).doesNotContain("GameResultConfirmedNotification");
+    }
+
+    @Test
+    void adminReports_bothCaptainsNotified() {
+        HttpGraphQlTester admin = provisionedTester("n-admin-report-admin");
+        Long adminId = getCurrentUserId(admin);
+        Long leagueId = createLeague(admin, "Admin Report League");
+        Long seasonId = createSeason(admin, leagueId);
+        HttpGraphQlTester rick = authenticatedTester("n-ar-rick");
+        Long rickTeamId = provisionLeagueMemberAsCaptain(admin, rick, leagueId, seasonId, "Reds");
+        HttpGraphQlTester morty = authenticatedTester("n-ar-morty");
+        Long mortyTeamId = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
+        Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, mortyTeamId);
+
+        reportWithScore(admin, gameId);
+        awaitNoIncompletePublications();
+
+        for (HttpGraphQlTester captain : List.of(rick, morty)) {
+            Map<String, Object> reported = single(notifications(captain), "GameResultReportedNotification");
+            assertThat(id(reported, "reporter")).isEqualTo(String.valueOf(adminId));
+        }
+        assertThat(typenames(notifications(admin))).doesNotContain("GameResultReportedNotification");
+    }
+
+    @Test
+    void reportGameIssue_reachesLeagueAdminsAndNonAdminGameEditor_notReporter() {
+        HttpGraphQlTester admin = provisionedTester("n-issue-admin");
+        Long leagueId = createLeague(admin, "Issue League");
+        Long seasonId = createSeason(admin, leagueId);
+        Long redsTeamId = createLeagueTeam(admin, seasonId, "Reds");
+        Long bluesTeamId = createLeagueTeam(admin, seasonId, "Blues");
+        Long gameId = createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId);
+
+        HttpGraphQlTester coAdmin = provisionedTester("n-issue-coadmin");
+        Long coAdminId = getCurrentUserId(coAdmin);
+        acceptInvitation(coAdmin, sendInvitation(admin, leagueId, coAdminId));
+        admin.document("""
+                        mutation { promoteToLeagueAdmin(input: { leagueId: "%d", userId: "%d" }) { __typename } }
+                        """.formatted(leagueId, coAdminId))
+                .execute()
+                .path("promoteToLeagueAdmin.__typename")
+                .entity(String.class)
+                .isEqualTo("PromoteToLeagueAdminResponse");
+
+        // The scheduling admin is the game's only OWNER; add an EDITOR who is not a league admin.
+        HttpGraphQlTester editor = provisionedTester("n-issue-editor");
+        Long editorId = getCurrentUserId(editor);
+        admin.document("""
+                        mutation { addGameEditor(input: { gameId: %d, userId: %d }) { __typename } }
+                        """.formatted(gameId, editorId))
+                .execute()
+                .path("addGameEditor.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameEditorResponse");
+
+        HttpGraphQlTester reporter = provisionedTester("n-issue-reporter");
+        Long reporterId = getCurrentUserId(reporter);
+        acceptInvitation(reporter, sendInvitation(admin, leagueId, reporterId));
+
+        reporter.document("""
+                        mutation { reportGameIssue(input: {
+                          gameId: "%d", concernType: INCORRECT_SCORE, note: "Final was 90-80"
+                        }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("reportGameIssue.__typename")
+                .entity(String.class)
+                .isEqualTo("ReportGameIssueResponse");
+        awaitNoIncompletePublications();
+
+        for (HttpGraphQlTester recipient : List.of(admin, coAdmin, editor)) {
+            Map<String, Object> issue = single(notifications(recipient), "GameIssueReportedNotification");
+            assertThat(id(issue, "game")).isEqualTo(String.valueOf(gameId));
+            assertThat(id(issue, "reporter")).isEqualTo(String.valueOf(reporterId));
+            assertThat(issue.get("concernType")).isEqualTo("INCORRECT_SCORE");
+            assertThat(issue.get("note")).isEqualTo("Final was 90-80");
+        }
+        assertThat(typenames(notifications(reporter))).doesNotContain("GameIssueReportedNotification");
+    }
+
+    @Test
+    void waitlistPromotion_notifiesPromotedUser() {
+        HttpGraphQlTester admin = provisionedTester("n-rsvp-admin");
+        Long adminId = getCurrentUserId(admin);
+        HttpGraphQlTester maya = provisionedTester("n-rsvp-maya");
+        Long mayaId = getCurrentUserId(maya);
+        HttpGraphQlTester bob = provisionedTester("n-rsvp-bob");
+        Long bobId = getCurrentUserId(bob);
+        String groupId = admin.document("""
+                        mutation {
+                          createGroup(input: { name: "Waitlist Group", timezone: "America/New_York" }) {
+                            ... on CreateGroupResponse { group { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGroup.group.id")
+                .entity(String.class)
+                .get();
+        for (Long userId : List.of(mayaId, bobId)) {
+            admin.document("""
+                            mutation {
+                              addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename }
+                            }
+                            """.formatted(groupId, userId))
+                    .execute()
+                    .path("addGroupMember.__typename")
+                    .entity(String.class)
+                    .isEqualTo("AddGroupMemberResponse");
+        }
+
+        ZonedDateTime anchor = ZonedDateTime.now(ZoneId.of("America/New_York"))
+                .plusHours(2)
+                .withSecond(0)
+                .withNano(0);
+        LocalDate today = anchor.toLocalDate();
+        String seriesId = admin.document(
+                        """
+                        mutation {
+                          createGameSeries(input: {
+                            groupId: %s, rrule: "FREQ=WEEKLY", dtstart: "%s", durationMinutes: 60,
+                            sportType: TENNIS, gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } },
+                            maxParticipants: 1
+                          }) {
+                            ... on CreateGameSeriesResponse { series { id } }
+                          }
+                        }
+                        """.formatted(groupId, anchor.minusWeeks(2).toInstant()))
+                .execute()
+                .path("createGameSeries.series.id")
+                .entity(String.class)
+                .get();
+        rsvp(maya, seriesId, today, "YES", "YES");
+        rsvp(bob, seriesId, today, "YES", "WAITLIST");
+        rsvp(maya, seriesId, today, "NO", "NO");
+        awaitNoIncompletePublications();
+
+        List<Map<String, Object>> bobNotifications = notifications(bob);
+        Map<String, Object> promoted = single(bobNotifications, "RsvpWaitlistPromotedNotification");
+        assertThat(id(promoted, "series")).isEqualTo(seriesId);
+        assertThat(promoted.get("occurrenceDate")).isEqualTo(today.toString());
+        assertThat(promoted.get("game")).isNull();
+        Map<String, Object> added = single(bobNotifications, "GroupMemberAddedNotification");
+        assertThat(id(added, "group")).isEqualTo(groupId);
+        assertThat(id(added, "addedBy")).isEqualTo(String.valueOf(adminId));
+        assertThat(typenames(notifications(maya))).doesNotContain("RsvpWaitlistPromotedNotification");
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers — notifications
+    // -------------------------------------------------------------------------
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> notifications(HttpGraphQlTester tester) {
+        return (List<Map<String, Object>>) (List<?>) tester.document(NOTIFICATIONS_QUERY)
+                .execute()
+                .path("notifications.edges[*].node")
+                .entityList(Map.class)
+                .get();
+    }
+
+    private static List<String> typenames(List<Map<String, Object>> notifications) {
+        return notifications.stream().map(n -> (String) n.get("__typename")).toList();
+    }
+
+    /** The only notification of {@code typename}; fails when there are none or several. */
+    private static Map<String, Object> single(List<Map<String, Object>> notifications, String typename) {
+        List<Map<String, Object>> matches = notifications.stream()
+                .filter(n -> typename.equals(n.get("__typename")))
+                .toList();
+        assertThat(matches).as("%s notifications", typename).hasSize(1);
+        return matches.getFirst();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String id(Map<String, Object> notification, String link) {
+        Map<String, Object> target = (Map<String, Object>) notification.get(link);
+        assertThat(target).as("link %s", link).isNotNull();
+        return (String) target.get("id");
+    }
+
+    private void awaitNoIncompletePublications() {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() -> assertThat(incompletePublications()).isZero());
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers — GraphQL seeds
+    // -------------------------------------------------------------------------
+
+    private HttpGraphQlTester provisionedTester(String keycloakSub) {
+        HttpGraphQlTester tester = authenticatedTester(keycloakSub);
+        provisionUser(tester);
+        return tester;
+    }
+
+    private Long createLeague(HttpGraphQlTester admin, String name) {
+        String orgId = admin.document("""
+                        mutation { createOrganization(input: { name: "%s Org" }) {
+                          ... on CreateOrganizationResponse { organization { id } }
+                        } }
+                        """.formatted(name))
+                .execute()
+                .path("createOrganization.organization.id")
+                .entity(String.class)
+                .get();
+        return Long.parseLong(admin.document("""
+                        mutation { createLeague(input: {
+                          organizationId: %s, name: "%s",
+                          sportType: BASKETBALL, visibility: PUBLIC, timezone: "America/New_York",
+                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                        }) {
+                          ... on CreateLeagueResponse { league { id } }
+                        } }
+                        """.formatted(orgId, name))
+                .execute()
+                .path("createLeague.league.id")
+                .entity(String.class)
+                .get());
+    }
+
+    private Long createSeason(HttpGraphQlTester admin, Long leagueId) {
+        return Long.parseLong(admin.document("""
+                        mutation { createSeason(input: { leagueId: %d, name: "2026" }) {
+                          ... on CreateSeasonResponse { season { id } }
+                        } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("createSeason.season.id")
+                .entity(String.class)
+                .get());
+    }
+
+    private Long createLeagueTeam(HttpGraphQlTester admin, Long seasonId, String name) {
+        return Long.parseLong(admin.document("""
+                        mutation { createLeagueTeam(input: { seasonId: "%d", name: "%s" }) {
+                          ... on CreateLeagueTeamResponse { team { id } }
+                        } }
+                        """.formatted(seasonId, name))
+                .execute()
+                .path("createLeagueTeam.team.id")
+                .entity(String.class)
+                .get());
+    }
+
+    private Long createScheduledGame(
+            HttpGraphQlTester admin, Long leagueId, Long seasonId, Long homeTeamId, Long awayTeamId) {
+        return Long.parseLong(admin.document("""
+                        mutation { createScheduledGame(input: {
+                          leagueId: "%d", seasonId: "%d",
+                          homeTeamId: "%d", awayTeamId: "%d",
+                          startDate: "2026-06-01T18:00:00Z"
+                        }) {
+                          ... on CreateScheduledGameResponse { game { id } }
+                        } }
+                        """.formatted(leagueId, seasonId, homeTeamId, awayTeamId))
+                .execute()
+                .path("createScheduledGame.game.id")
+                .entity(String.class)
+                .get());
+    }
+
+    private String sendInvitation(HttpGraphQlTester admin, Long leagueId, Long userId) {
+        return admin.document("""
+                        mutation { sendInvitations(input: {
+                          owner: { leagueId: %d },
+                          recipients: [{ userId: %d }]
+                        }) { ... on SendInvitationsResponse { invitations { id } } } }
+                        """.formatted(leagueId, userId))
+                .execute()
+                .path("sendInvitations.invitations[0].id")
+                .entity(String.class)
+                .get();
+    }
+
+    private void acceptInvitation(HttpGraphQlTester member, String invitationId) {
+        member.document("""
+                        mutation { acceptInvitation(input: { invitationId: %s }) { __typename } }
+                        """.formatted(invitationId))
+                .execute()
+                .path("acceptInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("AcceptInvitationResponse");
+    }
+
+    /**
+     * Makes {@code member} a league member via invitation, rosters them onto a new team and sets
+     * them as its captain. Returns the team id.
+     */
+    private Long provisionLeagueMemberAsCaptain(
+            HttpGraphQlTester admin, HttpGraphQlTester member, Long leagueId, Long seasonId, String teamName) {
+        provisionUser(member);
+        Long memberUserId = getCurrentUserId(member);
+        acceptInvitation(member, sendInvitation(admin, leagueId, memberUserId));
+        Long leaguePlayerId =
+                selectLong("SELECT id FROM league_player WHERE league_id = ? AND user_id = ?", leagueId, memberUserId);
+
+        Long teamId = createLeagueTeam(admin, seasonId, teamName);
+        admin.document("""
+                        mutation { addLeaguePlayerToTeam(input: { teamId: "%d", playerId: "%d" }) { __typename } }
+                        """.formatted(teamId, leaguePlayerId))
+                .execute()
+                .path("addLeaguePlayerToTeam.__typename")
+                .entity(String.class)
+                .isEqualTo("AddLeaguePlayerToTeamResponse");
+        admin.document("""
+                        mutation { setLeagueTeamCaptain(input: { teamId: "%d", captainUserId: "%d" }) {
+                          __typename
+                        } }
+                        """.formatted(teamId, memberUserId))
+                .execute()
+                .path("setLeagueTeamCaptain.__typename")
+                .entity(String.class)
+                .isEqualTo("SetLeagueTeamCaptainResponse");
+        return teamId;
+    }
+
+    /** Reports 90-80 for the game's two team instances. */
+    private void reportWithScore(HttpGraphQlTester tester, Long gameId) {
+        List<Long> teamInstanceIds = selectLongs("SELECT id FROM team_instance WHERE game_id = ? ORDER BY id", gameId);
+        tester.document("""
+                        mutation { reportGameResultWithScore(input: {
+                          gameId: "%d",
+                          scores: { basketball: { teamScores: [
+                            { teamInstanceId: "%d", value: 90 },
+                            { teamInstanceId: "%d", value: 80 }
+                          ] } }
+                        }) { __typename } }
+                        """.formatted(gameId, teamInstanceIds.get(0), teamInstanceIds.get(1)))
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("ReportGameResultResponse");
+    }
+
+    private void rsvp(HttpGraphQlTester tester, String seriesId, LocalDate date, String answer, String expectedStatus) {
+        tester.document("""
+                        mutation {
+                          upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: "%s", answer: %s }) {
+                            ... on UpsertOccurrenceRsvpResponse { rsvp { status } }
+                          }
+                        }
+                        """.formatted(seriesId, date, answer))
+                .execute()
+                .path("upsertOccurrenceRsvp.rsvp.status")
+                .entity(String.class)
+                .isEqualTo(expectedStatus);
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers — raw SQL
+    // -------------------------------------------------------------------------
+
+    private long incompletePublications() {
+        return runInSession(conn -> {
+            try (var stmt = conn.prepareStatement(
+                            "SELECT count(*) FROM event_publication WHERE completion_date IS NULL");
+                    var rs = stmt.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        });
+    }
+
+    private Long selectLong(String sql, Long... params) {
+        List<Long> values = selectLongs(sql, params);
+        assertThat(values).as(sql).hasSize(1);
+        return values.getFirst();
+    }
+
+    private List<Long> selectLongs(String sql, Long... params) {
+        return runInSession(conn -> {
+            try (var stmt = conn.prepareStatement(sql)) {
+                for (int i = 0; i < params.length; i++) {
+                    stmt.setLong(i + 1, params[i]);
+                }
+                try (var rs = stmt.executeQuery()) {
+                    List<Long> values = new ArrayList<>();
+                    while (rs.next()) {
+                        values.add(rs.getLong(1));
+                    }
+                    return values;
+                }
+            }
+        });
+    }
+
+    @FunctionalInterface
+    private interface SqlWork<T> {
+        T run(Connection conn) throws SQLException;
+    }
+
+    private <T> T runInSession(SqlWork<T> work) {
+        try (StatelessSession session = emf.unwrap(SessionFactory.class).openStatelessSession()) {
+            AtomicReference<T> result = new AtomicReference<>();
+            session.doWork(conn -> result.set(work.run(conn)));
+            return result.get();
+        }
+    }
+}

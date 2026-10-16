@@ -17,6 +17,9 @@ import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
+import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
+import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -44,6 +47,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -75,6 +79,7 @@ public class InvitationServiceImpl implements InvitationService {
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
     private final PlaygroundUserService playgroundUserService;
+    private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom secureRandom;
 
     @Autowired
@@ -86,7 +91,8 @@ public class InvitationServiceImpl implements InvitationService {
             GroupMembershipFacade groupMembershipFacade,
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
-            PlaygroundUserService playgroundUserService) {
+            PlaygroundUserService playgroundUserService,
+            ApplicationEventPublisher eventPublisher) {
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
         this.rateLimiter = rateLimiter;
@@ -95,6 +101,7 @@ public class InvitationServiceImpl implements InvitationService {
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
         this.playgroundUserService = playgroundUserService;
+        this.eventPublisher = eventPublisher;
         this.secureRandom = new SecureRandom();
     }
 
@@ -159,7 +166,14 @@ public class InvitationServiceImpl implements InvitationService {
             invitation.setSentAt(now);
             invitation.setLastEventAt(now);
 
-            persisted.add(invitationRepository.save(invitation));
+            Invitation saved = invitationRepository.save(invitation);
+            persisted.add(saved);
+            eventPublisher.publishEvent(new InvitationSentEvent(
+                    saved.getId(),
+                    saved.getOwnerType(),
+                    saved.getOwnerId(),
+                    saved.getInviteeUserId(),
+                    saved.getInvitedById()));
         }
 
         log.debug(
@@ -241,7 +255,10 @@ public class InvitationServiceImpl implements InvitationService {
         invitation.setStatus(InvitationStatus.ACCEPTED);
         invitation.setAcceptedByUserId(principal.id());
         invitation.setLastEventAt(now);
-        return invitationRepository.save(invitation);
+        Invitation saved = invitationRepository.save(invitation);
+        eventPublisher.publishEvent(new InvitationAcceptedEvent(
+                saved.getId(), saved.getOwnerType(), saved.getOwnerId(), saved.getInvitedById(), principal.id()));
+        return saved;
     }
 
     @Override
@@ -256,7 +273,10 @@ public class InvitationServiceImpl implements InvitationService {
         Instant now = Instant.now();
         invitation.setStatus(InvitationStatus.DECLINED);
         invitation.setLastEventAt(now);
-        return invitationRepository.save(invitation);
+        Invitation saved = invitationRepository.save(invitation);
+        eventPublisher.publishEvent(new InvitationDeclinedEvent(
+                saved.getId(), saved.getOwnerType(), saved.getOwnerId(), saved.getInvitedById(), principal.id()));
+        return saved;
     }
 
     @Override

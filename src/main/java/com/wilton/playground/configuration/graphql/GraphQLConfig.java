@@ -26,13 +26,32 @@ import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballGame
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
+import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupChatRoomGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberJoinedChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberLeftChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.RsvpWaitlistPromotedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageDeletedEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageSentEventGraphQLDto;
@@ -256,6 +275,44 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("GameStartedNotification");
                                 case GameInvitationReceivedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameInvitationReceivedNotification");
+                                case FollowRequestReceivedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("FollowRequestReceivedNotification");
+                                case FollowRequestApprovedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("FollowRequestApprovedNotification");
+                                case InvitationReceivedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("InvitationReceivedNotification");
+                                case InvitationAcceptedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("InvitationAcceptedNotification");
+                                case InvitationDeclinedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("InvitationDeclinedNotification");
+                                case InviteLinkRedeemedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("InviteLinkRedeemedNotification");
+                                case LeagueMemberAddedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("LeagueMemberAddedNotification");
+                                case GroupMemberAddedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GroupMemberAddedNotification");
+                                case LeagueMemberRemovedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("LeagueMemberRemovedNotification");
+                                case GroupMemberRemovedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GroupMemberRemovedNotification");
+                                case SeasonStatusChangedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("SeasonStatusChangedNotification");
+                                case GameScheduledNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameScheduledNotification");
+                                case GameRescheduledNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameRescheduledNotification");
+                                case GameCancelledNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameCancelledNotification");
+                                case GameForfeitedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameForfeitedNotification");
+                                case RsvpWaitlistPromotedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("RsvpWaitlistPromotedNotification");
+                                case GameIssueReportedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameIssueReportedNotification");
+                                case GameResultReportedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameResultReportedNotification");
+                                case GameResultConfirmedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameResultConfirmedNotification");
                                 case null, default -> null;
                             };
                         }))

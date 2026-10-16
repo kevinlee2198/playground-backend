@@ -657,6 +657,11 @@ Players:
 
 `reportGameIssue(input: { gameId, concernType: GameIssueConcernType!, note: String? }): ReportGameIssueResult!` — fires notification #15. Rate-limited.
 
+*(Amended by PR 11 spec.)* `GameIssueConcernType { INCORRECT_SCORE, INCORRECT_SCHEDULE, INCORRECT_ROSTER,
+CONDUCT, OTHER }`; `note` ≤ 1000 characters; `ReportGameIssueResult = ReportGameIssueResponse |
+GameNotFoundError | RateLimitError` (a game the caller cannot read is reported as `GameNotFoundError`).
+Rate limit is 3 per reporter per 24 h. Any user who can read the game may report.
+
 ### 4.13 Standings
 
 `Season.standings: [StandingRow!]!` — query-time aggregation from Games where `seasonId = :id` AND (`Game.status = FORFEITED` OR `GameResult.confirmedAt IS NOT NULL`).
@@ -804,6 +809,14 @@ Published via `publishAfterCommit`:
 - InviteLink: `InviteLinkCreatedEvent` / `InviteLinkRedeemedEvent` / `InviteLinkRevokedEvent`
 - Game issue: `GameIssueReportedEvent`
 
+*(Amended by PR 11 spec.)* `LeagueMembershipChangedEvent` / `GroupMembershipChangedEvent` carry
+`{ aggregateId, added: [(userId, role)], removedUserIds, roleChanges, actorUserId? }`; both are consumed
+by `league.listener.LeagueChatRoomSyncListener` (not a `notification`-module listener — that would be a
+module cycle) and by the notification fan-out. The invitation events are `InvitationSentEvent`,
+`InvitationAcceptedEvent`, `InvitationDeclinedEvent`, `InviteLinkRedeemedEvent`;
+`InvitationRevokedEvent` / `InviteLinkCreatedEvent` / `InviteLinkRevokedEvent` are not created (no
+consumer). `GameIssueReportedEvent` is `{ gameId, leagueId?, groupId?, reporterUserId, concernType, note? }`.
+
 ---
 
 ## 7. Optimistic Concurrency
@@ -837,6 +850,18 @@ Not applied to: invitations, link redemption, RSVP upserts, membership adds, pla
 | 17 | `GAME_RESULT_CONFIRMED` | in-app | all game participants + League admins |
 
 **17 types total.** Per-event fan-out (no daily rollup in v1).
+
+*(Amended by PR 11 spec.)*
+- **Actor rule:** the user who caused an event never receives the notification it caused (e.g. a
+  member who leaves gets no #6; a league creator gets no #5).
+- #1: email channel deferred — v1 is in-app only, so an email-only invitee gets no notification.
+- #5 / #6 are two templates each (league + group), so the catalog is 19 templates; #12 / #13 land in
+  PR 12.
+- #15: "Game scorekeeper" = the game's `OWNER` + `EDITOR` members; "owning-aggregate admins" = league
+  ADMINs for a league game, group ADMINs for a group game, none for a standalone game.
+- #16: "opposing team's captain" = every captain of the game's teams minus the reporter (the opposing
+  captain when a captain reports, both captains otherwise).
+- Role changes (promote / demote) send no notification; they only drive chat sync.
 
 Chat messaging notifications (new DM, @mention) live in `notification` module (existing) and are not listed here.
 

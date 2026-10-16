@@ -17,6 +17,7 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -27,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -100,6 +102,40 @@ class LeagueMembershipServiceImplTest {
             assertThat(result.getRole()).isEqualTo(LeagueRole.MEMBER);
             verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
             verify(membershipRepository).save(any(LeagueMembership.class));
+
+            ArgumentCaptor<LeagueMembershipChangedEvent> eventCaptor =
+                    ArgumentCaptor.forClass(LeagueMembershipChangedEvent.class);
+            verify(eventPublisher).publishEvent(eventCaptor.capture());
+            assertThat(eventCaptor.getValue().added())
+                    .containsExactly(
+                            new LeagueMembershipChangedEvent.MembershipAdded(TARGET_USER_ID, LeagueRole.MEMBER));
+            assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(ADMIN_ID);
+        }
+    }
+
+    @Nested
+    class RemoveMember {
+
+        @Test
+        void admin_departsMemberAndPublishesRemovalWithActor() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            LeagueMembership active = new LeagueMembership();
+            active.setId(1L);
+            active.setLeagueId(LEAGUE_ID);
+            active.setUserId(TARGET_USER_ID);
+            active.setRole(LeagueRole.MEMBER);
+            when(membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, TARGET_USER_ID))
+                    .thenReturn(Optional.of(active));
+            when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            LeagueMembership result = service.removeMember(LEAGUE_ID, TARGET_USER_ID, principal());
+
+            assertThat(result.getDepartedAt()).isNotNull();
+            ArgumentCaptor<LeagueMembershipChangedEvent> eventCaptor =
+                    ArgumentCaptor.forClass(LeagueMembershipChangedEvent.class);
+            verify(eventPublisher).publishEvent(eventCaptor.capture());
+            assertThat(eventCaptor.getValue().removedUserIds()).containsExactly(TARGET_USER_ID);
+            assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(ADMIN_ID);
         }
     }
 
