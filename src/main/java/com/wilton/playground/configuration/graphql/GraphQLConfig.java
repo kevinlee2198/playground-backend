@@ -32,10 +32,13 @@ import com.wilton.playground.notification.controller.dto.GameCancelledNotificati
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
@@ -305,6 +308,12 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("GameCancelledNotification");
                                 case GameForfeitedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameForfeitedNotification");
+                                case GameSeriesOccurrenceUpcomingNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameSeriesOccurrenceUpcomingNotification");
+                                case GameSeriesOccurrenceReminderNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameSeriesOccurrenceReminderNotification");
+                                case GameReminderNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameReminderNotification");
                                 case RsvpWaitlistPromotedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("RsvpWaitlistPromotedNotification");
                                 case GameIssueReportedNotificationGraphQLDto ignored ->

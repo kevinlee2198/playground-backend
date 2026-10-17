@@ -6,6 +6,7 @@ import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
+import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -43,6 +44,17 @@ public interface GameSeriesService {
      */
     List<GameSeriesOccurrence> upcomingOccurrences(
             Long seriesId, LocalDate from, LocalDate to, PlaygroundPrincipal principal);
+
+    /**
+     * Batch lookup of specific occurrences (the #12 / #13 notifications' live {@code occurrence}
+     * link). Only series the principal may read, the same member-only check as
+     * {@link #upcomingOccurrences}. A key is absent when its series is unreadable or missing, or when
+     * the date is neither a rule occurrence nor materialized.
+     */
+    Map<SeriesDate, GameSeriesOccurrence> findOccurrences(Collection<SeriesDate> keys, PlaygroundPrincipal principal);
+
+    /** Principal-free, for the scheduled jobs: ids of every {@code ACTIVE} series. */
+    List<Long> findActiveSeriesIds();
 
     /** {@code Group.gameSeries}: a live {@code list} check; non-members get an empty window. */
     Window<GameSeries> findForGroup(

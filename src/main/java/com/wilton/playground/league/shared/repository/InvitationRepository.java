@@ -4,9 +4,11 @@ import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface InvitationRepository extends JpaRepository<Invitation, Long> {
 
@@ -18,5 +20,14 @@ public interface InvitationRepository extends JpaRepository<Invitation, Long> {
     Optional<Invitation> findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
             OwnerType ownerType, Long ownerId, Long inviteeUserId, InvitationStatus status);
 
-    List<Invitation> findByStatusAndExpiresAtBefore(InvitationStatus status, Instant before);
+    /**
+     * The expiry sweep: {@code from} rows past {@code expiresAt} move to {@code to}, with
+     * {@code lastEventAt} set to the moment they actually expired. Bulk updates bypass auditing, so
+     * {@code lastModifiedDate} is set here. Called with {@code SENT → EXPIRED}.
+     */
+    @Modifying
+    @Query("update Invitation i set i.status = :to, i.lastEventAt = i.expiresAt, i.lastModifiedDate = :now "
+            + "where i.status = :from and i.expiresAt < :now")
+    int expireOverdue(
+            @Param("from") InvitationStatus from, @Param("to") InvitationStatus to, @Param("now") Instant now);
 }

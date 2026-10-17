@@ -15,6 +15,7 @@ import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
 import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
+import com.wilton.playground.league.shared.service.NotificationRecipients;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;

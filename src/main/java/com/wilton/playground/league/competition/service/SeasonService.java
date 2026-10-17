@@ -8,13 +8,15 @@ import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
+import com.wilton.playground.league.exception.SeasonEndDatePassedException;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Window;
 
 /**
- * Season CRUD + status control. Seasons are scoped to a League. Terminal {@code COMPLETED} state
- * is set either by the Quartz {@code SeasonAutoTransitionJob} or by an explicit admin call to
+ * Season CRUD + status control. Seasons are scoped to a League. {@code COMPLETED} is set either by
+ * the hourly {@code SeasonAutoTransitionJob} or by an explicit admin call to
  * {@link #setSeasonStatus}.
  */
 public interface SeasonService {
@@ -23,7 +25,25 @@ public interface SeasonService {
 
     Season updateSeason(UpdateSeasonRequest request, PlaygroundPrincipal principal);
 
+    /**
+     * @throws SeasonEndDatePassedException when reopening ({@code COMPLETED → ACTIVE}) a season
+     *     whose {@code endDate} has passed in the league timezone
+     */
     Season setSeasonStatus(Long seasonId, SeasonStatus status, PlaygroundPrincipal principal);
+
+    /**
+     * Principal-free, for the auto-transition job: ids of {@code ACTIVE} seasons whose
+     * {@code endDate} is before {@code now}'s date in their league's timezone. A league with an
+     * unparseable timezone is logged and skipped.
+     */
+    List<Long> findSeasonIdsDueForCompletion(Instant now);
+
+    /**
+     * Principal-free, for the auto-transition job: completes the season when it is still
+     * {@code ACTIVE} and due at {@code now}, publishing {@code SeasonStatusChangedEvent} with no
+     * actor. Returns false (no-op) otherwise.
+     */
+    boolean autoCompleteSeason(Long seasonId, Instant now);
 
     void deleteSeason(Long seasonId, PlaygroundPrincipal principal);
 

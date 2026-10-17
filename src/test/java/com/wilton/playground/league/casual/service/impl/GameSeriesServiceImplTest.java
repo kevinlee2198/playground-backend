@@ -34,6 +34,7 @@ import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.casual.service.StandingRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
+import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.exception.GameDefaultsRequiredException;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
@@ -632,6 +633,82 @@ class GameSeriesServiceImplTest {
 
             assertThat(result).hasSize(100);
             assertThat(result.getFirst().localOccurrenceDate()).isEqualTo(LocalDate.of(2026, 4, 21));
+        }
+    }
+
+    @Nested
+    class FindOccurrences {
+
+        @Test
+        void resolvesRuleOccurrencesAndMaterializedGames_dropsNonOccurrences() {
+            GameSeries existing = series();
+            existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 4, 28)});
+            when(gameSeriesRepository.findAllById(any())).thenReturn(List.of(existing));
+            Game materialized = new Game();
+            materialized.setId(900L);
+            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
+            materialized.setStartDate(Instant.parse("2026-05-07T22:00:00Z"));
+            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
+                    .thenReturn(List.of(materialized));
+            SeriesDate ruleDate = new SeriesDate(SERIES_ID, LocalDate.of(2026, 4, 21));
+            SeriesDate skippedDate = new SeriesDate(SERIES_ID, LocalDate.of(2026, 4, 28));
+            SeriesDate materializedDate = new SeriesDate(SERIES_ID, LocalDate.of(2026, 5, 5));
+            SeriesDate wednesday = new SeriesDate(SERIES_ID, LocalDate.of(2026, 4, 22));
+
+            Map<SeriesDate, GameSeriesOccurrence> result =
+                    service.findOccurrences(Set.of(ruleDate, skippedDate, materializedDate, wednesday), principal());
+
+            assertThat(result).containsOnlyKeys(ruleDate, skippedDate, materializedDate);
+            assertThat(result.get(ruleDate).startInstant()).isEqualTo(Instant.parse("2026-04-21T23:00:00Z"));
+            assertThat(result.get(skippedDate).skipped()).isTrue();
+            assertThat(result.get(materializedDate).materializedGame()).isSameAs(materialized);
+            assertThat(result.get(materializedDate).startInstant()).isEqualTo(Instant.parse("2026-05-07T22:00:00Z"));
+        }
+
+        @Test
+        void materializedDateNoLongerOnTheRule_isStillResolved() {
+            GameSeries existing = series();
+            existing.setRrule("FREQ=WEEKLY;BYDAY=WE");
+            when(gameSeriesRepository.findAllById(any())).thenReturn(List.of(existing));
+            Game materialized = new Game();
+            materialized.setId(900L);
+            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
+            materialized.setStartDate(Instant.parse("2026-05-05T23:00:00Z"));
+            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
+                    .thenReturn(List.of(materialized));
+            SeriesDate key = new SeriesDate(SERIES_ID, LocalDate.of(2026, 5, 5));
+
+            assertThat(service.findOccurrences(Set.of(key), principal())).containsOnlyKeys(key);
+        }
+
+        @Test
+        void nonMember_getsNothing() {
+            callerIsNonMember();
+            when(gameSeriesRepository.findAllById(any())).thenReturn(List.of(series()));
+
+            assertThat(service.findOccurrences(
+                            Set.of(new SeriesDate(SERIES_ID, LocalDate.of(2026, 4, 21))), principal()))
+                    .isEmpty();
+            verify(gameRepository, never()).findBySourceSeriesIdAndSourceOccurrenceDateIn(any(), any());
+        }
+
+        @Test
+        void emptyInput_returnsEmpty() {
+            assertThat(service.findOccurrences(Set.of(), principal())).isEmpty();
+            verify(gameSeriesRepository, never()).findAllById(any());
+        }
+    }
+
+    @Nested
+    class FindActiveSeriesIds {
+
+        @Test
+        void returnsIdsOfActiveSeries() {
+            GameSeries other = series();
+            other.setId(301L);
+            when(gameSeriesRepository.findByStatus(GameSeriesStatus.ACTIVE)).thenReturn(List.of(series(), other));
+
+            assertThat(service.findActiveSeriesIds()).containsExactly(SERIES_ID, 301L);
         }
     }
 

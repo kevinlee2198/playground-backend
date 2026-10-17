@@ -150,8 +150,11 @@ Organization membership does **not** exist as a separate entity. Only admins are
 **Invariants:**
 - `endDate >= startDate` when both set.
 - Starts `ACTIVE` on creation.
-- Quartz `SeasonAutoTransitionJob` flips `ACTIVE → COMPLETED` at end-of-day on `endDate` in league timezone. Skipped if null.
-- Admin `setSeasonStatus(seasonId, status)` overrides directly.
+- Quartz `SeasonAutoTransitionJob` flips `ACTIVE → COMPLETED` at end-of-day on `endDate` in league timezone. Skipped if null. *(Amended by PR 12 spec: runs hourly, so completion lands within an hour of local midnight.)*
+- Admin `setSeasonStatus(seasonId, status)` overrides directly. *(Amended by PR 12 spec: reopening —
+  `COMPLETED → ACTIVE` — is rejected with `SeasonEndDatePassedError` once `endDate` has passed in the
+  league timezone; extend `endDate` first. `COMPLETED` is a label, not a lock: games still schedule,
+  play and confirm in a completed season.)*
 - Multiple Seasons per League allowed; date overlap allowed.
 
 ### 3.6 LeagueTeam (competition/)
@@ -349,7 +352,8 @@ Merged entity for in-app direct-add and email outreach.
 - `email IS NOT NULL XOR inviteeUserId IS NOT NULL` (CHECK).
 - At most one `SENT` per `(ownerType, ownerId, email)` or `(ownerType, ownerId, inviteeUserId)`. New send auto-revokes prior.
 - Soft-dedupe at accept: user X accepts email invite, existing direct-add invite for X on same owner auto-revokes.
-- Quartz expires `SENT` past `expiresAt`.
+- Quartz expires `SENT` past `expiresAt`. *(Amended by PR 12 spec: an invitation past `expiresAt`
+  reads as `EXPIRED` immediately; the hourly sweep persists it.)*
 - **On accept:** atomic transaction:
   1. `status = ACCEPTED`, `acceptedByUserId` set
   2. Membership row created in owning aggregate with `role`
@@ -862,6 +866,19 @@ Not applied to: invitations, link redemption, RSVP upserts, membership adds, pla
 - #16: "opposing team's captain" = every captain of the game's teams minus the reporter (the opposing
   captain when a captain reports, both captains otherwise).
 - Role changes (promote / demote) send no notification; they only drive chat sync.
+
+*(Amended by PR 12 spec.)*
+- #12: sent ~24 h before each occurrence of an ACTIVE series (rolling, hourly) — not for occurrences
+  already within 2 h, which get only #13. Audience before materialization: active members minus those
+  whose live RSVP is NO; after: the attendees (YES responders ∪ the game's roster).
+- #13: ~2 h before every SCHEDULED occurrence or game (every 15 min). Group audience before
+  materialization: YES + MAYBE + members with no RSVP; after: the attendees. WAITLIST never gets #13.
+  **League games are included** (both rosters) as a separate template, so #13 is two templates and
+  the catalog is 20 templates. A materialized game is reminded from its own row, whatever the series
+  status and however far it moved from its source date.
+- #12 / #13 link the **live** occurrence (current start, skip state, materialized game, RSVPs); a
+  date skipped after #12 sends no separate notice — the link shows it as skipped. Neither is re-sent
+  when a start time changes after it went out.
 
 Chat messaging notifications (new DM, @mention) live in `notification` module (existing) and are not listed here.
 

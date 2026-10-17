@@ -21,15 +21,23 @@ import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidDateRangeException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.SeasonEndDatePassedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +61,7 @@ public class SeasonServiceImpl implements SeasonService {
     private final GameRepository gameRepository;
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
+    private final Clock clock;
 
     @Autowired
     public SeasonServiceImpl(
@@ -61,11 +70,22 @@ public class SeasonServiceImpl implements SeasonService {
             GameRepository gameRepository,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher) {
+        this(seasonRepository, leagueRepository, gameRepository, permissionContext, eventPublisher, Clock.systemUTC());
+    }
+
+    SeasonServiceImpl(
+            SeasonRepository seasonRepository,
+            LeagueRepository leagueRepository,
+            GameRepository gameRepository,
+            LeaguePermissionContext permissionContext,
+            ApplicationEventPublisher eventPublisher,
+            Clock clock) {
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
         this.gameRepository = gameRepository;
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
+        this.clock = clock;
     }
 
     @Override
@@ -129,11 +149,72 @@ public class SeasonServiceImpl implements SeasonService {
         if (previous == newStatus) {
             return season;
         }
+        // Reopening a season that is already due would be undone by the next auto-transition run.
+        if (newStatus == SeasonStatus.ACTIVE
+                && endDatePassed(season, ZoneId.of(league.getTimezone()), clock.instant())) {
+            throw new SeasonEndDatePassedException(season.getId(), season.getEndDate());
+        }
         season.setStatus(newStatus);
         Season saved = seasonRepository.save(season);
         eventPublisher.publishEvent(
                 new SeasonStatusChangedEvent(saved.getId(), league.getId(), previous, newStatus, principal.id()));
         return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> findSeasonIdsDueForCompletion(Instant now) {
+        // UTC+14 is the furthest-ahead zone, so a due season ends no later than the UTC date of now.
+        LocalDate latestPossibleEndDate = LocalDate.ofInstant(now, ZoneOffset.UTC);
+        List<Season> candidates =
+                seasonRepository.findByStatusAndEndDateBefore(SeasonStatus.ACTIVE, latestPossibleEndDate.plusDays(1));
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, ZoneId> zoneByLeagueId = new HashMap<>();
+        for (League league : leagueRepository.findAllById(
+                candidates.stream().map(Season::getLeagueId).collect(Collectors.toSet()))) {
+            try {
+                zoneByLeagueId.put(league.getId(), ZoneId.of(league.getTimezone()));
+            } catch (DateTimeException e) {
+                log.warn(
+                        "League {} has an invalid timezone '{}'; its seasons are not auto-completed",
+                        league.getId(),
+                        league.getTimezone());
+            }
+        }
+        List<Long> due = new ArrayList<>();
+        for (Season season : candidates) {
+            ZoneId zone = zoneByLeagueId.get(season.getLeagueId());
+            if (zone != null && endDatePassed(season, zone, now)) {
+                due.add(season.getId());
+            }
+        }
+        return due;
+    }
+
+    @Override
+    @Transactional
+    public boolean autoCompleteSeason(Long seasonId, Instant now) {
+        Season season = seasonRepository.findById(seasonId).orElse(null);
+        if (season == null || season.getStatus() != SeasonStatus.ACTIVE) {
+            return false;
+        }
+        League league = requireLeague(season.getLeagueId());
+        if (!endDatePassed(season, ZoneId.of(league.getTimezone()), now)) {
+            return false;
+        }
+        season.setStatus(SeasonStatus.COMPLETED);
+        Season saved = seasonRepository.save(season);
+        eventPublisher.publishEvent(new SeasonStatusChangedEvent(
+                saved.getId(), league.getId(), SeasonStatus.ACTIVE, SeasonStatus.COMPLETED, null));
+        log.info("Season {} auto-completed (endDate {})", saved.getId(), saved.getEndDate());
+        return true;
+    }
+
+    /** True once end-of-day on {@code endDate} has passed in {@code zone}. */
+    private static boolean endDatePassed(Season season, ZoneId zone, Instant now) {
+        return season.getEndDate() != null && season.getEndDate().isBefore(LocalDate.ofInstant(now, zone));
     }
 
     @Override

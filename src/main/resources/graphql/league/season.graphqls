@@ -6,10 +6,15 @@
 """
 Lifecycle status for a `Season`.
 
-- `ACTIVE`: games can be scheduled, played, and have results reported.
-- `COMPLETED`: terminal. Set either by admin call to `setSeasonStatus` or
-  by the `SeasonAutoTransitionJob` at end-of-day on `endDate` in the
-  league's timezone.
+Status is a label: it drives `League.currentSeason` and status filters but
+does not lock the Season — games keep being scheduled, played and confirmed
+in a `COMPLETED` Season, and late-confirmed results still count in standings.
+
+- `ACTIVE`: the Season is in progress.
+- `COMPLETED`: set by an admin call to `setSeasonStatus`, or automatically
+  within an hour after end-of-day on `endDate` in the league's timezone.
+  An admin can reopen it with `setSeasonStatus(ACTIVE)` while `endDate` is
+  unset or not yet passed; otherwise extend `endDate` first.
 """
 enum SeasonStatus {
   ACTIVE
@@ -28,9 +33,9 @@ type Season implements Node {
   """Optional start date. Informational — not enforced."""
   startDate: Date
   """
-  Optional end date. When set, the Quartz `SeasonAutoTransitionJob` flips
-  status from `ACTIVE` to `COMPLETED` at end-of-day on this date in the
-  owning League's timezone.
+  Optional end date. When set, status flips from `ACTIVE` to `COMPLETED`
+  within an hour after end-of-day on this date in the owning League's
+  timezone.
   """
   endDate: Date
   """
@@ -134,13 +139,23 @@ type SeasonNotFoundError implements Error {
 }
 
 """
-The Season is terminal (`COMPLETED`) and cannot accept the requested
-mutation.
+The Season cannot accept the requested mutation in its current status.
 """
 type SeasonNotMutableError implements Error {
   message: String!
   seasonId: ID!
   currentStatus: SeasonStatus!
+}
+
+"""
+`setSeasonStatus(ACTIVE)` on a Season whose `endDate` has passed in the
+league's timezone. It would be completed again within the hour — extend
+`endDate` with `updateSeason` first.
+"""
+type SeasonEndDatePassedError implements Error {
+  message: String!
+  seasonId: ID!
+  endDate: Date!
 }
 
 """
@@ -177,6 +192,7 @@ union SetSeasonStatusResult =
     SetSeasonStatusResponse
   | SeasonNotFoundError
   | InsufficientLeagueRoleError
+  | SeasonEndDatePassedError
 
 union DeleteSeasonResult =
     DeleteSeasonResponse

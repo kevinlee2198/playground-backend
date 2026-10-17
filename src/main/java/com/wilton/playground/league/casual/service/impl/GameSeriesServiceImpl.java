@@ -20,6 +20,7 @@ import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.casual.service.StandingRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
+import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
@@ -33,6 +34,7 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -111,6 +113,45 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         }
         return dates.stream()
                 .map(date -> toOccurrence(series, timezone, date, gamesByDate.get(date)))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<SeriesDate, GameSeriesOccurrence> findOccurrences(
+            Collection<SeriesDate> keys, PlaygroundPrincipal principal) {
+        Map<SeriesDate, GameSeriesOccurrence> result = new HashMap<>();
+        Map<Long, List<LocalDate>> datesBySeriesId = new HashMap<>();
+        for (SeriesDate key : keys) {
+            datesBySeriesId
+                    .computeIfAbsent(key.seriesId(), _ -> new ArrayList<>())
+                    .add(key.date());
+        }
+        Map<Long, String> timezoneByGroupId = new HashMap<>();
+        for (GameSeries series :
+                findReadableByIds(datesBySeriesId.keySet(), principal).values()) {
+            String timezone = timezoneByGroupId.computeIfAbsent(
+                    series.getGroupId(), groupId -> requireGroup(groupId).getTimezone());
+            List<LocalDate> dates = datesBySeriesId.get(series.getId());
+            Map<LocalDate, Game> gamesByDate = new HashMap<>();
+            for (Game game : gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(series.getId(), dates)) {
+                gamesByDate.put(game.getSourceOccurrenceDate(), game);
+            }
+            for (LocalDate date : dates) {
+                Game game = gamesByDate.get(date);
+                if (game != null || occurrenceCalculator.isOccurrence(series, timezone, date)) {
+                    result.put(new SeriesDate(series.getId(), date), toOccurrence(series, timezone, date, game));
+                }
+            }
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> findActiveSeriesIds() {
+        return gameSeriesRepository.findByStatus(GameSeriesStatus.ACTIVE).stream()
+                .map(GameSeries::getId)
                 .toList();
     }
 

@@ -6,6 +6,7 @@ import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.InvitePreview;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
+import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -47,6 +48,13 @@ public interface InvitationService {
      * Decline an invitation. Terminal transition to {@code DECLINED}.
      */
     Invitation declineInvitation(Long invitationId, PlaygroundPrincipal principal);
+
+    /**
+     * Principal-free, for the hourly expiry sweep: persists {@code EXPIRED} on every {@code SENT}
+     * invitation past {@code expiresAt}. Reads already report such invitations as expired; this
+     * only makes the stored status match. Returns the number of rows updated.
+     */
+    int expireOverdueInvitations(Instant now);
 
     /**
      * Resolve a raw token string to a lightweight preview. Works for both {@link Invitation} and

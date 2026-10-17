@@ -8,7 +8,7 @@ public enum NotificationTemplate {
     FOLLOW_REQUEST_APPROVED,
 
     // League / group notifications (requirements §8). Published by the league module's
-    // LeagueNotificationFanoutListener; #12 and #13 land with their Quartz publishers in PR 12.
+    // LeagueNotificationFanoutListener, except #12 / #13, which its scheduled jobs publish.
     INVITATION_RECEIVED,
     INVITATION_ACCEPTED,
     INVITATION_DECLINED,
@@ -22,6 +22,9 @@ public enum NotificationTemplate {
     GAME_RESCHEDULED,
     GAME_CANCELLED,
     GAME_FORFEITED,
+    GAME_SERIES_OCCURRENCE_UPCOMING,
+    GAME_SERIES_OCCURRENCE_REMINDER,
+    GAME_REMINDER,
     RSVP_WAITLIST_PROMOTED,
     GAME_ISSUE_REPORTED,
     GAME_RESULT_REPORTED,

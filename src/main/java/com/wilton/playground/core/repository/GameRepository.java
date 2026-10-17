@@ -2,6 +2,7 @@ package com.wilton.playground.core.repository;
 
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -32,4 +33,12 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     List<Game> findBySourceSeriesIdAndSourceOccurrenceDateIn(
             Long sourceSeriesId, Collection<LocalDate> sourceOccurrenceDates);
+
+    /** Games materialized from a series, in one status, starting in {@code (after, atOrBefore]}. */
+    List<Game> findBySourceSeriesIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
+            GameStatus gameStatus, Instant after, Instant atOrBefore);
+
+    /** League games in one status starting in {@code (after, atOrBefore]}. */
+    List<Game> findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
+            GameStatus gameStatus, Instant after, Instant atOrBefore);
 }

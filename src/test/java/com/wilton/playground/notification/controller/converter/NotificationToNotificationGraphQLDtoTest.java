@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
@@ -157,6 +160,37 @@ class NotificationToNotificationGraphQLDtoTest {
         void gameForfeited() {
             var dto = (GameForfeitedNotificationGraphQLDto)
                     convert(NotificationTemplate.GAME_FORFEITED, Map.of("gameId", 200));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+        }
+    }
+
+    @Nested
+    class ScheduledReminders {
+
+        @Test
+        void gameSeriesOccurrenceUpcoming_beforeMaterialization_hasNoGame() {
+            var dto = (GameSeriesOccurrenceUpcomingNotificationGraphQLDto) convert(
+                    NotificationTemplate.GAME_SERIES_OCCURRENCE_UPCOMING,
+                    Map.of("seriesId", 8, "occurrenceDate", "2026-06-02"));
+            assertThat(dto.getSeriesId()).isEqualTo(8L);
+            assertThat(dto.getOccurrenceDate()).isEqualTo(LocalDate.of(2026, 6, 2));
+            assertThat(dto.getGameId()).isNull();
+        }
+
+        @Test
+        void gameSeriesOccurrenceReminder_afterMaterialization_carriesGame() {
+            var dto = (GameSeriesOccurrenceReminderNotificationGraphQLDto) convert(
+                    NotificationTemplate.GAME_SERIES_OCCURRENCE_REMINDER,
+                    Map.of("seriesId", 8, "occurrenceDate", "2026-06-02", "gameId", 200));
+            assertThat(dto.getSeriesId()).isEqualTo(8L);
+            assertThat(dto.getOccurrenceDate()).isEqualTo(LocalDate.of(2026, 6, 2));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+        }
+
+        @Test
+        void gameReminder() {
+            var dto = (GameReminderNotificationGraphQLDto)
+                    convert(NotificationTemplate.GAME_REMINDER, Map.of("gameId", 200));
             assertThat(dto.getGameId()).isEqualTo(200L);
         }
     }

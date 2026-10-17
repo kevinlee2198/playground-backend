@@ -1,4 +1,4 @@
-package com.wilton.playground.league.listener;
+package com.wilton.playground.league.shared.service;
 
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameMemberRepository;
@@ -20,11 +20,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Recipient math for {@link LeagueNotificationFanoutListener}. Repository-only: no principal, no
- * Cerbos — the listener runs as the system after commit and only computes user ids.
+ * Recipient math for the league notifications — the after-commit fan-out listener and the scheduled
+ * reminder jobs. Repository-only: no principal, no Cerbos — both run as the system and only compute
+ * user ids.
  */
 @Component
-class NotificationRecipients {
+public class NotificationRecipients {
 
     private final TeamInstanceRepository teamInstanceRepository;
     private final IndividualParticipantRepository individualParticipantRepository;
@@ -34,7 +35,7 @@ class NotificationRecipients {
     private final GameMemberRepository gameMemberRepository;
 
     @Autowired
-    NotificationRecipients(
+    public NotificationRecipients(
             TeamInstanceRepository teamInstanceRepository,
             IndividualParticipantRepository individualParticipantRepository,
             LeagueTeamRepository leagueTeamRepository,
@@ -50,14 +51,14 @@ class NotificationRecipients {
     }
 
     /** Users on any of the game's team rosters plus its individual participants. */
-    Set<Long> gameRosters(Long gameId) {
+    public Set<Long> gameRosters(Long gameId) {
         Set<Long> userIds = new HashSet<>(teamInstanceRepository.findUserIdsByGameId(gameId));
         userIds.addAll(individualParticipantRepository.findUserIdsByGameId(gameId));
         return userIds;
     }
 
     /** Captains of the league teams the game's team instances were created from. */
-    Set<Long> gameCaptains(Long gameId) {
+    public Set<Long> gameCaptains(Long gameId) {
         Set<Long> leagueTeamIds = teamInstanceRepository.findByGame_IdIn(Set.of(gameId)).stream()
                 .map(TeamInstance::getSourceTeamId)
                 .filter(Objects::nonNull)
@@ -71,26 +72,32 @@ class NotificationRecipients {
                 .collect(Collectors.toSet());
     }
 
-    Set<Long> leagueMembers(Long leagueId) {
+    public Set<Long> leagueMembers(Long leagueId) {
         return leagueMembershipRepository.findByLeagueIdAndDepartedAtIsNull(leagueId).stream()
                 .map(LeagueMembership::getUserId)
                 .collect(Collectors.toSet());
     }
 
-    Set<Long> leagueAdmins(Long leagueId) {
+    public Set<Long> leagueAdmins(Long leagueId) {
         return leagueMembershipRepository.findByLeagueIdAndRoleAndDepartedAtIsNull(leagueId, LeagueRole.ADMIN).stream()
                 .map(LeagueMembership::getUserId)
                 .collect(Collectors.toSet());
     }
 
-    Set<Long> groupAdmins(Long groupId) {
+    public Set<Long> groupMembers(Long groupId) {
+        return groupMembershipRepository.findByGroupIdAndDepartedAtIsNull(groupId).stream()
+                .map(GroupMembership::getUserId)
+                .collect(Collectors.toSet());
+    }
+
+    public Set<Long> groupAdmins(Long groupId) {
         return groupMembershipRepository.findByGroupIdAndRoleAndDepartedAtIsNull(groupId, GroupRole.ADMIN).stream()
                 .map(GroupMembership::getUserId)
                 .collect(Collectors.toSet());
     }
 
     /** The game's OWNER and EDITOR members (the "scorekeeper" of requirements §8 #15). */
-    Set<Long> gameManagers(Long gameId) {
+    public Set<Long> gameManagers(Long gameId) {
         return gameMemberRepository.findByGameId(gameId).stream()
                 .map(member -> member.getUser().getId())
                 .collect(Collectors.toSet());

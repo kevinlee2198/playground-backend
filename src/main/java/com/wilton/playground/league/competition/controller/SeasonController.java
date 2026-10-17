@@ -21,6 +21,7 @@ import com.wilton.playground.league.competition.controller.dto.UpdateSeasonRespo
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidDateRangeError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
+import com.wilton.playground.league.competition.controller.dto.error.SeasonEndDatePassedError;
 import com.wilton.playground.league.competition.controller.dto.error.SeasonNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
@@ -35,6 +36,7 @@ import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidDateRangeException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.SeasonEndDatePassedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import java.util.ArrayList;
@@ -133,6 +135,8 @@ public class SeasonController {
             return new SeasonNotFoundError(e.getMessage(), input.seasonId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        } catch (SeasonEndDatePassedException e) {
+            return new SeasonEndDatePassedError(e.getMessage(), e.getSeasonId(), e.getEndDate());
         }
     }
 

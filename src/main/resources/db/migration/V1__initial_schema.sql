@@ -1658,20 +1658,23 @@ CREATE TABLE game_result (
 );
 CREATE INDEX game_result_confirmed_idx ON game_result(id) WHERE confirmed_at IS NOT NULL;
 
--- 19. Quartz idempotency support tables (consumed in PR 12)
-CREATE TABLE game_reminder_sent (
-    game_id       BIGINT NOT NULL REFERENCES game(id) ON DELETE CASCADE,
-    reminder_type TEXT NOT NULL,
-    offset_hours  INT NOT NULL,
-    sent_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (game_id, reminder_type, offset_hours)
-);
-
-CREATE TABLE game_series_upcoming_sent (
+-- 19. Quartz notification claims: a row is inserted in the same transaction that publishes the
+-- notification, so each notification is sent at most once.
+-- Group series: keyed by occurrence, so a send before materialization is not repeated after it.
+CREATE TABLE game_series_occurrence_notification_sent (
     series_id             BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
     local_occurrence_date DATE NOT NULL,
+    template              TEXT NOT NULL,
     sent_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (series_id, local_occurrence_date)
+    PRIMARY KEY (series_id, local_occurrence_date, template),
+    CONSTRAINT game_series_occurrence_notification_sent_template_chk
+        CHECK (template IN ('GAME_SERIES_OCCURRENCE_UPCOMING', 'GAME_SERIES_OCCURRENCE_REMINDER'))
+);
+
+-- League games: one pre-game reminder per game.
+CREATE TABLE game_reminder_sent (
+    game_id BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- 20. Alterations to existing tables
