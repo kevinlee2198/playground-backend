@@ -4,8 +4,8 @@
 **Plan ref:** `.claudedoc/0102-leagues/implementation-plan.md` §PR 12
 **Requirements ref:** §3.5 (Season), §3.14–3.16 (RSVP, Invitation), §8 #12 / #13, design §10
 **Depends on:** PR 11 (merged as #145).
-**Status:** **Spec final** — plan, PM and design reviews incorporated; user decisions §8 recorded.
-Implementation steps B–H pending.
+**Status:** **Implementation complete** — steps A–H committed. PR description draft:
+`pr-12-pr-description.md`. See §9 for deviations.
 
 > **Plan review incorporated.** Every §PR-12 claim was verified against `main`:
 > **(1)** `game_reminder_sent` / `game_series_upcoming_sent` exist in V1 with no entity, repository or
@@ -368,3 +368,36 @@ objects): group templates `seriesId`, `occurrenceDate` (`LocalDate.toString()`),
 8. **No skip-cancellation notice in v1**; live occurrence link instead.
 9. (Spec-level) Materialized games reminded from their own row; read-time invitation `EXPIRED`; season
    job hourly; jobs registered in `configuration/QuartzConfiguration`.
+
+---
+
+## 9. Implementation notes — deviations from the spec
+
+Progress (commits on `0102-leagues/pr-12-quartz-jobs`): A `81556d8` / `ec4de41` spec · E `3904072`
+templates + GraphQL types + `findOccurrences` · B `61bc3ae` claim tables + `NotificationRecipients`
+move + scheduler off in tests · C `95a2dff` season · D `ce6cc4c` invitation · F `85aca4a` reminder
+services · G `9a12837` jobs · H integration tests + requirements amendments (§7.1) + PR description.
+
+1. **Step E landed before B.** The claim entity maps `NotificationTemplate` and the converter switch is
+   exhaustive over the enum, so the templates (and their GraphQL surface) had to exist first for every
+   commit to compile.
+2. **`ReminderWindows` (`league/shared/service`)** holds the 2 h / 24 h leads and the two window
+   predicates, shared by `OccurrenceNotificationServiceImpl` and `LeagueGameReminderServiceImpl` so
+   the group and league reminders can't drift apart. Not named in the spec.
+3. **`findOccurrences` resolves a materialized date even when it is no longer on the rule** (e.g. after
+   an rrule edit) — the game exists, so the occurrence does. Absent only when neither holds.
+4. **`InvitationRepository.expireOverdue(from, to, now)`** takes the statuses as parameters rather than
+   fully-qualified enum literals in the JPQL string.
+5. **No `SeasonController` GraphQL test exists**, so `SeasonEndDatePassedError`'s mapping is covered by
+   the season integration test (union resolution, `endDate` serialization) rather than a new slice.
+6. **`GameRepositoryTest` (core) is new** — core had no repository test for `GameRepository`; it covers
+   the two window finders' bounds, status and null filters.
+7. **Integration tests run the real job classes where the real clock suffices** (season with
+   `endDate = yesterday`, invitation with `expires_at` pushed into the past via SQL, standing sweep
+   after deleting derived rows) and the services with a chosen `now` for the reminder windows. Plus a
+   trigger-registration check through the `Scheduler` bean.
+8. **Mutation check.** Disabling the claim short-circuit turns both group-notification integration
+   tests red. The materialized scenario initially passed under the mutation (it only asserted Bob, who
+   leaves the audience after materialization); it now also asserts Maya's single #12.
+9. **`RsvpWaitlistPromotedNotification.series`** now goes through the same `series(...)` helper as the
+   two new group types (same behaviour, one loader).
