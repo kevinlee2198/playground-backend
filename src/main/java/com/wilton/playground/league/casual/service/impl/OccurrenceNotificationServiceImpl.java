@@ -184,9 +184,14 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
         return true;
     }
 
-    /** Re-checked inside the send transaction: the series may have ended, skipped or materialized the date. */
+    /**
+     * Re-checked inside the send transaction: the series may have ended, skipped or materialized the
+     * date. The series row lock serializes with those writes (they lock it first too), so a skip
+     * cannot tombstone the RSVPs between this check and the audience read.
+     */
     private DueOccurrence resolve(Unmaterialized unit) {
-        GameSeries series = gameSeriesRepository.findById(unit.seriesId()).orElse(null);
+        GameSeries series =
+                gameSeriesRepository.findByIdForUpdate(unit.seriesId()).orElse(null);
         LocalDate date = unit.occurrenceDate();
         if (series == null || series.getStatus() != GameSeriesStatus.ACTIVE || series.isSkipped(date)) {
             return null;
@@ -231,8 +236,9 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
 
     /**
      * After materialization: the attendees (YES responders and the game's roster) — nobody else can
-     * join. Before: #12 goes to every member who hasn't said NO; #13 to YES, MAYBE and members who
-     * haven't answered. WAITLIST gets #12 (they may still get in) but never #13 (it implies a spot).
+     * join. Before: every member except those who said NO (#12), or NO / WAITLIST (#13) — i.e. #13
+     * goes to YES, MAYBE and members who haven't answered. WAITLIST gets #12 (they may still get in)
+     * but never #13 (it implies a spot).
      */
     private Set<Long> recipientsOf(DueOccurrence due, NotificationTemplate template) {
         Set<Long> members = recipients.groupMembers(due.groupId());
@@ -246,20 +252,11 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
             attendees.addAll(recipients.gameRosters(due.gameId()));
             return attendees;
         }
-        Set<Long> result;
-        if (template == NotificationTemplate.GAME_SERIES_OCCURRENCE_UPCOMING) {
-            result = new HashSet<>(members);
-            result.removeAll(usersAnswering(liveRsvps, Set.of(RsvpStatus.NO)));
-        } else {
-            Set<Long> answered = usersAnswering(liveRsvps, Set.of(RsvpStatus.values()));
-            result = usersAnswering(liveRsvps, Set.of(RsvpStatus.YES, RsvpStatus.MAYBE));
-            for (Long member : members) {
-                if (!answered.contains(member)) {
-                    result.add(member);
-                }
-            }
-            result.retainAll(members);
-        }
+        Set<RsvpStatus> excluded = template == NotificationTemplate.GAME_SERIES_OCCURRENCE_UPCOMING
+                ? Set.of(RsvpStatus.NO)
+                : Set.of(RsvpStatus.NO, RsvpStatus.WAITLIST);
+        Set<Long> result = new HashSet<>(members);
+        result.removeAll(usersAnswering(liveRsvps, excluded));
         return result;
     }
 

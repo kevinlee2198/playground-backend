@@ -168,21 +168,23 @@ class NotificationToNotificationGraphQLDtoTest {
     class ScheduledReminders {
 
         @Test
-        void gameSeriesOccurrenceUpcoming() {
+        void gameSeriesOccurrenceUpcoming_beforeMaterialization_hasNoGame() {
             var dto = (GameSeriesOccurrenceUpcomingNotificationGraphQLDto) convert(
                     NotificationTemplate.GAME_SERIES_OCCURRENCE_UPCOMING,
                     Map.of("seriesId", 8, "occurrenceDate", "2026-06-02"));
             assertThat(dto.getSeriesId()).isEqualTo(8L);
             assertThat(dto.getOccurrenceDate()).isEqualTo(LocalDate.of(2026, 6, 2));
+            assertThat(dto.getGameId()).isNull();
         }
 
         @Test
-        void gameSeriesOccurrenceReminder_ignoresGameToken() {
+        void gameSeriesOccurrenceReminder_afterMaterialization_carriesGame() {
             var dto = (GameSeriesOccurrenceReminderNotificationGraphQLDto) convert(
                     NotificationTemplate.GAME_SERIES_OCCURRENCE_REMINDER,
                     Map.of("seriesId", 8, "occurrenceDate", "2026-06-02", "gameId", 200));
             assertThat(dto.getSeriesId()).isEqualTo(8L);
             assertThat(dto.getOccurrenceDate()).isEqualTo(LocalDate.of(2026, 6, 2));
+            assertThat(dto.getGameId()).isEqualTo(200L);
         }
 
         @Test

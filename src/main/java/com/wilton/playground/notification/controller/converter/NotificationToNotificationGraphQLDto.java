@@ -169,6 +169,7 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 setCommonFields(dto, source);
                 dto.setSeriesId(longOrNull(source, "seriesId"));
                 dto.setOccurrenceDate(dateOrNull(source, "occurrenceDate"));
+                dto.setGameId(longOrNull(source, "gameId"));
                 yield dto;
             }
             case GAME_SERIES_OCCURRENCE_REMINDER -> {
@@ -177,6 +178,7 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 setCommonFields(dto, source);
                 dto.setSeriesId(longOrNull(source, "seriesId"));
                 dto.setOccurrenceDate(dateOrNull(source, "occurrenceDate"));
+                dto.setGameId(longOrNull(source, "gameId"));
                 yield dto;
             }
             case GAME_REMINDER -> {

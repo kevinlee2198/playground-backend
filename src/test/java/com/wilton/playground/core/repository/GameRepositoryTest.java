@@ -6,6 +6,7 @@ import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -40,37 +41,29 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                                 + "VALUES (:id, 'game-repo-sub', 'gamerepo', 'Test', 'User', 'en')")
                 .setParameter("id", USER_ID)
                 .executeUpdate();
-        Long chatRoomId = id("INSERT INTO chat_room (name, room_type) VALUES ('game-repo', 'GROUP') RETURNING id");
-        Long groupId = ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO casual_group (slug, name, timezone, chat_room_id, created_by_id) "
-                                        + "VALUES ('game-repo', 'Group', 'UTC', :chatRoomId, :userId) RETURNING id")
-                        .setParameter("chatRoomId", chatRoomId)
-                        .setParameter("userId", USER_ID)
-                        .getSingleResult())
-                .longValue();
-        seriesId = ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes,"
-                                + " sport_type, game_defaults) VALUES (:groupId, 'FREQ=WEEKLY;BYDAY=MO',"
-                                + " NOW(), 90, 'BASKETBALL', '{}'::jsonb) RETURNING id")
-                        .setParameter("groupId", groupId)
-                        .getSingleResult())
-                .longValue();
-        Long orgId = ((Number) entityManager
-                        .createNativeQuery("INSERT INTO organization (slug, name, created_by_id) "
-                                + "VALUES ('game-repo-org', 'Org', :userId) RETURNING id")
-                        .setParameter("userId", USER_ID)
-                        .getSingleResult())
-                .longValue();
-        leagueId = ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO league (organization_id, slug, name, sport_type, timezone, created_by_id) "
-                                        + "VALUES (:orgId, 'game-repo-league', 'League', 'BASKETBALL', 'UTC', :userId)"
-                                        + " RETURNING id")
-                        .setParameter("orgId", orgId)
-                        .setParameter("userId", USER_ID)
-                        .getSingleResult())
-                .longValue();
+        Long chatRoomId = id(entityManager.createNativeQuery(
+                "INSERT INTO chat_room (name, room_type) VALUES ('game-repo', 'GROUP') RETURNING id"));
+        Long groupId = id(entityManager
+                .createNativeQuery("INSERT INTO casual_group (slug, name, timezone, chat_room_id, created_by_id) "
+                        + "VALUES ('game-repo', 'Group', 'UTC', :chatRoomId, :userId) RETURNING id")
+                .setParameter("chatRoomId", chatRoomId)
+                .setParameter("userId", USER_ID));
+        seriesId = id(entityManager
+                .createNativeQuery("INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes,"
+                        + " sport_type, game_defaults) VALUES (:groupId, 'FREQ=WEEKLY;BYDAY=MO',"
+                        + " NOW(), 90, 'BASKETBALL', '{}'::jsonb) RETURNING id")
+                .setParameter("groupId", groupId));
+        Long orgId = id(entityManager
+                .createNativeQuery("INSERT INTO organization (slug, name, created_by_id) "
+                        + "VALUES ('game-repo-org', 'Org', :userId) RETURNING id")
+                .setParameter("userId", USER_ID));
+        leagueId = id(entityManager
+                .createNativeQuery(
+                        "INSERT INTO league (organization_id, slug, name, sport_type, timezone, created_by_id) "
+                                + "VALUES (:orgId, 'game-repo-league', 'League', 'BASKETBALL', 'UTC', :userId)"
+                                + " RETURNING id")
+                .setParameter("orgId", orgId)
+                .setParameter("userId", USER_ID));
     }
 
     @Nested
@@ -78,11 +71,11 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void seriesGames_lowerBoundExclusive_upperBoundInclusive_scheduledOnly() {
-            Long atUpperBound = insertGame(WINDOW_END, "SCHEDULED", "source_series_id", seriesId);
-            insertGame(NOW, "SCHEDULED", "source_series_id", seriesId);
-            insertGame(WINDOW_END.plusSeconds(1), "SCHEDULED", "source_series_id", seriesId);
-            insertGame(NOW.plus(Duration.ofHours(1)), "CANCELLED", "source_series_id", seriesId);
-            insertGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED", "league_id", leagueId);
+            Long atUpperBound = insertSeriesGame(WINDOW_END, "SCHEDULED");
+            insertSeriesGame(NOW, "SCHEDULED");
+            insertSeriesGame(WINDOW_END.plusSeconds(1), "SCHEDULED");
+            insertSeriesGame(NOW.plus(Duration.ofHours(1)), "CANCELLED");
+            insertLeagueGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED");
 
             assertThat(
                             gameRepository
@@ -94,9 +87,9 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void leagueGames_onlyGamesWithALeague() {
-            Long leagueGame = insertGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED", "league_id", leagueId);
-            insertGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED", "source_series_id", seriesId);
-            insertGame(NOW.plus(Duration.ofHours(1)), "IN_PROGRESS", "league_id", leagueId);
+            Long leagueGame = insertLeagueGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED");
+            insertSeriesGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED");
+            insertLeagueGame(NOW.plus(Duration.ofHours(1)), "IN_PROGRESS");
 
             assertThat(
                             gameRepository
@@ -107,22 +100,26 @@ class GameRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
-    private Long insertGame(Instant startDate, String status, String ownerColumn, Long ownerId) {
-        String sourceDate = "source_series_id".equals(ownerColumn) ? ", source_occurrence_date" : "";
-        String sourceDateValue =
-                "source_series_id".equals(ownerColumn) ? ", DATE '2026-01-01' + " + occurrenceDay++ : "";
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, " + ownerColumn
-                                + sourceDate + ") VALUES ('BASKETBALL', :status, :startDate, :ownerId"
-                                + sourceDateValue + ") RETURNING id")
-                        .setParameter("status", status)
-                        .setParameter("startDate", Timestamp.from(startDate))
-                        .setParameter("ownerId", ownerId)
-                        .getSingleResult())
-                .longValue();
+    private Long insertSeriesGame(Instant startDate, String status) {
+        return id(entityManager
+                .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, source_series_id,"
+                        + " source_occurrence_date) VALUES ('BASKETBALL', :status, :startDate, :seriesId,"
+                        + " DATE '2026-01-01' + " + occurrenceDay++ + ") RETURNING id")
+                .setParameter("status", status)
+                .setParameter("startDate", Timestamp.from(startDate))
+                .setParameter("seriesId", seriesId));
     }
 
-    private Long id(String sql) {
-        return ((Number) entityManager.createNativeQuery(sql).getSingleResult()).longValue();
+    private Long insertLeagueGame(Instant startDate, String status) {
+        return id(entityManager
+                .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, league_id)"
+                        + " VALUES ('BASKETBALL', :status, :startDate, :leagueId) RETURNING id")
+                .setParameter("status", status)
+                .setParameter("startDate", Timestamp.from(startDate))
+                .setParameter("leagueId", leagueId));
+    }
+
+    private static Long id(Query query) {
+        return ((Number) query.getSingleResult()).longValue();
     }
 }

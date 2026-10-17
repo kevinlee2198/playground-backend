@@ -18,37 +18,28 @@ class InvitationToInvitationGraphQLDtoTest {
 
         @Test
         void sentPastExpiry_readsAsExpiredBeforeTheSweepRuns() {
-            assertThat(converter
-                            .convert(invitation(
-                                    InvitationStatus.SENT, Instant.now().minus(Duration.ofMinutes(1))))
-                            .status())
+            assertThat(statusOf(InvitationStatus.SENT, Instant.now().minus(Duration.ofMinutes(1))))
                     .isEqualTo(InvitationStatus.EXPIRED);
         }
 
         @Test
         void sentBeforeExpiry_staysSent() {
-            assertThat(converter
-                            .convert(invitation(
-                                    InvitationStatus.SENT, Instant.now().plus(Duration.ofDays(1))))
-                            .status())
+            assertThat(statusOf(InvitationStatus.SENT, Instant.now().plus(Duration.ofDays(1))))
                     .isEqualTo(InvitationStatus.SENT);
         }
 
         @Test
         void terminalStatusPastExpiry_isUnchanged() {
-            assertThat(converter
-                            .convert(invitation(
-                                    InvitationStatus.ACCEPTED, Instant.now().minus(Duration.ofDays(1))))
-                            .status())
+            assertThat(statusOf(InvitationStatus.ACCEPTED, Instant.now().minus(Duration.ofDays(1))))
                     .isEqualTo(InvitationStatus.ACCEPTED);
         }
     }
 
-    private static Invitation invitation(InvitationStatus status, Instant expiresAt) {
+    private InvitationStatus statusOf(InvitationStatus status, Instant expiresAt) {
         Invitation invitation = new Invitation();
         invitation.setId(5L);
         invitation.setStatus(status);
         invitation.setExpiresAt(expiresAt);
-        return invitation;
+        return converter.convert(invitation).status();
     }
 }

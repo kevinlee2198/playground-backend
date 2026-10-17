@@ -121,9 +121,6 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     public Map<SeriesDate, GameSeriesOccurrence> findOccurrences(
             Collection<SeriesDate> keys, PlaygroundPrincipal principal) {
         Map<SeriesDate, GameSeriesOccurrence> result = new HashMap<>();
-        if (keys.isEmpty()) {
-            return result;
-        }
         Map<Long, List<LocalDate>> datesBySeriesId = new HashMap<>();
         for (SeriesDate key : keys) {
             datesBySeriesId

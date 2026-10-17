@@ -6,9 +6,11 @@
 #
 # Nullability: a link is nullable when its target can be hard-deleted or
 # filtered out by the viewer's read permission after the notification was
-# written (Game, Season, Invitation, InviteLink). League, Group and GameSeries
-# are archive-only and stay non-null. A null in a non-null link would blank the
-# viewer's whole notifications page.
+# written (Game, Season, Invitation, InviteLink, GameSeries). League and Group
+# are archive-only and read unfiltered, so they stay non-null. GameSeries is
+# member-only (it exposes its group, and `upcomingOccurrences` rejects
+# non-members), so it is null for former members and non-member players. A null in a non-null link
+# would blank the viewer's whole notifications page.
 # ============================================================================
 
 """#1 — You were invited to a league or group."""
@@ -146,15 +148,22 @@ type GameSeriesOccurrenceUpcomingNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  series: GameSeries!
+  """The series. Null when you are not (or no longer) a member of its group."""
+  series: GameSeries
   occurrenceDate: Date!
   """
   The occurrence as it is now: current start time, whether it was skipped, the
   materialized game and your RSVP. Null when the date is no longer an occurrence
-  of the series' rule and was never materialized, or when you are no longer a
-  member of the group.
+  of the series' rule and was never materialized, or when you are not a member
+  of the group.
   """
   occurrence: GameSeriesOccurrence
+  """
+  The game, when the occurrence was already materialized at send time — the way
+  a player who isn't a group member reaches it. Null otherwise, or if the game
+  is deleted or not visible to you.
+  """
+  game: Game
 }
 
 """
@@ -166,14 +175,21 @@ type GameSeriesOccurrenceReminderNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  series: GameSeries!
+  """The series. Null when you are not (or no longer) a member of its group."""
+  series: GameSeries
   occurrenceDate: Date!
   """
   The occurrence as it is now. Null when the date is no longer an occurrence of
-  the series' rule and was never materialized, or when you are no longer a
-  member of the group.
+  the series' rule and was never materialized, or when you are not a member of
+  the group.
   """
   occurrence: GameSeriesOccurrence
+  """
+  The game, when the occurrence was already materialized at send time — the way
+  a player who isn't a group member reaches it. Null otherwise, or if the game
+  is deleted or not visible to you.
+  """
+  game: Game
 }
 
 """#13 (league) — A league game you play in starts within two hours."""
@@ -190,7 +206,8 @@ type RsvpWaitlistPromotedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  series: GameSeries!
+  """The series. Null when you are no longer a member of its group."""
+  series: GameSeries
   occurrenceDate: Date!
   """
   The materialized game, when the promotion happened after materialization.

@@ -46,6 +46,10 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
+    /**
+     * {@code series.upcomingOccurrences} is selected only because it rejects non-members — a series
+     * leaked to a former member would fail the whole feed. The date range itself doesn't matter.
+     */
     private static final String NOTIFICATIONS_QUERY = """
             query {
               notifications(first: 50) { edges { node {
@@ -53,10 +57,12 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                 ... on SeasonStatusChangedNotification { season { id } previousStatus newStatus }
                 ... on InvitationReceivedNotification { invitation { id status } }
                 ... on GameSeriesOccurrenceUpcomingNotification {
-                  series { id } occurrenceDate occurrence { startInstant isSkipped materializedGame { id } }
+                  series { id upcomingOccurrences(from: "2026-01-01", to: "2026-01-02") { localOccurrenceDate } }
+                  occurrenceDate occurrence { startInstant isSkipped materializedGame { id } } game { id }
                 }
                 ... on GameSeriesOccurrenceReminderNotification {
-                  series { id } occurrenceDate occurrence { startInstant isSkipped materializedGame { id } }
+                  series { id upcomingOccurrences(from: "2026-01-01", to: "2026-01-02") { localOccurrenceDate } }
+                  occurrenceDate occurrence { startInstant isSkipped materializedGame { id } } game { id }
                 }
                 ... on GameReminderNotification { game { id } }
               } } }
@@ -197,12 +203,12 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
         @Test
         void unmaterialized_reminderReachesYesMaybeAndSilent_upcomingReachesAllButNo_eachOnce() {
             GroupFixture fx = new GroupFixture("j-unmat");
-            fx.rsvp(fx.maya, "YES", "YES");
-            fx.rsvp(fx.bob, "MAYBE", "MAYBE");
-            fx.rsvp(fx.carol, "NO", "NO");
+            fx.rsvp(fx.maya, "YES");
+            fx.rsvp(fx.bob, "MAYBE");
+            fx.rsvp(fx.carol, "NO");
 
-            sendAll(true, fx.start.minus(Duration.ofHours(20)));
-            sendAll(true, fx.start.minus(Duration.ofHours(20)));
+            sendAllUpcoming(fx.start.minus(Duration.ofHours(20)));
+            sendAllUpcoming(fx.start.minus(Duration.ofHours(20)));
             awaitNoIncompletePublications();
 
             for (HttpGraphQlTester recipient : List.of(fx.admin, fx.maya, fx.bob, fx.dan)) {
@@ -214,8 +220,8 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             }
             assertThat(typenames(notifications(fx.carol))).doesNotContain("GameSeriesOccurrenceUpcomingNotification");
 
-            sendAll(false, fx.start.minus(Duration.ofHours(1)));
-            sendAll(false, fx.start.minus(Duration.ofMinutes(50)));
+            sendAllReminders(fx.start.minus(Duration.ofHours(1)));
+            sendAllReminders(fx.start.minus(Duration.ofMinutes(50)));
             awaitNoIncompletePublications();
 
             for (HttpGraphQlTester recipient : List.of(fx.admin, fx.maya, fx.bob, fx.dan)) {
@@ -224,17 +230,32 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                 assertThat(link(reminder, "occurrence").get("isSkipped")).isEqualTo(false);
             }
             assertThat(typenames(notifications(fx.carol))).doesNotContain("GameSeriesOccurrenceReminderNotification");
+
+            // A former member keeps the notifications; the member-only links go null without failing
+            // the feed (series.upcomingOccurrences rejects non-members).
+            fx.bob
+                    .document("""
+                            mutation { leaveGroup(groupId: "%s") { __typename } }
+                            """.formatted(fx.groupId))
+                    .execute()
+                    .path("leaveGroup.__typename")
+                    .entity(String.class)
+                    .isEqualTo("LeaveGroupResponse");
+            Map<String, Object> kept = single(notifications(fx.bob), "GameSeriesOccurrenceReminderNotification");
+            assertThat(kept.get("series")).isNull();
+            assertThat(kept.get("occurrence")).isNull();
+            assertThat(kept.get("occurrenceDate")).isEqualTo(fx.date.toString());
         }
 
         @Test
         void materialized_upcomingNotRepeated_reminderGoesToAttendees_evenAfterTheSeriesEnds() {
             GroupFixture fx = new GroupFixture("j-mat");
-            fx.rsvp(fx.maya, "YES", "YES");
-            fx.rsvp(fx.bob, "MAYBE", "MAYBE");
+            fx.rsvp(fx.maya, "YES");
+            fx.rsvp(fx.bob, "MAYBE");
 
-            sendAll(true, fx.start.minus(Duration.ofHours(20)));
+            sendAllUpcoming(fx.start.minus(Duration.ofHours(20)));
             String gameId = fx.materialize();
-            sendAll(true, fx.start.minus(Duration.ofHours(19)));
+            sendAllUpcoming(fx.start.minus(Duration.ofHours(19)));
             fx.admin
                     .document("""
                             mutation { endGameSeries(seriesId: %s) { __typename } }
@@ -243,7 +264,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                     .path("endGameSeries.__typename")
                     .entity(String.class)
                     .isEqualTo("EndGameSeriesResponse");
-            sendAll(false, fx.start.minus(Duration.ofHours(1)));
+            sendAllReminders(fx.start.minus(Duration.ofHours(1)));
             awaitNoIncompletePublications();
 
             // #12 went out before materialization and was not repeated after it — not even to Maya, who
@@ -254,6 +275,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             Map<String, Object> reminder = single(notifications(fx.maya), "GameSeriesOccurrenceReminderNotification");
             assertThat(link(link(reminder, "occurrence"), "materializedGame").get("id"))
                     .isEqualTo(gameId);
+            assertThat(id(reminder, "game")).isEqualTo(gameId);
             for (HttpGraphQlTester other : List.of(fx.admin, fx.bob, fx.carol, fx.dan)) {
                 assertThat(typenames(notifications(other))).doesNotContain("GameSeriesOccurrenceReminderNotification");
             }
@@ -283,18 +305,16 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                     .isPositive();
         }
 
-        private void sendAll(boolean upcoming, Instant now) {
-            List<OccurrenceNotificationUnit> units = upcoming
-                    ? occurrenceNotificationService.findDueUpcoming(now)
-                    : occurrenceNotificationService.findDueReminders(now);
+        private void sendAllUpcoming(Instant now) {
+            List<OccurrenceNotificationUnit> units = occurrenceNotificationService.findDueUpcoming(now);
             assertThat(units).as("due units at %s", now).isNotEmpty();
-            for (OccurrenceNotificationUnit unit : units) {
-                if (upcoming) {
-                    occurrenceNotificationService.sendUpcoming(unit, now);
-                } else {
-                    occurrenceNotificationService.sendReminder(unit, now);
-                }
-            }
+            units.forEach(unit -> occurrenceNotificationService.sendUpcoming(unit, now));
+        }
+
+        private void sendAllReminders(Instant now) {
+            List<OccurrenceNotificationUnit> units = occurrenceNotificationService.findDueReminders(now);
+            assertThat(units).as("due units at %s", now).isNotEmpty();
+            units.forEach(unit -> occurrenceNotificationService.sendReminder(unit, now));
         }
     }
 
@@ -339,6 +359,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
         final HttpGraphQlTester bob;
         final HttpGraphQlTester carol;
         final HttpGraphQlTester dan;
+        final String groupId;
         final String seriesId;
         final LocalDate date;
         final Instant start;
@@ -349,7 +370,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             bob = provisionedTester(prefix + "-bob");
             carol = provisionedTester(prefix + "-carol");
             dan = provisionedTester(prefix + "-dan");
-            String groupId = admin.document("""
+            groupId = admin.document("""
                             mutation {
                               createGroup(input: { name: "%s Group", timezone: "America/New_York" }) {
                                 ... on CreateGroupResponse { group { id } }
@@ -392,7 +413,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                     .get();
         }
 
-        void rsvp(HttpGraphQlTester tester, String answer, String expectedStatus) {
+        void rsvp(HttpGraphQlTester tester, String answer) {
             tester.document("""
                             mutation {
                               upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: "%s", answer: %s }) {
@@ -403,7 +424,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                     .execute()
                     .path("upsertOccurrenceRsvp.rsvp.status")
                     .entity(String.class)
-                    .isEqualTo(expectedStatus);
+                    .isEqualTo(answer);
         }
 
         String materialize() {

@@ -13,7 +13,6 @@ import com.wilton.playground.league.casual.controller.dto.GameSeriesOccurrenceGr
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
@@ -75,12 +74,14 @@ import org.springframework.web.bind.annotation.RestController;
  * <ul>
  *   <li>{@code game} links are Cerbos-filtered through {@code GameService.getGames}, exactly like
  *       {@code GameStartedNotification.game}. A game the viewer can no longer read resolves to null.
- *   <li>League aggregates (league, group, season, series, invitation, invite link) are read
- *       unfiltered, following {@code GameContextLeagueContributor}: these are the recipient's own
- *       notifications about aggregates they are or were part of, so a removed member still sees the
- *       league they were removed from.
- *   <li>The live {@code occurrence} link of #12 / #13 is member-only — it carries every member's
- *       RSVP.
+ *   <li>League aggregates (league, group, season, invitation, invite link) are read unfiltered,
+ *       following {@code GameContextLeagueContributor}: these are the recipient's own notifications
+ *       about aggregates they are or were part of, so a removed member still sees the league they
+ *       were removed from.
+ *   <li>{@code series} and the live {@code occurrence} link of #12 / #13 are member-only: a series
+ *       exposes its member-only group and occurrences (whose resolvers reject non-members), and an
+ *       occurrence carries every member's RSVP. Former members and non-member roster players get
+ *       null and reach the game through the Cerbos-filtered {@code game} link instead.
  * </ul>
  */
 @RestController
@@ -92,7 +93,6 @@ public class LeagueNotificationController {
     private final LeagueService leagueService;
     private final GroupService groupService;
     private final SeasonRepository seasonRepository;
-    private final GameSeriesRepository gameSeriesRepository;
     private final GameSeriesService gameSeriesService;
     private final InvitationRepository invitationRepository;
     private final InviteLinkRepository inviteLinkRepository;
@@ -106,7 +106,6 @@ public class LeagueNotificationController {
             LeagueService leagueService,
             GroupService groupService,
             SeasonRepository seasonRepository,
-            GameSeriesRepository gameSeriesRepository,
             GameSeriesService gameSeriesService,
             InvitationRepository invitationRepository,
             InviteLinkRepository inviteLinkRepository,
@@ -117,7 +116,6 @@ public class LeagueNotificationController {
         this.leagueService = leagueService;
         this.groupService = groupService;
         this.seasonRepository = seasonRepository;
-        this.gameSeriesRepository = gameSeriesRepository;
         this.gameSeriesService = gameSeriesService;
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
@@ -288,8 +286,21 @@ public class LeagueNotificationController {
 
     @BatchMapping(typeName = "GameSeriesOccurrenceUpcomingNotification", field = "series")
     public Map<GameSeriesOccurrenceUpcomingNotificationGraphQLDto, GameSeriesGraphQLDto> occurrenceUpcomingSeries(
-            List<GameSeriesOccurrenceUpcomingNotificationGraphQLDto> notifications) {
-        return series(notifications, GameSeriesOccurrenceUpcomingNotificationGraphQLDto::getSeriesId);
+            List<GameSeriesOccurrenceUpcomingNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return series(notifications, GameSeriesOccurrenceUpcomingNotificationGraphQLDto::getSeriesId, principal);
+    }
+
+    @BatchMapping(typeName = "GameSeriesOccurrenceUpcomingNotification", field = "game")
+    public Map<GameSeriesOccurrenceUpcomingNotificationGraphQLDto, GameGraphQLDto> occurrenceUpcomingGame(
+            List<GameSeriesOccurrenceUpcomingNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(
+                notifications,
+                GameSeriesOccurrenceUpcomingNotificationGraphQLDto::getGameId,
+                principal,
+                blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameSeriesOccurrenceUpcomingNotification", field = "occurrence")
@@ -306,8 +317,21 @@ public class LeagueNotificationController {
 
     @BatchMapping(typeName = "GameSeriesOccurrenceReminderNotification", field = "series")
     public Map<GameSeriesOccurrenceReminderNotificationGraphQLDto, GameSeriesGraphQLDto> occurrenceReminderSeries(
-            List<GameSeriesOccurrenceReminderNotificationGraphQLDto> notifications) {
-        return series(notifications, GameSeriesOccurrenceReminderNotificationGraphQLDto::getSeriesId);
+            List<GameSeriesOccurrenceReminderNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return series(notifications, GameSeriesOccurrenceReminderNotificationGraphQLDto::getSeriesId, principal);
+    }
+
+    @BatchMapping(typeName = "GameSeriesOccurrenceReminderNotification", field = "game")
+    public Map<GameSeriesOccurrenceReminderNotificationGraphQLDto, GameGraphQLDto> occurrenceReminderGame(
+            List<GameSeriesOccurrenceReminderNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(
+                notifications,
+                GameSeriesOccurrenceReminderNotificationGraphQLDto::getGameId,
+                principal,
+                blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameSeriesOccurrenceReminderNotification", field = "occurrence")
@@ -334,8 +358,9 @@ public class LeagueNotificationController {
 
     @BatchMapping(typeName = "RsvpWaitlistPromotedNotification", field = "series")
     public Map<RsvpWaitlistPromotedNotificationGraphQLDto, GameSeriesGraphQLDto> waitlistPromotedSeries(
-            List<RsvpWaitlistPromotedNotificationGraphQLDto> notifications) {
-        return series(notifications, RsvpWaitlistPromotedNotificationGraphQLDto::getSeriesId);
+            List<RsvpWaitlistPromotedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return series(notifications, RsvpWaitlistPromotedNotificationGraphQLDto::getSeriesId, principal);
     }
 
     @BatchMapping(typeName = "RsvpWaitlistPromotedNotification", field = "game")
@@ -427,18 +452,22 @@ public class LeagueNotificationController {
         return aggregates(notifications, groupId, groupService::findAllByIds, Group::getId, GroupGraphQLDto.class);
     }
 
-    private <T> Map<T, GameSeriesGraphQLDto> series(List<T> notifications, Function<T, Long> seriesId) {
+    /** Member-only: series the viewer cannot read map to null (see the class comment). */
+    private <T> Map<T, GameSeriesGraphQLDto> series(
+            List<T> notifications, Function<T, Long> seriesId, PlaygroundPrincipal principal) {
         return aggregates(
                 notifications,
                 seriesId,
-                gameSeriesRepository::findAllById,
+                ids -> gameSeriesService
+                        .findReadableByIds(ids, effective(principal))
+                        .values(),
                 GameSeries::getId,
                 GameSeriesGraphQLDto.class);
     }
 
     /**
-     * Member-only, unlike the other league aggregates: the occurrence exposes every member's RSVP, so
-     * it resolves only while the viewer may read the series ({@code GameSeriesService.findOccurrences}).
+     * Member-only, like {@code series}: the occurrence exposes every member's RSVP, so it resolves
+     * only while the viewer may read the series ({@code GameSeriesService.findOccurrences}).
      * The materialized game is built the way {@code GameSeries.upcomingOccurrences} builds it.
      */
     private <T> Map<T, GameSeriesOccurrenceGraphQLDto> occurrences(
@@ -451,10 +480,7 @@ public class LeagueNotificationController {
             keys.add(new SeriesDate(seriesId.apply(notification), occurrenceDate.apply(notification)));
         }
         keys.removeIf(key -> key.seriesId() == null || key.date() == null);
-        Map<SeriesDate, GameSeriesOccurrence> found = keys.isEmpty()
-                ? Map.of()
-                : gameSeriesService.findOccurrences(
-                        keys, principal != null ? principal : SecurityUtil.getAnonymousUser());
+        Map<SeriesDate, GameSeriesOccurrence> found = gameSeriesService.findOccurrences(keys, effective(principal));
         Map<Long, GameGraphQLDto> gamesById = gameGraphQLDtoFactory.createMap(found.values().stream()
                 .map(GameSeriesOccurrence::materializedGame)
                 .filter(Objects::nonNull)
@@ -488,7 +514,7 @@ public class LeagueNotificationController {
                 InvitationGraphQLDto.class);
     }
 
-    /** Unfiltered batch read of a league aggregate; ids with no row (deleted) map to null. */
+    /** Batch read of a league aggregate through {@code loader}; ids it doesn't return map to null. */
     private <T, E, D> Map<T, D> aggregates(
             List<T> notifications,
             Function<T, Long> sourceId,
@@ -503,6 +529,10 @@ public class LeagueNotificationController {
             }
         }
         return bySource(notifications, sourceId, byId);
+    }
+
+    private static PlaygroundPrincipal effective(PlaygroundPrincipal principal) {
+        return principal != null ? principal : SecurityUtil.getAnonymousUser();
     }
 
     private static <T> Set<Long> collectIds(List<T> notifications, Function<T, Long> id) {

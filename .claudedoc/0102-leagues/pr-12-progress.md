@@ -223,13 +223,14 @@ objects): group templates `seriesId`, `occurrenceDate` (`LocalDate.toString()`),
   """#12 — A game in one of your group's series starts within a day."""
   type GameSeriesOccurrenceUpcomingNotification implements Notification & Node {
     id: ID!  isRead: Boolean!  createdDate: DateTime!
-    series: GameSeries!
+    series: GameSeries        # member-only; null for non-members (§9.1 item 10)
     occurrenceDate: Date!
     """
     Live occurrence: current start time, skip state, materialized game, your RSVP. Null when the date is
     no longer an occurrence of the series' rule and was never materialized.
     """
     occurrence: GameSeriesOccurrence
+    game: Game                # when materialized at send time (§9.1 item 11)
   }
   """#13 (group) — An occurrence you're going to, might go to, or haven't answered starts within two hours."""
   type GameSeriesOccurrenceReminderNotification implements Notification & Node { …same fields… }
@@ -400,4 +401,32 @@ services · G `9a12837` jobs · H integration tests + requirements amendments (�
    tests red. The materialized scenario initially passed under the mutation (it only asserted Bob, who
    leaves the audience after materialization); it now also asserts Maya's single #12.
 9. **`RsvpWaitlistPromotedNotification.series`** now goes through the same `series(...)` helper as the
-   two new group types (same behaviour, one loader).
+   two new group types (one loader). See 10 for its new filtering.
+
+### 9.1 Post-implementation code review (code-reviewer + code-simplifier subagents)
+
+10. **`series` is member-only and nullable on #12, #13 and #14.** The §2.5 schema had `series:
+    GameSeries!` resolved unfiltered (the PR 11 aggregate model). But `GameSeries` is member-only: its
+    `group: Group!` assumes a member viewer and `upcomingOccurrences` throws `GameSeriesNotFoundException`
+    for non-members, which null-propagates through `series: GameSeries!` and blanks the whole
+    notifications feed. Former members keep their #12/#13/#14, and the materialized audience includes
+    non-member roster players, so this was reachable. `series` now resolves through
+    `GameSeriesService.findReadableByIds` (null for non-members), and the controller no longer depends on
+    `GameSeriesRepository`.
+11. **#12 / #13 gain `game: Game`** (Cerbos-filtered, from the existing `gameId` token — present when the
+    occurrence was materialized at send time). A non-member roster player has `series` and `occurrence`
+    null, so this is their only way to the game. Members also reach it via `occurrence.materializedGame`.
+12. **Send re-check locks the series row** (`findByIdForUpdate` in `resolve(Unmaterialized)`). Skip, end
+    and materialize lock the series first; without the lock a skip committing between the re-check and
+    the RSVP read tombstones every RSVP, and #13 would go to every member (NO included) for a skipped
+    date. The materialized path's analogous race (a concurrent game cancel) is left: it at worst sends a
+    reminder alongside the cancellation, and locking `game` would add a core-module lock finder.
+13. **Simplifications:** the pre-materialization audience is one rule, "members minus {NO} (#12) or
+    {NO, WAITLIST} (#13)" — equivalent to the old YES ∪ MAYBE ∪ unanswered form because RSVP is one row
+    per (series, date, user) and there are exactly four statuses; redundant empty-input guards around
+    `findOccurrences` removed; test helpers tidied (`sendAllUpcoming` / `sendAllReminders`,
+    `insertSeriesGame` / `insertLeagueGame`, `statusOf`).
+14. **Considered and not taken:** a shared job loop helper and a shared #12/#13 publish helper (two call
+    sites each, different packages — a new abstraction for little gain); extracting the duplicated
+    games-by-date map in `GameSeriesServiceImpl` (would touch pre-existing code); making the standing
+    sweep's log conditional (behaviour change for consistency only).

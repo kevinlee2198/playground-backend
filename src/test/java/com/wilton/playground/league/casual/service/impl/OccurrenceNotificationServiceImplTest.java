@@ -108,7 +108,7 @@ class OccurrenceNotificationServiceImplTest {
         group.setTimezone("America/New_York");
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
         when(gameSeriesRepository.findByStatus(GameSeriesStatus.ACTIVE)).thenReturn(List.of(series));
-        when(gameSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.of(series));
+        when(gameSeriesRepository.findByIdForUpdate(SERIES_ID)).thenReturn(Optional.of(series));
         when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.of(GROUP_ID));
         when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(any(), any()))
                 .thenReturn(List.of());
@@ -196,6 +196,8 @@ class OccurrenceNotificationServiceImplTest {
             assertThat(service.sendReminder(new Unmaterialized(SERIES_ID, DATE), REMINDER_NOW))
                     .isTrue();
 
+            // The re-check takes the series row lock, serializing with a concurrent skip / end.
+            verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
             verify(sentRepository).claim(SERIES_ID, DATE, "GAME_SERIES_OCCURRENCE_REMINDER");
             Map<String, Object> tokens = Map.of("seriesId", SERIES_ID, "occurrenceDate", "2026-05-05");
             assertPublished(

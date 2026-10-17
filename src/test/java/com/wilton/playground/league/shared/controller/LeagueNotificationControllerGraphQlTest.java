@@ -18,7 +18,6 @@ import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
@@ -121,9 +120,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
     private SeasonRepository seasonRepository;
 
     @MockitoBean
-    private GameSeriesRepository gameSeriesRepository;
-
-    @MockitoBean
     private GameSeriesService gameSeriesService;
 
     @MockitoBean
@@ -135,6 +131,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
     /** Ids each fake store "contains"; anything else resolves to null (deleted / filtered). */
     private final Set<Long> visibleGameIds = new HashSet<>(Set.of(200L));
 
+    private final Set<Long> readableSeriesIds = new HashSet<>(Set.of(8L));
     private final Set<Long> existingSeasonIds = new HashSet<>(Set.of(3L));
     private final Set<Long> existingInvitationIds = new HashSet<>(Set.of(5L));
 
@@ -237,12 +234,14 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                     return dto;
                 });
 
-        when(gameSeriesRepository.findAllById(anyIterable())).thenAnswer(a -> {
-            List<GameSeries> out = new ArrayList<>();
-            for (Long id : (Iterable<Long>) a.getArgument(0)) {
-                GameSeries s = new GameSeries();
-                s.setId(id);
-                out.add(s);
+        when(gameSeriesService.findReadableByIds(anyCollection(), any())).thenAnswer(a -> {
+            Map<Long, GameSeries> out = new HashMap<>();
+            for (Long id : (Collection<Long>) a.getArgument(0)) {
+                if (readableSeriesIds.contains(id)) {
+                    GameSeries s = new GameSeries();
+                    s.setId(id);
+                    out.put(id, s);
+                }
             }
             return out;
         });
@@ -586,6 +585,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         var upcoming = new GameSeriesOccurrenceUpcomingNotificationGraphQLDto();
         upcoming.setSeriesId(8L);
         upcoming.setOccurrenceDate(LocalDate.of(2026, 6, 2));
+        upcoming.setGameId(200L);
         add(upcoming);
 
         var skipped = new GameSeriesOccurrenceUpcomingNotificationGraphQLDto();
@@ -610,11 +610,11 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                             edges { node {
                               __typename
                               ... on GameSeriesOccurrenceUpcomingNotification {
-                                series { id } occurrenceDate
+                                series { id } occurrenceDate game { id }
                                 occurrence { localOccurrenceDate startInstant isSkipped materializedGame { id } }
                               }
                               ... on GameSeriesOccurrenceReminderNotification {
-                                series { id } occurrenceDate occurrence { startInstant }
+                                series { id } occurrenceDate occurrence { startInstant } game { id }
                               }
                               ... on GameReminderNotification { game { id } }
                             } }
@@ -627,6 +627,9 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[0].node.series.id")
                 .entity(String.class)
                 .isEqualTo("8")
+                .path("notifications.edges[0].node.game.id")
+                .entity(String.class)
+                .isEqualTo("200")
                 .path("notifications.edges[0].node.occurrenceDate")
                 .entity(String.class)
                 .isEqualTo("2026-06-02")
@@ -652,12 +655,55 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("8")
                 .path("notifications.edges[2].node.occurrence")
                 .valueIsNull()
+                .path("notifications.edges[2].node.game")
+                .valueIsNull()
                 .path("notifications.edges[3].node.__typename")
                 .entity(String.class)
                 .isEqualTo("GameReminderNotification")
                 .path("notifications.edges[3].node.game.id")
                 .entity(String.class)
                 .isEqualTo("200");
+    }
+
+    @Test
+    void notifications_seriesOfAGroupYouAreNotIn_isNull_gameStillResolves() {
+        // A non-member on the game's roster (or a former member): series 9 is not readable.
+        var reminder = new GameSeriesOccurrenceReminderNotificationGraphQLDto();
+        reminder.setSeriesId(9L);
+        reminder.setOccurrenceDate(LocalDate.of(2026, 6, 2));
+        reminder.setGameId(200L);
+        add(reminder);
+
+        var promoted = new RsvpWaitlistPromotedNotificationGraphQLDto();
+        promoted.setSeriesId(9L);
+        promoted.setOccurrenceDate(LocalDate.of(2026, 6, 2));
+        add(promoted);
+
+        graphQlTester
+                .document("""
+                        query {
+                          notifications(first: 50) {
+                            edges { node {
+                              ... on GameSeriesOccurrenceReminderNotification {
+                                series { id } occurrence { startInstant } game { id }
+                              }
+                              ... on RsvpWaitlistPromotedNotification { series { id } }
+                            } }
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("notifications.edges[0].node.series")
+                .valueIsNull()
+                .path("notifications.edges[0].node.occurrence")
+                .valueIsNull()
+                .path("notifications.edges[0].node.game.id")
+                .entity(String.class)
+                .isEqualTo("200")
+                .path("notifications.edges[1].node.series")
+                .valueIsNull();
     }
 
     /** Appends a notification to the page; the converter stub hands back the given DTO. */
