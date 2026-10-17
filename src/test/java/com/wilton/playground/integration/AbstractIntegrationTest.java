@@ -78,6 +78,9 @@ public abstract class AbstractIntegrationTest {
     @DynamicPropertySource
     static void cerbosProperties(DynamicPropertyRegistry registry) {
         registry.add("playground.cerbos.server.url", cerbos::getTarget);
+        // Jobs and triggers still register (so an invalid cron fails startup), but nothing fires
+        // mid-test. Tests drive the job services directly with a chosen "now".
+        registry.add("spring.quartz.auto-startup", () -> "false");
     }
 
     @MockitoBean

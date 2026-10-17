@@ -1,4 +1,4 @@
-package com.wilton.playground.league.listener;
+package com.wilton.playground.league.shared.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -126,6 +126,14 @@ class NotificationRecipientsTest {
                     .thenReturn(List.of(leagueMembership(1L)));
 
             assertThat(recipients.leagueAdmins(LEAGUE_ID)).containsExactly(1L);
+        }
+
+        @Test
+        void groupMembers() {
+            when(groupMembershipRepository.findByGroupIdAndDepartedAtIsNull(GROUP_ID))
+                    .thenReturn(List.of(groupMembership(3L), groupMembership(4L)));
+
+            assertThat(recipients.groupMembers(GROUP_ID)).containsExactlyInAnyOrder(3L, 4L);
         }
 
         @Test
