@@ -159,14 +159,10 @@ public abstract class AbstractIntegrationTest {
                                 + " user_preferred_sport, volleyball_game_metadata,"
                                 + " volleyball_set_score, volleyball_stats, volleyball_team_metadata"
                                 + " CASCADE");
-                String resetSeqs = "SELECT 'ALTER SEQUENCE ' || sequence_name || ' RESTART WITH 1'"
-                        + " FROM information_schema.sequences"
-                        + " WHERE sequence_schema = 'public'";
-                try (var rs = conn.createStatement().executeQuery(resetSeqs)) {
-                    while (rs.next()) {
-                        conn.createStatement().execute(rs.getString(1));
-                    }
-                }
+                // Sequences are deliberately NOT restarted. Hibernate's pooled optimizer keeps its
+                // in-memory block across tests, so a restarted sequence makes it hand out ids <= 0 —
+                // colliding with SecurityConstants.ANONYMOUS_USER_ID (-1) / SYSTEM_USER_ID (-2) for
+                // whichever user happens to land there. Ids are opaque; tests must not rely on them.
             });
         }
     }

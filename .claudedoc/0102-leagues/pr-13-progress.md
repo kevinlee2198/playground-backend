@@ -385,5 +385,12 @@ change — never commit it.
   top-level `season` query). Requirements §4.17 / §1 / §3 / §9 / §10 / §11 / §12 / §14 and design §1 /
   §2.17 / §2.20 / §11.3 / §12 / §17 amended. PR description: `pr-13-pr-description.md`. Reviewer: four doc
   inaccuracies fixed; simplifier: token fetched once, `gameUid` helper, unused `source` field dropped.
-- Full suite: one failure in `OccurrenceRsvpIntegrationTest` (singles waitlist, untouched since PR 10) on
-  the first full run; passed 2/2 in isolation — see the final full run below.
+- Full suite: `OccurrenceRsvpIntegrationTest` (singles waitlist) failed 3/3 full runs on this branch, 0/1
+  on `main`, passed in isolation. Root cause (diagnostic run): Dave's user id was **-1** =
+  `ANONYMOUS_USER_ID`. `AbstractIntegrationTest` restarted every sequence `WITH 1` after each test, but
+  Hibernate's pooled optimizer (allocationSize 50) keeps its in-memory block, so a restarted sequence
+  yields ids in `(1 − 50, 1]` — whichever user lands on -1 / -2 is treated as anonymous / system. PR 13's
+  new tests shifted the id count so Dave landed on -1. Fix: stop restarting sequences (ids are opaque).
+  Likely also the cause of the known `GameSeriesIntegrationTest` group-admin FORBIDDEN flake. Final full
+  run: 2270 tests, 0 failures. (One run also hit a `GameIntegrationTest` end-before-start rejection from a
+  backwards WSL wall-clock step between two `Instant.now()` calls — environmental, passed on rerun.)

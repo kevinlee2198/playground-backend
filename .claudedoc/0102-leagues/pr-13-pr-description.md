@@ -49,6 +49,11 @@ GET /ical/group/{groupSlug}.ics?token=
 - `GameSeriesService.expandAllSeriesInWindow` (principal-free) — PR 9's deferred expansion.
 - `playground.web-base-url` per profile (local / test `http://localhost:3000`, dev / prod real hosts).
 - `AbstractIntegrationTest.http(method, path)` — plain HTTP to the running server, never throws on status.
+- **Test-infra fix:** `AbstractIntegrationTest` no longer restarts sequences after each test. Hibernate's
+  pooled optimizer keeps its in-memory block, so a sequence restarted at 1 handed out ids ≤ 0; a user
+  landing on -1 / -2 was treated as anonymous / system. This PR's extra tests shifted the ids so
+  `OccurrenceRsvpIntegrationTest` failed in every full run; it is also the likely cause of the
+  intermittent `GameSeriesIntegrationTest` FORBIDDEN flake.
 
 ## Breaking changes (nothing consumes the API yet)
 - V1: `playground_user.ical_token` + its index dropped; `user_ical_token` added; `game_group_idx` replaced.
