@@ -1,0 +1,51 @@
+package com.wilton.playground.league.job;
+
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.league.competition.service.SeasonService;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.quartz.JobExecutionContext;
+
+class SeasonAutoTransitionJobTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-01T08:05:00Z");
+
+    @Mock
+    private SeasonService seasonService;
+
+    @Mock
+    private JobExecutionContext jobExecutionContext;
+
+    private SeasonAutoTransitionJob job;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        job = new SeasonAutoTransitionJob(seasonService, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Nested
+    class Execute {
+
+        @Test
+        void completesEveryDueSeason_continuingPastAFailure() {
+            when(seasonService.findSeasonIdsDueForCompletion(NOW)).thenReturn(List.of(1L, 2L, 3L));
+            when(seasonService.autoCompleteSeason(2L, NOW)).thenThrow(new IllegalStateException("stale"));
+
+            job.execute(jobExecutionContext);
+
+            verify(seasonService).autoCompleteSeason(1L, NOW);
+            verify(seasonService).autoCompleteSeason(2L, NOW);
+            verify(seasonService).autoCompleteSeason(3L, NOW);
+        }
+    }
+}
