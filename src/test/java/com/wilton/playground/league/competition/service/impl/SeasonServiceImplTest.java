@@ -18,10 +18,18 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.competition.domain.Season;
+import com.wilton.playground.league.competition.domain.SeasonStatus;
+import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.SeasonEndDatePassedException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -30,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -61,13 +70,195 @@ class SeasonServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    /** 07:30 UTC on Dec 1 — still Nov 30 in Los Angeles (UTC-8), already Dec 1 in Kiritimati (UTC+14). */
+    private static final Instant NOW = Instant.parse("2026-12-01T07:30:00Z");
+
+    private static final LocalDate NOV_29 = LocalDate.of(2026, 11, 29);
+    private static final LocalDate NOV_30 = LocalDate.of(2026, 11, 30);
+
     private SeasonServiceImpl service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new SeasonServiceImpl(
-                seasonRepository, leagueRepository, gameRepository, permissionContext, eventPublisher);
+                seasonRepository,
+                leagueRepository,
+                gameRepository,
+                permissionContext,
+                eventPublisher,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        when(seasonRepository.save(any(Season.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    @Nested
+    class SetSeasonStatus {
+
+        @Test
+        void reopenAfterEndDatePassedInLeagueTimezone_throwsWithoutSaving() {
+            stubLeague(LEAGUE_ID, "America/Los_Angeles");
+            stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.COMPLETED, NOV_29));
+
+            assertThatThrownBy(() -> service.setSeasonStatus(SEASON_ID, SeasonStatus.ACTIVE, principal()))
+                    .isInstanceOfSatisfying(SeasonEndDatePassedException.class, e -> {
+                        assertThat(e.getSeasonId()).isEqualTo(SEASON_ID);
+                        assertThat(e.getEndDate()).isEqualTo(NOV_29);
+                    });
+            verify(seasonRepository, never()).save(any());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void reopenOnTheEndDateItself_isAllowed() {
+            // Nov 30 is still "today" in Los Angeles, so the season has not ended yet.
+            stubLeague(LEAGUE_ID, "America/Los_Angeles");
+            stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.COMPLETED, NOV_30));
+
+            Season result = service.setSeasonStatus(SEASON_ID, SeasonStatus.ACTIVE, principal());
+
+            assertThat(result.getStatus()).isEqualTo(SeasonStatus.ACTIVE);
+        }
+
+        @Test
+        void reopenWithoutEndDate_isAllowed() {
+            stubLeague(LEAGUE_ID, "UTC");
+            stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.COMPLETED, null));
+
+            assertThat(service.setSeasonStatus(SEASON_ID, SeasonStatus.ACTIVE, principal())
+                            .getStatus())
+                    .isEqualTo(SeasonStatus.ACTIVE);
+        }
+
+        @Test
+        void completingAPastSeason_isAllowedAndRecordsTheActor() {
+            stubLeague(LEAGUE_ID, "UTC");
+            stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_29));
+
+            service.setSeasonStatus(SEASON_ID, SeasonStatus.COMPLETED, principal());
+
+            verify(eventPublisher)
+                    .publishEvent(new SeasonStatusChangedEvent(
+                            SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, SeasonStatus.COMPLETED, USER_ID));
+        }
+
+        @Test
+        void sameStatus_isANoOpEvenPastEndDate() {
+            stubLeague(LEAGUE_ID, "UTC");
+            Season active = season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_29);
+            stubSeason(active);
+
+            assertThat(service.setSeasonStatus(SEASON_ID, SeasonStatus.ACTIVE, principal()))
+                    .isSameAs(active);
+            verify(seasonRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    class FindSeasonIdsDueForCompletion {
+
+        @Test
+        void comparesEndDateWithEachLeaguesLocalDate() {
+            stubLeagues(league(100L, "America/Los_Angeles"), league(101L, "Pacific/Kiritimati"));
+            when(seasonRepository.findByStatusAndEndDateBefore(SeasonStatus.ACTIVE, LocalDate.of(2026, 12, 2)))
+                    .thenReturn(List.of(
+                            season(1L, 100L, SeasonStatus.ACTIVE, NOV_30),
+                            season(2L, 101L, SeasonStatus.ACTIVE, NOV_30),
+                            season(3L, 100L, SeasonStatus.ACTIVE, NOV_29)));
+
+            assertThat(service.findSeasonIdsDueForCompletion(NOW)).containsExactlyInAnyOrder(2L, 3L);
+        }
+
+        @Test
+        void leagueWithInvalidTimezone_isSkippedWithoutBlockingOthers() {
+            stubLeagues(league(100L, "Not/A_Zone"), league(101L, "UTC"));
+            when(seasonRepository.findByStatusAndEndDateBefore(any(), any()))
+                    .thenReturn(List.of(
+                            season(1L, 100L, SeasonStatus.ACTIVE, NOV_29),
+                            season(2L, 101L, SeasonStatus.ACTIVE, NOV_29)));
+
+            assertThat(service.findSeasonIdsDueForCompletion(NOW)).containsExactly(2L);
+        }
+
+        @Test
+        void noCandidates_skipsTheLeagueLookup() {
+            when(seasonRepository.findByStatusAndEndDateBefore(any(), any())).thenReturn(List.of());
+
+            assertThat(service.findSeasonIdsDueForCompletion(NOW)).isEmpty();
+            verifyNoInteractions(leagueRepository);
+        }
+    }
+
+    @Nested
+    class AutoCompleteSeason {
+
+        @Test
+        void dueActiveSeason_completesAndPublishesWithoutActor() {
+            stubLeague(LEAGUE_ID, "UTC");
+            stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30));
+
+            assertThat(service.autoCompleteSeason(SEASON_ID, NOW)).isTrue();
+
+            ArgumentCaptor<Season> saved = ArgumentCaptor.forClass(Season.class);
+            verify(seasonRepository).save(saved.capture());
+            assertThat(saved.getValue().getStatus()).isEqualTo(SeasonStatus.COMPLETED);
+            verify(eventPublisher)
+                    .publishEvent(new SeasonStatusChangedEvent(
+                            SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, SeasonStatus.COMPLETED, null));
+        }
+
+        @Test
+        void endDateExtendedSinceTheCandidateScan_isANoOp() {
+            stubLeague(LEAGUE_ID, "America/Los_Angeles");
+            stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30));
+
+            assertThat(service.autoCompleteSeason(SEASON_ID, NOW)).isFalse();
+            verify(seasonRepository, never()).save(any());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void alreadyCompleted_isANoOp() {
+            stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.COMPLETED, NOV_29));
+
+            assertThat(service.autoCompleteSeason(SEASON_ID, NOW)).isFalse();
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void deletedSeason_isANoOp() {
+            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.empty());
+
+            assertThat(service.autoCompleteSeason(SEASON_ID, NOW)).isFalse();
+        }
+    }
+
+    private void stubSeason(Season season) {
+        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+    }
+
+    private void stubLeague(Long leagueId, String timezone) {
+        when(leagueRepository.findById(leagueId)).thenReturn(Optional.of(league(leagueId, timezone)));
+    }
+
+    private void stubLeagues(League... leagues) {
+        when(leagueRepository.findAllById(any())).thenReturn(List.of(leagues));
+    }
+
+    private League league(Long id, String timezone) {
+        League l = league(LeagueVisibility.PUBLIC);
+        l.setId(id);
+        l.setTimezone(timezone);
+        return l;
+    }
+
+    private static Season season(Long id, Long leagueId, SeasonStatus status, LocalDate endDate) {
+        Season s = new Season();
+        s.setId(id);
+        s.setLeagueId(leagueId);
+        s.setName("Season " + id);
+        s.setStatus(status);
+        s.setEndDate(endDate);
+        return s;
     }
 
     @Nested
