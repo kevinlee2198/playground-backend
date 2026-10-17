@@ -51,6 +51,8 @@ logging:
     console: "%d{ISO8601} [%thread] %-5level [rid:%X{requestId}] [uid:%X{userId}] %logger{36} - %msg%n"
 
 playground:
+  # Frontend origin for links the backend emits (calendar feed event URLs).
+  web-base-url: 'http://localhost:3000'
   cerbos:
     server:
       url: 'localhost:3593'

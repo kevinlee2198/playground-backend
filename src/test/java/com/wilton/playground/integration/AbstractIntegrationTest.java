@@ -4,7 +4,12 @@ import static org.mockito.Mockito.when;
 
 import dev.cerbos.sdk.CerbosContainer;
 import jakarta.persistence.EntityManagerFactory;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
@@ -382,6 +387,24 @@ public abstract class AbstractIntegrationTest {
         tester.start().block(Duration.ofSeconds(10));
         activeWsTesters.add(tester);
         return tester;
+    }
+
+    /**
+     * Sends an unauthenticated plain-HTTP request to the running server, for non-GraphQL endpoints
+     * such as {@code /ical}. Returns any status without throwing.
+     */
+    protected HttpResponse<String> http(String method, String pathAndQuery) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + pathAndQuery))
+                .method(method, HttpRequest.BodyPublishers.noBody())
+                .build();
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Jwt buildTestJwt(String userId, String username) {

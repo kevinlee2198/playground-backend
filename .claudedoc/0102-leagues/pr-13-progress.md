@@ -338,7 +338,9 @@ change — never commit it.
 
 ### 7.2 PR description notes (ops / frontend)
 
-- Redact the `token` query param in ingress logs (LB / nginx / CDN log query strings by default).
+- Redact the `token` query param in ingress logs (LB / nginx / CDN log query strings by default). The app
+  never logs it, but DEBUG on `org.springframework.web` / `org.springframework.security` would log the
+  full request URI — keep those at INFO in prod.
 - Frontend: PUBLIC league "Subscribe" always token-less; league button labelled "Subscribe to all league
   games"; copy "shows ±3 months" and refresh lag (Google up to ~24h); rotate confirmation: "Your existing
   calendar subscriptions will go blank on their next refresh (Google: up to 24h). Remove them from your
@@ -370,3 +372,10 @@ change — never commit it.
   exercise the `from − duration` padding or the `start ≤ to` filter → two cases added; catch narrowed to
   `RRuleInvalidException` (a DB error inside the shared read-only tx must propagate, not log N misleading
   warnings), `ZoneId` parsed once outside the loop. Simplifier cleanups applied.
+- D — feed: `league.ical` (`IcalFeedController`, `IcalSerializer`, `IcalFeedService(Impl)`,
+  `IcalCalendar` / `IcalEvent`), `/ical/**` permitAll, `playground.web-base-url` per profile,
+  `AbstractIntegrationTest.http(method, path)` (JDK `HttpClient`, never throws on status). Reviewer: no
+  findings ≥ 80; took its sub-threshold notes — PUBLIC-league rotated-token check, DTEND equal case, null
+  team name → league-name title, blank series location omitted; added the DEBUG-logging caveat to §7.2.
+  Simplifier: access check folded into the `Optional`, stream-based `joinNonBlank`, home-first comment,
+  two redundant tests dropped.
