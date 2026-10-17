@@ -10,7 +10,7 @@
 - **GameResult scoped to League games only** — `reportGameResult` / `confirmGameResult` / `disputeGameResult` apply to games with `Game.leagueId IS NOT NULL`. Group games don't need the confirmation overlay; Maya's score goes in via `updateTeamMetadata` and the game transitions to `FINALIZED` via existing core lifecycle. One less cross-aggregate concept.
 - **New Cerbos kind `game_result`** (league-owned, 16 total) — cleaner boundary than contributing `report/confirm/dispute` actions to core's `game` kind.
 - **Chat role mapping explicit (§3.3, §3.9, §11, Q11 resolved)** — League/Group ADMIN → `ChatRoomRole.ADMIN`; MEMBER → `ChatRoomRole.MEMBER`. **No `OWNER`** for League/Group-owned chats (avoids the "creator left aggregate, chat has stuck OWNER" edge case). Moderation (delete message, remove member, promote/demote) inherited from existing notification-module mutations. No mute concept — remove-and-re-add.
-- **iCal calendar sync promoted to v1 (§4.17, §11, §14)** — REST endpoints `GET /ical/league/{slug}.ics?token=...` and `/ical/group/{slug}.ics?token=...`. `User.icalToken` rotatable column (Phase-0 add or inline). ~2 endpoints, no GraphQL surface.
+- **iCal calendar sync promoted to v1 (§4.17, §11, §14)** — REST endpoints `GET /ical/league/{orgSlug}/{leagueSlug}.ics[?token=...]` and `/ical/group/{slug}.ics?token=...`. GraphQL surface: self-only `CurrentUser.icalToken` + `rotateIcalToken` mutation; token stored in `user_ical_token` (amended in PR 13). ~2 REST endpoints.
 - **Q9 / Q11 resolved** inline. Q9 ChatRoom naming: `LeagueChatRoom` + `CasualGroupChatRoom` (avoids collision with existing generic `GroupChatRoom`). Q11 chat moderation: inherited from existing notification mutations.
 
 ---
@@ -57,7 +57,7 @@ com.wilton.playground.league
 - `core` continues to own `Game`, `TeamInstance`, and all sport-specific `*GameMetadata` / `*TeamMetadata` / `*IndividualMetadata`. `league` materializes Games via `core`'s service, passing `leagueId`, `seasonId?`, `groupId?`, `sourceSeriesId?`, `sourceTeamId?`.
 - `core` gains **`GameOutcomeService.getGameWinner(gameId): Optional<Long>`** (new, small) — sport-polymorphic resolver reading from `*TeamMetadata`. Returns the winning `TeamInstance.id`, or empty for draws, or empty when score not yet entered. League's standings query depends on this.
 - `core` owns `GuestParticipant` (§11). Materialization auto-creates `GuestParticipant` rows from `OccurrenceRsvp.guestName` free-text.
-- `user` owns `PlaygroundUser` (post-Phase-0 — `core.Player` is gone). `User.icalToken: String?` added for calendar sync (§4.17). `league` holds `userId` references only.
+- `user` owns `PlaygroundUser` (post-Phase-0 — `core.Player` is gone). Calendar-sync token in its own `user_ical_token` table, exposed as `CurrentUser.icalToken` (§4.17). `league` holds `userId` references only.
 - `statistic` unchanged. Per-player stats are **not** used for winner derivation (deprecated `BasketballGameListener` pattern is being removed). Stats remain an opt-in sophistication layer, not a core-loop dependency.
 - `notification` owns chat (`ChatRoom` + `ChatMessage` + `ChatRoomMember` + existing SINGLE_TABLE polymorphism with `OWNER | ADMIN | MEMBER` roles). `league` creates a dedicated `ChatRoom` subclass instance per League and per Group at aggregate-create time and syncs membership via events. `league` does NOT implement messaging primitives — it wires into the existing module.
 - `notification` gains 17 league-scoped notification types (§8).
@@ -406,7 +406,7 @@ No `BOUNCED` status in v1.
 - `timezone: String?` — IANA zone id, validated against `ZoneId.getAvailableZoneIds()`. Kept for future `GameSeries.locationId` promotion (§12).
 
 `User` gains:
-- `icalToken: String?` — opaque 256-bit, rotatable. Used by iCal feed endpoints (§4.17). Added to Phase-0 or inline.
+- iCal token — opaque 256-bit, rotatable, stored in `user_ical_token` (not a `playground_user` column, so saving the user row can't resurrect a rotated-away token). Exposed only as `CurrentUser.icalToken`. Used by iCal feed endpoints (§4.17).
 
 `GuestParticipant` (owned by `core`):
 - `displayName: String` — populated by `addGuestToGame` directly OR by materialization from `OccurrenceRsvp.guestName`.
@@ -735,25 +735,31 @@ type InvitePreview {
 
 ### 4.17 iCal Calendar Sync (REST, not GraphQL)
 
-Two REST endpoints in a new `league/ical/` package:
+Two REST endpoints in a new `league/ical/` package (amended in PR 13):
 
-- `GET /ical/league/{slug}.ics?token={User.icalToken}` — emits RFC 5545 `VEVENT`s for scheduled Games in the League (rolling 90-day window, past and future).
-- `GET /ical/group/{slug}.ics?token={User.icalToken}` — emits `VEVENT`s for materialized Games + future virtual `GameSeriesOccurrence`s in a rolling 90-day window.
+- `GET /ical/league/{orgSlug}/{leagueSlug}.ics[?token=]` — RFC 5545 `VEVENT`s for every Game in the League (all seasons, all statuses) starting within ±90 days of now. League slugs are unique per org only, hence the nested path.
+- `GET /ical/group/{groupSlug}.ics?token=` — `VEVENT`s for the Group's Games starting within ±90 days, plus future (not yet ended, starting within 90 days) virtual `GameSeriesOccurrence`s of its ACTIVE series.
 
-**Auth:** token-gated. `User.icalToken` rotatable via existing user-settings mutation. Token grants read-only access to the league/group feed from any calendar client (Google Calendar, Outlook, Apple Calendar).
+**Token:** one per user, 256-bit, stored in `user_ical_token` (not on `playground_user`). Exposed only on the self-only `CurrentUser.icalToken` (created on first read); rotated by the `rotateIcalToken` mutation, which invalidates the old token on the next request. Read-only access from any calendar client (Google Calendar, Outlook, Apple Calendar).
 
-**Access control:**
-- League/Group must be visible to the token's user (League.viewerMembership != null OR PUBLIC + non-blocked).
-- Token is scoped to a single user; token-to-user resolution per request.
-- Invalid token → 401.
-- Revoked league access (user removed from League/Group) → feed returns empty `VEVENT` list for that aggregate but the HTTP call still succeeds.
+**Access control (Cerbos `read`, evaluated live per request):**
+- PUBLIC league → anyone, **no token needed**. A shared "subscribe" link must not carry the sharer's token, which unlocks every private feed they can read; the frontend always builds the token-less URL for PUBLIC leagues, even for logged-in users. No block rule.
+- UNLISTED league → active members + admins of the owning org. Group → active members.
+- A missing or unrecognised token reads as anonymous (so a rotated-away token on a PUBLIC league keeps showing public data).
+
+**Non-success responses.** An unknown organization / league / group slug, a missing, blank or unrecognised token, and a token whose user may not read the aggregate all return HTTP 200 with a valid, empty calendar named "Playground". These cases are indistinguishable — same status, headers and body. Rationale: calendar clients keep the last fetched events on any error, so a rotated-away or revoked subscription must clear itself rather than freeze stale (possibly cancelled) games, and responses must not reveal whether a private slug exists. No placeholder or informational events are emitted. A removed member's next refresh is therefore empty.
+
+**League feed scope.** The league feed contains every game in the league, identical for every reader who may read it — intended for league admins and public followers. Per-player filtering is out of scope for v1; a personal "My games" feed is the top-priority follow-up (§12).
 
 **Content:**
-- `SUMMARY`: Game title (e.g., "Red vs Blue — Basketball")
-- `DTSTART` / `DTEND`: Game start / end in UTC
-- `LOCATION`: `TeamInstance.locationName` if available, else `GameSeries.locationName`
-- `UID`: stable per-game (`game-{id}@playground`)
-- `URL`: deep link to the game in the app
+- `SUMMARY`: league game with exactly two teams → "Red vs Blue — Basketball" (home first); other league games → "{league} — {Sport}"; series occurrences (virtual or materialized) → "{series name, else group name} — {Sport}"; other group games → "{group} — {Sport}". Cancelled / forfeited games and skipped occurrences stay in the feed with `STATUS:CANCELLED` and a "Cancelled: " / "Forfeited: " prefix.
+- `DTSTART` / `DTEND`: UTC. A game with no end (league games) or an end not after its start → start + 2h.
+- `LOCATION`: the game's `Location` (name + address), else `GameSeries.locationName`, else omitted.
+- `DESCRIPTION`: league · season (or group) name, then "Open in Playground: {url}" — Google / Outlook don't show `URL`.
+- `UID`: `game-{id}@sports-playground.fyi`; series occurrences use `series-{seriesId}-{date}@sports-playground.fyi` whether virtual or materialized, so materializing updates the event in place.
+- `URL`: the game page; the group page for virtual occurrences.
+- Archived leagues / groups are still served. Ending a series (incl. via group archive) stops its virtual dates; its materialized games remain.
+- The calendar is a convenience copy: clients refresh on their own schedule (Apple / Outlook honour a 1h hint; Google every ~8–24h). Push notifications are the source of truth for last-minute changes.
 
 **v1 cuts:** no writeback (calendar client edits don't propagate). No attendee RSVP sync (calendar clients would need CalDAV). Single per-user token (no per-device).
 
@@ -790,7 +796,7 @@ Two REST endpoints in a new `league/ical/` package:
 
 Chat Cerbos policies live in `notification` module (existing).
 
-**Token-gated:** `acceptInvitation(token)`, `redeemInviteLink(token)`. iCal feed is token-gated via `User.icalToken` (not Cerbos).
+**Token-gated:** `acceptInvitation(token)`, `redeemInviteLink(token)`. iCal feed: the token identifies the user, then Cerbos `read` on the league / group decides (§4.17).
 
 ---
 
@@ -890,7 +896,7 @@ Single V1 Flyway. New tables for all entities above plus `game_result`. Column a
 
 New ChatRoom subclass discriminators (`LEAGUE`, `CASUAL_GROUP`) added to existing `chat_room` table. New columns on `chat_room` for `league_id` (nullable) and `group_id` (nullable); CHECK constraint that at most one is set (and only for the new discriminator values).
 
-New column on `user`: `ical_token: String?` (unique index).
+New table `user_ical_token(user_id PK → playground_user ON DELETE CASCADE, token UNIQUE, created_at)`.
 
 CHECK constraints:
 - `game(source_series_id, source_occurrence_date)` atomic-or-null
@@ -915,7 +921,7 @@ No data migration — pre-revenue.
 URL shapes:
 - Organized: `/org/{orgSlug}/league/{leagueSlug}`
 - Casual: `/group/{groupSlug}`
-- iCal: `/ical/league/{leagueSlug}.ics` and `/ical/group/{groupSlug}.ics` (token in query string)
+- iCal: `/ical/league/{orgSlug}/{leagueSlug}.ics` and `/ical/group/{groupSlug}.ics` (token in query string; optional for PUBLIC leagues)
 
 ---
 
@@ -932,7 +938,7 @@ URL shapes:
 
 - **`user` module:**
   - Adds `PublicUserSummary`, `myOrganizations` / `myLeagues` / `myGroups` queries.
-  - **`icalToken: String?`** column (rotatable). Added to Phase-0 or inline with leagues; user-settings mutation for rotate/regenerate.
+  - **iCal token** in `user_ical_token`; `CurrentUser.icalToken` (lazily created) + `rotateIcalToken` mutation.
 
 - **`notification` module:**
   - 17 new `NotificationType` values (§8). Per-event fan-out.
@@ -945,7 +951,7 @@ URL shapes:
 
 - **Quartz:** 5 new jobs — `SeasonAutoTransitionJob`, `InvitationExpirySweepJob`, `PreGameReminderJob`, `GameSeriesUpcomingNotificationJob`, `StandingRsvpMaterializationJob`.
 
-- **iCal feed:** new `league/ical/` package with 2 REST endpoints. Authenticates via `User.icalToken` query param. Rolling 90-day window per feed.
+- **iCal feed:** new `league/ical/` package with 2 REST endpoints. Identifies the user via the `?token=` query param (optional for PUBLIC leagues), authorizes through Cerbos. ±90-day window per feed.
 
 ---
 
@@ -994,6 +1000,7 @@ URL shapes:
 - Per-player stats surfacing in standings.
 - Score reporting for Group games (not needed; `updateTeamMetadata` suffices).
 - iCal writeback / CalDAV / per-device tokens.
+- **Personal "My games" iCal feed — top-priority follow-up.** One per-user, token-gated subscription covering league games where the user is on a participating team plus their groups' games and occurrences. Does not replace the per-aggregate feeds (admins / public followers need them). Open: include every group's occurrences, or only RSVP YES / standing RSVP? Keep games of teams the user has left?
 
 ---
 
@@ -1024,11 +1031,11 @@ URL shapes:
 - Frontend drops: Division picker, captain-as-role UI, unavailability screens, forfeit details, per-league notification prefs, per-league profile visibility, standings cut-line, correction-flag inbox, bulk-reschedule UX, tag-proposal UI, GroupTeam rostering UI, organizationsNearby discovery, batchId references.
 - Frontend keeps: standing RSVPs, pre-game reminder (adaptive copy), placeholder players + swap, email + link invites (Sent/Accepted), viewer-scoped fields, Group creation with mandatory timezone.
 - Frontend adds v3–v4: score-report flow (`reportGameResult` → `confirmGameResult` | `disputeGameResult`) — score entry uses existing `updateTeamMetadata` first, then the new workflow mutations.
-- Frontend adds v4: iCal subscribe UI — copy-link + rotate-token UX in user settings.
+- Frontend adds v4: iCal subscribe UI — copy-link + rotate-token UX in user settings. PUBLIC league "Subscribe" always builds the token-less URL; the league button reads "Subscribe to all league games"; rotate confirmation: "Your existing calendar subscriptions will go blank on their next refresh (Google: up to 24h). Remove them from your calendar app and re-add using the new links."
 - Frontend constrains GameSeries RRULE picker to WEEKLY, INTERVAL ∈ {1, 2}.
 - Backend implementer verifies SMTP before invitation ships.
 - **Backend coordinates with `core` module owner on:** `GameOutcomeService` (new, polymorphic winner resolver), completion of the `BasketballGameListener` → `*TeamMetadata` migration, `GuestParticipant`, `TeamInstance.color` / `sourceTeamId`, `Location.timezone`, Game column additions. Leagues depends on this.
 - **Backend coordinates with `notification` module owner on:** `LeagueChatRoom` and `CasualGroupChatRoom` subclass registration in the SINGLE_TABLE hierarchy, `ChatRoomSyncListener` placement (notification module or leagues?), chat-room provisioning on League/Group creation.
-- **Backend coordinates with `user` module owner on:** `User.icalToken` column + rotate mutation (could land in Phase-0).
+- **Backend coordinates with `user` module owner on:** `user_ical_token` table, `CurrentUser.icalToken` + `rotateIcalToken` (landed in PR 13).
 - Phase-0 RFC (`../0103-phase0/phase0-user-player-consolidation.md`) lands first. `LeagueProfileVisibility` reference already amended out.
 - Backend owns: schema (single V1 Flyway incl. `game_result`), Cerbos policies (16 kinds), events, notification fan-out, Season auto-transition, RRULE expansion + materialization, standings query (confirmed-result filter, `GameOutcomeService` winner derivation), Invitation lifecycle with auto-`LeaguePlayer` creation, InviteLink lifecycle, RSVP + StandingRsvp + waitlist + STANDING_DERIVED sweep, pre-game reminder job, game-issue notification, game-result two-step flow, iCal REST endpoints.

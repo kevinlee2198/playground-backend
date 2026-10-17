@@ -379,3 +379,11 @@ change — never commit it.
   team name → league-name title, blank series location omitted; added the DEBUG-logging caveat to §7.2.
   Simplifier: access check folded into the `Optional`, stream-based `joinNonBlank`, home-first comment,
   two redundant tests dropped.
+- E — `LeaguePersonaJourneyIntegrationTest` (Rick, Maya; written by a subagent, verified). Deviations:
+  Maya's friends join by invitation + accept; the series is tennis singles (team formats materialize
+  participant-less, so the guest check needs singles); standings via `league.currentSeason.standings` (no
+  top-level `season` query). Requirements §4.17 / §1 / §3 / §9 / §10 / §11 / §12 / §14 and design §1 /
+  §2.17 / §2.20 / §11.3 / §12 / §17 amended. PR description: `pr-13-pr-description.md`. Reviewer: four doc
+  inaccuracies fixed; simplifier: token fetched once, `gameUid` helper, unused `source` field dropped.
+- Full suite: one failure in `OccurrenceRsvpIntegrationTest` (singles waitlist, untouched since PR 10) on
+  the first full run; passed 2/2 in isolation — see the final full run below.

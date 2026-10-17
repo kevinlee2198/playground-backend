@@ -58,12 +58,12 @@ league/
 - `competition/` and `casual/` do not import from each other.
 - `shared/` is imported by both but does not import either.
 - `listener/` and `job/` may import from all three sub-packages (they're orchestration).
-- `ical/` imports from `competition/` and `casual/` service interfaces only, never domain.
+- `ical/` is a read-only feed: reads `competition/` and `casual/` domain + repositories, `core` repositories, and `user`'s `UserIcalTokenService`; never writes.
 - Spring Modulith enforces that `league` only exports types declared in `api/` or annotated (lean by default; expand as needed).
 
 **Dependencies on other modules:**
 - `core` — reads `Game`, `TeamInstance`, sport-specific `*TeamMetadata`; calls `ParticipantMetadataService`, `GameParticipantService`, new `GameOutcomeService`.
-- `user` — reads `PlaygroundUser`; new `User.icalToken` column added by Phase 0 or inline.
+- `user` — reads `PlaygroundUser`; `UserIcalTokenService` resolves iCal feed tokens (§11.3).
 - `notification` — reads/writes `ChatRoom`, `ChatRoomMember`; publishes `Notification` via its public API. Two new `ChatRoom` subclasses (`LeagueChatRoom`, `CasualGroupChatRoom`) live in `notification.domain`.
 - `common` — `AbstractAuditingEntity`, `SecurityUtil`, `Scrollable`, `PlaygroundPrincipal`, exceptions.
 - `statistic` — no direct dependency; winner derivation reads `core.sport.*TeamMetadata` via `GameOutcomeService`.
@@ -535,7 +535,9 @@ ALTER TABLE game ADD CONSTRAINT game_league_or_group_not_both
 -- FORFEITED added to GameStatus enum; Java enum is the source of truth (stored as VARCHAR).
 
 CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;
-CREATE INDEX game_group_idx ON game(group_id) WHERE group_id IS NOT NULL;
+-- Calendar feeds (PR 13) read one league / group by start window; the league feed spans seasons.
+CREATE INDEX game_league_start_idx ON game(league_id, start_date) WHERE league_id IS NOT NULL;
+CREATE INDEX game_group_start_idx ON game(group_id, start_date) WHERE group_id IS NOT NULL;
 CREATE UNIQUE INDEX game_series_occurrence_uidx
     ON game(source_series_id, source_occurrence_date)
     WHERE source_series_id IS NOT NULL;
@@ -556,15 +558,17 @@ Confirm schema has `timezone VARCHAR(60)` on `location` before this migration ru
 ALTER TABLE location ADD COLUMN IF NOT EXISTS timezone VARCHAR(60);
 ```
 
-### 2.20 `playground_user.ical_token`
+### 2.20 `user_ical_token` (amended in PR 13)
 
 ```sql
-ALTER TABLE playground_user ADD COLUMN ical_token VARCHAR(64);
-CREATE UNIQUE INDEX playground_user_ical_token_uidx
-    ON playground_user(ical_token) WHERE ical_token IS NOT NULL;
+CREATE TABLE user_ical_token (
+    user_id    BIGINT PRIMARY KEY REFERENCES playground_user(id) ON DELETE CASCADE,
+    token      VARCHAR(64) NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 ```
 
-Token generated lazily on first iCal-feed access or via `rotateIcalToken` mutation.
+Its own table, not a `playground_user` column (§11.3). Token created on first `me { icalToken }` read or by `rotateIcalToken`.
 
 ### 2.21 `chat_room` subclass additions
 
@@ -588,7 +592,7 @@ CREATE UNIQUE INDEX chat_room_group_uidx  ON chat_room(group_id)  WHERE group_id
 
 All leagues DDL is appended to the existing `V1__initial_schema.sql` per CLAUDE.md convention (pre-revenue app; no forward-only chain needed). Contains every DDL above in dependency order: sequences, tables, indexes, constraints, existing-table alters. No data migration.
 
-**Token column encoding:** `invitation.token`, `invite_link.token`, `playground_user.ical_token` are all `VARCHAR(64)` storing **hex-encoded 256-bit values** (64 hex chars = 32 bytes). Hex is URL-safe without percent-encoding and readable in logs/support-tool contexts. Tokens generated via `SecureRandom.nextBytes(new byte[32])` + `HexFormat.of().formatHex(bytes)`.
+**Token column encoding:** `invitation.token`, `invite_link.token`, `user_ical_token.token` are all `VARCHAR(64)` storing **hex-encoded 256-bit values** (64 hex chars = 32 bytes). Hex is URL-safe without percent-encoding and readable in logs/support-tool contexts. Tokens generated via `SecureRandom.nextBytes(new byte[32])` + `HexFormat.of().formatHex(bytes)`.
 
 ---
 
@@ -1576,17 +1580,16 @@ private LocalDate sourceOccurrenceDate;
 
 All soft Long references — no `@ManyToOne` to league-module entities.
 
-### 11.3 `user.icalToken`
+### 11.3 iCal token (as built in PR 13)
 
-```java
-// PlaygroundUser:
-@Column(name = "ical_token", unique = true)
-private String icalToken;
-```
+Own table `user_ical_token(user_id PK, token UNIQUE, created_at)` + plain `@Entity UserIcalToken` — **not** a `playground_user` column: `updateUser` / `updateAthleticProfile` save the whole user row and would resurrect a rotated-away token, and the secret stays off a widely loaded entity.
 
-**GraphQL field:** `User.icalToken: String!` — a resolver field (not stored inline in the User DTO) with lazy-create semantics. On first access, if `playground_user.ical_token` is null, the resolver generates a fresh 256-bit token, persists it, and returns it in the same request. This means the client can call `query { me { icalToken } }` as the bootstrapping step; no separate mutation is required to obtain an initial token.
+`UserIcalTokenService`:
+- `getOrCreateIcalToken` — native `INSERT … ON CONFLICT (user_id) DO NOTHING`, then a scalar `SELECT token` (bypasses the persistence context, so a concurrent first read returns the winner's token).
+- `rotateIcalToken` — native upsert `ON CONFLICT (user_id) DO UPDATE`. Lookup is by value with nothing cached, so the old token stops matching on the next request.
+- `findUserIdByIcalToken` — null / blank → empty.
 
-`rotateIcalToken: RotateIcalTokenResult!` mutation remains for explicit invalidate-and-reissue (user wants to revoke the prior token). Rotation generates a new token and overwrites the existing one atomically.
+**GraphQL:** `CurrentUser.icalToken: String!` (self-only `extend type CurrentUser`, never on `User`) — created on first read, so `me { icalToken }` is the bootstrap. `rotateIcalToken: RotateIcalTokenResult!` (single-member union).
 
 ### 11.4 `notification` module additions
 
@@ -1602,7 +1605,7 @@ private String icalToken;
 ### 12.1 Routing
 
 ```
-GET /ical/league/{orgSlug}/{leagueSlug}.ics?token={ical_token}
+GET /ical/league/{orgSlug}/{leagueSlug}.ics[?token={ical_token}]   (token optional for PUBLIC leagues)
 GET /ical/group/{groupSlug}.ics?token={ical_token}
 ```
 
@@ -1610,105 +1613,55 @@ League feeds use a nested two-level path (`{orgSlug}/{leagueSlug}`) matching the
 
 REST endpoints in `league.ical.IcalFeedController`. Not GraphQL; direct Spring MVC.
 
-### 12.2 Authentication & access control
+### 12.2 Authentication & access control (as built in PR 13)
 
-```java
-@RestController
-@RequestMapping("/ical")
-public class IcalFeedController {
-    private final PlaygroundUserRepository userRepository;
-    private final LeagueRepository leagueRepository;
-    private final GroupRepository groupRepository;
-    private final IcalSerializer icalSerializer;
-    private final ScheduleQueryService scheduleQueryService;
-    private final GameSeriesService gameSeriesService;
-
-    @GetMapping(value = "/league/{orgSlug}/{leagueSlug}.ics", produces = "text/calendar")
-    public ResponseEntity<String> leagueFeed(@PathVariable String orgSlug,
-                                              @PathVariable String leagueSlug,
-                                              @RequestParam String token) {
-        PlaygroundUser user = userRepository.findByIcalToken(token)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-
-        League league = leagueRepository.findByOrganizationSlugAndSlug(orgSlug, leagueSlug)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-
-        if (!viewerCanRead(league, user)) {
-            return ResponseEntity.ok(icalSerializer.emptyCalendar(league.getName()));
-        }
-
-        List<Game> games = scheduleQueryService.findGamesInWindow(
-                league.getId(), null,
-                LocalDate.now().minusDays(45),
-                LocalDate.now().plusDays(45));
-
-        return ResponseEntity.ok(icalSerializer.serializeLeague(league, games));
-    }
-
-    @GetMapping(value = "/group/{slug}.ics", produces = "text/calendar")
-    public ResponseEntity<String> groupFeed(@PathVariable String slug,
-                                             @RequestParam String token) {
-        PlaygroundUser user = userRepository.findByIcalToken(token)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-
-        Group group = groupRepository.findBySlug(slug)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-
-        if (!viewerCanRead(group, user)) {
-            return ResponseEntity.ok(icalSerializer.emptyCalendar(group.getName()));
-        }
-
-        List<Game> materialized = scheduleQueryService.findGroupGames(group.getId(),
-                LocalDate.now().minusDays(45), LocalDate.now().plusDays(45));
-        List<GameSeriesOccurrence> virtual = gameSeriesService.expandAllSeriesInWindow(
-                group.getId(), LocalDate.now(), LocalDate.now().plusDays(45));
-
-        return ResponseEntity.ok(icalSerializer.serializeGroup(group, materialized, virtual));
-    }
-}
-```
+- `IcalFeedController` (`/ical/**` is `permitAll` for all methods — clients send no JWT, some probe with `HEAD`) delegates to `IcalFeedService` and `IcalSerializer`. No `produces` (an odd `Accept` must not 406); the response sets `text/calendar; charset=UTF-8`, `Content-Disposition: inline; filename="playground.ics"`, `Cache-Control: no-store, private`.
+- `IcalFeedServiceImpl` (`@Transactional(readOnly = true)`):
+  1. **Principal:** token → `UserIcalTokenService.findUserIdByIcalToken` → a `PlaygroundPrincipal` with that id; missing / unknown → `SecurityUtil.getAnonymousUser()`.
+  2. **Resolve:** `OrganizationRepository.findBySlug` → `LeagueRepository.findByOrganizationIdAndSlug`, or `GroupRepository.findBySlug`.
+  3. **Authorize:** `LeaguePermissionContext.isAllowed(principal, resource, READ)` on the `league` resource (`leagueId`, `organizationId`, `leagueVisibility`) or the `group` resource (`groupId`). `LeagueServiceImpl.isVisibleTo` (permissive) is not used.
+  4. **Load:** `GameRepository.findWithLocationBy{League,Group}IdAndStartDateBetweenOrderByStartDateAscIdAsc` (now ± 90 days; indexes `game_league_start_idx` / `game_group_start_idx`), team names / seasons / series each in one batched query, and `GameSeriesService.expandAllSeriesInWindow(groupId, tz, now, now + 90d)` for virtual occurrences (materialized dates excluded wherever the game moved).
+- Not found and denied both return `IcalCalendar.empty()` (§12.4).
 
 ### 12.3 iCalendar content
 
-Hand-rolled `VCALENDAR` / `VEVENT` writer (avoids external dependency):
+Hand-rolled writer (`IcalSerializer`, no dependency): CRLF, TEXT escaping (`\\ \; \, \n`, bare CR dropped) on `X-WR-CALNAME` / `SUMMARY` / `DESCRIPTION` / `LOCATION`, 75-octet folding that never splits a UTF-8 character, UTC date-times.
 
 ```
 BEGIN:VCALENDAR
 VERSION:2.0
-PRODID:-//Playground//Leagues v4//EN
+PRODID:-//Playground//Leagues//EN
 CALSCALE:GREGORIAN
 METHOD:PUBLISH
-X-WR-CALNAME:{league.name}
-X-WR-TIMEZONE:{league.timezone}
-
+X-WR-CALNAME:{league.name | group.name}
+X-WR-TIMEZONE:{league.timezone | group.timezone}
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+X-PUBLISHED-TTL:PT1H
 BEGIN:VEVENT
-UID:game-{id}@playground
-DTSTAMP:{nowUtc}
-DTSTART:{game.startDate in UTC}
-DTEND:{game.endDate in UTC}
-SUMMARY:{homeTeam.name} vs {awayTeam.name} — {league.sportType}
-LOCATION:{teamInstance.locationName or league.name}
-URL:https://playground.app/game/{id}
+UID:game-{id}@sports-playground.fyi          (series occurrence: series-{seriesId}-{date}@…, virtual or materialized)
+DTSTAMP:{now}
+DTSTART:{start}
+DTEND:{end, or start + 2h when missing / not after start}
+SUMMARY:[Cancelled: |Forfeited: ]{home} vs {away} — {Sport}
+DESCRIPTION:{league} · {season}\n\nOpen in Playground: {url}
+LOCATION:{game location name + address | series.locationName}   (omitted when none)
+URL:{playground.web-base-url}/game/{id}      (virtual occurrence: /group/{slug})
+STATUS:CONFIRMED | CANCELLED
 END:VEVENT
-...
 END:VCALENDAR
 ```
 
-Virtual GameSeriesOccurrences: each becomes a separate VEVENT with `UID:series-{seriesId}-{localOccurrenceDate}@playground`.
+Full rules: requirements §4.17.
 
 ### 12.4 Access control summary
 
-- Invalid token → 401.
-- Aggregate not found → 404.
-- User lost access (removed from League/Group) → 200 with empty VCALENDAR.
-- PUBLIC Leagues: any authenticated user can subscribe (non-blocked).
-- UNLISTED Leagues and all Groups: only members.
+- PUBLIC League: anyone, no token needed.
+- UNLISTED League: active members + org admins. Group: active members.
+- Unknown slug, missing / unknown token, or denied → one identical 200 empty calendar (`X-WR-CALNAME:Playground`, `X-WR-TIMEZONE:UTC`, no events). No 401 / 404: calendar clients freeze the last events on errors, and a different response would reveal which private slugs exist.
 
 ### 12.5 Token lifecycle
 
-`User.icalToken: String!` (GraphQL field, §11.3) provides lazy-create bootstrapping — querying `me { icalToken }` auto-generates a token on first access, no separate mutation needed.
-
-`rotateIcalToken: RotateIcalTokenResult!` mutation on user controller generates a fresh 256-bit token, invalidates the prior. User-initiated explicit invalidation.
+See §11.3: `me { icalToken }` creates on first read; `rotateIcalToken` replaces it and old subscriptions go empty on their next refresh.
 
 ---
 
@@ -1930,7 +1883,7 @@ High-level PR sequence (detailed breakdown belongs in `implementation-plan.md`):
 6. **Competition — LeagueTeam + LeaguePlayer + Schedule + Forfeit + GameResult + Standings**.
 7. **Casual — Group + GameSeries + Occurrence + RSVP + StandingRsvp + Materialization**.
 8. **Notification integration** — ChatRoom subclasses, `LeagueChatRoomSyncListener`, `NotificationFanoutListener`, 17 notification types.
-9. **iCal endpoints** — `User.icalToken`, rotate mutation, REST controllers, serializer.
+9. **iCal endpoints** — `user_ical_token` + `CurrentUser.icalToken`, `rotateIcalToken`, REST controllers, serializer.
 10. **Quartz jobs** — all 5 jobs + supporting tables.
 11. **Integration tests** — cross-flow end-to-end.
 
