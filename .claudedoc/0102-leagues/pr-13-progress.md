@@ -107,7 +107,7 @@ change — never commit it.
   - `int insertIfAbsent(Long userId, String token)` — native `INSERT … ON CONFLICT (user_id) DO NOTHING`.
   - `void upsert(Long userId, String token)` — native `INSERT … ON CONFLICT (user_id) DO UPDATE SET token =
     excluded.token, created_at = NOW()`.
-  - `String findTokenByUserId(Long userId)` — native scalar `SELECT token …` (bypasses the persistence
+  - `Optional<String> findTokenByUserId(Long userId)` — native scalar `SELECT token …` (bypasses the persistence
     context, so the race loser reads the winner's committed row).
 - `user/service/UserIcalTokenService` (+ `impl/UserIcalTokenServiceImpl`):
   - `String getOrCreateIcalToken(Long userId)` — `insertIfAbsent(generated)` then `findTokenByUserId`.
@@ -359,4 +359,8 @@ change — never commit it.
 
 ## 9. Progress log
 
-- A — spec: this commit.
+- A — spec: `8e2c4c5b`.
+- B — icalToken: `user_ical_token` table, `UserIcalToken*` entity / repository / service / controller,
+  `user-ical.graphqls`. Obsolete `PlaygroundUserIcalToken` block removed from
+  `GameLeagueColumnsRoundTripTest` (uniqueness now covered by `UserIcalTokenRepositoryTest`). Reviewer: no
+  findings ≥ 80; simplifier: test-only cleanups applied.

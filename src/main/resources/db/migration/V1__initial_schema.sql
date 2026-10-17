@@ -1701,9 +1701,13 @@ CREATE INDEX team_instance_source_team_idx
 
 ALTER TABLE location ADD COLUMN timezone TEXT;
 
-ALTER TABLE playground_user ADD COLUMN ical_token VARCHAR(64);
-CREATE UNIQUE INDEX playground_user_ical_token_uidx
-    ON playground_user(ical_token) WHERE ical_token IS NOT NULL;
+-- Per-user secret for calendar feed URLs (/ical/...?token=). Its own table so saving the user row
+-- can never resurrect a rotated-away token.
+CREATE TABLE user_ical_token (
+    user_id    BIGINT PRIMARY KEY REFERENCES playground_user(id) ON DELETE CASCADE,
+    token      VARCHAR(64) NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 ALTER TABLE chat_room ADD COLUMN league_id BIGINT REFERENCES league(id)       ON DELETE CASCADE;
 ALTER TABLE chat_room ADD COLUMN group_id  BIGINT REFERENCES casual_group(id) ON DELETE CASCADE;

@@ -157,34 +157,6 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
         }
     }
 
-    @Nested
-    class PlaygroundUserIcalToken {
-
-        @Test
-        void uniquePartialIndex_blocksDuplicateNonNull() {
-            PlaygroundUser alice = insertUser(70L, "ical-alice");
-            alice.setIcalToken("token-abc");
-            playgroundUserRepository.save(alice);
-            entityManager.flush();
-
-            PlaygroundUser bob = insertUser(71L, "ical-bob");
-            bob.setIcalToken("token-abc");
-            playgroundUserRepository.save(bob);
-
-            assertThatThrownBy(entityManager::flush).isInstanceOf(PersistenceException.class);
-        }
-
-        @Test
-        void nullTokensDoNotConflict() {
-            insertUser(72L, "ical-carol");
-            insertUser(73L, "ical-dave");
-            entityManager.flush();
-
-            assertThat(playgroundUserRepository.findById(72L)).isPresent();
-            assertThat(playgroundUserRepository.findById(73L)).isPresent();
-        }
-    }
-
     private Game newGame() {
         Game game = new Game();
         game.setSportType(SportType.BASKETBALL);
