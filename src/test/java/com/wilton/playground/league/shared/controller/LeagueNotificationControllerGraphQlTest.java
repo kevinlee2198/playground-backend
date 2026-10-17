@@ -19,7 +19,10 @@ import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
+import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
+import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
+import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
 import com.wilton.playground.league.competition.domain.League;
@@ -36,10 +39,13 @@ import com.wilton.playground.notification.controller.NotificationController;
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
@@ -116,6 +122,9 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameSeriesRepository gameSeriesRepository;
+
+    @MockitoBean
+    private GameSeriesService gameSeriesService;
 
     @MockitoBean
     private InvitationRepository invitationRepository;
@@ -557,6 +566,98 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("8")
                 .path("notifications.edges[3].node.game")
                 .valueIsNull();
+    }
+
+    @Test
+    void notifications_scheduledReminderTypesResolveLiveOccurrenceAndGame() {
+        GameSeries series = new GameSeries();
+        series.setId(8L);
+        Game materialized = new Game();
+        materialized.setId(200L);
+        Instant movedStart = Instant.parse("2026-06-02T20:00:00Z");
+        when(gameSeriesService.findOccurrences(anyCollection(), any()))
+                .thenReturn(Map.of(
+                        new SeriesDate(8L, LocalDate.of(2026, 6, 2)),
+                        new GameSeriesOccurrence(series, LocalDate.of(2026, 6, 2), movedStart, false, materialized),
+                        new SeriesDate(8L, LocalDate.of(2026, 6, 9)),
+                        new GameSeriesOccurrence(
+                                series, LocalDate.of(2026, 6, 9), Instant.parse("2026-06-09T18:00:00Z"), true, null)));
+
+        var upcoming = new GameSeriesOccurrenceUpcomingNotificationGraphQLDto();
+        upcoming.setSeriesId(8L);
+        upcoming.setOccurrenceDate(LocalDate.of(2026, 6, 2));
+        add(upcoming);
+
+        var skipped = new GameSeriesOccurrenceUpcomingNotificationGraphQLDto();
+        skipped.setSeriesId(8L);
+        skipped.setOccurrenceDate(LocalDate.of(2026, 6, 9));
+        add(skipped);
+
+        // Not returned by findOccurrences: unreadable, or no longer an occurrence.
+        var reminder = new GameSeriesOccurrenceReminderNotificationGraphQLDto();
+        reminder.setSeriesId(8L);
+        reminder.setOccurrenceDate(LocalDate.of(2026, 6, 16));
+        add(reminder);
+
+        var gameReminder = new GameReminderNotificationGraphQLDto();
+        gameReminder.setGameId(200L);
+        add(gameReminder);
+
+        graphQlTester
+                .document("""
+                        query {
+                          notifications(first: 50) {
+                            edges { node {
+                              __typename
+                              ... on GameSeriesOccurrenceUpcomingNotification {
+                                series { id } occurrenceDate
+                                occurrence { localOccurrenceDate startInstant isSkipped materializedGame { id } }
+                              }
+                              ... on GameSeriesOccurrenceReminderNotification {
+                                series { id } occurrenceDate occurrence { startInstant }
+                              }
+                              ... on GameReminderNotification { game { id } }
+                            } }
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("notifications.edges[0].node.series.id")
+                .entity(String.class)
+                .isEqualTo("8")
+                .path("notifications.edges[0].node.occurrenceDate")
+                .entity(String.class)
+                .isEqualTo("2026-06-02")
+                .path("notifications.edges[0].node.occurrence.startInstant")
+                .entity(String.class)
+                .isEqualTo("2026-06-02T20:00:00Z")
+                .path("notifications.edges[0].node.occurrence.isSkipped")
+                .entity(Boolean.class)
+                .isEqualTo(false)
+                .path("notifications.edges[0].node.occurrence.materializedGame.id")
+                .entity(String.class)
+                .isEqualTo("200")
+                .path("notifications.edges[1].node.occurrence.isSkipped")
+                .entity(Boolean.class)
+                .isEqualTo(true)
+                .path("notifications.edges[1].node.occurrence.materializedGame")
+                .valueIsNull()
+                .path("notifications.edges[2].node.__typename")
+                .entity(String.class)
+                .isEqualTo("GameSeriesOccurrenceReminderNotification")
+                .path("notifications.edges[2].node.series.id")
+                .entity(String.class)
+                .isEqualTo("8")
+                .path("notifications.edges[2].node.occurrence")
+                .valueIsNull()
+                .path("notifications.edges[3].node.__typename")
+                .entity(String.class)
+                .isEqualTo("GameReminderNotification")
+                .path("notifications.edges[3].node.game.id")
+                .entity(String.class)
+                .isEqualTo("200");
     }
 
     /** Appends a notification to the page; the converter stub hands back the given DTO. */

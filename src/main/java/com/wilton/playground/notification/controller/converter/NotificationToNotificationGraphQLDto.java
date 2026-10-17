@@ -6,10 +6,13 @@ import com.wilton.playground.notification.controller.dto.GameCancelledNotificati
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
@@ -160,6 +163,28 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 dto.setGameId(longOrNull(source, "gameId"));
                 yield dto;
             }
+            case GAME_SERIES_OCCURRENCE_UPCOMING -> {
+                GameSeriesOccurrenceUpcomingNotificationGraphQLDto dto =
+                        new GameSeriesOccurrenceUpcomingNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setSeriesId(longOrNull(source, "seriesId"));
+                dto.setOccurrenceDate(dateOrNull(source, "occurrenceDate"));
+                yield dto;
+            }
+            case GAME_SERIES_OCCURRENCE_REMINDER -> {
+                GameSeriesOccurrenceReminderNotificationGraphQLDto dto =
+                        new GameSeriesOccurrenceReminderNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setSeriesId(longOrNull(source, "seriesId"));
+                dto.setOccurrenceDate(dateOrNull(source, "occurrenceDate"));
+                yield dto;
+            }
+            case GAME_REMINDER -> {
+                GameReminderNotificationGraphQLDto dto = new GameReminderNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setGameId(longOrNull(source, "gameId"));
+                yield dto;
+            }
             case RSVP_WAITLIST_PROMOTED -> {
                 RsvpWaitlistPromotedNotificationGraphQLDto dto = new RsvpWaitlistPromotedNotificationGraphQLDto();
                 setCommonFields(dto, source);
@@ -204,6 +229,11 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
     private static String stringOrNull(Notification source, String key) {
         Object value = source.getTokenMap().get(key);
         return value != null ? value.toString() : null;
+    }
+
+    private static LocalDate dateOrNull(Notification source, String key) {
+        String value = stringOrNull(source, key);
+        return value != null ? LocalDate.parse(value) : null;
     }
 
     private static void setCommonFields(NotificationGraphQLDto dto, Notification source) {

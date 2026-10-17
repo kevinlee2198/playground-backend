@@ -141,6 +141,50 @@ type GameForfeitedNotification implements Notification & Node {
   game: Game
 }
 
+"""#12 — A game in one of your group's series starts within a day."""
+type GameSeriesOccurrenceUpcomingNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  series: GameSeries!
+  occurrenceDate: Date!
+  """
+  The occurrence as it is now: current start time, whether it was skipped, the
+  materialized game and your RSVP. Null when the date is no longer an occurrence
+  of the series' rule and was never materialized, or when you are no longer a
+  member of the group.
+  """
+  occurrence: GameSeriesOccurrence
+}
+
+"""
+#13 (group) — A series occurrence you said YES or MAYBE to, or haven't answered,
+starts within two hours. Once the occurrence is materialized, only attendees are
+reminded.
+"""
+type GameSeriesOccurrenceReminderNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  series: GameSeries!
+  occurrenceDate: Date!
+  """
+  The occurrence as it is now. Null when the date is no longer an occurrence of
+  the series' rule and was never materialized, or when you are no longer a
+  member of the group.
+  """
+  occurrence: GameSeriesOccurrence
+}
+
+"""#13 (league) — A league game you play in starts within two hours."""
+type GameReminderNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+}
+
 """#14 — You were promoted from the waitlist to YES for a series occurrence."""
 type RsvpWaitlistPromotedNotification implements Notification & Node {
   id: ID!
