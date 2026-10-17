@@ -125,6 +125,19 @@ class InvitationServiceImplTest {
                 new ConcurrentHashMap<>());
     }
 
+    @Nested
+    class ExpireOverdueInvitations {
+
+        @Test
+        void bulkExpiresSentRowsPastTheGivenInstant() {
+            Instant now = Instant.parse("2026-06-01T12:00:00Z");
+            when(invitationRepository.expireOverdue(InvitationStatus.SENT, InvitationStatus.EXPIRED, now))
+                    .thenReturn(3);
+
+            assertThat(service.expireOverdueInvitations(now)).isEqualTo(3);
+        }
+    }
+
     // =========================================================================
     // sendInvitations
     // =========================================================================

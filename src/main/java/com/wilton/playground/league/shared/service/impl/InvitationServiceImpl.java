@@ -280,6 +280,12 @@ public class InvitationServiceImpl implements InvitationService {
     }
 
     @Override
+    @Transactional
+    public int expireOverdueInvitations(Instant now) {
+        return invitationRepository.expireOverdue(InvitationStatus.SENT, InvitationStatus.EXPIRED, now);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<InvitePreview> resolveInvite(String token) {
         if (token == null || token.isBlank()) {
