@@ -4,7 +4,8 @@
 **Plan ref:** `.claudedoc/0102-leagues/implementation-plan.md` §PR 12
 **Requirements ref:** §3.5 (Season), §3.14–3.16 (RSVP, Invitation), §8 #12 / #13, design §10
 **Depends on:** PR 11 (merged as #145).
-**Status:** **Spec** — plan review + PM review incorporated; user decisions §8 recorded.
+**Status:** **Spec final** — plan, PM and design reviews incorporated; user decisions §8 recorded.
+Implementation steps B–H pending.
 
 > **Plan review incorporated.** Every §PR-12 claim was verified against `main`:
 > **(1)** `game_reminder_sent` / `game_series_upcoming_sent` exist in V1 with no entity, repository or
@@ -34,11 +35,29 @@
 > **live** `GameSeriesOccurrence` instead of a `startInstant` snapshot — a later time edit or skip shows
 > correctly. **(S6)** No "occurrence cancelled" notice; the live link is the v1 mitigation (user decision).
 > **(S7)** #13 extended to league games, audience = both rosters (user decision). **(S8)** `Invitation`
-> reports `EXPIRED` on read once past `expiresAt`, matching `InviteLink`; the sweep is housekeeping.
+> reports `EXPIRED` on read once past `expiresAt` (new rule — see design review S3); the sweep is
+> housekeeping.
 > **(N9)** Season docs corrected: `COMPLETED` is a label (drives `currentSeason` / filters), not a lock;
 > leftover SCHEDULED games keep working. Verified correct by the reviewer: rolling windows + catch-up,
 > atomic claim-with-outbox, #12 suppression inside 2 h, WAITLIST excluded, standing-sweep timing (rows
 > exist ≥13 days ahead, so #12 / #13 audiences see standing answers), `lastEventAt = expiresAt`, scope cuts.
+
+> **Design review incorporated** (0 blockers, 10 should-fixes, 8 nits). Material outcomes: **(S1)** no
+> `Clock` bean exists and Quartz builds job instances itself, so integration tests drive the **services**
+> with a chosen `now`; jobs get unit tests with a fixed clock (§6). **(S2)** `NotificationRecipients` move
+> spelled out (class + used methods public, test moves) (§5 B). **(S3–S5)** `InviteLink` does **not**
+> synthesize `EXPIRED` on read — the read-time rule is new, uses `Instant.now()` like
+> `InvitationServiceImpl.isExpired`; no league invitation query filters by status, so the sweep is pure
+> housekeeping; Cerbos already gates on `isExpired` (§2.3). **(S6)** reschedule flow corrected — a claimed
+> #13 is not re-sent (§4). **(S7)** tokens are ISO strings (§2.4). **(S8)** **unit = one occurrence / one
+> game**: the job asks for due units (read-only), then each unit re-reads and re-checks inside its own
+> transaction — a bad date can't roll back its siblings' claims (§2.4). **(S9)** per-league timezone parse
+> guarded; `SeasonServiceImpl` gains a `Clock`; guard sits after auth + no-op, `COMPLETED → ACTIVE` only
+> (§2.2). **(S10)** `overwrite-existing-jobs` is false — cron edits need it or a rename (§7). Nits: standing
+> sweep moved to 02:20 (02:00 is `staleCleanupJob`); finder bounds `GreaterThan` / `LessThanEqual`;
+> WAITLIST receiving #12 is deliberate; archived groups' materialized games are still reminded (games
+> outlive the archive); per-tick N+1 noted. Claim entities kept over a `JdbcClient` component — no JDBC
+> precedent in the codebase; `InviteLinkRedemption` is the composite-id precedent.
 
 ---
 
@@ -85,22 +104,29 @@ unit in `try/catch` (log + continue), log counts. `@DisallowConcurrentExecution`
 |---|---|---|
 | `SeasonAutoTransitionJob` | `0 5 * * * ?` hourly | `SeasonService.findSeasonIdsDueForCompletion(now)` → `autoCompleteSeason(id, now)` |
 | `InvitationExpirySweepJob` | `0 10 * * * ?` hourly | `InvitationService.expireOverdueInvitations(now)` (one bulk call) |
-| `StandingRsvpMaterializationJob` | `0 0 2 * * ?` daily | `GameSeriesService.findActiveSeriesIds()` → `StandingRsvpService.sweepForSeries(id)` |
-| `GameSeriesUpcomingNotificationJob` (#12) | `0 15 * * * ?` hourly | active series → `OccurrenceNotificationService.notifyUpcoming(seriesId, now)`; materialized series games → `notifyUpcomingForGame(gameId, now)` |
-| `PreGameReminderJob` (#13) | `0 0/15 * * * ?` | active series → `OccurrenceNotificationService.remindForSeries(seriesId, now)`; materialized series games → `remindForGame(gameId, now)`; league games → `LeagueGameReminderService.remind(gameId, now)` |
+| `StandingRsvpMaterializationJob` | `0 20 2 * * ?` daily | `GameSeriesService.findActiveSeriesIds()` → `StandingRsvpService.sweepForSeries(id)` |
+| `GameSeriesUpcomingNotificationJob` (#12) | `0 15 * * * ?` hourly | `OccurrenceNotificationService.findDueUpcoming(now)` → `sendUpcoming(unit, now)` |
+| `PreGameReminderJob` (#13) | `0 0/15 * * * ?` | `OccurrenceNotificationService.findDueReminders(now)` → `sendReminder(unit, now)`; `LeagueGameReminderService.findDueGameIds(now)` → `remind(gameId, now)` |
+
+The jobs never publish themselves — publishing outside a transaction silently drops the event.
 
 ### 2.2 Season auto-transition + reopen guard (`competition/`)
 
 - `findSeasonIdsDueForCompletion(Instant now): List<Long>` — candidates
   `findByStatusAndEndDateBefore(ACTIVE, utcDate(now).plusDays(1))` (UTC+14 is furthest ahead, so a due
   season has `endDate ≤ utcToday`), filtered by `endDate.isBefore(LocalDate.ofInstant(now, leagueZone))`.
+  One league load per distinct league; a timezone that fails `ZoneId.of` is logged and its seasons
+  skipped (never blocks the rest).
 - `autoCompleteSeason(Long seasonId, Instant now)` — `@Transactional`, principal-free; re-checks
   `ACTIVE` + due; sets `COMPLETED`; publishes `SeasonStatusChangedEvent(…, changedById = null)` → #7 to
   all league members (admins included). Optimistic-lock failure → job logs, next hour retries.
 - **Reopen guard:** `setSeasonStatus(ACTIVE)` with `endDate` before today in league timezone →
   `SeasonEndDatePassedException` → `SeasonEndDatePassedError { message, seasonId, endDate: Date! }` in
-  `SetSeasonStatusResult`; message: "Extend the season's end date before reopening it." `ACTIVE → ACTIVE`
-  stays the existing no-op (checked first).
+  `SetSeasonStatusResult` (union resolver already wired; schema entry + catch in `SeasonController`);
+  message: "Extend the season's end date before reopening it." Placed after `assertLeagueAllowed` and the
+  `previous == newStatus` no-op; applies to `COMPLETED → ACTIVE` only. "Today" comes from a new `Clock`
+  (`SeasonServiceImpl` gains the standard two-constructor `Clock` pattern; `SeasonServiceImplTest`
+  updated).
 - **Docs (`season.graphqls`):** `COMPLETED` is a label that drives `currentSeason` and filters — games
   still schedule, play and confirm (results late-confirmed after completion still count). Reopenable while
   `endDate` is null or not yet passed; auto-set hourly after end-of-day on `endDate` in league timezone.
@@ -109,12 +135,15 @@ unit in `try/catch` (log + continue), log counts. `@DisallowConcurrentExecution`
 
 ### 2.3 Invitation expiry (`shared/`)
 
-- **Read-time truth:** `InvitationToInvitationGraphQLDto` maps `SENT` + `expiresAt < now` → `EXPIRED`
-  (same rule `InviteLink` already uses). `resolveInvite` unchanged (already empty).
+- **Read-time truth (new rule):** `InvitationToInvitationGraphQLDto` maps `SENT` + `expiresAt <
+  Instant.now()` → `EXPIRED` (same clock source as `InvitationServiceImpl.isExpired`; the converter stays
+  no-arg). `resolveInvite` unchanged (already empty). Cerbos already denies on `isExpired`, so stored
+  `SENT` + displayed `EXPIRED` never disagree on what's allowed.
 - **Sweep:** `InvitationService.expireOverdueInvitations(Instant now): int` — `@Transactional`, one
   `@Modifying` JPQL update: `status = EXPIRED, lastEventAt = expiresAt, lastModifiedDate = :now where
   status = SENT and expiresAt < :now`. No event (no consumer). Unused `findByStatusAndExpiresAtBefore`
-  removed. Makes status-filtered lists correct without read-time logic in queries.
+  removed. Pure housekeeping — persists what reads already show (no league invitation query filters by
+  status today).
 
 ### 2.4 Occurrence + game reminders
 
@@ -151,8 +180,14 @@ Entities without auditing base (`InviteLinkRedemption` precedent). Each reposito
 - **(L) League games** (#13 only) — `leagueId IS NOT NULL`, `SCHEDULED`, `startDate` ∈ `(now, now + 2h]`;
   claim `game_reminder_sent`.
 
-**Per unit:** one transaction; `claim` → 0 ⇒ skip; else resolve recipients, publish. Claim and the
-`event_publication` row commit atomically. An empty audience still claims.
+**Unit = one occurrence (U), one game (M) or one league game (L).** Finding due units is a read-only
+pass (U: `SeriesDate`s; M / L: game ids; finders use `GreaterThan` / `LessThanEqual` on `startDate`,
+covered by `game_status_start_date_idx`). Each unit then runs in its own transaction and **re-reads and
+re-checks** (series ACTIVE + not skipped + no game for U; game `SCHEDULED` + start in window for M / L)
+before `claim`; `claim` → 0 ⇒ skip; else resolve recipients, publish. Claim and the `event_publication`
+row commit atomically. An empty audience still claims. A failing unit rolls back only itself and retries
+next tick. Cost: per tick, one occurrence expansion + group/game load per ACTIVE series (N+1, fine at
+current scale).
 
 **Recipients** (system actor — nobody excluded as actor):
 | | (U) unmaterialized | (M) materialized | (L) league |
@@ -160,21 +195,24 @@ Entities without auditing base (`InviteLinkRedemption` precedent). Each reposito
 | **#12** | active members − live `NO` rows | `YES` rows ∪ `gameRosters` | — |
 | **#13** | live `YES`/`MAYBE` rows ∪ active members with no live row | `YES` rows ∪ `gameRosters` | `gameRosters` |
 
-WAITLIST never receives #13 (implies a spot). RSVP-derived sets are intersected with active membership
-(departure already deletes rows; belt-and-braces). Roster users are included as-is (direct adds attend).
+WAITLIST never receives #13 (implies a spot) but does receive #12 (deliberate — they may still get in).
+RSVP-derived sets are intersected with active membership (departure already deletes rows;
+belt-and-braces). Roster users are included as-is (direct adds attend). Materialized games of an archived
+group are still reminded — archiving ends series, not games.
 
 **Services:**
-- `casual/service/OccurrenceNotificationService` — `notifyUpcoming(seriesId, now)`,
-  `notifyUpcomingForGame(gameId, now)`, `remindForSeries(seriesId, now)`, `remindForGame(gameId, now)`,
-  plus candidate finders `findMaterializedGameIdsStartingIn(from, to)`.
-- `competition/service/LeagueGameReminderService` — `findLeagueGameIdsStartingIn(from, to)`,
-  `remind(gameId, now)`.
+- `casual/service/OccurrenceNotificationService` — `findDueUpcoming(now)` / `findDueReminders(now):
+  List<OccurrenceNotificationUnit>` (sealed: `Unmaterialized(SeriesDate)` | `Materialized(gameId)`),
+  `sendUpcoming(unit, now)`, `sendReminder(unit, now)`.
+- `competition/service/LeagueGameReminderService` — `findDueGameIds(now)`, `remind(gameId, now)`.
 - `GameSeriesService.findActiveSeriesIds()` — principal-free.
-- Recipients: `NotificationRecipients` is package-private in `league.listener`; its `gameRosters` logic is
-  needed by both services → move `NotificationRecipients` to `league/shared/service` as a public
-  `@Component` (one class, no duplication).
+- Recipients: `NotificationRecipients` (package-private, `league.listener`) moves to
+  `league/shared/service`; class, constructor and the methods the new services use become public;
+  `NotificationRecipientsTest` moves with it; listener + listener test imports updated.
 
-**Tokens:** group templates `seriesId`, `occurrenceDate`, `gameId?`; league `gameId`.
+**Tokens** (persisted contract — `Long` ids and ISO strings only, never `LocalDate` / `Instant`
+objects): group templates `seriesId`, `occurrenceDate` (`LocalDate.toString()`), `gameId?`; league
+`gameId`.
 
 ### 2.5 Notification surface
 
@@ -207,7 +245,9 @@ WAITLIST never receives #13 (implies a spot). RSVP-derived sets are intersected 
   Map<SeriesDate, GameSeriesOccurrence>` — readable series only (existing `findReadableByIds`), one
   group-timezone load per group, one materialized-game batch per series, reuses `toOccurrence`; absent key
   when the date is neither a rule occurrence nor materialized. `@BatchMapping` in
-  `LeagueNotificationController` (`HashMap` loop — nulls).
+  `LeagueNotificationController` (`HashMap` loop — nulls); `materializedGame` goes through
+  `gameGraphQLDtoFactory.createMap` as `GameSeriesController` does. `rsvps` / `myRsvp` batch on
+  `(seriesId, date)` and work unchanged.
 - DTOs, converter cases, `GraphQLConfig` type-resolver cases; `series` / `game` batch mappings reuse the
   #14 helpers.
 
@@ -239,8 +279,9 @@ WAITLIST never receives #13 (implies a spot). RSVP-derived sets are intersected 
 - **Same, materialized Mon morning with 3 YES + 1 admin-added player:** #12 Mon ~19:15 → those 4. #13 → 4.
 - **#12 sent, then materialized:** no second #12 (shared claim key).
 - **Series ended last week, its materialized game still SCHEDULED Tue:** #13 to the attendees via (M).
-- **Materialized game rained out → moved 6 days later:** #13 fires ~2 h before the new start (M); #12
-  already claimed for that occurrence — not resent (§7).
+- **Materialized game rained out → moved 6 days later (before its #13 was claimed):** #13 fires ~2 h
+  before the new start (M); #12 already claimed for that occurrence — not resent. Had #13 already been
+  claimed, it is not resent either (§7).
 - **Date skipped after #12:** no notice; the old #12's `occurrence.isSkipped` reads `true`.
 - **League game Sat 10:00:** Sat ~08:00 → `GameReminderNotification` to both rosters.
 - **Season endDate 2026-11-30, `America/Los_Angeles`:** completes ~00:05 local Dec 1; #7 to all members.
@@ -254,8 +295,8 @@ WAITLIST never receives #13 (implies a spot). RSVP-derived sets are intersected 
 | Step | Content |
 |---|---|
 | **A** | This spec. |
-| **B** | V1 tables; two claim entities + repositories + `@DataJpaTest` (claim 1 then 0). Test base `spring.quartz.auto-startup=false`. Move `NotificationRecipients` to `league/shared/service`. |
-| **C** | Season: due-finder, `autoCompleteSeason`, reopen guard + error + schema docs. |
+| **B** | V1 tables; two claim entities + repositories + `@DataJpaTest` (claim 1 then 0). Test base `spring.quartz.auto-startup=false` via `@DynamicPropertySource`. Move `NotificationRecipients` + its test to `league/shared/service` (public). |
+| **C** | Season: `Clock` injection, due-finder, `autoCompleteSeason`, reopen guard + error + schema docs. |
 | **D** | Invitation: read-time `EXPIRED`, `expireOverdueInvitations`. |
 | **E** | 3 templates, GraphQL types, DTOs, converter, type resolver; `findOccurrences` + batch mappings. |
 | **F** | `OccurrenceNotificationService`, `LeagueGameReminderService`, `findActiveSeriesIds`, game finders. |
@@ -273,7 +314,8 @@ WAITLIST never receives #13 (implies a spot). RSVP-derived sets are intersected 
 - **Repository:** both claims idempotent; invitation bulk update hits only overdue `SENT`; game finders.
 - **Controller (`@GraphQlTest`):** three new types resolve `series` / `occurrence` / `game`
   (occurrence null when not resolvable); `SeasonEndDatePassedError`; `Invitation.status` `EXPIRED`.
-- **Integration** (scheduler stopped; call job beans / services with a chosen `now`; drain publications as
+- **Integration** (scheduler stopped; call the **services** with a chosen `now` — no `Clock` bean exists
+  and Quartz builds job instances itself, so job beans run only on the real clock; drain publications as
   PR 11 does):
   - Season `endDate = yesterday` → `COMPLETED`, #7 delivered; re-run → no second #7.
   - Invitation → sweep at `expiresAt + 1s` → `EXPIRED`; re-run no-op.
@@ -297,6 +339,8 @@ WAITLIST never receives #13 (implies a spot). RSVP-derived sets are intersected 
 - **Dead `SeasonNotMutableError`** in `UpdateSeasonResult` — pre-existing; not removed here.
 - **Quiet hours / preferences / push** — in-app only today; revisit #12's rolling timing with push.
 - **`InvitationExpiredEvent`** — no consumer. **Clustered Quartz** — claims are DB-safe if it flips.
+- **Cron edits after first boot** — `spring.quartz.overwrite-existing-jobs` defaults to false, so a JDBC
+  store keeps the first-registered trigger; changing a cron later needs that flag or a trigger rename.
 
 ### 7.1 Requirement amendments (record in requirements.md with step H)
 - §3.5: auto-transition hourly; `COMPLETED` is a label, not a lock; `setSeasonStatus(ACTIVE)` rejected
