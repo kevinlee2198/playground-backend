@@ -53,6 +53,9 @@ public interface GameSeriesService {
      */
     Map<SeriesDate, GameSeriesOccurrence> findOccurrences(Collection<SeriesDate> keys, PlaygroundPrincipal principal);
 
+    /** Principal-free, for the scheduled jobs: ids of every {@code ACTIVE} series. */
+    List<Long> findActiveSeriesIds();
+
     /** {@code Group.gameSeries}: a live {@code list} check; non-members get an empty window. */
     Window<GameSeries> findForGroup(
             Long groupId, GameSeriesStatus status, Scrollable scrollable, PlaygroundPrincipal principal);

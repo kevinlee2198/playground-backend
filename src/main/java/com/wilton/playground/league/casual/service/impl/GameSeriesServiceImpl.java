@@ -152,6 +152,14 @@ public class GameSeriesServiceImpl implements GameSeriesService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<Long> findActiveSeriesIds() {
+        return gameSeriesRepository.findByStatus(GameSeriesStatus.ACTIVE).stream()
+                .map(GameSeries::getId)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Window<GameSeries> findForGroup(
             Long groupId, GameSeriesStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
         if (!permissionContext.isAllowed(principal, resource(groupId, null), PlaygroundResourceAction.LIST)) {

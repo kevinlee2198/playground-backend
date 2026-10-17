@@ -700,6 +700,19 @@ class GameSeriesServiceImplTest {
     }
 
     @Nested
+    class FindActiveSeriesIds {
+
+        @Test
+        void returnsIdsOfActiveSeries() {
+            GameSeries other = series();
+            other.setId(301L);
+            when(gameSeriesRepository.findByStatus(GameSeriesStatus.ACTIVE)).thenReturn(List.of(series(), other));
+
+            assertThat(service.findActiveSeriesIds()).containsExactly(SERIES_ID, 301L);
+        }
+    }
+
+    @Nested
     class FindForGroup {
 
         private final Scrollable scrollable = Scrollable.ofSize(10);
