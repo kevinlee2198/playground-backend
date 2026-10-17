@@ -28,19 +28,24 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
+import com.wilton.playground.league.exception.RRuleInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -142,6 +147,50 @@ public class GameSeriesServiceImpl implements GameSeriesService {
                 if (game != null || occurrenceCalculator.isOccurrence(series, timezone, date)) {
                     result.put(new SeriesDate(series.getId(), date), toOccurrence(series, timezone, date, game));
                 }
+            }
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<GameSeriesOccurrence> expandAllSeriesInWindow(Long groupId, String timezone, Instant from, Instant to) {
+        ZoneId zone = ZoneId.of(timezone);
+        List<GameSeriesOccurrence> result = new ArrayList<>();
+        for (GameSeries series : gameSeriesRepository.findByGroupIdAndStatus(groupId, GameSeriesStatus.ACTIVE)) {
+            try {
+                result.addAll(virtualOccurrencesInWindow(series, timezone, zone, from, to));
+            } catch (RRuleInvalidException e) {
+                log.warn("Series {} has an invalid rule; omitted from the window", series.getId(), e);
+            }
+        }
+        return result;
+    }
+
+    private List<GameSeriesOccurrence> virtualOccurrencesInWindow(
+            GameSeries series, String timezone, ZoneId zone, Instant from, Instant to) {
+        // An occurrence that started before `from` but is still running overlaps the window.
+        LocalDate fromDate = from.minus(Duration.ofMinutes(series.getDurationMinutes()))
+                .atZone(zone)
+                .toLocalDate();
+        LocalDate toDate = to.atZone(zone).toLocalDate();
+        List<LocalDate> dates = occurrenceCalculator.occurrenceDates(series, timezone, fromDate, toDate);
+        if (dates.isEmpty()) {
+            return List.of();
+        }
+        Set<LocalDate> materialized = new HashSet<>();
+        for (Game game : gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(series.getId(), dates)) {
+            materialized.add(game.getSourceOccurrenceDate());
+        }
+        List<GameSeriesOccurrence> result = new ArrayList<>();
+        for (LocalDate date : dates) {
+            if (materialized.contains(date)) {
+                continue;
+            }
+            Instant start = occurrenceCalculator.startInstant(series, timezone, date);
+            Instant end = occurrenceCalculator.endInstant(series, timezone, date);
+            if (end.isAfter(from) && !start.isAfter(to)) {
+                result.add(new GameSeriesOccurrence(series, date, start, series.isSkipped(date), null));
             }
         }
         return result;

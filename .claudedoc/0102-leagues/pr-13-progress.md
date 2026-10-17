@@ -364,3 +364,9 @@ change — never commit it.
   `user-ical.graphqls`. Obsolete `PlaygroundUserIcalToken` block removed from
   `GameLeagueColumnsRoundTripTest` (uniqueness now covered by `UserIcalTokenRepositoryTest`). Reviewer: no
   findings ≥ 80; simplifier: test-only cleanups applied.
+- C — data: `findWithLocationBy{League,Group}IdAndStartDateBetweenOrderByStartDateAscIdAsc`;
+  `game_league_start_idx` + `game_group_start_idx` (replaces `game_group_idx` — design.md:538 to amend in
+  E); `GameSeriesService.expandAllSeriesInWindow(groupId, timezone, from, to)`. Reviewer: tests didn't
+  exercise the `from − duration` padding or the `start ≤ to` filter → two cases added; catch narrowed to
+  `RRuleInvalidException` (a DB error inside the shared read-only tx must propagate, not log N misleading
+  warnings), `ZoneId` parsed once outside the loop. Simplifier cleanups applied.

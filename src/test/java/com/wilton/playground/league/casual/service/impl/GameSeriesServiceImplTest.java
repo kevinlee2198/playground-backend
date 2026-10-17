@@ -700,6 +700,97 @@ class GameSeriesServiceImplTest {
     }
 
     @Nested
+    class ExpandAllSeriesInWindow {
+
+        // Tuesdays 23:00Z-00:30Z (19:00 EDT, 90 minutes), from 2026-04-21.
+        private static final String TIMEZONE = "America/New_York";
+
+        @Test
+        void keepsVirtualAndSkippedDates_dropsMaterializedOnes() {
+            GameSeries existing = series();
+            existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 4, 28)});
+            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
+                    .thenReturn(List.of(existing));
+            // Materialized and since moved outside the window: its date still must not come back as virtual.
+            Game materialized = new Game();
+            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
+            materialized.setStartDate(Instant.parse("2026-06-30T23:00:00Z"));
+            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
+                    .thenReturn(List.of(materialized));
+
+            List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
+                    GROUP_ID, TIMEZONE, Instant.parse("2026-04-22T00:00:00Z"), Instant.parse("2026-05-12T23:00:00Z"));
+
+            // 04-21 is still running at `from`; 05-12 starts exactly at `to`.
+            assertThat(result)
+                    .extracting(GameSeriesOccurrence::localOccurrenceDate)
+                    .containsExactly(LocalDate.of(2026, 4, 21), LocalDate.of(2026, 4, 28), LocalDate.of(2026, 5, 12));
+            assertThat(result).extracting(GameSeriesOccurrence::skipped).containsExactly(false, true, false);
+            assertThat(result)
+                    .extracting(GameSeriesOccurrence::materializedGame)
+                    .containsOnlyNulls();
+            assertThat(result.getFirst().startInstant()).isEqualTo(Instant.parse("2026-04-21T23:00:00Z"));
+        }
+
+        @Test
+        void occurrenceEndingExactlyAtFrom_isExcluded() {
+            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
+                    .thenReturn(List.of(series()));
+
+            List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
+                    GROUP_ID, TIMEZONE, Instant.parse("2026-04-22T00:30:00Z"), Instant.parse("2026-04-29T00:00:00Z"));
+
+            assertThat(result)
+                    .extracting(GameSeriesOccurrence::localOccurrenceDate)
+                    .containsExactly(LocalDate.of(2026, 4, 28));
+        }
+
+        @Test
+        void seriesThatFailsToExpand_isOmitted() {
+            GameSeries broken = series();
+            broken.setId(301L);
+            broken.setRrule("FREQ=BOGUS");
+            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
+                    .thenReturn(List.of(broken, series()));
+
+            List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
+                    GROUP_ID, TIMEZONE, Instant.parse("2026-04-21T00:00:00Z"), Instant.parse("2026-04-22T00:00:00Z"));
+
+            assertThat(result).extracting(o -> o.series().getId()).containsExactly(SERIES_ID);
+        }
+
+        @Test
+        void occurrenceRunningPastLocalMidnight_isKeptWhenFromFallsOnTheNextDate() {
+            GameSeries late = series();
+            // 23:00-00:30 EDT, Tuesday 04-21.
+            late.setDtstart(Instant.parse("2026-04-22T03:00:00Z"));
+            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
+                    .thenReturn(List.of(late));
+
+            // 00:15 EDT on 04-22: the 04-21 occurrence is still running.
+            List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
+                    GROUP_ID, TIMEZONE, Instant.parse("2026-04-22T04:15:00Z"), Instant.parse("2026-04-23T00:00:00Z"));
+
+            assertThat(result)
+                    .extracting(GameSeriesOccurrence::localOccurrenceDate)
+                    .containsExactly(LocalDate.of(2026, 4, 21));
+        }
+
+        @Test
+        void occurrenceStartingAfterTo_onTheSameLocalDate_isExcluded() {
+            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
+                    .thenReturn(List.of(series()));
+
+            List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
+                    GROUP_ID, TIMEZONE, Instant.parse("2026-04-21T00:00:00Z"), Instant.parse("2026-04-28T22:59:59Z"));
+
+            assertThat(result)
+                    .extracting(GameSeriesOccurrence::localOccurrenceDate)
+                    .containsExactly(LocalDate.of(2026, 4, 21));
+        }
+    }
+
+    @Nested
     class FindActiveSeriesIds {
 
         @Test

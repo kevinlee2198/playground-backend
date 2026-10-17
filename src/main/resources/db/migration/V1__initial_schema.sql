@@ -1689,7 +1689,9 @@ ALTER TABLE game ADD CONSTRAINT game_source_series_atomic
 ALTER TABLE game ADD CONSTRAINT game_league_or_group_not_both
     CHECK (NOT (league_id IS NOT NULL AND group_id IS NOT NULL));
 CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;
-CREATE INDEX game_group_idx ON game(group_id) WHERE group_id IS NOT NULL;
+-- Calendar feeds read one league / group by start window (the league feed spans seasons).
+CREATE INDEX game_league_start_idx ON game(league_id, start_date) WHERE league_id IS NOT NULL;
+CREATE INDEX game_group_start_idx ON game(group_id, start_date) WHERE group_id IS NOT NULL;
 CREATE UNIQUE INDEX game_series_occurrence_uidx
     ON game(source_series_id, source_occurrence_date)
     WHERE source_series_id IS NOT NULL;

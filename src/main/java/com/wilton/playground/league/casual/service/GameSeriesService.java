@@ -8,6 +8,7 @@ import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -52,6 +53,16 @@ public interface GameSeriesService {
      * the date is neither a rule occurrence nor materialized.
      */
     Map<SeriesDate, GameSeriesOccurrence> findOccurrences(Collection<SeriesDate> keys, PlaygroundPrincipal principal);
+
+    /**
+     * Principal-free (the caller authorizes), for the group calendar feed: the not-yet-materialized
+     * occurrences of the group's {@code ACTIVE} series that overlap {@code [from, to]} — ending after
+     * {@code from}, starting at or before {@code to}. Materialized dates are left out wherever their game
+     * now sits (the feed reads them as games); skipped dates are kept. Unordered. A series whose stored
+     * rule no longer validates is logged and omitted. Each series is capped per {@code WeeklyRruleExpander}, which can
+     * truncate a daily rule over windows longer than about 98 days.
+     */
+    List<GameSeriesOccurrence> expandAllSeriesInWindow(Long groupId, String timezone, Instant from, Instant to);
 
     /** Principal-free, for the scheduled jobs: ids of every {@code ACTIVE} series. */
     List<Long> findActiveSeriesIds();
