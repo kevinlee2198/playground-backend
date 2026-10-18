@@ -1689,7 +1689,9 @@ ALTER TABLE game ADD CONSTRAINT game_source_series_atomic
 ALTER TABLE game ADD CONSTRAINT game_league_or_group_not_both
     CHECK (NOT (league_id IS NOT NULL AND group_id IS NOT NULL));
 CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;
-CREATE INDEX game_group_idx ON game(group_id) WHERE group_id IS NOT NULL;
+-- Calendar feeds read one league / group by start window (the league feed spans seasons).
+CREATE INDEX game_league_start_idx ON game(league_id, start_date) WHERE league_id IS NOT NULL;
+CREATE INDEX game_group_start_idx ON game(group_id, start_date) WHERE group_id IS NOT NULL;
 CREATE UNIQUE INDEX game_series_occurrence_uidx
     ON game(source_series_id, source_occurrence_date)
     WHERE source_series_id IS NOT NULL;
@@ -1701,9 +1703,13 @@ CREATE INDEX team_instance_source_team_idx
 
 ALTER TABLE location ADD COLUMN timezone TEXT;
 
-ALTER TABLE playground_user ADD COLUMN ical_token VARCHAR(64);
-CREATE UNIQUE INDEX playground_user_ical_token_uidx
-    ON playground_user(ical_token) WHERE ical_token IS NOT NULL;
+-- Per-user secret for calendar feed URLs (/ical/...?token=). Its own table so saving the user row
+-- can never resurrect a rotated-away token.
+CREATE TABLE user_ical_token (
+    user_id    BIGINT PRIMARY KEY REFERENCES playground_user(id) ON DELETE CASCADE,
+    token      VARCHAR(64) NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 ALTER TABLE chat_room ADD COLUMN league_id BIGINT REFERENCES league(id)       ON DELETE CASCADE;
 ALTER TABLE chat_room ADD COLUMN group_id  BIGINT REFERENCES casual_group(id) ON DELETE CASCADE;

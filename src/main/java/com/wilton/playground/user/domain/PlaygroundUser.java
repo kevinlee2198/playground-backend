@@ -73,9 +73,6 @@ public class PlaygroundUser extends AbstractTimestampEntity<Long> {
     @Column(name = "athletic_profile_visibility", nullable = false)
     private AthleticProfileVisibility athleticProfileVisibility = AthleticProfileVisibility.PRIVATE;
 
-    @Column(name = "ical_token")
-    private String icalToken;
-
     public Long getId() {
         return id;
     }
@@ -178,13 +175,5 @@ public class PlaygroundUser extends AbstractTimestampEntity<Long> {
 
     public void setAthleticProfileVisibility(AthleticProfileVisibility athleticProfileVisibility) {
         this.athleticProfileVisibility = athleticProfileVisibility;
-    }
-
-    public String getIcalToken() {
-        return icalToken;
-    }
-
-    public void setIcalToken(String icalToken) {
-        this.icalToken = icalToken;
     }
 }

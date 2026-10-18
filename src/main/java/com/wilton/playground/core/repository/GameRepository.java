@@ -12,6 +12,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
@@ -41,4 +42,14 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     /** League games in one status starting in {@code (after, atOrBefore]}. */
     List<Game> findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
             GameStatus gameStatus, Instant after, Instant atOrBefore);
+
+    /** One league's games (every season and status) starting in {@code [from, to]}, for its calendar feed. */
+    @EntityGraph(attributePaths = "location")
+    List<Game> findWithLocationByLeagueIdAndStartDateBetweenOrderByStartDateAscIdAsc(
+            Long leagueId, Instant from, Instant to);
+
+    /** One group's games (every status) starting in {@code [from, to]}, for its calendar feed. */
+    @EntityGraph(attributePaths = "location")
+    List<Game> findWithLocationByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
+            Long groupId, Instant from, Instant to);
 }

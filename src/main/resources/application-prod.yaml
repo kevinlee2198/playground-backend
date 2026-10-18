@@ -13,6 +13,7 @@ logging:
     com.wilton.playground.configuration.graphql: INFO
 
 playground:
+  web-base-url: 'https://sports-playground.fyi'
   # CORS should only be enabled by default with the "dev" profile
   cors:
     allowed-origins: 'https://sports-playground.fyi'

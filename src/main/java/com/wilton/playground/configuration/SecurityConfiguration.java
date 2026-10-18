@@ -58,6 +58,10 @@ public class SecurityConfiguration {
                         // actuator
                         .requestMatchers(HttpMethod.GET, "/actuator/**")
                         .permitAll()
+                        // Calendar feeds: clients send no JWT; the ?token= query param is the credential.
+                        // All methods, since some calendar clients probe with HEAD.
+                        .requestMatchers("/ical/**")
+                        .permitAll()
                         .anyRequest()
                         .authenticated())
                 .exceptionHandling(exceptions -> exceptions

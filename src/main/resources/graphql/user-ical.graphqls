@@ -1,0 +1,22 @@
+type RotateIcalTokenResponse {
+    icalToken: String!
+}
+
+union RotateIcalTokenResult = RotateIcalTokenResponse
+
+extend type CurrentUser {
+    """
+    Secret for your private calendar feed URLs (`/ical/...?token=`). Created on first read. Anyone with it
+    can read the feeds you can read — rotate it if it leaks. PUBLIC league feeds need no token: never put
+    it in a link you share.
+    """
+    icalToken: String!
+}
+
+extend type Mutation {
+    """
+    Replaces your calendar token. Calendar subscriptions using the old one go empty on their next refresh;
+    re-subscribe with the new token.
+    """
+    rotateIcalToken: RotateIcalTokenResult!
+}

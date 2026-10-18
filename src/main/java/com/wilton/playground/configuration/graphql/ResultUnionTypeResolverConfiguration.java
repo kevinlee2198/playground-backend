@@ -51,6 +51,7 @@ public class ResultUnionTypeResolverConfiguration {
             wiringBuilder.type("UpdateUserResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UpdateUserPreferencesResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UpdateAthleticProfileResult", b -> b.typeResolver(resolver));
+            wiringBuilder.type("RotateIcalTokenResult", b -> b.typeResolver(resolver));
             // Follow unions
             wiringBuilder.type("FollowUserResult", b -> b.typeResolver(resolver));
             wiringBuilder.type("UnfollowUserResult", b -> b.typeResolver(resolver));
