@@ -482,12 +482,16 @@ public class LeagueController {
     }
 
     @SchemaMapping(typeName = "Organization", field = "leagues")
-    public Window<LeagueGraphQLDto> organizationLeagues(OrganizationGraphQLDto source, ScrollSubrange subrange) {
+    public Window<LeagueGraphQLDto> organizationLeagues(
+            OrganizationGraphQLDto source,
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").descending();
+        PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
         return leagueService
-                .findByOrganization(source.getId(), new Scrollable(position, limit, sort))
+                .findByOrganization(source.getId(), effective, new Scrollable(position, limit, sort))
                 .map(this::toLeagueDto);
     }
 

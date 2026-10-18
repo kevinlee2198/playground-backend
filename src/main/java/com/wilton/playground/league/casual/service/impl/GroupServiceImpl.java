@@ -207,9 +207,8 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             return Optional.empty();
         }
         Optional<Group> group = tryResolveById(idOrSlug).or(() -> groupRepository.findBySlug(idOrSlug));
-        // Groups are UNLISTED-only: reads are member-only (design §12.4). Unlike League's
-        // isVisibleTo shortcut, this is a live Cerbos check so group.yaml's read rule is the
-        // single source of truth. Non-members get empty (treat as 404).
+        // Groups are UNLISTED-only: reads are member-only (design §12.4). A live Cerbos check so
+        // group.yaml's read rule is the single source of truth. Non-members get empty (treat as 404).
         return group.filter(g -> principal != null
                 && permissionContext.isAllowed(
                         principal, resource(g.getId(), attrsFor(g)), PlaygroundResourceAction.READ));

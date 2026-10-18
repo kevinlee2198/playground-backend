@@ -26,22 +26,29 @@ public interface LeagueService {
     League archiveLeague(Long leagueId, PlaygroundPrincipal principal);
 
     /**
-     * Resolves by numeric id, by plain slug (rare — ambiguous across Orgs), or by
-     * {@code orgSlug/leagueSlug}. Applies Gap 14 visibility guard: returns empty for UNLISTED
-     * Leagues to anonymous callers.
+     * Resolves by numeric id or by {@code orgSlug/leagueSlug}. Empty unless Cerbos allows the
+     * principal to {@code read} the league (PUBLIC → anyone; UNLISTED → members + org admins),
+     * so a hidden league is indistinguishable from a missing one.
      */
     Optional<League> resolveByIdOrSlug(String idOrSlug, PlaygroundPrincipal principal);
 
     League requireById(Long leagueId);
 
-    /** Batch lookup. Used by batch mappings for Game.league / Season.league etc. */
+    /**
+     * Unchecked batch lookup — only for callers whose source the viewer could already read
+     * (e.g. {@code LeagueMembership.league}). Entry points from outside a league use
+     * {@link #findReadableByIds}.
+     */
     List<League> findAllByIds(Collection<Long> leagueIds);
+
+    /** Batch lookup filtered by a Cerbos {@code read} check per league. */
+    List<League> findReadableByIds(Collection<Long> leagueIds, PlaygroundPrincipal principal);
 
     /** Discovery — PUBLIC + ACTIVE leagues, optionally filtered by name or sport. */
     Window<League> searchPublicLeagues(String nameContains, SportType sportType, Scrollable scrollable);
 
-    /** Organization-scoped listing — returns all statuses; callers can post-filter. */
-    Window<League> findByOrganization(Long organizationId, Scrollable scrollable);
+    /** The org's ACTIVE leagues the principal may read: PUBLIC, ones they belong to, or all for an org admin. */
+    Window<League> findByOrganization(Long organizationId, PlaygroundPrincipal principal, Scrollable scrollable);
 
     /** Leagues where the current principal has an active membership. */
     Window<League> findMyLeagues(PlaygroundPrincipal principal, LeagueRole role, Scrollable scrollable);

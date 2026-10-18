@@ -108,6 +108,7 @@ class IcalFeedServiceImplTest {
                 permissionContext,
                 BASE,
                 Clock.fixed(NOW, ZoneOffset.UTC));
+        when(permissionContext.leagueResource(any())).thenCallRealMethod();
         when(userIcalTokenService.findUserIdByIcalToken(any())).thenReturn(Optional.empty());
         when(userIcalTokenService.findUserIdByIcalToken("good")).thenReturn(Optional.of(USER_ID));
     }

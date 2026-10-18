@@ -3,7 +3,10 @@ package com.wilton.playground.league.competition.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -11,6 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
@@ -19,6 +24,7 @@ import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
@@ -32,7 +38,9 @@ import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
+import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
@@ -255,6 +263,96 @@ class LeagueServiceImplTest {
                     });
 
             verify(leagueRepository, never()).save(any());
+        }
+    }
+
+    private static League league(Long id, LeagueVisibility visibility) {
+        League league = new League();
+        league.setId(id);
+        league.setOrganizationId(ORG_ID);
+        league.setSlug("hoops");
+        league.setVisibility(visibility);
+        return league;
+    }
+
+    @Nested
+    class ResolveByIdOrSlug {
+
+        @BeforeEach
+        void stubResource() {
+            when(permissionContext.leagueResource(any())).thenCallRealMethod();
+        }
+
+        @Test
+        void allowed_returnsLeague_checkedAsReadOnTheLeagueResource() {
+            League league = league(5L, LeagueVisibility.UNLISTED);
+            when(leagueRepository.findById(5L)).thenReturn(Optional.of(league));
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+
+            assertThat(service.resolveByIdOrSlug("5", principal())).contains(league);
+            verify(permissionContext)
+                    .isAllowed(
+                            argThat(p -> p.id().equals(CREATOR_ID)),
+                            argThat(r -> r.getKind().equals("league")
+                                    && r.getAttributes()
+                                            .get("leagueVisibility")
+                                            .getAttributeValue()
+                                            .toValue()
+                                            .getStringValue()
+                                            .equals("UNLISTED")),
+                            eq(PlaygroundResourceAction.READ));
+        }
+
+        @Test
+        void denied_isEmpty() {
+            when(leagueRepository.findById(5L)).thenReturn(Optional.of(league(5L, LeagueVisibility.UNLISTED)));
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
+
+            assertThat(service.resolveByIdOrSlug("5", principal())).isEmpty();
+        }
+
+        @Test
+        void orgSlashLeagueSlug_resolvesThenChecks() {
+            Organization org = new Organization();
+            org.setId(ORG_ID);
+            League league = league(5L, LeagueVisibility.PUBLIC);
+            when(organizationRepository.findBySlug("metro")).thenReturn(Optional.of(org));
+            when(leagueRepository.findByOrganizationIdAndSlug(ORG_ID, "hoops")).thenReturn(Optional.of(league));
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+
+            assertThat(service.resolveByIdOrSlug("metro/hoops", principal())).contains(league);
+        }
+
+        @Test
+        void notFound_isEmpty_withoutACerbosCall() {
+            when(leagueRepository.findById(5L)).thenReturn(Optional.empty());
+
+            assertThat(service.resolveByIdOrSlug("5", principal())).isEmpty();
+            verify(permissionContext, never()).isAllowed(any(), any(), any());
+        }
+    }
+
+    @Nested
+    class FindReadableByIds {
+
+        @Test
+        void keepsOnlyLeaguesCerbosAllows() {
+            when(permissionContext.leagueResource(any())).thenCallRealMethod();
+            League visible = league(1L, LeagueVisibility.PUBLIC);
+            League hidden = league(2L, LeagueVisibility.UNLISTED);
+            when(leagueRepository.findByIdIn(List.of(1L, 2L))).thenReturn(List.of(visible, hidden));
+            when(permissionContext.isAllowed(any(), any(), any()))
+                    .thenAnswer(inv ->
+                            inv.<PermissionResource>getArgument(1).getId().equals("1"));
+
+            assertThat(service.findReadableByIds(List.of(1L, 2L), principal())).containsExactly(visible);
+        }
+
+        @Test
+        void noIds_noLookups() {
+            assertThat(service.findReadableByIds(List.of(), principal())).isEmpty();
+            verify(leagueRepository, never()).findByIdIn(anyCollection());
+            verify(permissionContext, never()).isAllowed(any(), any(), any());
         }
     }
 }

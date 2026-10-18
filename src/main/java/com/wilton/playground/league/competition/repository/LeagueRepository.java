@@ -12,15 +12,13 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-public interface LeagueRepository extends JpaRepository<League, Long> {
+public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecificationExecutor<League> {
 
     Optional<League> findByOrganizationIdAndSlug(Long organizationId, String slug);
 
     boolean existsByOrganizationIdAndSlug(Long organizationId, String slug);
-
-    Window<League> findByOrganizationIdAndStatus(
-            Long organizationId, LeagueStatus status, ScrollPosition position, Limit limit, Sort sort);
 
     Window<League> findByVisibilityAndStatus(
             LeagueVisibility visibility, LeagueStatus status, ScrollPosition position, Limit limit, Sort sort);
