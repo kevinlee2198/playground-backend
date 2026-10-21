@@ -69,15 +69,16 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Field resolvers for the league / group notification types (PR 11, PR 12). The notifications themselves
  * are served by the notification module's {@code notifications} connection — only to their
- * recipient — and their DTOs carry ids only. Two resolution models, deliberately:
+ * recipient — and their DTOs carry ids only. Resolution models, deliberately:
  *
  * <ul>
  *   <li>{@code game} links are Cerbos-filtered through {@code GameService.getGames}, exactly like
  *       {@code GameStartedNotification.game}. A game the viewer can no longer read resolves to null.
- *   <li>League aggregates (league, group, season, invitation, invite link) are read unfiltered,
- *       following {@code GameContextLeagueContributor}: these are the recipient's own notifications
- *       about aggregates they are or were part of, so a removed member still sees the league they
- *       were removed from.
+ *   <li>{@code league}, {@code group} and {@code season} links are live nodes that open the whole
+ *       aggregate (members, rosters, standings), so they are Cerbos-filtered too: a removed member
+ *       gets null. {@code leagueName} / {@code groupName} stay unfiltered, so the notification still
+ *       says which league or group it is about.
+ *   <li>{@code invitation} / {@code inviteLink} are read unfiltered: they carry only the owner's id.
  *   <li>{@code series} and the live {@code occurrence} link of #12 / #13 are member-only: a series
  *       exposes its member-only group and occurrences (whose resolvers reject non-members), and an
  *       occurrence carries every member's RSVP. Former members and non-member roster players get
@@ -185,8 +186,15 @@ public class LeagueNotificationController {
 
     @BatchMapping(typeName = "LeagueMemberAddedNotification", field = "league")
     public Map<LeagueMemberAddedNotificationGraphQLDto, LeagueGraphQLDto> leagueMemberAddedLeague(
+            List<LeagueMemberAddedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return leagues(notifications, LeagueMemberAddedNotificationGraphQLDto::getLeagueId, principal);
+    }
+
+    @BatchMapping(typeName = "LeagueMemberAddedNotification", field = "leagueName")
+    public Map<LeagueMemberAddedNotificationGraphQLDto, String> leagueMemberAddedLeagueName(
             List<LeagueMemberAddedNotificationGraphQLDto> notifications) {
-        return leagues(notifications, LeagueMemberAddedNotificationGraphQLDto::getLeagueId);
+        return leagueNames(notifications, LeagueMemberAddedNotificationGraphQLDto::getLeagueId);
     }
 
     @BatchMapping(typeName = "LeagueMemberAddedNotification", field = "addedBy")
@@ -198,8 +206,15 @@ public class LeagueNotificationController {
 
     @BatchMapping(typeName = "GroupMemberAddedNotification", field = "group")
     public Map<GroupMemberAddedNotificationGraphQLDto, GroupGraphQLDto> groupMemberAddedGroup(
+            List<GroupMemberAddedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return groups(notifications, GroupMemberAddedNotificationGraphQLDto::getGroupId, principal);
+    }
+
+    @BatchMapping(typeName = "GroupMemberAddedNotification", field = "groupName")
+    public Map<GroupMemberAddedNotificationGraphQLDto, String> groupMemberAddedGroupName(
             List<GroupMemberAddedNotificationGraphQLDto> notifications) {
-        return groups(notifications, GroupMemberAddedNotificationGraphQLDto::getGroupId);
+        return groupNames(notifications, GroupMemberAddedNotificationGraphQLDto::getGroupId);
     }
 
     @BatchMapping(typeName = "GroupMemberAddedNotification", field = "addedBy")
@@ -211,8 +226,15 @@ public class LeagueNotificationController {
 
     @BatchMapping(typeName = "LeagueMemberRemovedNotification", field = "league")
     public Map<LeagueMemberRemovedNotificationGraphQLDto, LeagueGraphQLDto> leagueMemberRemovedLeague(
+            List<LeagueMemberRemovedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return leagues(notifications, LeagueMemberRemovedNotificationGraphQLDto::getLeagueId, principal);
+    }
+
+    @BatchMapping(typeName = "LeagueMemberRemovedNotification", field = "leagueName")
+    public Map<LeagueMemberRemovedNotificationGraphQLDto, String> leagueMemberRemovedLeagueName(
             List<LeagueMemberRemovedNotificationGraphQLDto> notifications) {
-        return leagues(notifications, LeagueMemberRemovedNotificationGraphQLDto::getLeagueId);
+        return leagueNames(notifications, LeagueMemberRemovedNotificationGraphQLDto::getLeagueId);
     }
 
     @BatchMapping(typeName = "LeagueMemberRemovedNotification", field = "removedBy")
@@ -224,8 +246,15 @@ public class LeagueNotificationController {
 
     @BatchMapping(typeName = "GroupMemberRemovedNotification", field = "group")
     public Map<GroupMemberRemovedNotificationGraphQLDto, GroupGraphQLDto> groupMemberRemovedGroup(
+            List<GroupMemberRemovedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return groups(notifications, GroupMemberRemovedNotificationGraphQLDto::getGroupId, principal);
+    }
+
+    @BatchMapping(typeName = "GroupMemberRemovedNotification", field = "groupName")
+    public Map<GroupMemberRemovedNotificationGraphQLDto, String> groupMemberRemovedGroupName(
             List<GroupMemberRemovedNotificationGraphQLDto> notifications) {
-        return groups(notifications, GroupMemberRemovedNotificationGraphQLDto::getGroupId);
+        return groupNames(notifications, GroupMemberRemovedNotificationGraphQLDto::getGroupId);
     }
 
     @BatchMapping(typeName = "GroupMemberRemovedNotification", field = "removedBy")
@@ -239,11 +268,12 @@ public class LeagueNotificationController {
 
     @BatchMapping(typeName = "SeasonStatusChangedNotification", field = "season")
     public Map<SeasonStatusChangedNotificationGraphQLDto, SeasonGraphQLDto> seasonStatusChangedSeason(
-            List<SeasonStatusChangedNotificationGraphQLDto> notifications) {
+            List<SeasonStatusChangedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
         return aggregates(
                 notifications,
                 SeasonStatusChangedNotificationGraphQLDto::getSeasonId,
-                seasonRepository::findAllById,
+                ids -> readableSeasons(ids, principal),
                 Season::getId,
                 SeasonGraphQLDto.class);
     }
@@ -444,12 +474,50 @@ public class LeagueNotificationController {
         return bySource(notifications, gameId, byId);
     }
 
-    private <T> Map<T, LeagueGraphQLDto> leagues(List<T> notifications, Function<T, Long> leagueId) {
-        return aggregates(notifications, leagueId, leagueService::findAllByIds, League::getId, LeagueGraphQLDto.class);
+    private <T> Map<T, LeagueGraphQLDto> leagues(
+            List<T> notifications, Function<T, Long> leagueId, PlaygroundPrincipal principal) {
+        return aggregates(
+                notifications,
+                leagueId,
+                ids -> leagueService.findReadableByIds(ids, effective(principal)),
+                League::getId,
+                LeagueGraphQLDto.class);
     }
 
-    private <T> Map<T, GroupGraphQLDto> groups(List<T> notifications, Function<T, Long> groupId) {
-        return aggregates(notifications, groupId, groupService::findAllByIds, Group::getId, GroupGraphQLDto.class);
+    private <T> Map<T, GroupGraphQLDto> groups(
+            List<T> notifications, Function<T, Long> groupId, PlaygroundPrincipal principal) {
+        return aggregates(
+                notifications,
+                groupId,
+                ids -> groupService.findReadableByIds(ids, effective(principal)).values(),
+                Group::getId,
+                GroupGraphQLDto.class);
+    }
+
+    /** A season resolves only while the viewer may read its league, like {@code Game.season}. */
+    private List<Season> readableSeasons(Set<Long> seasonIds, PlaygroundPrincipal principal) {
+        List<Season> seasons = seasonRepository.findAllById(seasonIds);
+        Set<Long> leagueIds = new HashSet<>();
+        for (Season season : seasons) {
+            leagueIds.add(season.getLeagueId());
+        }
+        Set<Long> readableLeagueIds = new HashSet<>();
+        for (League league : leagueService.findReadableByIds(leagueIds, effective(principal))) {
+            readableLeagueIds.add(league.getId());
+        }
+        return seasons.stream()
+                .filter(season -> readableLeagueIds.contains(season.getLeagueId()))
+                .toList();
+    }
+
+    /** Unfiltered, name only: a removed member still sees which league the notification is about. */
+    private <T> Map<T, String> leagueNames(List<T> notifications, Function<T, Long> leagueId) {
+        return aggregates(notifications, leagueId, leagueService::findAllByIds, League::getId, League::getName);
+    }
+
+    /** Unfiltered, name only, like {@link #leagueNames}. */
+    private <T> Map<T, String> groupNames(List<T> notifications, Function<T, Long> groupId) {
+        return aggregates(notifications, groupId, groupService::findAllByIds, Group::getId, Group::getName);
     }
 
     /** Member-only: series the viewer cannot read map to null (see the class comment). */
@@ -521,11 +589,21 @@ public class LeagueNotificationController {
             Function<Set<Long>, ? extends Iterable<E>> loader,
             Function<E, Long> entityId,
             Class<D> dtoType) {
+        return aggregates(
+                notifications, sourceId, loader, entityId, entity -> conversionService.convert(entity, dtoType));
+    }
+
+    private static <T, E, V> Map<T, V> aggregates(
+            List<T> notifications,
+            Function<T, Long> sourceId,
+            Function<Set<Long>, ? extends Iterable<E>> loader,
+            Function<E, Long> entityId,
+            Function<E, V> value) {
         Set<Long> ids = collectIds(notifications, sourceId);
-        Map<Long, D> byId = new HashMap<>();
+        Map<Long, V> byId = new HashMap<>();
         if (!ids.isEmpty()) {
             for (E entity : loader.apply(ids)) {
-                byId.put(entityId.apply(entity), conversionService.convert(entity, dtoType));
+                byId.put(entityId.apply(entity), value.apply(entity));
             }
         }
         return bySource(notifications, sourceId, byId);

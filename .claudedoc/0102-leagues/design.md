@@ -1092,6 +1092,7 @@ extend type Game {
   viewerGameRole: GameRole!
   # Object refs replacing scalar leagueId/seasonId/groupId/sourceSeriesId. All @BatchMapping, nullable.
   # sourceSeries is returned even when GameSeries.status = ENDED (no status filter in resolver).
+  # league / season are null unless the viewer may read the league (a PUBLIC game can sit in an UNLISTED league).
   league: League
   season: Season
   group: Group

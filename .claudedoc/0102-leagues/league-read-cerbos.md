@@ -30,15 +30,23 @@ The iCal feed (PR 13) already uses Cerbos, so a stranger refused the feed could 
    translatable by `JpaQueryPlanAdapter`. The filter uses the same memoised principal attributes Cerbos receives
    (`LeaguePrincipalAttributes`), mirrors `league.yaml`'s read rule, and an integration test pins the parity.
 
-Out of scope: `resolveInvite` intentionally previews to the token holder. `LeagueMembership.league`,
-`Season.league`, `LeaguePlayer.league` stay unchecked — reachable only from a readable parent, **except** via the
-notification links below.
+5. **Notification links** (found in review). PR 11 resolved `LeagueMemberAdded/RemovedNotification.league`,
+   `GroupMemberAdded/RemovedNotification.group` and `SeasonStatusChangedNotification.season` unfiltered so a removed
+   member "still sees the league they were removed from" — but the link is the live node, so they kept reading
+   its whole subtree (`members`, `players`, `teams`, `seasons`, `standings`). **Decision (user, 2026-10-17): name +
+   gated link.** The links are now nullable and Cerbos-filtered (season via its league, like `Game.season`); new
+   `leagueName: String!` / `groupName: String!` always resolve so the notification still says what it is about.
 
-**Known gap — notification links (open product decision).** `LeagueMemberAdded/RemovedNotification.league` and
-`SeasonStatusChangedNotification.season` resolve unfiltered by design (PR 11: "a removed member still sees the
-league they were removed from"); the same holds for the group notifications. Because the link is the live node, a
-removed member keeps reading its whole subtree (`members`, `players`, `teams`, `seasons`, `standings`). Options:
-Cerbos-filter the links (nullable, removed member loses the name), or replace them with a name snapshot.
+   **Known gap — live `notificationEvents` pushes.** `PlaygroundPrincipal`'s memoised attributes (`leagueRoles`,
+   `groupRoles`, `orgAdminIds`) assume a per-request principal, but over WebSocket one principal is stored at
+   `connection_init` and reused for the whole session. A push is therefore checked against roles as of the first
+   lookup in that session: a member removed mid-session still gets the link on the live push, and a member added
+   mid-session can get `null`. The `notifications` query is unaffected. `series` / `occurrence` already had this
+   gap; the fix (fresh attributes per subscription event) belongs in the security layer.
+
+Out of scope: `resolveInvite` intentionally previews to the token holder; `Invitation` / `InviteLink` carry only
+the owner's id. `LeagueMembership.league`, `Season.league`, `LeaguePlayer.league` stay unchecked — reachable only
+from a parent the viewer could already read.
 
 ## Tests
 
@@ -46,3 +54,6 @@ Cerbos-filter the links (nullable, removed member loses the name), or replace th
 - Integration: UNLISTED league → stranger `null`, anonymous `null`, member and org admin see it;
   `Organization.leagues` → anonymous + stranger PUBLIC only, member sees PUBLIC + their UNLISTED, org admin all;
   PUBLIC game in an UNLISTED league → stranger gets `league: null, season: null`, member gets both.
+- Notifications: slice test — former member gets null `league` / `group` / `season` with names intact;
+  integration — member removed from an UNLISTED league: both their added and removed notifications have
+  `league: null` and the league's name.

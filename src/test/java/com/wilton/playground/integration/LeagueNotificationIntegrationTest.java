@@ -34,8 +34,8 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 __typename
                 ... on InvitationReceivedNotification { invitation { id } inviter { id } }
                 ... on InvitationAcceptedNotification { invitation { id } acceptedBy { id } }
-                ... on LeagueMemberAddedNotification { league { id } addedBy { id } }
-                ... on LeagueMemberRemovedNotification { league { id } removedBy { id } }
+                ... on LeagueMemberAddedNotification { league { id } leagueName addedBy { id } }
+                ... on LeagueMemberRemovedNotification { league { id } leagueName removedBy { id } }
                 ... on GroupMemberAddedNotification { group { id } addedBy { id } }
                 ... on GameScheduledNotification { game { id } }
                 ... on RsvpWaitlistPromotedNotification { series { id } occurrenceDate game { id } }
@@ -69,6 +69,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(id(received, "inviter")).isEqualTo(String.valueOf(adminId));
         Map<String, Object> added = single(memberNotifications, "LeagueMemberAddedNotification");
         assertThat(id(added, "league")).isEqualTo(String.valueOf(leagueId));
+        assertThat(added.get("leagueName")).isEqualTo("Invite League");
         assertThat(id(added, "addedBy")).isEqualTo(String.valueOf(adminId));
 
         List<Map<String, Object>> adminNotifications = notifications(admin);
@@ -82,7 +83,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     void removedMemberIsNotified_butLeavingMemberIsNot() {
         HttpGraphQlTester admin = provisionedTester("n-remove-admin");
         Long adminId = getCurrentUserId(admin);
-        Long leagueId = createLeague(admin, "Remove League");
+        Long leagueId = createLeague(admin, "Remove League", "UNLISTED");
         HttpGraphQlTester removed = provisionedTester("n-removed");
         Long removedId = getCurrentUserId(removed);
         HttpGraphQlTester leaver = provisionedTester("n-leaver");
@@ -106,10 +107,16 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("LeaveLeagueResponse");
         awaitNoIncompletePublications();
 
-        // The league link still resolves for a member who is no longer in it.
-        Map<String, Object> removal = single(notifications(removed), "LeagueMemberRemovedNotification");
-        assertThat(id(removal, "league")).isEqualTo(String.valueOf(leagueId));
+        // A removed member can no longer open the UNLISTED league — neither from the removal nor from
+        // the earlier "added" notification — but both still name it.
+        List<Map<String, Object>> removedNotifications = notifications(removed);
+        Map<String, Object> removal = single(removedNotifications, "LeagueMemberRemovedNotification");
+        assertThat(removal.get("league")).isNull();
+        assertThat(removal.get("leagueName")).isEqualTo("Remove League");
         assertThat(id(removal, "removedBy")).isEqualTo(String.valueOf(adminId));
+        Map<String, Object> earlierAdd = single(removedNotifications, "LeagueMemberAddedNotification");
+        assertThat(earlierAdd.get("league")).isNull();
+        assertThat(earlierAdd.get("leagueName")).isEqualTo("Remove League");
 
         assertThat(typenames(notifications(leaver))).doesNotContain("LeagueMemberRemovedNotification");
         assertThat(typenames(notifications(admin)))
@@ -366,6 +373,10 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long createLeague(HttpGraphQlTester admin, String name) {
+        return createLeague(admin, name, "PUBLIC");
+    }
+
+    private Long createLeague(HttpGraphQlTester admin, String name, String visibility) {
         String orgId = admin.document("""
                         mutation { createOrganization(input: { name: "%s Org" }) {
                           ... on CreateOrganizationResponse { organization { id } }
@@ -378,12 +389,12 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         return Long.parseLong(admin.document("""
                         mutation { createLeague(input: {
                           organizationId: %s, name: "%s",
-                          sportType: BASKETBALL, visibility: PUBLIC, timezone: "America/New_York",
+                          sportType: BASKETBALL, visibility: %s, timezone: "America/New_York",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         }) {
                           ... on CreateLeagueResponse { league { id } }
                         } }
-                        """.formatted(orgId, name))
+                        """.formatted(orgId, name, visibility))
                 .execute()
                 .path("createLeague.league.id")
                 .entity(String.class)

@@ -128,11 +128,16 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private InviteLinkRepository inviteLinkRepository;
 
+    /** Season 3 belongs to this league; it resolves only while the league is readable. */
+    private static final Long SEASON_LEAGUE_ID = 30L;
+
     /** Ids each fake store "contains"; anything else resolves to null (deleted / filtered). */
     private final Set<Long> visibleGameIds = new HashSet<>(Set.of(200L));
 
     private final Set<Long> readableSeriesIds = new HashSet<>(Set.of(8L));
     private final Set<Long> existingSeasonIds = new HashSet<>(Set.of(3L));
+    private final Set<Long> readableLeagueIds = new HashSet<>(Set.of(10L, SEASON_LEAGUE_ID));
+    private final Set<Long> readableGroupIds = new HashSet<>(Set.of(11L));
     private final Set<Long> existingInvitationIds = new HashSet<>(Set.of(5L));
 
     private final List<Notification> page = new ArrayList<>();
@@ -187,9 +192,16 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         when(leagueService.findAllByIds(anyCollection())).thenAnswer(a -> {
             List<League> out = new ArrayList<>();
             for (Long id : (Collection<Long>) a.getArgument(0)) {
-                League l = new League();
-                l.setId(id);
-                out.add(l);
+                out.add(league(id));
+            }
+            return out;
+        });
+        when(leagueService.findReadableByIds(anyCollection(), any())).thenAnswer(a -> {
+            List<League> out = new ArrayList<>();
+            for (Long id : (Collection<Long>) a.getArgument(0)) {
+                if (readableLeagueIds.contains(id)) {
+                    out.add(league(id));
+                }
             }
             return out;
         });
@@ -203,9 +215,16 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         when(groupService.findAllByIds(anyCollection())).thenAnswer(a -> {
             List<Group> out = new ArrayList<>();
             for (Long id : (Collection<Long>) a.getArgument(0)) {
-                Group g = new Group();
-                g.setId(id);
-                out.add(g);
+                out.add(group(id));
+            }
+            return out;
+        });
+        when(groupService.findReadableByIds(anyCollection(), any())).thenAnswer(a -> {
+            Map<Long, Group> out = new HashMap<>();
+            for (Long id : (Collection<Long>) a.getArgument(0)) {
+                if (readableGroupIds.contains(id)) {
+                    out.put(id, group(id));
+                }
             }
             return out;
         });
@@ -222,6 +241,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 if (existingSeasonIds.contains(id)) {
                     Season s = new Season();
                     s.setId(id);
+                    s.setLeagueId(SEASON_LEAGUE_ID);
                     out.add(s);
                 }
             }
@@ -400,10 +420,10 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                               ... on InvitationAcceptedNotification { invitation { id } acceptedBy { id } }
                               ... on InvitationDeclinedNotification { invitation { id } declinedBy { id } }
                               ... on InviteLinkRedeemedNotification { inviteLink { id } redeemedBy { id } }
-                              ... on LeagueMemberAddedNotification { league { id } addedBy { id } }
-                              ... on GroupMemberAddedNotification { group { id } addedBy { id } }
-                              ... on LeagueMemberRemovedNotification { league { id } removedBy { id } }
-                              ... on GroupMemberRemovedNotification { group { id } removedBy { id } }
+                              ... on LeagueMemberAddedNotification { league { id } leagueName addedBy { id } }
+                              ... on GroupMemberAddedNotification { group { id } groupName addedBy { id } }
+                              ... on LeagueMemberRemovedNotification { league { id } leagueName removedBy { id } }
+                              ... on GroupMemberRemovedNotification { group { id } groupName removedBy { id } }
                               ... on SeasonStatusChangedNotification { season { id } previousStatus newStatus }
                               ... on GameScheduledNotification { game { id } }
                               ... on GameRescheduledNotification { game { id } previousStartDate }
@@ -444,12 +464,18 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[4].node.league.id")
                 .entity(String.class)
                 .isEqualTo("10")
+                .path("notifications.edges[4].node.leagueName")
+                .entity(String.class)
+                .isEqualTo("League 10")
                 .path("notifications.edges[4].node.addedBy.id")
                 .entity(String.class)
                 .isEqualTo("1")
                 .path("notifications.edges[5].node.group.id")
                 .entity(String.class)
                 .isEqualTo("11")
+                .path("notifications.edges[5].node.groupName")
+                .entity(String.class)
+                .isEqualTo("Group 11")
                 .path("notifications.edges[6].node.__typename")
                 .entity(String.class)
                 .isEqualTo("LeagueMemberRemovedNotification")
@@ -564,6 +590,54 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("8")
                 .path("notifications.edges[3].node.game")
+                .valueIsNull();
+    }
+
+    @Test
+    void notifications_formerMember_linksAreNull_namesStillResolve() {
+        readableLeagueIds.clear();
+        readableGroupIds.clear();
+
+        var leagueRemoved = new LeagueMemberRemovedNotificationGraphQLDto();
+        leagueRemoved.setLeagueId(10L);
+        add(leagueRemoved);
+
+        var groupRemoved = new GroupMemberRemovedNotificationGraphQLDto();
+        groupRemoved.setGroupId(11L);
+        add(groupRemoved);
+
+        var seasonChanged = new SeasonStatusChangedNotificationGraphQLDto();
+        seasonChanged.setSeasonId(3L);
+        seasonChanged.setPreviousStatus("ACTIVE");
+        seasonChanged.setNewStatus("COMPLETED");
+        add(seasonChanged);
+
+        graphQlTester
+                .document("""
+                        query {
+                          notifications(first: 50) {
+                            edges { node {
+                              ... on LeagueMemberRemovedNotification { league { id } leagueName }
+                              ... on GroupMemberRemovedNotification { group { id } groupName }
+                              ... on SeasonStatusChangedNotification { season { id } }
+                            } }
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("notifications.edges[0].node.league")
+                .valueIsNull()
+                .path("notifications.edges[0].node.leagueName")
+                .entity(String.class)
+                .isEqualTo("League 10")
+                .path("notifications.edges[1].node.group")
+                .valueIsNull()
+                .path("notifications.edges[1].node.groupName")
+                .entity(String.class)
+                .isEqualTo("Group 11")
+                .path("notifications.edges[2].node.season")
                 .valueIsNull();
     }
 
@@ -704,6 +778,20 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("200")
                 .path("notifications.edges[1].node.series")
                 .valueIsNull();
+    }
+
+    private static League league(Long id) {
+        League league = new League();
+        league.setId(id);
+        league.setName("League " + id);
+        return league;
+    }
+
+    private static Group group(Long id) {
+        Group group = new Group();
+        group.setId(id);
+        group.setName("Group " + id);
+        return group;
     }
 
     /** Appends a notification to the page; the converter stub hands back the given DTO. */
