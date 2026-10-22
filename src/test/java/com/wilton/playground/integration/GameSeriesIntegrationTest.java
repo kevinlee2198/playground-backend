@@ -424,6 +424,39 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void groupAdminWhoDidNotMaterialize_removesTeamsInBatch() {
+        // The batch path checks every team in one Cerbos call; game_group_admin matches only if
+        // that call carries the principal's groupAdminIds attribute.
+        String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
+        String gameId = materialize(member, seriesId, today, true);
+        List<String> teamInstanceIds = List.of("Shirts", "Skins").stream()
+                .map(name -> admin.document("""
+                                mutation {
+                                  addGameParticipant(input: { teamInstance: { gameId: %s, name: "%s" } }) {
+                                    ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
+                                  }
+                                }
+                                """.formatted(gameId, name))
+                        .execute()
+                        .path("addGameParticipant.participant.id")
+                        .entity(String.class)
+                        .get())
+                .toList();
+
+        admin.document("""
+                        mutation {
+                          removeGameParticipants(input: { teamInstances: { ids: [%s] } }) {
+                            ... on RemoveGameParticipantsResponse { ids }
+                          }
+                        }
+                        """.formatted(String.join(", ", teamInstanceIds)))
+                .execute()
+                .path("removeGameParticipants.ids")
+                .entityList(String.class)
+                .containsExactly(teamInstanceIds.toArray(String[]::new));
+    }
+
+    @Test
     void groupMemberWhoIsNotAParticipant_seesStatsOfTheGroupGame() {
         String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
         String gameId = materialize(member, seriesId, today, true);

@@ -43,9 +43,6 @@ public class PermissionServiceImpl implements PermissionService {
         }
 
         Principal principal = initPrincipal(permissionPrincipal);
-        permissionPrincipal
-                .getAttributes()
-                .forEach((key, value) -> principal.withAttribute(key, value.getAttributeValue()));
 
         Resource resource = initResource(actionsOnResource);
         actionsOnResource
@@ -109,9 +106,6 @@ public class PermissionServiceImpl implements PermissionService {
     public PlanResourcesResult planResources(
             PermissionPrincipal permissionPrincipal, String resourceKind, String action) {
         Principal principal = initPrincipal(permissionPrincipal);
-        permissionPrincipal
-                .getAttributes()
-                .forEach((key, value) -> principal.withAttribute(key, value.getAttributeValue()));
         Resource resource = Resource.newInstance(resourceKind);
         PlanResourcesResult result = cerbosBlockingClient.plan(principal, resource, action);
         log.debug(
@@ -123,9 +117,15 @@ public class PermissionServiceImpl implements PermissionService {
         return result;
     }
 
+    // Every Cerbos call (single, batch, plan) builds its principal here, so derived roles that read
+    // request.principal.attr see the same attributes on every path.
     private Principal initPrincipal(PermissionPrincipal permissionPrincipal) {
-        return Principal.newInstance(
+        Principal principal = Principal.newInstance(
                 permissionPrincipal.getId(), permissionPrincipal.getRoles().toArray(String[]::new));
+        permissionPrincipal
+                .getAttributes()
+                .forEach((key, value) -> principal.withAttribute(key, value.getAttributeValue()));
+        return principal;
     }
 
     private Resource initResource(PermissionActionsOnResource actionsOnResource) {
