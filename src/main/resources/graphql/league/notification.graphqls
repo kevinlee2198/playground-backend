@@ -6,11 +6,12 @@
 #
 # Nullability: a link is nullable when its target can be hard-deleted or
 # filtered out by the viewer's read permission after the notification was
-# written (Game, Season, Invitation, InviteLink, GameSeries). League and Group
-# are archive-only and read unfiltered, so they stay non-null. GameSeries is
-# member-only (it exposes its group, and `upcomingOccurrences` rejects
-# non-members), so it is null for former members and non-member players. A null in a non-null link
-# would blank the viewer's whole notifications page.
+# written (Game, League, Group, Season, Invitation, InviteLink, GameSeries).
+# League, Group, Season and GameSeries links are live nodes that open the whole
+# aggregate, so they follow the read policy and are null for former members;
+# `leagueName` / `groupName` always resolve so the notification still says what
+# it is about. A null in a non-null link would blank the viewer's whole
+# notifications page.
 # ============================================================================
 
 """#1 — You were invited to a league or group."""
@@ -59,7 +60,9 @@ type LeagueMemberAddedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  league: League!
+  """The league. Null once you can no longer read it (e.g. you were removed)."""
+  league: League
+  leagueName: String!
   """Who added you — the inviter or admin. Null for a system-driven change."""
   addedBy: User
 }
@@ -69,7 +72,9 @@ type GroupMemberAddedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  group: Group!
+  """The group. Null once you can no longer read it (e.g. you were removed)."""
+  group: Group
+  groupName: String!
   """Who added you — the inviter or admin. Null for a system-driven change."""
   addedBy: User
 }
@@ -79,7 +84,9 @@ type LeagueMemberRemovedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  league: League!
+  """The league. Null unless you can still read it (a PUBLIC league, or you admin its org)."""
+  league: League
+  leagueName: String!
   """The admin who removed you. Null for a system-driven change."""
   removedBy: User
 }
@@ -89,7 +96,9 @@ type GroupMemberRemovedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  group: Group!
+  """The group. Null unless you rejoined — groups are member-only."""
+  group: Group
+  groupName: String!
   """The admin who removed you. Null for a system-driven change."""
   removedBy: User
 }
@@ -99,7 +108,7 @@ type SeasonStatusChangedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  """The season. Null if it has since been deleted."""
+  """The season. Null if it has since been deleted or you can no longer read its league."""
   season: Season
   previousStatus: SeasonStatus!
   newStatus: SeasonStatus!

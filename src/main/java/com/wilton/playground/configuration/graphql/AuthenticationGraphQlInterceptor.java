@@ -16,7 +16,9 @@ import org.springframework.graphql.server.WebGraphQlResponse;
 import org.springframework.graphql.server.WebSocketGraphQlInterceptor;
 import org.springframework.graphql.server.WebSocketGraphQlRequest;
 import org.springframework.graphql.server.WebSocketSessionInfo;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.stereotype.Component;
@@ -26,7 +28,7 @@ import reactor.core.publisher.Mono;
 public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, WebSocketGraphQlInterceptor {
     private static final Logger log = LoggerFactory.getLogger(AuthenticationGraphQlInterceptor.class);
     private static final String AUTHORIZATION_KEY = "Authorization";
-    private static final String PRINCIPAL_KEY = "principal";
+    static final String PRINCIPAL_KEY = "principal";
     private static final String BLOCKED_CONTEXT_KEY = "blockedUserContext";
 
     private final JwtDecoder jwtDecoder;
@@ -55,12 +57,20 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
 
         if (request instanceof WebSocketGraphQlRequest wsRequest) {
             Object principal = wsRequest.getSessionInfo().getAttributes().get(PRINCIPAL_KEY);
-            if (principal instanceof PlaygroundPrincipal pp) {
-                MDC.put("userId", pp.id().toString());
-                log.debug("WebSocket GraphQL request authenticated for user {}", pp.id());
-                var auth = new PreAuthenticatedAuthenticationToken(pp, null, pp.authorities());
-                SecurityContextHolder.getContext().setAuthentication(auth);
-                putPrincipalInContext(request, pp);
+            if (principal instanceof PlaygroundPrincipal sessionPrincipal) {
+                PlaygroundPrincipal operationPrincipal = sessionPrincipal.withEmptyAttributes();
+                MDC.put("userId", operationPrincipal.id().toString());
+                log.debug("WebSocket GraphQL request authenticated for user {}", operationPrincipal.id());
+                var auth = new PreAuthenticatedAuthenticationToken(
+                        operationPrincipal, null, operationPrincipal.authorities());
+                // Every message on the session restores the same SecurityContext captured at the
+                // handshake; give this operation its own, or the last operation's principal wins.
+                SecurityContext operationContext = new SecurityContextImpl(auth);
+                SecurityContextHolder.setContext(operationContext);
+                putPrincipalInContext(request, operationPrincipal);
+                return chain.next(request)
+                        .contextWrite(ctx -> ctx.put(SecurityContext.class.getName(), operationContext))
+                        .doFinally(_ -> MDC.clear());
             } else {
                 log.debug("WebSocket GraphQL request: anonymous");
                 putPrincipalInContext(request, SecurityUtil.getAnonymousUser());

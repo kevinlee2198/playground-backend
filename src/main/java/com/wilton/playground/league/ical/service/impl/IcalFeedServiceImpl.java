@@ -137,7 +137,8 @@ public class IcalFeedServiceImpl implements IcalFeedService {
         Optional<League> readable = organizationRepository
                 .findBySlug(orgSlug)
                 .flatMap(org -> leagueRepository.findByOrganizationIdAndSlug(org.getId(), leagueSlug))
-                .filter(l -> permissionContext.isAllowed(principal, leagueResource(l), PlaygroundResourceAction.READ));
+                .filter(l -> permissionContext.isAllowed(
+                        principal, permissionContext.leagueResource(l), PlaygroundResourceAction.READ));
         if (readable.isEmpty()) {
             return IcalCalendar.empty();
         }
@@ -332,22 +333,6 @@ public class IcalFeedServiceImpl implements IcalFeedService {
 
     private static String nonBlank(String value) {
         return value == null || value.isBlank() ? null : value;
-    }
-
-    private static PermissionResource leagueResource(League league) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
-        attrs.put(
-                "organizationId",
-                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put(
-                "leagueVisibility",
-                PermissionAttribute.stringValue(league.getVisibility().name()));
-        return PermissionResource.builder()
-                .kind(ResourceKinds.LEAGUE)
-                .id(league.getId().toString())
-                .attributes(attrs)
-                .build();
     }
 
     private static PermissionResource groupResource(Group group) {

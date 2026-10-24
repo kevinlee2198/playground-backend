@@ -55,10 +55,8 @@ public class LeaguePermissionContext {
      * Attribute values are memoised on the principal via {@link PlaygroundPrincipal#getAttribute}.
      */
     public PermissionPrincipal buildPrincipal(PlaygroundPrincipal principal) {
-        Set<Long> orgAdminIds = principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS, () -> leagueAttrs.loadOrgAdminIds(principal.id()));
-        Map<Long, LeagueRole> leagueRoles = principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, () -> leagueAttrs.loadLeagueRoles(principal.id()));
+        Set<Long> orgAdminIds = orgAdminIds(principal);
+        Map<Long, LeagueRole> leagueRoles = leagueRoles(principal);
         Map<Long, GroupRole> groupRoles = principal.getAttribute(
                 LeaguePrincipalAttributes.ATTR_GROUP_ROLES, () -> leagueAttrs.loadGroupRoles(principal.id()));
         Set<Long> captainOfLeagueTeamIds = principal.getAttribute(
@@ -76,6 +74,18 @@ public class LeaguePermissionContext {
                 .roles(Set.of("user"))
                 .attributes(attributes)
                 .build();
+    }
+
+    /** Orgs the principal administers — the memoised value Cerbos receives as {@code orgAdminIds}. */
+    public Set<Long> orgAdminIds(PlaygroundPrincipal principal) {
+        return principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS, () -> leagueAttrs.loadOrgAdminIds(principal.id()));
+    }
+
+    /** The principal's active league roles — the memoised value Cerbos receives as {@code leagueRoles}. */
+    public Map<Long, LeagueRole> leagueRoles(PlaygroundPrincipal principal) {
+        return principal.getAttribute(
+                LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, () -> leagueAttrs.loadLeagueRoles(principal.id()));
     }
 
     /**
@@ -134,6 +144,26 @@ public class LeaguePermissionContext {
             attrs.put("groupId", PermissionAttribute.stringValue(ownerId.toString()));
         }
         return attrs;
+    }
+
+    /**
+     * The {@code league} permission resource. {@code league.yaml}'s read rule needs {@code
+     * leagueVisibility}; the derived roles need {@code leagueId} / {@code organizationId}.
+     */
+    public PermissionResource leagueResource(League league) {
+        Map<String, PermissionAttribute> attrs = new HashMap<>();
+        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
+        attrs.put(
+                "organizationId",
+                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
+        attrs.put(
+                "leagueVisibility",
+                PermissionAttribute.stringValue(league.getVisibility().name()));
+        return PermissionResource.builder()
+                .kind(ResourceKinds.LEAGUE)
+                .id(league.getId().toString())
+                .attributes(attrs)
+                .build();
     }
 
     /**

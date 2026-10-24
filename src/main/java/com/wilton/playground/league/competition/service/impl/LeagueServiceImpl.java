@@ -2,7 +2,6 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -42,12 +41,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -156,7 +157,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     public League updateLeague(UpdateLeagueRequest request, PlaygroundPrincipal principal) {
         League league = requireById(request.leagueId());
         permissionContext.assertAllowed(
-                principal, resource(league.getId(), attrsFor(league)), PlaygroundResourceAction.UPDATE);
+                principal, permissionContext.leagueResource(league), PlaygroundResourceAction.UPDATE);
 
         if (request.expectedVersion() != null && !request.expectedVersion().equals(league.getVersion())) {
             throw new StaleWriteException("League", league.getId());
@@ -190,7 +191,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     public League archiveLeague(Long leagueId, PlaygroundPrincipal principal) {
         League league = requireById(leagueId);
         permissionContext.assertAllowed(
-                principal, resource(league.getId(), attrsFor(league)), PlaygroundResourceAction.ARCHIVE);
+                principal, permissionContext.leagueResource(league), PlaygroundResourceAction.ARCHIVE);
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
             return league;
         }
@@ -207,7 +208,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             return Optional.empty();
         }
         Optional<League> league = tryResolveById(idOrSlug).or(() -> tryResolveByOrgAndSlug(idOrSlug));
-        return league.filter(l -> isVisibleTo(l, principal));
+        return league.filter(l -> canRead(l, principal));
     }
 
     @Override
@@ -227,6 +228,14 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Transactional(readOnly = true)
     public List<League> findAllByIds(Collection<Long> leagueIds) {
         return leagueIds.isEmpty() ? List.of() : leagueRepository.findByIdIn(leagueIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<League> findReadableByIds(Collection<Long> leagueIds, PlaygroundPrincipal principal) {
+        return findAllByIds(leagueIds).stream()
+                .filter(league -> canRead(league, principal))
+                .toList();
     }
 
     @Override
@@ -260,9 +269,29 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<League> findByOrganization(Long organizationId, Scrollable scrollable) {
-        return leagueRepository.findByOrganizationIdAndStatus(
-                organizationId, LeagueStatus.ACTIVE, scrollable.position(), scrollable.limit(), scrollable.sort());
+    public Window<League> findByOrganization(
+            Long organizationId, PlaygroundPrincipal principal, Scrollable scrollable) {
+        // league.yaml's read rule (PUBLIC, member, or org admin) expressed in SQL over the same
+        // memoised principal attributes Cerbos receives. Not a Cerbos post-filter: dropping rows
+        // from a keyset page can leave it without an end cursor, and the derived-role expressions
+        // aren't translatable by JpaQueryPlanAdapter.
+        Specification<League> spec = (root, query, cb) -> cb.and(
+                cb.equal(root.get("organizationId"), organizationId),
+                cb.equal(root.get("status"), LeagueStatus.ACTIVE));
+        if (!permissionContext.orgAdminIds(principal).contains(organizationId)) {
+            Set<Long> memberLeagueIds = permissionContext.leagueRoles(principal).keySet();
+            Specification<League> readable =
+                    (root, query, cb) -> cb.equal(root.get("visibility"), LeagueVisibility.PUBLIC);
+            if (!memberLeagueIds.isEmpty()) {
+                readable = readable.or((root, query, cb) -> root.get("id").in(memberLeagueIds));
+            }
+            spec = spec.and(readable);
+        }
+        return leagueRepository.findBy(
+                spec,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     @Override
@@ -307,12 +336,9 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 .flatMap(org -> leagueRepository.findByOrganizationIdAndSlug(org.getId(), leagueSlug));
     }
 
-    /** Gap 14: anonymous callers only see PUBLIC leagues; UNLISTED returns empty (treat as 404). */
-    private boolean isVisibleTo(League league, PlaygroundPrincipal principal) {
-        if (league.getVisibility() == LeagueVisibility.PUBLIC) {
-            return true;
-        }
-        return principal != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
+    private boolean canRead(League league, PlaygroundPrincipal principal) {
+        return permissionContext.isAllowed(
+                principal, permissionContext.leagueResource(league), PlaygroundResourceAction.READ);
     }
 
     private static void validateTimezone(String tz) {
@@ -332,17 +358,5 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 .id(id == null ? null : id.toString())
                 .attributes(attrs)
                 .build();
-    }
-
-    private Map<String, PermissionAttribute> attrsFor(League league) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
-        attrs.put(
-                "organizationId",
-                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put(
-                "leagueVisibility",
-                PermissionAttribute.stringValue(league.getVisibility().name()));
-        return attrs;
     }
 }

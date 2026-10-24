@@ -12,18 +12,30 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
+import java.net.URI;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.graphql.server.WebGraphQlInterceptor;
+import org.springframework.graphql.server.WebGraphQlResponse;
+import org.springframework.graphql.server.WebSocketGraphQlRequest;
 import org.springframework.graphql.server.WebSocketSessionInfo;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
+import org.springframework.util.LinkedMultiValueMap;
 import reactor.core.publisher.Mono;
 
 class AuthenticationGraphQlInterceptorTest {
@@ -147,6 +159,64 @@ class AuthenticationGraphQlInterceptorTest {
             assertThatNoException().isThrownBy(() -> interceptor.handleConnectionClosed(sessionInfo, 1000, Map.of()));
 
             verify(expiryScheduler).cancelExpiry("session-ghost");
+        }
+    }
+
+    @Nested
+    class InterceptWebSocketOperation {
+
+        @AfterEach
+        void clearSecurityContext() {
+            SecurityContextHolder.clearContext();
+        }
+
+        @Test
+        void authenticatedOperation_getsOwnPrincipalCopyAndSecurityContext() {
+            PlaygroundPrincipal sessionPrincipal = TestConstants.principal(1L);
+            sessionPrincipal.attributes().put("league.roles", "memoised");
+            WebSocketSessionInfo sessionInfo = mock(WebSocketSessionInfo.class);
+            when(sessionInfo.getAttributes())
+                    .thenReturn(
+                            new HashMap<>(Map.of(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, sessionPrincipal)));
+            when(blockedUserContextFactory.create(any())).thenReturn(mock(BlockedUserContext.class));
+
+            SecurityContext handshakeContext = new SecurityContextImpl(
+                    new PreAuthenticatedAuthenticationToken(sessionPrincipal, null, sessionPrincipal.authorities()));
+            SecurityContextHolder.setContext(handshakeContext);
+
+            AtomicReference<SecurityContext> reactorContext = new AtomicReference<>();
+            AtomicReference<Object> graphQlContextPrincipal = new AtomicReference<>();
+            WebGraphQlInterceptor.Chain chain = request -> Mono.deferContextual(ctx -> {
+                reactorContext.set(ctx.get(SecurityContext.class.getName()));
+                graphQlContextPrincipal.set(request.toExecutionInput()
+                        .getGraphQLContext()
+                        .get(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY));
+                return Mono.just(mock(WebGraphQlResponse.class));
+            });
+
+            interceptor.intercept(webSocketRequest(sessionInfo), chain).block();
+
+            SecurityContext operationContext = reactorContext.get();
+            assertThat(operationContext).isNotNull().isNotSameAs(handshakeContext);
+            PlaygroundPrincipal operationPrincipal =
+                    (PlaygroundPrincipal) operationContext.getAuthentication().getPrincipal();
+            assertThat(operationPrincipal).isEqualTo(sessionPrincipal).isNotSameAs(sessionPrincipal);
+            assertThat(operationPrincipal.attributes()).isEmpty();
+            assertThat(sessionPrincipal.attributes()).containsKey("league.roles");
+            assertThat(handshakeContext.getAuthentication().getPrincipal()).isSameAs(sessionPrincipal);
+            assertThat(graphQlContextPrincipal.get()).isSameAs(operationPrincipal);
+        }
+
+        private WebSocketGraphQlRequest webSocketRequest(WebSocketSessionInfo sessionInfo) {
+            return new WebSocketGraphQlRequest(
+                    URI.create("/graphql"),
+                    new HttpHeaders(),
+                    new LinkedMultiValueMap<>(),
+                    Map.of(),
+                    Map.of("query", "{ __typename }"),
+                    "operation-1",
+                    Locale.ENGLISH,
+                    sessionInfo);
         }
     }
 }
