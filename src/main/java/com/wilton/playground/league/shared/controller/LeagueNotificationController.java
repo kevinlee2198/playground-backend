@@ -497,10 +497,7 @@ public class LeagueNotificationController {
     /** A season resolves only while the viewer may read its league, like {@code Game.season}. */
     private List<Season> readableSeasons(Set<Long> seasonIds, PlaygroundPrincipal principal) {
         List<Season> seasons = seasonRepository.findAllById(seasonIds);
-        Set<Long> leagueIds = new HashSet<>();
-        for (Season season : seasons) {
-            leagueIds.add(season.getLeagueId());
-        }
+        Set<Long> leagueIds = collectIds(seasons, Season::getLeagueId);
         Set<Long> readableLeagueIds = new HashSet<>();
         for (League league : leagueService.findReadableByIds(leagueIds, effective(principal))) {
             readableLeagueIds.add(league.getId());
