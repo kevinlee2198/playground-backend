@@ -3,6 +3,7 @@ package com.wilton.playground.common.security;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 import org.springframework.security.core.GrantedAuthority;
@@ -14,7 +15,9 @@ import org.springframework.security.core.GrantedAuthority;
  * authorization layers (e.g. Cerbos) need on the principal — module-specific role memberships,
  * admin sets, etc. The map is initialised fresh when the principal is minted by
  * {@code PlaygroundPrincipalJwtAuthenticationConverter} and is discarded with the principal at
- * the end of the request.
+ * the end of the request. A WebSocket session keeps one principal from {@code connection_init}
+ * onwards, so each operation on it runs on a {@link #withEmptyAttributes()} copy, and each
+ * subscription event clears that copy's map — memoised roles never outlive one result.
  *
  * <p>Keys are free-form strings owned by the module that loads the attribute. Values are opaque
  * to this type; callers cast to the expected type. {@link #getAttribute(String, Supplier)}
@@ -47,6 +50,12 @@ public record PlaygroundPrincipal(
     @SuppressWarnings("unchecked")
     public <T> T getAttribute(String key, Supplier<T> loader) {
         return (T) attributes.computeIfAbsent(key, k -> loader.get());
+    }
+
+    /** The same identity with an empty {@link #attributes} map, for a principal that outlives one request. */
+    public PlaygroundPrincipal withEmptyAttributes() {
+        return new PlaygroundPrincipal(
+                id, username, email, firstName, lastName, displayName, authorities, locale, new ConcurrentHashMap<>());
     }
 
     /**

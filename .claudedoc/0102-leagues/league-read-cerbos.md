@@ -37,12 +37,15 @@ The iCal feed (PR 13) already uses Cerbos, so a stranger refused the feed could 
    gated link.** The links are now nullable and Cerbos-filtered (season via its league, like `Game.season`); new
    `leagueName: String!` / `groupName: String!` always resolve so the notification still says what it is about.
 
-   **Known gap — live `notificationEvents` pushes.** `PlaygroundPrincipal`'s memoised attributes (`leagueRoles`,
-   `groupRoles`, `orgAdminIds`) assume a per-request principal, but over WebSocket one principal is stored at
-   `connection_init` and reused for the whole session. A push is therefore checked against roles as of the first
-   lookup in that session: a member removed mid-session still gets the link on the live push, and a member added
-   mid-session can get `null`. The `notifications` query is unaffected. `series` / `occurrence` already had this
-   gap; the fix (fresh attributes per subscription event) belongs in the security layer.
+6. **WebSocket principal staleness** (found in review). `PlaygroundPrincipal`'s memoised attributes
+   (`leagueRoles`, `groupRoles`, `orgAdminIds`) assumed a per-request principal, but over WebSocket one principal
+   is stored at `connection_init` and was reused for every operation and every subscription event — a member
+   removed mid-session kept reading the league over WS and got the live link pushed (`series` / `occurrence`
+   too). Now `AuthenticationGraphQlInterceptor` gives each WS operation a `withEmptyAttributes()` copy, and
+   `SubscriptionEventPrincipalInstrumentation` clears that copy's attributes at each subscription event.
+   The copy also gets its own `SecurityContext` (written into the Reactor context): every message on a webmvc
+   WS session restores the one `SecurityContext` captured at the handshake, so mutating it in place made the
+   latest operation's principal what `@AuthenticationPrincipal` saw in every open subscription.
 
 Out of scope: `resolveInvite` intentionally previews to the token holder; `Invitation` / `InviteLink` carry only
 the owner's id. `LeagueMembership.league`, `Season.league`, `LeaguePlayer.league` stay unchecked — reachable only
@@ -57,3 +60,7 @@ from a parent the viewer could already read.
 - Notifications: slice test — former member gets null `league` / `group` / `season` with names intact;
   integration — member removed from an UNLISTED league: both their added and removed notifications have
   `league: null` and the league's name.
+- WebSocket: same connection, member removed → a WS `league` query returns `null`; a live
+  `LeagueMemberRemovedNotification` push has `league: null` even after an earlier push loaded the member's roles;
+  after a second WS operation on the connection, a push's `league.organization.leagues` (`@AuthenticationPrincipal`)
+  drops the UNLISTED league the member was removed from.

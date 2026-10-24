@@ -12,13 +12,19 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import org.awaitility.Awaitility;
 import org.hibernate.SessionFactory;
 import org.hibernate.StatelessSession;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
+import reactor.core.Disposable;
 
 /**
  * PR 11 notification fan-out end to end: league events → {@code LeagueNotificationFanoutListener} →
@@ -45,6 +51,9 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
               } } }
             }
             """;
+
+    /** Time for the WebSocket handshake, connection_init and subscription registration to complete. */
+    private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
 
     @Autowired
     private EntityManagerFactory emf;
@@ -121,6 +130,121 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(typenames(notifications(leaver))).doesNotContain("LeagueMemberRemovedNotification");
         assertThat(typenames(notifications(admin)))
                 .containsExactly("InvitationAcceptedNotification", "InvitationAcceptedNotification");
+    }
+
+    // A WebSocket session keeps one principal from connection_init; its memoised roles must not
+    // outlive a single query or a single subscription event.
+
+    @Test
+    void webSocketQuery_afterRemoval_seesCurrentRoles() {
+        HttpGraphQlTester admin = provisionedTester("n-ws-query-admin");
+        Long leagueId = createLeague(admin, "WS Query League", "UNLISTED");
+        HttpGraphQlTester member = provisionedTester("n-ws-query-member");
+        Long memberId = getCurrentUserId(member);
+        acceptInvitation(member, sendInvitation(admin, leagueId, memberId));
+
+        WebSocketGraphQlTester memberWs = authenticatedWsTester("n-ws-query-member");
+        String leagueQuery = """
+                query { league(idOrSlug: "%d") { id } }
+                """.formatted(leagueId);
+        memberWs.document(leagueQuery)
+                .execute()
+                .path("league.id")
+                .entity(String.class)
+                .isEqualTo(String.valueOf(leagueId));
+
+        removeLeagueMember(admin, leagueId, memberId);
+
+        memberWs.document(leagueQuery).execute().path("league").valueIsNull();
+    }
+
+    @Test
+    void liveNotificationPush_afterRemoval_seesCurrentRoles() throws InterruptedException {
+        HttpGraphQlTester admin = provisionedTester("n-ws-push-admin");
+        Long leagueId = createLeague(admin, "WS Push League", "UNLISTED");
+        HttpGraphQlTester member = provisionedTester("n-ws-push-member");
+        Long memberId = getCurrentUserId(member);
+
+        WebSocketGraphQlTester memberWs = authenticatedWsTester("n-ws-push-member");
+        List<Map<String, Object>> pushes = new CopyOnWriteArrayList<>();
+        Disposable subscription = memberWs.document("""
+                        subscription { notificationEvents { notification {
+                          __typename
+                          ... on LeagueMemberAddedNotification { league { id } leagueName }
+                          ... on LeagueMemberRemovedNotification { league { id } leagueName }
+                        } } }
+                        """)
+                .executeSubscription()
+                .toFlux()
+                .map(response -> response.path("notificationEvents.notification")
+                        .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                        .get())
+                .subscribe(pushes::add);
+        Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
+
+        // The "added" push resolves the league while the viewer is a member, loading their roles.
+        acceptInvitation(member, sendInvitation(admin, leagueId, memberId));
+        Map<String, Object> added = awaitPush(pushes, "LeagueMemberAddedNotification");
+        assertThat(id(added, "league")).isEqualTo(String.valueOf(leagueId));
+
+        removeLeagueMember(admin, leagueId, memberId);
+        Map<String, Object> removal = awaitPush(pushes, "LeagueMemberRemovedNotification");
+        subscription.dispose();
+
+        assertThat(removal.get("league")).isNull();
+        assertThat(removal.get("leagueName")).isEqualTo("WS Push League");
+    }
+
+    @Test
+    void liveNotificationPush_afterAnotherOperationOnTheConnection_seesCurrentRoles() throws InterruptedException {
+        HttpGraphQlTester admin = provisionedTester("n-ws-shared-admin");
+        String orgId = createOrganization(admin, "WS Shared Org");
+        Long unlistedId = createLeague(admin, orgId, "WS Unlisted League", "UNLISTED");
+        Long publicId = createLeague(admin, orgId, "WS Public League", "PUBLIC");
+        HttpGraphQlTester member = provisionedTester("n-ws-shared-member");
+        Long memberId = getCurrentUserId(member);
+        acceptInvitation(member, sendInvitation(admin, unlistedId, memberId));
+
+        // Organization.leagues takes @AuthenticationPrincipal, so this pins the SecurityContext side.
+        WebSocketGraphQlTester memberWs = authenticatedWsTester("n-ws-shared-member");
+        List<Map<String, Object>> pushes = new CopyOnWriteArrayList<>();
+        Disposable subscription = memberWs.document("""
+                        subscription { notificationEvents { notification {
+                          __typename
+                          ... on LeagueMemberAddedNotification {
+                            league { id organization { leagues(first: 10) { edges { node { id } } } } }
+                          }
+                        } } }
+                        """)
+                .executeSubscription()
+                .toFlux()
+                .map(response -> response.path("notificationEvents.notification")
+                        .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                        .get())
+                .subscribe(pushes::add);
+        Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
+
+        // A second operation on the same connection loads the member's roles while they still
+        // belong to the UNLISTED league.
+        memberWs.document("""
+                        query { organization(idOrSlug: "%s") { leagues(first: 10) { edges { node { id } } } } }
+                        """.formatted(orgId))
+                .execute()
+                .path("organization.leagues.edges[*].node.id")
+                .entityList(String.class)
+                .containsExactly(String.valueOf(publicId), String.valueOf(unlistedId));
+
+        removeLeagueMember(admin, unlistedId, memberId);
+        acceptInvitation(member, sendInvitation(admin, publicId, memberId));
+        // The UNLISTED league's own "added" push may also arrive on this subscription; skip it.
+        Map<String, Object> added = awaitPush(
+                pushes,
+                push -> "LeagueMemberAddedNotification".equals(push.get("__typename"))
+                        && push.get("league") instanceof Map<?, ?> league
+                        && String.valueOf(publicId).equals(league.get("id")));
+        subscription.dispose();
+
+        assertThat(organizationLeagueIds(added)).containsExactly(String.valueOf(publicId));
     }
 
     @Test
@@ -355,6 +479,30 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         return (String) target.get("id");
     }
 
+    /** The ids under {@code league.organization.leagues} of a pushed notification. */
+    @SuppressWarnings("unchecked")
+    private static List<String> organizationLeagueIds(Map<String, Object> notification) {
+        Map<String, Object> league = (Map<String, Object>) notification.get("league");
+        Map<String, Object> organization = (Map<String, Object>) league.get("organization");
+        Map<String, Object> leagues = (Map<String, Object>) organization.get("leagues");
+        return ((List<Map<String, Object>>) leagues.get("edges"))
+                .stream()
+                        .map(edge -> (String) ((Map<String, Object>) edge.get("node")).get("id"))
+                        .toList();
+    }
+
+    private static Map<String, Object> awaitPush(List<Map<String, Object>> pushes, String typename) {
+        return awaitPush(pushes, push -> typename.equals(push.get("__typename")));
+    }
+
+    private static Map<String, Object> awaitPush(
+            List<Map<String, Object>> pushes, Predicate<Map<String, Object>> match) {
+        return Awaitility.await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(() -> pushes.stream().filter(match).findFirst().orElse(null), Objects::nonNull);
+    }
+
     private void awaitNoIncompletePublications() {
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))
@@ -377,8 +525,12 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long createLeague(HttpGraphQlTester admin, String name, String visibility) {
-        String orgId = admin.document("""
-                        mutation { createOrganization(input: { name: "%s Org" }) {
+        return createLeague(admin, createOrganization(admin, name + " Org"), name, visibility);
+    }
+
+    private String createOrganization(HttpGraphQlTester admin, String name) {
+        return admin.document("""
+                        mutation { createOrganization(input: { name: "%s" }) {
                           ... on CreateOrganizationResponse { organization { id } }
                         } }
                         """.formatted(name))
@@ -386,6 +538,9 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .path("createOrganization.organization.id")
                 .entity(String.class)
                 .get();
+    }
+
+    private Long createLeague(HttpGraphQlTester admin, String orgId, String name, String visibility) {
         return Long.parseLong(admin.document("""
                         mutation { createLeague(input: {
                           organizationId: %s, name: "%s",
@@ -453,6 +608,16 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .path("sendInvitations.invitations[0].id")
                 .entity(String.class)
                 .get();
+    }
+
+    private void removeLeagueMember(HttpGraphQlTester admin, Long leagueId, Long userId) {
+        admin.document("""
+                        mutation { removeLeagueMember(input: { leagueId: "%d", userId: "%d" }) { __typename } }
+                        """.formatted(leagueId, userId))
+                .execute()
+                .path("removeLeagueMember.__typename")
+                .entity(String.class)
+                .isEqualTo("RemoveLeagueMemberResponse");
     }
 
     private void acceptInvitation(HttpGraphQlTester member, String invitationId) {
