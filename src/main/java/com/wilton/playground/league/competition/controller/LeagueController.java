@@ -388,11 +388,9 @@ public class LeagueController {
         for (LeagueGraphQLDto league : sources) {
             leagueIds.add(league.getId());
         }
-        Map<Long, LeagueMembership> byLeagueId =
-                leagueMembershipService.findActiveForUserByLeagues(leagueIds, principal.id());
+        Set<Long> administrable = leagueService.administrableLeagueIds(leagueIds, principal);
         for (LeagueGraphQLDto league : sources) {
-            LeagueMembership membership = byLeagueId.get(league.getId());
-            result.put(league, membership != null && membership.getRole() == LeagueRole.ADMIN);
+            result.put(league, administrable.contains(league.getId()));
         }
         return result;
     }

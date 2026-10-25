@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -175,6 +176,50 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(pubLeagueId)
                 .path("game.viewerLeagueRole")
                 .valueIsNull();
+    }
+
+    /** {@code League.viewerIsAdmin} equals the Cerbos {@code league_admin} role, not just an ADMIN membership. */
+    @Nested
+    class ViewerIsAdmin {
+
+        @Test
+        void orgAdminWithoutMembership_isAdmin() {
+            leagueViewer(orgAdmin, hidLeagueId)
+                    .path("league.viewerIsAdmin")
+                    .entity(Boolean.class)
+                    .isEqualTo(true)
+                    .path("league.viewerMembership")
+                    .valueIsNull();
+        }
+
+        @Test
+        void leagueAdmin_isAdmin_member_isNot() {
+            leagueViewer(admin, hidLeagueId)
+                    .path("league.viewerIsAdmin")
+                    .entity(Boolean.class)
+                    .isEqualTo(true);
+            leagueViewer(rostered, hidLeagueId)
+                    .path("league.viewerIsAdmin")
+                    .entity(Boolean.class)
+                    .isEqualTo(false);
+        }
+
+        @Test
+        void anonymous_isNotAdmin() {
+            leagueViewer(graphQlTester, pubLeagueId)
+                    .path("league.viewerIsAdmin")
+                    .entity(Boolean.class)
+                    .isEqualTo(false);
+        }
+
+        private GraphQlTester.Response leagueViewer(GraphQlTester tester, String leagueId) {
+            GraphQlTester.Response response =
+                    tester.document("""
+                            query { league(idOrSlug: "%s") { viewerIsAdmin viewerMembership { id } } }
+                            """.formatted(leagueId)).execute();
+            response.errors().verify();
+            return response;
+        }
     }
 
     /** Members {@code captain} (captain of Reds) and {@code rostered} (on Blues) into the league. */
