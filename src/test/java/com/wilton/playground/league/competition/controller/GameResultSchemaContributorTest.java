@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -12,19 +13,22 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameOutcome;
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.common.shared.GameViewerRole;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueGameRole;
+import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Instant;
@@ -58,6 +62,9 @@ class GameResultSchemaContributorTest {
     private LeagueRepository leagueRepository;
 
     @Mock
+    private LeagueService leagueService;
+
+    @Mock
     private TeamInstanceRepository teamInstanceRepository;
 
     @Mock
@@ -83,6 +90,7 @@ class GameResultSchemaContributorTest {
         contributor = new GameResultSchemaContributor(
                 gameResultRepository,
                 leagueRepository,
+                leagueService,
                 teamInstanceRepository,
                 gameOutcomeService,
                 permissionContext,
@@ -137,6 +145,17 @@ class GameResultSchemaContributorTest {
         l.setTimezone("UTC");
         l.setCreatedByUserId(1L);
         return l;
+    }
+
+    /** A TeamInstance in {@code GAME_ID} sourced from league team {@code TEAM_ID}. */
+    private static TeamInstance sourceTeamInstance() {
+        TeamInstance ti = new TeamInstance();
+        ti.setId(TI_ID);
+        ti.setSourceTeamId(TEAM_ID);
+        Game coreGame = new Game();
+        coreGame.setId(GAME_ID);
+        ti.setGame(coreGame);
+        return ti;
     }
 
     private static GameResult confirmedResult(Long gameId) {
@@ -256,40 +275,74 @@ class GameResultSchemaContributorTest {
     }
 
     @Nested
-    class ViewerGameRole {
+    class ViewerLeagueRole {
 
         @Test
         void anonymous_returnsNull() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
-            Map<GameGraphQLDto, GameViewerRole> result =
-                    contributor.viewerGameRole(List.of(game), anonymousPrincipal());
+            Map<GameGraphQLDto, LeagueGameRole> result =
+                    contributor.viewerLeagueRole(List.of(game), anonymousPrincipal());
 
             assertThat(result).containsEntry(game, null);
+            verifyNoInteractions(leagueService);
         }
 
         @Test
         void nullPrincipal_returnsNull() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
-            Map<GameGraphQLDto, GameViewerRole> result = contributor.viewerGameRole(List.of(game), null);
+            Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), null);
+
+            assertThat(result).containsEntry(game, null);
+            verifyNoInteractions(leagueService);
+        }
+
+        @Test
+        void nonLeagueGame_returnsNull() {
+            GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, null);
+
+            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of());
+
+            Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
             assertThat(result).containsEntry(game, null);
         }
 
         @Test
-        void nonLeagueGame_returnsSPECTATOR() {
-            GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, null);
+        void unreadableLeague_returnsNull_evenForRosteredCaptainWithMembership() {
+            GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
+            when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
+            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of(sourceTeamInstance()));
+            when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of());
+            when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
+                    .thenReturn(Set.of(GAME_ID));
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
-            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.MEMBER));
+            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of(TEAM_ID));
+
+            Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
+
+            assertThat(result).containsEntry(game, null);
+        }
+
+        @Test
+        void orgAdmin_returnsADMIN() {
+            GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
+
+            when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
+            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
+            when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
             when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of(ORG_ID));
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of());
 
-            Map<GameGraphQLDto, GameViewerRole> result = contributor.viewerGameRole(List.of(game), principal());
+            Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
-            assertThat(result).containsEntry(game, GameViewerRole.SPECTATOR);
+            assertThat(result).containsEntry(game, LeagueGameRole.ADMIN);
         }
 
         @Test
@@ -298,39 +351,34 @@ class GameResultSchemaContributorTest {
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
             when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
+            when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
             when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of(ORG_ID));
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.ADMIN));
             when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of());
 
-            Map<GameGraphQLDto, GameViewerRole> result = contributor.viewerGameRole(List.of(game), principal());
+            Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
-            assertThat(result).containsEntry(game, GameViewerRole.ADMIN);
+            assertThat(result).containsEntry(game, LeagueGameRole.ADMIN);
         }
 
         @Test
         void captain_returnsCAPTAIN() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
-            TeamInstance ti = new TeamInstance();
-            ti.setId(TI_ID);
-            ti.setSourceTeamId(TEAM_ID);
-            com.wilton.playground.core.domain.Game coreGame = new com.wilton.playground.core.domain.Game();
-            coreGame.setId(GAME_ID);
-            ti.setGame(coreGame);
-
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of(ti));
+            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of(sourceTeamInstance()));
+            when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
             when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.MEMBER));
             when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of(TEAM_ID));
 
-            Map<GameGraphQLDto, GameViewerRole> result = contributor.viewerGameRole(List.of(game), principal());
+            Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
-            assertThat(result).containsEntry(game, GameViewerRole.CAPTAIN);
+            assertThat(result).containsEntry(game, LeagueGameRole.CAPTAIN);
         }
 
         @Test
@@ -339,32 +387,52 @@ class GameResultSchemaContributorTest {
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
             when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
+            when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
+            when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
+                    .thenReturn(Set.of(GAME_ID));
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.MEMBER));
+            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of());
+
+            Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
+
+            assertThat(result).containsEntry(game, LeagueGameRole.PARTICIPANT);
+        }
+
+        @Test
+        void rosteredWithoutActiveMembership_returnsNull() {
+            GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
+
+            when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
+            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of(sourceTeamInstance()));
+            when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
             when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of(GAME_ID));
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
-            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of(TEAM_ID));
 
-            Map<GameGraphQLDto, GameViewerRole> result = contributor.viewerGameRole(List.of(game), principal());
+            Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
-            assertThat(result).containsEntry(game, GameViewerRole.PARTICIPANT);
+            assertThat(result).containsEntry(game, null);
         }
 
         @Test
-        void spectator_default() {
+        void memberWithNoRelationshipToGame_returnsNull() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
             when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
+            when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
             when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.MEMBER));
             when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of());
 
-            Map<GameGraphQLDto, GameViewerRole> result = contributor.viewerGameRole(List.of(game), principal());
+            Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
-            assertThat(result).containsEntry(game, GameViewerRole.SPECTATOR);
+            assertThat(result).containsEntry(game, null);
         }
     }
 

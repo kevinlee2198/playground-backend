@@ -1,15 +1,26 @@
 # ============================================================================
-# League contributions to the core-owned `Game` type. Resolvers live in
-# `league/competition/controller/GameContextLeagueContributor.java`.
+# League contributions to the core-owned `Game` type. `Game.league` and
+# `Game.season` are resolved by
+# `league/competition/controller/GameContextLeagueContributor.java`;
+# `Game.viewerLeagueRole` by `GameResultSchemaContributor`.
 #
 # `Game.group` / `Game.sourceSeries` / `Game.sourceOccurrence` are
 # contributed by the casual track in `group/game-context.graphqls`.
 # `Game.result`, `Game.viewerCanReportResult`, and
 # `Game.viewerCanConfirmResult` are defined in `league/game-result.graphqls`
-# and resolved by `GameResultSchemaContributor` (PR 7). `Game.viewerGameRole`
-# is retyped to a league-aware `GameViewerRole` enum and resolved here in
-# PR 7 step H.
+# and also resolved by `GameResultSchemaContributor`. `Game.viewerGameRole`
+# (core, `game.graphqls`) is the separate per-game management role.
 # ============================================================================
+
+"""
+The viewer's league-derived relationship to a Game. Precedence:
+ADMIN > CAPTAIN > PARTICIPANT.
+"""
+enum LeagueGameRole {
+  ADMIN
+  CAPTAIN
+  PARTICIPANT
+}
 
 extend type Game {
   """
@@ -22,4 +33,7 @@ extend type Game {
   null; may be null for Games scheduled in a League without a Season.
   """
   season: Season
+  """Viewer's league-derived relationship to this game. Display only; never gate on it.
+  Null when Game.league is null for this viewer, when anonymous, or when the viewer holds no league role."""
+  viewerLeagueRole: LeagueGameRole
 }

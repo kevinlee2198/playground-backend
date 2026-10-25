@@ -67,6 +67,50 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
             verifier.verify(VERIFY_TIMEOUT);
         }
+
+        @Test
+        void gameEvents_resolvesViewerGameRolePerSubscriber() throws InterruptedException {
+            String ownerSub = "ws-game-role-owner";
+            String strangerSub = "ws-game-role-stranger";
+            HttpGraphQlTester ownerHttp = authenticatedTester(ownerSub);
+            HttpGraphQlTester strangerHttp = authenticatedTester(strangerSub);
+            provisionUser(ownerHttp);
+            provisionUser(strangerHttp);
+            String gameId = createTennisSinglesGameAndGetId(ownerHttp);
+
+            String subscription = """
+                    subscription {
+                      gameEvents(gameId: %s) {
+                        __typename
+                        game { viewerGameRole }
+                      }
+                    }
+                    """.formatted(gameId);
+            StepVerifier ownerVerifier = StepVerifier.create(authenticatedWsTester(ownerSub)
+                            .document(subscription)
+                            .executeSubscription()
+                            .toFlux())
+                    .assertNext(response -> response.path("gameEvents.game.viewerGameRole")
+                            .entity(String.class)
+                            .isEqualTo("OWNER"))
+                    .thenCancel()
+                    .verifyLater();
+            StepVerifier strangerVerifier = StepVerifier.create(authenticatedWsTester(strangerSub)
+                            .document(subscription)
+                            .executeSubscription()
+                            .toFlux())
+                    .assertNext(response ->
+                            response.path("gameEvents.game.viewerGameRole").valueIsNull())
+                    .thenCancel()
+                    .verifyLater();
+
+            Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
+
+            startGame(ownerHttp, gameId);
+
+            ownerVerifier.verify(VERIFY_TIMEOUT);
+            strangerVerifier.verify(VERIFY_TIMEOUT);
+        }
     }
 
     @Nested

@@ -7,21 +7,6 @@ enum GameRole {
 }
 
 """
-The viewer's role for a Game, derived from league context. Distinct from
-GameRole (which encodes per-game management roles).
-
-Precedence: ADMIN > CAPTAIN > PARTICIPANT > SPECTATOR. SPECTATOR is the
-default for non-league games and for league games where the viewer has no
-other role.
-"""
-enum GameViewerRole {
-  ADMIN
-  CAPTAIN
-  PARTICIPANT
-  SPECTATOR
-}
-
-"""
 A user with a management role in a game.
 """
 type GameMember implements HasUser & Node {
@@ -332,20 +317,8 @@ type Game implements Node & HasLocation {
   Nodes are server-capped at 10 users.
   """
   viewerFollowingUsers: ViewerFollowingUsers!
-  """
-  The current viewer's role in this game, derived from league context.
-  Precedence: ADMIN > CAPTAIN > PARTICIPANT > SPECTATOR. SPECTATOR for
-  non-league games where the viewer is authenticated. Null when the viewer
-  is unauthenticated.
-  """
-  viewerGameRole: GameViewerRole
-  """
-  The current viewer's per-game management role (OWNER or EDITOR), or null
-  when they have no management role on this game. Independent from
-  `viewerGameRole`, which encodes league-derived viewing roles. A non-league
-  game owner sees `viewerManagementRole = OWNER` and `viewerGameRole = SPECTATOR`.
-  """
-  viewerManagementRole: GameRole
+  """Viewer's per-game management role (OWNER/EDITOR). Null when none or anonymous. Display/legacy gating; new gating uses Game.viewerCan."""
+  viewerGameRole: GameRole
   """
   Management members of this game (owner + editors). For the editor management screen.
   """

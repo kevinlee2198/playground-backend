@@ -1,0 +1,168 @@
+package com.wilton.playground.integration;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+
+/**
+ * Shared league seeding for integration tests, all through GraphQL mutations issued by one league/org
+ * admin. Extend this class with new methods rather than adding another league fixture.
+ */
+final class LeagueTestFixtures {
+
+    private final HttpGraphQlTester admin;
+
+    LeagueTestFixtures(HttpGraphQlTester admin) {
+        this.admin = admin;
+    }
+
+    String createOrganization(String name) {
+        return admin.document("""
+                        mutation { createOrganization(input: { name: "%s" }) {
+                          ... on CreateOrganizationResponse { organization { id } }
+                        } }
+                        """.formatted(name))
+                .execute()
+                .path("createOrganization.organization.id")
+                .entity(String.class)
+                .get();
+    }
+
+    /** A BASKETBALL league (FIVE_ON_FIVE, 4 periods, America/New_York) with the given visibility. */
+    String createLeague(String orgId, String name, String visibility) {
+        return admin.document("""
+                        mutation { createLeague(input: {
+                          organizationId: %s, name: "%s", sportType: BASKETBALL,
+                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
+                          visibility: %s, timezone: "America/New_York"
+                        }) { ... on CreateLeagueResponse { league { id } } } }
+                        """.formatted(orgId, name, visibility))
+                .execute()
+                .path("createLeague.league.id")
+                .entity(String.class)
+                .get();
+    }
+
+    String createSeason(String leagueId) {
+        return admin.document("""
+                        mutation { createSeason(input: { leagueId: %s, name: "Spring" }) {
+                          ... on CreateSeasonResponse { season { id } }
+                        } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("createSeason.season.id")
+                .entity(String.class)
+                .get();
+    }
+
+    String createTeam(String seasonId, String name) {
+        return admin.document("""
+                        mutation { createLeagueTeam(input: { seasonId: "%s", name: "%s" }) {
+                          ... on CreateLeagueTeamResponse { team { id } }
+                        } }
+                        """.formatted(seasonId, name))
+                .execute()
+                .path("createLeagueTeam.team.id")
+                .entity(String.class)
+                .get();
+    }
+
+    /** Schedules a game three days out; each team's active roster is snapshotted onto its TeamInstance. */
+    String scheduleGame(String leagueId, String seasonId, String homeTeamId, String awayTeamId, String visibility) {
+        return admin.document("""
+                        mutation { createScheduledGame(input: {
+                          leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s",
+                          startDate: "%s", visibility: %s
+                        }) { ... on CreateScheduledGameResponse { game { id } } } }
+                        """.formatted(
+                                leagueId,
+                                seasonId,
+                                homeTeamId,
+                                awayTeamId,
+                                Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS),
+                                visibility))
+                .execute()
+                .path("createScheduledGame.game.id")
+                .entity(String.class)
+                .get();
+    }
+
+    /** Invites {@code member} by user id and accepts; acceptance creates their LeaguePlayer. */
+    void addMember(String leagueId, HttpGraphQlTester member, Long memberUserId) {
+        String invitationId = admin.document("""
+                        mutation { sendInvitations(input: {
+                          owner: { leagueId: %s }, recipients: [{ userId: %d }]
+                        }) { ... on SendInvitationsResponse { invitations { id } } } }
+                        """.formatted(leagueId, memberUserId))
+                .execute()
+                .path("sendInvitations.invitations[0].id")
+                .entity(String.class)
+                .get();
+        member.document("""
+                        mutation { acceptInvitation(input: { invitationId: %s }) {
+                          ... on AcceptInvitationResponse { invitation { status } }
+                        } }
+                        """.formatted(invitationId))
+                .execute()
+                .path("acceptInvitation.invitation.status")
+                .entity(String.class)
+                .isEqualTo("ACCEPTED");
+    }
+
+    String leaguePlayerId(String leagueId, Long userId) {
+        return admin.document("""
+                        query { league(idOrSlug: "%s") { players(first: 50) { edges { node { id user { id } } } } } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("league.players.edges[?(@.node.user.id == '%d')].node.id".formatted(userId))
+                .entityList(String.class)
+                .hasSize(1)
+                .get()
+                .getFirst();
+    }
+
+    /** Rosters {@code playerId} onto the team, then sets {@code captainUserId} as captain unless it is null. */
+    void rosterAndCaptain(String teamId, String playerId, Long captainUserId) {
+        admin.document("""
+                        mutation { addLeaguePlayerToTeam(input: { teamId: "%s", playerId: "%s" }) { __typename } }
+                        """.formatted(teamId, playerId))
+                .execute()
+                .path("addLeaguePlayerToTeam.__typename")
+                .entity(String.class)
+                .isEqualTo("AddLeaguePlayerToTeamResponse");
+        if (captainUserId == null) {
+            return;
+        }
+        admin.document("""
+                        mutation { setLeagueTeamCaptain(input: { teamId: "%s", captainUserId: "%d" }) {
+                          __typename
+                        } }
+                        """.formatted(teamId, captainUserId))
+                .execute()
+                .path("setLeagueTeamCaptain.__typename")
+                .entity(String.class)
+                .isEqualTo("SetLeagueTeamCaptainResponse");
+    }
+
+    void removeMember(String leagueId, Long userId) {
+        admin.document("""
+                        mutation { removeLeagueMember(input: { leagueId: "%s", userId: "%d" }) { __typename } }
+                        """.formatted(leagueId, userId))
+                .execute()
+                .path("removeLeagueMember.__typename")
+                .entity(String.class)
+                .isEqualTo("RemoveLeagueMemberResponse");
+    }
+
+    void addOrgAdmin(String orgId, Long userId) {
+        admin.document("""
+                        mutation { addOrganizationAdmin(input: {
+                          organizationId: "%s", recipient: { userId: "%d" }
+                        }) { __typename } }
+                        """.formatted(orgId, userId))
+                .execute()
+                .path("addOrganizationAdmin.__typename")
+                .entity(String.class)
+                .isEqualTo("AddOrganizationAdminResponse");
+    }
+}

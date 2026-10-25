@@ -303,7 +303,7 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
         private static final String NON_MEMBER_SUB = "non-member-viewer-role-test";
 
         @Test
-        void viewerGameRole_nonLeagueGame_returnsSpectatorForAuthenticatedCreator() {
+        void viewerGameRole_nonLeagueGame_returnsOwnerForCreator() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
 
             String gameId = createBasketballGameAndGetId(ownerTester);
@@ -319,11 +319,11 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                     .execute()
                     .path("game.viewerGameRole")
                     .entity(String.class)
-                    .isEqualTo("SPECTATOR");
+                    .isEqualTo("OWNER");
         }
 
         @Test
-        void viewerGameRole_nonLeagueGame_returnsSpectatorForAuthenticatedNonMember() {
+        void viewerGameRole_nonLeagueGame_returnsNullForNonMember() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-nm");
             HttpGraphQlTester nonMemberTester = authenticatedTester(NON_MEMBER_SUB + "-nm");
 
@@ -339,8 +339,7 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                             """.formatted(gameId))
                     .execute()
                     .path("game.viewerGameRole")
-                    .entity(String.class)
-                    .isEqualTo("SPECTATOR");
+                    .valueIsNull();
         }
     }
 }
