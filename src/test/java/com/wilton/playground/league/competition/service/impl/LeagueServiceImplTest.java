@@ -4,16 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
@@ -38,8 +44,10 @@ import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -49,6 +57,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.mockito.stubbing.Answer;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -280,7 +289,7 @@ class LeagueServiceImplTest {
 
         @BeforeEach
         void stubResource() {
-            when(permissionContext.leagueResource(any())).thenCallRealMethod();
+            stubRealLeagueResource();
         }
 
         @Test
@@ -337,7 +346,7 @@ class LeagueServiceImplTest {
 
         @Test
         void keepsOnlyLeaguesCerbosAllows() {
-            when(permissionContext.leagueResource(any())).thenCallRealMethod();
+            stubRealLeagueResource();
             League visible = league(1L, LeagueVisibility.PUBLIC);
             League hidden = league(2L, LeagueVisibility.UNLISTED);
             when(leagueRepository.findByIdIn(List.of(1L, 2L))).thenReturn(List.of(visible, hidden));
@@ -353,6 +362,129 @@ class LeagueServiceImplTest {
             assertThat(service.findReadableByIds(List.of(), principal())).isEmpty();
             verify(leagueRepository, never()).findByIdIn(anyCollection());
             verify(permissionContext, never()).isAllowed(any(), any(), any());
+        }
+    }
+
+    /** Answers {@code isAllowedMany} with {@code true} iff the resource id is in {@code allowedIds}. */
+    private static Answer<Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>>> allow(Set<Long> allowedIds) {
+        return inv -> {
+            List<PermissionActionsOnResource> requested = inv.getArgument(1);
+            Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> result = new HashMap<>();
+            for (PermissionActionsOnResource actionsOnResource : requested) {
+                boolean allowed = allowedIds.contains(
+                        Long.parseLong(actionsOnResource.getResource().getId()));
+                Map<PlaygroundResourceAction, Boolean> byAction = new HashMap<>();
+                for (PlaygroundResourceAction action : actionsOnResource.getResourceActions()) {
+                    byAction.put(action, allowed);
+                }
+                result.put(actionsOnResource.getResource(), byAction);
+            }
+            return result;
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private ArgumentCaptor<List<PermissionActionsOnResource>> requestCaptor() {
+        return ArgumentCaptor.forClass((Class<List<PermissionActionsOnResource>>) (Class<?>) List.class);
+    }
+
+    private void stubRealLeagueResource() {
+        when(permissionContext.leagueResource(any(League.class))).thenCallRealMethod();
+        when(permissionContext.leagueResource(anyLong(), anyLong(), any(LeagueVisibility.class)))
+                .thenCallRealMethod();
+    }
+
+    @Nested
+    class ReadableLeagueIds {
+
+        @Test
+        void oneBatchedCallForAllLeagues() {
+            stubRealLeagueResource();
+            PlaygroundPrincipal principal = principal();
+            when(leagueRepository.findByIdIn(Set.of(1L, 2L)))
+                    .thenReturn(List.of(league(1L, LeagueVisibility.PUBLIC), league(2L, LeagueVisibility.PUBLIC)));
+            when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(Set.of(1L)));
+
+            assertThat(service.readableLeagueIds(Set.of(1L, 2L), principal)).containsExactly(1L);
+            verify(permissionContext, times(1)).isAllowedMany(eq(principal), anyList());
+        }
+
+        @Test
+        void emptyInput_noQueryNoCerbos() {
+            assertThat(service.readableLeagueIds(Set.of(), principal())).isEmpty();
+
+            verifyNoInteractions(leagueRepository, permissionContext);
+        }
+
+        @Test
+        void mapsResultsByLeagueId_notPosition() {
+            stubRealLeagueResource();
+            PlaygroundPrincipal principal = principal();
+            when(leagueRepository.findByIdIn(Set.of(1L, 2L, 3L)))
+                    .thenReturn(List.of(
+                            league(3L, LeagueVisibility.PUBLIC),
+                            league(1L, LeagueVisibility.PUBLIC),
+                            league(2L, LeagueVisibility.PUBLIC)));
+            when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(Set.of(2L)));
+
+            assertThat(service.readableLeagueIds(Set.of(1L, 2L, 3L), principal)).containsExactly(2L);
+        }
+
+        @Test
+        void unknownId_excludedWithoutResource() {
+            stubRealLeagueResource();
+            PlaygroundPrincipal principal = principal();
+            when(leagueRepository.findByIdIn(Set.of(1L, 99L))).thenReturn(List.of(league(1L, LeagueVisibility.PUBLIC)));
+            when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(Set.of(1L, 99L)));
+
+            Set<Long> readable = service.readableLeagueIds(Set.of(1L, 99L), principal);
+
+            ArgumentCaptor<List<PermissionActionsOnResource>> captor = requestCaptor();
+            verify(permissionContext).isAllowedMany(eq(principal), captor.capture());
+            assertThat(captor.getValue()).hasSize(1);
+            assertThat(captor.getValue().getFirst().getResource().getId()).isEqualTo("1");
+            assertThat(readable).containsExactly(1L);
+        }
+
+        @Test
+        void nullPrincipal_checksAsAnonymous() {
+            stubRealLeagueResource();
+            when(leagueRepository.findByIdIn(Set.of(1L))).thenReturn(List.of(league(1L, LeagueVisibility.PUBLIC)));
+            when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(allow(Set.of(1L)));
+
+            assertThat(service.readableLeagueIds(Set.of(1L), null)).containsExactly(1L);
+
+            ArgumentCaptor<PlaygroundPrincipal> principalCaptor = ArgumentCaptor.forClass(PlaygroundPrincipal.class);
+            verify(permissionContext).isAllowedMany(principalCaptor.capture(), anyList());
+            assertThat(principalCaptor.getValue().id()).isEqualTo(SecurityConstants.ANONYMOUS_USER_ID);
+        }
+    }
+
+    @Nested
+    class AdministrableLeagueIds {
+
+        @Test
+        void anonymous_emptyWithoutCall() {
+            assertThat(service.administrableLeagueIds(Set.of(1L), null)).isEmpty();
+            assertThat(service.administrableLeagueIds(Set.of(1L), SecurityUtil.getAnonymousUser()))
+                    .isEmpty();
+
+            verifyNoInteractions(permissionContext);
+        }
+
+        @Test
+        void checksUpdateAction() {
+            stubRealLeagueResource();
+            PlaygroundPrincipal principal = principal();
+            when(leagueRepository.findByIdIn(Set.of(1L))).thenReturn(List.of(league(1L, LeagueVisibility.PUBLIC)));
+            when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(Set.of(1L)));
+
+            assertThat(service.administrableLeagueIds(Set.of(1L), principal)).containsExactly(1L);
+
+            ArgumentCaptor<List<PermissionActionsOnResource>> captor = requestCaptor();
+            verify(permissionContext).isAllowedMany(eq(principal), captor.capture());
+            assertThat(captor.getValue().getFirst().getResourceActions())
+                    .isEqualTo(Set.of(PlaygroundResourceAction.UPDATE));
         }
     }
 }

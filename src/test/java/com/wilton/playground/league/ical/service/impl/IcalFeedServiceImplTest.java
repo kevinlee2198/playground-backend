@@ -3,6 +3,7 @@ package com.wilton.playground.league.ical.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -108,7 +109,9 @@ class IcalFeedServiceImplTest {
                 permissionContext,
                 BASE,
                 Clock.fixed(NOW, ZoneOffset.UTC));
-        when(permissionContext.leagueResource(any())).thenCallRealMethod();
+        when(permissionContext.leagueResource(any(League.class))).thenCallRealMethod();
+        when(permissionContext.leagueResource(anyLong(), anyLong(), any(LeagueVisibility.class)))
+                .thenCallRealMethod();
         when(userIcalTokenService.findUserIdByIcalToken(any())).thenReturn(Optional.empty());
         when(userIcalTokenService.findUserIdByIcalToken("good")).thenReturn(Optional.of(USER_ID));
     }
