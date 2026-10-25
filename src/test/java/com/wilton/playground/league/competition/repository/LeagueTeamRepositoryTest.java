@@ -1,0 +1,161 @@
+package com.wilton.playground.league.competition.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
+
+    private static final Long CREATOR_ID = 60L;
+    private static final Long CAPTAIN_ID = 61L;
+
+    @Autowired
+    private LeagueTeamRepository leagueTeamRepository;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    private Long leagueId;
+    private Long seasonId;
+
+    @BeforeEach
+    void setUp() {
+        insertUser(CREATOR_ID, "creator");
+        insertUser(CAPTAIN_ID, "captain");
+        Long orgId = insertOrganization(CREATOR_ID, "team-org");
+        Long chatRoomId = insertChatRoom("team-test-room");
+        leagueId = insertLeague(orgId, CREATOR_ID, chatRoomId, "team-test-league");
+        seasonId = insertSeason(leagueId, "Season 1");
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    @Nested
+    class FindIdsWhereCaptain {
+
+        @Test
+        void findIdsWhereCaptain_activeMember_returnsTeam() {
+            Long teamId = insertLeagueTeam(seasonId, "Hawks", CAPTAIN_ID, null);
+            insertMembership(leagueId, CAPTAIN_ID, null);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(leagueTeamRepository.findIdsWhereCaptain(CAPTAIN_ID)).containsExactly(teamId);
+        }
+
+        @Test
+        void findIdsWhereCaptain_departedMember_excludesTeam() {
+            insertLeagueTeam(seasonId, "Hawks", CAPTAIN_ID, null);
+            insertMembership(leagueId, CAPTAIN_ID, Instant.parse("2026-04-01T00:00:00Z"));
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(leagueTeamRepository.findIdsWhereCaptain(CAPTAIN_ID)).isEmpty();
+        }
+
+        @Test
+        void findIdsWhereCaptain_memberOfOtherLeagueOnly_excludesTeam() {
+            Long orgId = insertOrganization(CREATOR_ID, "team-org-2");
+            Long otherChatRoomId = insertChatRoom("team-test-room-2");
+            Long otherLeagueId = insertLeague(orgId, CREATOR_ID, otherChatRoomId, "team-test-league-2");
+            insertLeagueTeam(seasonId, "Hawks", CAPTAIN_ID, null);
+            insertMembership(otherLeagueId, CAPTAIN_ID, null);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(leagueTeamRepository.findIdsWhereCaptain(CAPTAIN_ID)).isEmpty();
+        }
+
+        @Test
+        void findIdsWhereCaptain_archivedTeam_excluded() {
+            insertLeagueTeam(seasonId, "Hawks", CAPTAIN_ID, Instant.parse("2026-04-01T00:00:00Z"));
+            insertMembership(leagueId, CAPTAIN_ID, null);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(leagueTeamRepository.findIdsWhereCaptain(CAPTAIN_ID)).isEmpty();
+        }
+    }
+
+    private void insertUser(Long id, String username) {
+        entityManager
+                .createNativeQuery(
+                        "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale) "
+                                + "VALUES (:id, :sub, :username, 'Test', 'User', 'en')")
+                .setParameter("id", id)
+                .setParameter("sub", "lt-sub-" + id)
+                .setParameter("username", "lt-" + username)
+                .executeUpdate();
+    }
+
+    private Long insertOrganization(Long createdById, String slug) {
+        return ((Number) entityManager
+                        .createNativeQuery("INSERT INTO organization (slug, name, created_by_id) "
+                                + "VALUES (:slug, 'Test Org', :createdById) RETURNING id")
+                        .setParameter("slug", slug)
+                        .setParameter("createdById", createdById)
+                        .getSingleResult())
+                .longValue();
+    }
+
+    private Long insertChatRoom(String name) {
+        return ((Number) entityManager
+                        .createNativeQuery(
+                                "INSERT INTO chat_room (name, room_type) VALUES (:name, 'GROUP') RETURNING id")
+                        .setParameter("name", name)
+                        .getSingleResult())
+                .longValue();
+    }
+
+    private Long insertLeague(Long orgId, Long createdById, Long chatRoomId, String slug) {
+        return ((Number) entityManager
+                        .createNativeQuery(
+                                "INSERT INTO league (organization_id, slug, name, sport_type, timezone, chat_room_id, created_by_id) "
+                                        + "VALUES (:orgId, :slug, 'Test League', 'BASKETBALL', 'America/Los_Angeles', :chatRoomId, :createdById) RETURNING id")
+                        .setParameter("orgId", orgId)
+                        .setParameter("slug", slug)
+                        .setParameter("chatRoomId", chatRoomId)
+                        .setParameter("createdById", createdById)
+                        .getSingleResult())
+                .longValue();
+    }
+
+    private Long insertSeason(Long leagueId, String name) {
+        return ((Number) entityManager
+                        .createNativeQuery(
+                                "INSERT INTO season (league_id, name) VALUES (:leagueId, :name) RETURNING id")
+                        .setParameter("leagueId", leagueId)
+                        .setParameter("name", name)
+                        .getSingleResult())
+                .longValue();
+    }
+
+    private Long insertLeagueTeam(Long seasonId, String name, Long captainUserId, Instant archivedAt) {
+        return ((Number) entityManager
+                        .createNativeQuery(
+                                "INSERT INTO league_team (season_id, name, captain_user_id, archived_at) "
+                                        + "VALUES (:seasonId, :name, :captainUserId, CAST(:archivedAt AS timestamptz)) RETURNING id")
+                        .setParameter("seasonId", seasonId)
+                        .setParameter("name", name)
+                        .setParameter("captainUserId", captainUserId)
+                        .setParameter("archivedAt", archivedAt)
+                        .getSingleResult())
+                .longValue();
+    }
+
+    private void insertMembership(Long leagueId, Long userId, Instant departedAt) {
+        entityManager
+                .createNativeQuery("INSERT INTO league_membership (league_id, user_id, role, departed_at) "
+                        + "VALUES (:leagueId, :userId, 'MEMBER', CAST(:departedAt AS timestamptz))")
+                .setParameter("leagueId", leagueId)
+                .setParameter("userId", userId)
+                .setParameter("departedAt", departedAt)
+                .executeUpdate();
+    }
+}
