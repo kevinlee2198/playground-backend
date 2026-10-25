@@ -163,12 +163,11 @@ public class GameResultSchemaContributor {
         }
 
         LeagueGameContext ctx = loadLeagueGameContext(games);
-        Set<Long> readableLeagueIds =
-                leagueService.readableLeagueIds(ctx.leaguesById().keySet(), principal);
+        Map<Long, League> leaguesById = ctx.leaguesById();
+        Set<Long> readableLeagueIds = leagueService.readableLeagueIds(leaguesById.keySet(), principal);
         if (readableLeagueIds.isEmpty()) {
             return out;
         }
-        Map<Long, League> leaguesById = ctx.leaguesById();
         Map<Long, List<Long>> sourceTeamIdsByGameId = ctx.sourceTeamIdsByGameId();
 
         Set<Long> participantGameIds =

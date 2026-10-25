@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import org.hibernate.query.NativeQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -137,25 +138,25 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
     }
 
     private Long insertLeagueTeam(Long seasonId, String name, Long captainUserId, Instant archivedAt) {
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO league_team (season_id, name, captain_user_id, archived_at) "
-                                        + "VALUES (:seasonId, :name, :captainUserId, CAST(:archivedAt AS timestamptz)) RETURNING id")
-                        .setParameter("seasonId", seasonId)
-                        .setParameter("name", name)
-                        .setParameter("captainUserId", captainUserId)
-                        .setParameter("archivedAt", archivedAt)
-                        .getSingleResult())
-                .longValue();
+        NativeQuery<?> query = entityManager
+                .createNativeQuery("INSERT INTO league_team (season_id, name, captain_user_id, archived_at) "
+                        + "VALUES (:seasonId, :name, :captainUserId, :archivedAt) RETURNING id")
+                .unwrap(NativeQuery.class);
+        query.setParameter("seasonId", seasonId);
+        query.setParameter("name", name);
+        query.setParameter("captainUserId", captainUserId);
+        query.setParameter("archivedAt", archivedAt, Instant.class);
+        return ((Number) query.getSingleResult()).longValue();
     }
 
     private void insertMembership(Long leagueId, Long userId, Instant departedAt) {
-        entityManager
+        NativeQuery<?> query = entityManager
                 .createNativeQuery("INSERT INTO league_membership (league_id, user_id, role, departed_at) "
-                        + "VALUES (:leagueId, :userId, 'MEMBER', CAST(:departedAt AS timestamptz))")
-                .setParameter("leagueId", leagueId)
-                .setParameter("userId", userId)
-                .setParameter("departedAt", departedAt)
-                .executeUpdate();
+                        + "VALUES (:leagueId, :userId, 'MEMBER', :departedAt)")
+                .unwrap(NativeQuery.class);
+        query.setParameter("leagueId", leagueId);
+        query.setParameter("userId", userId);
+        query.setParameter("departedAt", departedAt, Instant.class);
+        query.executeUpdate();
     }
 }

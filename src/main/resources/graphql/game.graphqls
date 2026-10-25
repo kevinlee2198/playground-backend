@@ -317,7 +317,9 @@ type Game implements Node & HasLocation {
   Nodes are server-capped at 10 users.
   """
   viewerFollowingUsers: ViewerFollowingUsers!
-  """Viewer's per-game management role (OWNER/EDITOR). Null when none or anonymous. Display/legacy gating; new gating uses Game.viewerCan."""
+  """
+  Viewer's per-game management role (OWNER/EDITOR). Null when none or anonymous. Display/legacy gating; new gating uses Game.viewerCan.
+  """
   viewerGameRole: GameRole
   """
   Management members of this game (owner + editors). For the editor management screen.

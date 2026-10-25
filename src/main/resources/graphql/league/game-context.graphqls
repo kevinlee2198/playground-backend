@@ -33,7 +33,9 @@ extend type Game {
   null; may be null for Games scheduled in a League without a Season.
   """
   season: Season
-  """Viewer's league-derived relationship to this game. Display only; never gate on it.
-  Null when Game.league is null for this viewer, when anonymous, or when the viewer holds no league role."""
+  """
+  Viewer's league-derived relationship to this game. Display only; never gate on it.
+  Null when Game.league is null for this viewer, when anonymous, or when the viewer holds no league role.
+  """
   viewerLeagueRole: LeagueGameRole
 }

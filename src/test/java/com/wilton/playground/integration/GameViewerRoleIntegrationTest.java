@@ -116,8 +116,10 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
 
     /**
      * Regression pin for Precondition 3: {@code game(hid game) { league { id } }} resolves for {@code rostered}
-     * (league_member) and {@code orgAdmin} (org_admin), and {@code viewerLeagueRole} — gated by
-     * readableLeagueIds → isAllowedMany → batch hasPermission with derived roles — agrees.
+     * (league_member) and {@code orgAdmin} (org_admin). The batch path
+     * (readableLeagueIds → isAllowedMany → batch hasPermission with derived roles) is pinned through
+     * {@code viewerLeagueRole}; {@code league { id }} does not use it until B2.1 moves {@code Game.league} onto the
+     * per-league path.
      */
     @Test
     void batchLeagueRead_unlistedLeague_memberAndNonMemberOrgAdminCanRead() {
