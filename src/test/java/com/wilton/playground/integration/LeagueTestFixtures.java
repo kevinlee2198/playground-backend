@@ -87,6 +87,21 @@ final class LeagueTestFixtures {
                 .get();
     }
 
+    /** The id of the game's TeamInstance named {@code teamName} (the snapshot of the scheduled team). */
+    String teamInstanceId(String gameId, String teamName) {
+        return admin.document("""
+                        query { game(id: "%s") { participants(first: 10) { edges { node {
+                          id ... on TeamInstance { name }
+                        } } } } }
+                        """.formatted(gameId))
+                .execute()
+                .path("game.participants.edges[?(@.node.name == '%s')].node.id".formatted(teamName))
+                .entityList(String.class)
+                .hasSize(1)
+                .get()
+                .getFirst();
+    }
+
     /** Invites {@code member} by user id and accepts; acceptance creates their LeaguePlayer. */
     void addMember(String leagueId, HttpGraphQlTester member, Long memberUserId) {
         String invitationId = admin.document("""
