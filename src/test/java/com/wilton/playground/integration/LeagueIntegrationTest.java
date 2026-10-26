@@ -17,6 +17,15 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
  */
 class LeagueIntegrationTest extends AbstractIntegrationTest {
 
+    private static final String LEAVE_LEAGUE = """
+            mutation {
+              leaveLeague(leagueId: "%s") {
+                __typename
+                ... on LeaveLeagueResponse { membership { id league { id } } }
+              }
+            }
+            """;
+
     @Autowired
     private EntityManagerFactory emf;
 
@@ -156,9 +165,59 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("InsufficientOrganizationRoleError");
     }
 
+    /**
+     * The leave and the back-ref read happen in ONE request, so the leave's Cerbos check has already
+     * memoised the pre-leave league roles on the principal — this fails unless leaveLeague clears it.
+     */
+    @Test
+    void leaveUnlistedLeague_sameRequest_membershipLeagueIsNull() {
+        LeagueMember seeded = leagueMemberOf("UNLISTED", "leave-unlisted");
+
+        seeded.member()
+                .document(LEAVE_LEAGUE.formatted(seeded.leagueId()))
+                .execute()
+                .path("leaveLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("LeaveLeagueResponse")
+                .path("leaveLeague.membership.id")
+                .hasValue()
+                .path("leaveLeague.membership.league")
+                .valueIsNull();
+    }
+
+    @Test
+    void leavePublicLeague_sameRequest_membershipLeagueStillResolves() {
+        LeagueMember seeded = leagueMemberOf("PUBLIC", "leave-public");
+
+        seeded.member()
+                .document(LEAVE_LEAGUE.formatted(seeded.leagueId()))
+                .execute()
+                .path("leaveLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("LeaveLeagueResponse")
+                .path("leaveLeague.membership.league.id")
+                .entity(String.class)
+                .isEqualTo(seeded.leagueId());
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private record LeagueMember(String leagueId, HttpGraphQlTester member) {}
+
+    /** Seeds an org + league with {@code visibility} plus a non-admin MEMBER of it. */
+    private LeagueMember leagueMemberOf(String visibility, String subPrefix) {
+        HttpGraphQlTester admin = authenticatedTester(subPrefix + "-admin");
+        provisionUser(admin);
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        String orgId = fixtures.createOrganization(subPrefix + " Org");
+        String leagueId = fixtures.createLeague(orgId, subPrefix + " League", visibility);
+        HttpGraphQlTester member = authenticatedTester(subPrefix + "-member");
+        provisionUser(member);
+        fixtures.addMember(leagueId, member, getCurrentUserId(member));
+        return new LeagueMember(leagueId, member);
+    }
 
     private String createOrganization(HttpGraphQlTester tester, String name) {
         return tester.document("""

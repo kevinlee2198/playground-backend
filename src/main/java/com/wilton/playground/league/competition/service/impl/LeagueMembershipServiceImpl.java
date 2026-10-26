@@ -144,6 +144,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         clearCaptaincy(leagueId, userId, principal.id());
         eventPublisher.publishEvent(
                 new LeagueMembershipChangedEvent(leagueId, List.of(), List.of(userId), List.of(), principal.id()));
+        clearOwnRoleMemo(userId, principal);
         return saved;
     }
 
@@ -162,6 +163,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         clearCaptaincy(leagueId, principal.id(), principal.id());
         eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
                 leagueId, List.of(), List.of(principal.id()), List.of(), principal.id()));
+        principal.attributes().clear();
         return saved;
     }
 
@@ -212,7 +214,18 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         LeagueMembership saved = membershipRepository.save(member);
         eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
                 leagueId, List.of(), List.of(), List.of(new RoleChange(userId, newRole)), principal.id()));
+        clearOwnRoleMemo(userId, principal);
         return saved;
+    }
+
+    /**
+     * The caller's league/group/org roles are memoised on the request principal; when the write targeted the
+     * caller, drop the memo so the same request's field resolvers re-load the post-write roles.
+     */
+    private static void clearOwnRoleMemo(Long userId, PlaygroundPrincipal principal) {
+        if (userId.equals(principal.id())) {
+            principal.attributes().clear();
+        }
     }
 
     /**

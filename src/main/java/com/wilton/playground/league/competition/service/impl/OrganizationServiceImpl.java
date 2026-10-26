@@ -95,6 +95,8 @@ public class OrganizationServiceImpl implements OrganizationService {
         eventPublisher.publishEvent(new OrganizationCreatedEvent(saved.getId(), principal.id()));
         eventPublisher.publishEvent(new OrganizationAdminAddedEvent(saved.getId(), principal.id(), principal.id()));
         log.debug("Organization {} created by user {}", saved.getId(), principal.id());
+        // The creator is now an org admin; drop the roles memoised by the CREATE check above.
+        principal.attributes().clear();
         return saved;
     }
 
@@ -193,6 +195,9 @@ public class OrganizationServiceImpl implements OrganizationService {
         OrganizationAdmin saved = organizationAdminRepository.save(admin);
         eventPublisher.publishEvent(new OrganizationAdminRemovedEvent(
                 organization.getId(), userId, principal.id(), DepartureReason.REMOVED));
+        if (userId.equals(principal.id())) {
+            principal.attributes().clear();
+        }
         return saved;
     }
 
@@ -212,6 +217,7 @@ public class OrganizationServiceImpl implements OrganizationService {
         OrganizationAdmin saved = organizationAdminRepository.save(admin);
         eventPublisher.publishEvent(new OrganizationAdminRemovedEvent(
                 organization.getId(), principal.id(), principal.id(), DepartureReason.LEFT));
+        principal.attributes().clear();
         return saved;
     }
 

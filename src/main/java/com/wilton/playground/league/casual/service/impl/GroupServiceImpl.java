@@ -140,6 +140,8 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
                 List.of(),
                 principal.id()));
         log.debug("Group {} created", saved.getId());
+        // The creator is now group ADMIN; drop the roles memoised by the CREATE check above.
+        principal.attributes().clear();
         return saved;
     }
 

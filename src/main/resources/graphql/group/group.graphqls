@@ -106,7 +106,8 @@ event-driven (see requirements §3.11).
 """
 type GroupMembership implements Node {
   id: ID!
-  group: Group!
+  """Null when the viewer can no longer read the group (e.g. after leaving it)."""
+  group: Group
   user: User!
   role: GroupRole!
   """User who invited this member. Null for Group-creator memberships (self-seeded)."""

@@ -258,6 +258,8 @@ public class InvitationServiceImpl implements InvitationService {
         Invitation saved = invitationRepository.save(invitation);
         eventPublisher.publishEvent(new InvitationAcceptedEvent(
                 saved.getId(), saved.getOwnerType(), saved.getOwnerId(), saved.getInvitedById(), principal.id()));
+        // The caller gained a membership; drop the roles memoised by the ACCEPT check above.
+        principal.attributes().clear();
         return saved;
     }
 

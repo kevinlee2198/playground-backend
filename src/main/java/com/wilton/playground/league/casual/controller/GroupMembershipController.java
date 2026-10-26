@@ -1,6 +1,7 @@
 package com.wilton.playground.league.casual.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.league.casual.controller.dto.AddGroupMemberInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.AddGroupMemberResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.DemoteFromGroupAdminResponseGraphQLDto;
@@ -151,8 +152,10 @@ public class GroupMembershipController {
     // Field resolvers — GroupMembership
     // ============================================================================
 
+    /** Null when the viewer cannot read the group — e.g. their own membership after leaving it. */
     @BatchMapping(typeName = "GroupMembership", field = "group")
-    public Map<GroupMembershipGraphQLDto, GroupGraphQLDto> membershipGroup(List<GroupMembershipGraphQLDto> sources) {
+    public Map<GroupMembershipGraphQLDto, GroupGraphQLDto> membershipGroup(
+            List<GroupMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<Long> groupIds = new HashSet<>();
         Map<Long, List<GroupMembershipGraphQLDto>> sourcesByGroupId = new HashMap<>();
         for (GroupMembershipGraphQLDto membership : sources) {
@@ -162,7 +165,8 @@ public class GroupMembershipController {
                     .add(membership);
         }
         Map<GroupMembershipGraphQLDto, GroupGraphQLDto> result = new HashMap<>();
-        for (Group group : groupService.findAllByIds(groupIds)) {
+        PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        for (Group group : groupService.findReadableByIds(groupIds, effective).values()) {
             GroupGraphQLDto dto = conversionService.convert(group, GroupGraphQLDto.class);
             List<GroupMembershipGraphQLDto> matching = sourcesByGroupId.get(group.getId());
             if (matching != null) {

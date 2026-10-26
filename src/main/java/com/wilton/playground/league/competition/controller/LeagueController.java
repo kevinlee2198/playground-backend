@@ -71,6 +71,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
@@ -429,9 +430,10 @@ public class LeagueController {
                 sources, LeagueGraphQLDto::getCreatedByUserId, principal, playgroundUserService, conversionService);
     }
 
+    /** Null when the viewer cannot read the league — e.g. their own membership after leaving an UNLISTED league. */
     @BatchMapping(typeName = "LeagueMembership", field = "league")
     public Map<LeagueMembershipGraphQLDto, LeagueGraphQLDto> membershipLeague(
-            List<LeagueMembershipGraphQLDto> sources) {
+            List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<Long> leagueIds = new HashSet<>();
         Map<Long, List<LeagueMembershipGraphQLDto>> sourcesByLeagueId = new HashMap<>();
         for (LeagueMembershipGraphQLDto membership : sources) {
@@ -441,7 +443,8 @@ public class LeagueController {
                     .add(membership);
         }
         Map<LeagueMembershipGraphQLDto, LeagueGraphQLDto> result = new HashMap<>();
-        List<League> leagues = leagueService.findAllByIds(leagueIds);
+        Set<Long> readable = leagueService.readableLeagueIds(leagueIds, principal);
+        List<League> leagues = leagueService.findAllByIds(readable);
         for (League league : leagues) {
             LeagueGraphQLDto dto = toLeagueDto(league);
             List<LeagueMembershipGraphQLDto> matching = sourcesByLeagueId.get(league.getId());

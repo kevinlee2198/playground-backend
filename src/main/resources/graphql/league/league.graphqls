@@ -124,7 +124,8 @@ event-driven (see requirements §3.3).
 """
 type LeagueMembership implements Node {
   id: ID!
-  league: League!
+  """Null when the viewer can no longer read the league (e.g. after leaving an UNLISTED league)."""
+  league: League
   user: User!
   role: LeagueRole!
   """User who invited this member. Null for League-creator memberships (self-seeded)."""

@@ -26,9 +26,11 @@ import com.wilton.playground.league.competition.repository.LeagueMembershipRepos
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -250,6 +252,55 @@ class LeagueMembershipServiceImplTest {
             team.setSeasonId(SEASON_ID);
             team.setCaptainUserId(TARGET_USER_ID);
             return team;
+        }
+    }
+
+    /**
+     * Role data is memoised on the request principal (B2.1); a write that changes the caller's own
+     * role must drop that memo so the same request's field resolvers re-load the post-write roles.
+     */
+    @Nested
+    class PrincipalMemo {
+
+        @Test
+        void leaveLeague_clearsPrincipalAttributes() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            stubActive(ADMIN_ID);
+            PlaygroundPrincipal principal = principal();
+            principal
+                    .attributes()
+                    .put(LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, Map.of(LEAGUE_ID, LeagueRole.MEMBER));
+
+            service.leaveLeague(LEAGUE_ID, principal);
+
+            assertThat(principal.attributes()).isEmpty();
+        }
+
+        @Test
+        void removeMember_otherUser_keepsPrincipalAttributes() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            stubActive(TARGET_USER_ID);
+            PlaygroundPrincipal principal = principal();
+            principal
+                    .attributes()
+                    .put(LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, Map.of(LEAGUE_ID, LeagueRole.ADMIN));
+
+            service.removeMember(LEAGUE_ID, TARGET_USER_ID, principal);
+
+            assertThat(principal.attributes())
+                    .containsOnlyKeys(LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES)
+                    .containsEntry(LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, Map.of(LEAGUE_ID, LeagueRole.ADMIN));
+        }
+
+        private void stubActive(Long userId) {
+            LeagueMembership active = new LeagueMembership();
+            active.setId(3L);
+            active.setLeagueId(LEAGUE_ID);
+            active.setUserId(userId);
+            active.setRole(LeagueRole.MEMBER);
+            when(membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, userId))
+                    .thenReturn(Optional.of(active));
+            when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
         }
     }
 
