@@ -183,6 +183,41 @@ class LeagueMembershipServiceImplTest {
         }
 
         @Test
+        void leavingCaptain_isClearedAndEventIsAttributedToTheLeaver() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            LeagueMembership active = new LeagueMembership();
+            active.setId(2L);
+            active.setLeagueId(LEAGUE_ID);
+            active.setUserId(ADMIN_ID);
+            active.setRole(LeagueRole.MEMBER);
+            when(membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, ADMIN_ID))
+                    .thenReturn(Optional.of(active));
+            when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
+            Season season = new Season();
+            season.setId(SEASON_ID);
+            when(seasonRepository.findByLeagueId(LEAGUE_ID)).thenReturn(List.of(season));
+            LeagueTeam reds = captainedTeam(11L);
+            reds.setCaptainUserId(ADMIN_ID);
+            LeagueTeam blues = captainedTeam(12L);
+            blues.setCaptainUserId(ADMIN_ID);
+            when(leagueTeamRepository.findByCaptainUserIdAndSeasonIdIn(ADMIN_ID, List.of(SEASON_ID)))
+                    .thenReturn(List.of(reds, blues));
+
+            service.leaveLeague(LEAGUE_ID, principal());
+
+            assertThat(reds.getCaptainUserId()).isNull();
+            assertThat(blues.getCaptainUserId()).isNull();
+            verify(leagueTeamRepository).saveAll(List.of(reds, blues));
+            ArgumentCaptor<LeagueTeamCaptainChangedEvent> captor =
+                    ArgumentCaptor.forClass(LeagueTeamCaptainChangedEvent.class);
+            verify(eventPublisher, times(2)).publishEvent(captor.capture());
+            assertThat(captor.getAllValues())
+                    .containsExactly(
+                            new LeagueTeamCaptainChangedEvent(11L, LEAGUE_ID, ADMIN_ID, null, ADMIN_ID),
+                            new LeagueTeamCaptainChangedEvent(12L, LEAGUE_ID, ADMIN_ID, null, ADMIN_ID));
+        }
+
+        @Test
         void nonCaptain_leavesTeamsUntouchedAndPublishesNoCaptainEvent() {
             stubActiveMember();
             Season season = new Season();

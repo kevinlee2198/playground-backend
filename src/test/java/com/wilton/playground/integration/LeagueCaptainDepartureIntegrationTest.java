@@ -52,7 +52,6 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void seed() {
-        capturedCaptainEvents.clear();
         admin = provisionedTester("captain-dep-admin");
         homeCaptain = provisionedTester("captain-dep-home");
         awayCaptain = provisionedTester("captain-dep-away");
@@ -77,6 +76,9 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
                 .path("reportGameResultWithScore.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
+
+        // Seeding publishes its own captain-assignment events; only departure events matter to the tests.
+        capturedCaptainEvents.clear();
     }
 
     @Test
@@ -125,8 +127,12 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
         fixtures.removeMember(leagueId, homeId);
 
         assertThat(captainOf("Reds")).isNull();
-        assertThat(capturedCaptainEvents).hasSize(1);
-        LeagueTeamCaptainChangedEvent event = capturedCaptainEvents.getFirst();
+        List<LeagueTeamCaptainChangedEvent> departures = capturedCaptainEvents.stream()
+                .filter(e -> homeId.equals(e.previousCaptainUserId()) && e.newCaptainUserId() == null)
+                .toList();
+        assertThat(departures).hasSize(1);
+        LeagueTeamCaptainChangedEvent event = departures.getFirst();
+        assertThat(event.changedById()).isEqualTo(getCurrentUserId(admin));
         assertThat(event.teamId()).isEqualTo(Long.valueOf(redsId));
         assertThat(event.leagueId()).isEqualTo(Long.valueOf(leagueId));
         assertThat(event.previousCaptainUserId()).isEqualTo(homeId);
