@@ -3,8 +3,10 @@ package com.wilton.playground.league.competition.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.List;
 import org.hibernate.query.NativeQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -81,6 +83,27 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
             entityManager.clear();
 
             assertThat(leagueTeamRepository.findIdsWhereCaptain(CAPTAIN_ID)).isEmpty();
+        }
+    }
+
+    @Nested
+    class FindByCaptainUserIdAndSeasonIdIn {
+
+        @Test
+        void findByCaptainUserIdAndSeasonIdIn_returnsOnlyThatLeaguesTeams() {
+            Long orgId = insertOrganization(CREATOR_ID, "team-org-3");
+            Long otherChatRoomId = insertChatRoom("team-test-room-3");
+            Long otherLeagueId = insertLeague(orgId, CREATOR_ID, otherChatRoomId, "team-test-league-3");
+            Long otherSeasonId = insertSeason(otherLeagueId, "Other Season");
+            Long hawksId = insertLeagueTeam(seasonId, "Hawks", CAPTAIN_ID, null);
+            insertLeagueTeam(seasonId, "Owls", CREATOR_ID, null);
+            insertLeagueTeam(otherSeasonId, "Eagles", CAPTAIN_ID, null);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(leagueTeamRepository.findByCaptainUserIdAndSeasonIdIn(CAPTAIN_ID, List.of(seasonId)))
+                    .extracting(LeagueTeam::getId)
+                    .containsExactly(hawksId);
         }
     }
 

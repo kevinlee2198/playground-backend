@@ -8,11 +8,16 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent.MembershipAdded;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent.RoleChange;
+import com.wilton.playground.league.competition.event.LeagueTeamCaptainChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
@@ -43,6 +48,8 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
 
     private final LeagueMembershipRepository membershipRepository;
     private final LeagueRepository leagueRepository;
+    private final SeasonRepository seasonRepository;
+    private final LeagueTeamRepository leagueTeamRepository;
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -50,10 +57,14 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
     public LeagueMembershipServiceImpl(
             LeagueMembershipRepository membershipRepository,
             LeagueRepository leagueRepository,
+            SeasonRepository seasonRepository,
+            LeagueTeamRepository leagueTeamRepository,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher) {
         this.membershipRepository = membershipRepository;
         this.leagueRepository = leagueRepository;
+        this.seasonRepository = seasonRepository;
+        this.leagueTeamRepository = leagueTeamRepository;
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
     }
@@ -130,6 +141,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         member.setDepartedAt(Instant.now());
         member.setDepartureReason(DepartureReason.REMOVED);
         LeagueMembership saved = membershipRepository.save(member);
+        clearCaptaincy(leagueId, userId, principal.id());
         eventPublisher.publishEvent(
                 new LeagueMembershipChangedEvent(leagueId, List.of(), List.of(userId), List.of(), principal.id()));
         return saved;
@@ -147,6 +159,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         member.setDepartedAt(Instant.now());
         member.setDepartureReason(DepartureReason.LEFT);
         LeagueMembership saved = membershipRepository.save(member);
+        clearCaptaincy(leagueId, principal.id(), principal.id());
         eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
                 leagueId, List.of(), List.of(principal.id()), List.of(), principal.id()));
         return saved;
@@ -200,6 +213,31 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
                 leagueId, List.of(), List.of(), List.of(new RoleChange(userId, newRole)), principal.id()));
         return saved;
+    }
+
+    /**
+     * Nulls the departed user's captaincy on every team in the league. Load-and-save rather than a bulk
+     * UPDATE because {@code LeagueTeam} is {@code @Version}ed.
+     */
+    private void clearCaptaincy(Long leagueId, Long userId, Long actorId) {
+        List<Long> seasonIds = seasonRepository.findByLeagueId(leagueId).stream()
+                .map(Season::getId)
+                .toList();
+        if (seasonIds.isEmpty()) {
+            return;
+        }
+        List<LeagueTeam> captained = leagueTeamRepository.findByCaptainUserIdAndSeasonIdIn(userId, seasonIds);
+        if (captained.isEmpty()) {
+            return;
+        }
+        for (LeagueTeam team : captained) {
+            team.setCaptainUserId(null);
+        }
+        leagueTeamRepository.saveAll(captained);
+        for (LeagueTeam team : captained) {
+            eventPublisher.publishEvent(
+                    new LeagueTeamCaptainChangedEvent(team.getId(), leagueId, userId, null, actorId));
+        }
     }
 
     private League requireLeague(Long leagueId) {

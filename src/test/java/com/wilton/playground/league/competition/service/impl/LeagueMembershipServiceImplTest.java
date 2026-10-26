@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,11 +17,17 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
+import com.wilton.playground.league.competition.event.LeagueTeamCaptainChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -41,12 +48,19 @@ class LeagueMembershipServiceImplTest {
     private static final Long ORG_ID = 42L;
     private static final Long LEAGUE_ID = 100L;
     private static final Long TARGET_USER_ID = 500L;
+    private static final Long SEASON_ID = 200L;
 
     @Mock
     private LeagueMembershipRepository membershipRepository;
 
     @Mock
     private LeagueRepository leagueRepository;
+
+    @Mock
+    private SeasonRepository seasonRepository;
+
+    @Mock
+    private LeagueTeamRepository leagueTeamRepository;
 
     @Mock
     private LeaguePermissionContext permissionContext;
@@ -60,7 +74,12 @@ class LeagueMembershipServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new LeagueMembershipServiceImpl(
-                membershipRepository, leagueRepository, permissionContext, eventPublisher);
+                membershipRepository,
+                leagueRepository,
+                seasonRepository,
+                leagueTeamRepository,
+                permissionContext,
+                eventPublisher);
     }
 
     @Nested
@@ -136,6 +155,66 @@ class LeagueMembershipServiceImplTest {
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().removedUserIds()).containsExactly(TARGET_USER_ID);
             assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(ADMIN_ID);
+        }
+
+        @Test
+        void captain_isClearedOnTheirTeamsWithAnEventPerTeam() {
+            stubActiveMember();
+            Season season = new Season();
+            season.setId(SEASON_ID);
+            when(seasonRepository.findByLeagueId(LEAGUE_ID)).thenReturn(List.of(season));
+            LeagueTeam reds = captainedTeam(11L);
+            LeagueTeam blues = captainedTeam(12L);
+            when(leagueTeamRepository.findByCaptainUserIdAndSeasonIdIn(TARGET_USER_ID, List.of(SEASON_ID)))
+                    .thenReturn(List.of(reds, blues));
+
+            service.removeMember(LEAGUE_ID, TARGET_USER_ID, principal());
+
+            assertThat(reds.getCaptainUserId()).isNull();
+            assertThat(blues.getCaptainUserId()).isNull();
+            verify(leagueTeamRepository).saveAll(List.of(reds, blues));
+            ArgumentCaptor<LeagueTeamCaptainChangedEvent> captor =
+                    ArgumentCaptor.forClass(LeagueTeamCaptainChangedEvent.class);
+            verify(eventPublisher, times(2)).publishEvent(captor.capture());
+            assertThat(captor.getAllValues())
+                    .containsExactly(
+                            new LeagueTeamCaptainChangedEvent(11L, LEAGUE_ID, TARGET_USER_ID, null, ADMIN_ID),
+                            new LeagueTeamCaptainChangedEvent(12L, LEAGUE_ID, TARGET_USER_ID, null, ADMIN_ID));
+        }
+
+        @Test
+        void nonCaptain_leavesTeamsUntouchedAndPublishesNoCaptainEvent() {
+            stubActiveMember();
+            Season season = new Season();
+            season.setId(SEASON_ID);
+            when(seasonRepository.findByLeagueId(LEAGUE_ID)).thenReturn(List.of(season));
+            when(leagueTeamRepository.findByCaptainUserIdAndSeasonIdIn(TARGET_USER_ID, List.of(SEASON_ID)))
+                    .thenReturn(List.of());
+
+            service.removeMember(LEAGUE_ID, TARGET_USER_ID, principal());
+
+            verify(leagueTeamRepository, never()).saveAll(any());
+            verify(eventPublisher, never()).publishEvent(any(LeagueTeamCaptainChangedEvent.class));
+        }
+
+        private void stubActiveMember() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            LeagueMembership active = new LeagueMembership();
+            active.setId(1L);
+            active.setLeagueId(LEAGUE_ID);
+            active.setUserId(TARGET_USER_ID);
+            active.setRole(LeagueRole.MEMBER);
+            when(membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, TARGET_USER_ID))
+                    .thenReturn(Optional.of(active));
+            when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        private LeagueTeam captainedTeam(Long id) {
+            LeagueTeam team = new LeagueTeam();
+            team.setId(id);
+            team.setSeasonId(SEASON_ID);
+            team.setCaptainUserId(TARGET_USER_ID);
+            return team;
         }
     }
 
