@@ -55,6 +55,7 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, member, memberId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
+        fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, memberId), null);
         gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
 
         // Home captain reports 90-80 atomically; the result stays unconfirmed.
@@ -124,7 +125,8 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(leagueId)
                     .path("gameEvents.game.viewerLeagueRole")
-                    .hasValue()
+                    .entity(String.class)
+                    .isEqualTo("PARTICIPANT")
                     .path("gameEvents.game.result.reportedAt")
                     .hasValue();
 
@@ -142,7 +144,7 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
                     .valueIsNull();
             String outcome =
                     second.path("gameEvents.game.outcome").entity(String.class).get();
-            assertThat(outcome).isNotIn("REPORTED_AWAITING_CONFIRM", "CONFIRMED_WIN");
+            assertThat(outcome).isEqualTo("SCORE_ENTERED");
         } finally {
             subscription.dispose();
         }
