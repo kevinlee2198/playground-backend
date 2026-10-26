@@ -120,7 +120,7 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
 
     /**
      * Returns the subset of {@code gameIds} where the given user is a roster member of any
-     * {@code TeamInstance} in that game. Used by the {@code Game.viewerGameRole} batch resolver
+     * {@code TeamInstance} in that game. Used by the {@code Game.viewerLeagueRole} batch resolver
      * to compute PARTICIPANT membership across many games in a single query.
      */
     @Query("""

@@ -2,6 +2,9 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -36,8 +39,11 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -236,6 +242,44 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         return findAllByIds(leagueIds).stream()
                 .filter(league -> canRead(league, principal))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> readableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
+        PlaygroundPrincipal checked = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        return allowedLeagueIds(leagueIds, checked, PlaygroundResourceAction.READ);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> administrableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
+        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+            return Set.of();
+        }
+        return allowedLeagueIds(leagueIds, principal, PlaygroundResourceAction.UPDATE);
+    }
+
+    private Set<Long> allowedLeagueIds(
+            Set<Long> leagueIds, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
+        if (leagueIds.isEmpty()) {
+            return Set.of();
+        }
+        List<PermissionActionsOnResource> requests = new ArrayList<>();
+        Map<PermissionResource, Long> idByResource = new IdentityHashMap<>();
+        for (League league : leagueRepository.findByIdIn(leagueIds)) {
+            PermissionResource resource = permissionContext.leagueResource(league);
+            requests.add(new PermissionActionsOnResource(resource, action));
+            idByResource.put(resource, league.getId());
+        }
+        Set<Long> allowed = new HashSet<>();
+        permissionContext.isAllowedMany(principal, requests).forEach((resource, byAction) -> {
+            Long leagueId = idByResource.get(resource);
+            if (leagueId != null && Boolean.TRUE.equals(byAction.get(action))) {
+                allowed.add(leagueId);
+            }
+        });
+        return allowed;
     }
 
     @Override

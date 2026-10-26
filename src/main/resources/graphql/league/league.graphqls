@@ -105,7 +105,11 @@ type League implements Node {
     last: Int
     before: String
   ): LeagueMembershipConnection!
-  """Whether the viewer holds an active ADMIN membership on this League."""
+  """
+  Viewer holds the league_admin role: an active ADMIN membership, or admin of the owning
+  Organization. viewerMembership may be null while viewerIsAdmin is true. Superseded by
+  League.viewerCan once I2 phase 2 ships.
+  """
   viewerIsAdmin: Boolean!
   """
   The viewer's active membership on this League, or null if none. Returns

@@ -62,8 +62,9 @@ public class GameMemberController {
         return members.map(this::toDto);
     }
 
-    @BatchMapping(typeName = "Game", field = "viewerManagementRole")
-    public Map<GameGraphQLDto, GameRole> viewerManagementRole(
+    /** The viewer's per-game management role (OWNER/EDITOR); null when none or anonymous. */
+    @BatchMapping(typeName = "Game", field = "viewerGameRole")
+    public Map<GameGraphQLDto, GameRole> viewerGameRole(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Map<GameGraphQLDto, GameRole> out = new HashMap<>();
         if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {

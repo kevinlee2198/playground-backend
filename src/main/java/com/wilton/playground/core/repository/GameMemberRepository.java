@@ -15,7 +15,7 @@ public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
 
     Optional<GameMember> findByGameIdAndUserId(Long gameId, Long userId);
 
-    /** Batch counterpart of {@link #findByGameIdAndUserId} — used by Game.viewerManagementRole. */
+    /** Batch counterpart of {@link #findByGameIdAndUserId} — used by Game.viewerGameRole. */
     List<GameMember> findByGameIdInAndUserId(Collection<Long> gameIds, Long userId);
 
     @EntityGraph(attributePaths = "user")

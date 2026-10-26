@@ -9,6 +9,8 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
+import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
+import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueService;
@@ -19,6 +21,8 @@ import com.wilton.playground.league.exception.GameDefaultsSportMismatchException
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -126,6 +130,30 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createLeague.providedSport")
                 .entity(String.class)
                 .isEqualTo("TENNIS");
+    }
+
+    @Test
+    void viewerIsAdmin_derivedFromAdministrableLeagueIds_notFromMembership() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        LeagueGraphQLDto dto = new LeagueGraphQLDto();
+        dto.setId(7L);
+        when(leagueService.resolveByIdOrSlug(eq("7"), any(PlaygroundPrincipal.class)))
+                .thenReturn(Optional.of(new League()));
+        when(conversionService.convert(any(League.class), eq(LeagueGraphQLDto.class)))
+                .thenReturn(dto);
+        when(leagueService.administrableLeagueIds(eq(Set.of(7L)), any(PlaygroundPrincipal.class)))
+                .thenReturn(Set.of(7L));
+
+        graphQlTester
+                .document("""
+                        query { league(idOrSlug: "7") { id viewerIsAdmin } }
+                        """)
+                .execute()
+                .path("league.viewerIsAdmin")
+                .entity(Boolean.class)
+                .isEqualTo(true);
     }
 
     @Test

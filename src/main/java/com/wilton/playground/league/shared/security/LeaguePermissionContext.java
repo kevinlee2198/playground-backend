@@ -10,6 +10,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -114,6 +115,19 @@ public class LeaguePermissionContext {
     }
 
     /**
+     * Batched non-throwing check: one Cerbos call for every resource in {@code actionsOnResources},
+     * built with a single principal. An empty list returns an empty map without calling Cerbos.
+     * Callers pass each resource instance once — the result is keyed by resource identity.
+     */
+    public Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> isAllowedMany(
+            PlaygroundPrincipal principal, List<PermissionActionsOnResource> actionsOnResources) {
+        if (actionsOnResources.isEmpty()) {
+            return Map.of();
+        }
+        return permissionService.hasPermission(buildPrincipal(principal), actionsOnResources);
+    }
+
+    /**
      * Populates {@code ownerType}, {@code ownerId}, and — for {@code OwnerType.LEAGUE} — {@code
      * leagueId} and {@code organizationId} (looked up via the {@link LeagueRepository}). For {@code
      * OwnerType.GROUP} sets {@code groupId}. Callers overlay additional per-action attributes
@@ -151,17 +165,17 @@ public class LeaguePermissionContext {
      * leagueVisibility}; the derived roles need {@code leagueId} / {@code organizationId}.
      */
     public PermissionResource leagueResource(League league) {
+        return leagueResource(league.getId(), league.getOrganizationId(), league.getVisibility());
+    }
+
+    public PermissionResource leagueResource(Long leagueId, Long organizationId, LeagueVisibility visibility) {
         Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
-        attrs.put(
-                "organizationId",
-                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put(
-                "leagueVisibility",
-                PermissionAttribute.stringValue(league.getVisibility().name()));
+        attrs.put("leagueId", PermissionAttribute.stringValue(leagueId.toString()));
+        attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
+        attrs.put("leagueVisibility", PermissionAttribute.stringValue(visibility.name()));
         return PermissionResource.builder()
                 .kind(ResourceKinds.LEAGUE)
-                .id(league.getId().toString())
+                .id(leagueId.toString())
                 .attributes(attrs)
                 .build();
     }

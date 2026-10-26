@@ -6,7 +6,6 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameOutcome;
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.common.shared.GameViewerRole;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -15,9 +14,11 @@ import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueGameRole;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -45,6 +46,7 @@ public class GameResultSchemaContributor {
 
     private final GameResultRepository gameResultRepository;
     private final LeagueRepository leagueRepository;
+    private final LeagueService leagueService;
     private final TeamInstanceRepository teamInstanceRepository;
     private final GameOutcomeService gameOutcomeService;
     private final LeaguePermissionContext permissionContext;
@@ -56,6 +58,7 @@ public class GameResultSchemaContributor {
     public GameResultSchemaContributor(
             GameResultRepository gameResultRepository,
             LeagueRepository leagueRepository,
+            LeagueService leagueService,
             TeamInstanceRepository teamInstanceRepository,
             GameOutcomeService gameOutcomeService,
             LeaguePermissionContext permissionContext,
@@ -64,6 +67,7 @@ public class GameResultSchemaContributor {
             ConversionService conversionService) {
         this.gameResultRepository = gameResultRepository;
         this.leagueRepository = leagueRepository;
+        this.leagueService = leagueService;
         this.teamInstanceRepository = teamInstanceRepository;
         this.gameOutcomeService = gameOutcomeService;
         this.permissionContext = permissionContext;
@@ -142,25 +146,28 @@ public class GameResultSchemaContributor {
         return out;
     }
 
-    @BatchMapping(typeName = "Game", field = "viewerGameRole")
-    public Map<GameGraphQLDto, GameViewerRole> viewerGameRole(
+    /**
+     * Display-only league role. Null for anonymous viewers, non-league games, games whose league the
+     * viewer cannot read, and viewers without a league role. CAPTAIN and PARTICIPANT require an active
+     * membership in the game's league; ADMIN comes from league ADMIN or admin of the owning org.
+     */
+    @BatchMapping(typeName = "Game", field = "viewerLeagueRole")
+    public Map<GameGraphQLDto, LeagueGameRole> viewerLeagueRole(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Map<GameGraphQLDto, GameViewerRole> out = new HashMap<>();
+        Map<GameGraphQLDto, LeagueGameRole> out = new HashMap<>();
+        for (GameGraphQLDto game : games) {
+            out.put(game, null);
+        }
         if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
-            for (GameGraphQLDto game : games) {
-                out.put(game, null);
-            }
             return out;
         }
 
         LeagueGameContext ctx = loadLeagueGameContext(games);
-        if (ctx.leagueGameIds().isEmpty()) {
-            for (GameGraphQLDto game : games) {
-                out.put(game, GameViewerRole.SPECTATOR);
-            }
+        Map<Long, League> leaguesById = ctx.leaguesById();
+        Set<Long> readableLeagueIds = leagueService.readableLeagueIds(leaguesById.keySet(), principal);
+        if (readableLeagueIds.isEmpty()) {
             return out;
         }
-        Map<Long, League> leaguesById = ctx.leaguesById();
         Map<Long, List<Long>> sourceTeamIdsByGameId = ctx.sourceTeamIdsByGameId();
 
         Set<Long> participantGameIds =
@@ -176,31 +183,25 @@ public class GameResultSchemaContributor {
                 () -> principalAttributes.loadCaptainOfLeagueTeamIds(principal.id()));
 
         for (GameGraphQLDto game : games) {
-            if (game.getLeagueId() == null) {
-                out.put(game, GameViewerRole.SPECTATOR);
+            if (game.getLeagueId() == null || !readableLeagueIds.contains(game.getLeagueId())) {
                 continue;
             }
             League league = leaguesById.get(game.getLeagueId());
-            if (league == null) {
-                out.put(game, GameViewerRole.SPECTATOR);
-                continue;
-            }
             boolean isOrgAdmin = orgAdminIds.contains(league.getOrganizationId());
             boolean isLeagueAdmin = LeagueRole.ADMIN == leagueRoles.get(league.getId());
             if (isOrgAdmin || isLeagueAdmin) {
-                out.put(game, GameViewerRole.ADMIN);
+                out.put(game, LeagueGameRole.ADMIN);
+                continue;
+            }
+            if (!leagueRoles.containsKey(league.getId())) {
                 continue;
             }
             List<Long> sourceTeamIds = sourceTeamIdsByGameId.getOrDefault(game.getId(), List.of());
             if (sourceTeamIds.stream().anyMatch(captainOfLeagueTeamIds::contains)) {
-                out.put(game, GameViewerRole.CAPTAIN);
-                continue;
+                out.put(game, LeagueGameRole.CAPTAIN);
+            } else if (participantGameIds.contains(game.getId())) {
+                out.put(game, LeagueGameRole.PARTICIPANT);
             }
-            if (participantGameIds.contains(game.getId())) {
-                out.put(game, GameViewerRole.PARTICIPANT);
-                continue;
-            }
-            out.put(game, GameViewerRole.SPECTATOR);
         }
         return out;
     }
@@ -289,13 +290,17 @@ public class GameResultSchemaContributor {
         return out;
     }
 
-    /** Bulk-loaded league context shared by {@code viewerGameRole} and {@code checkAction}. */
+    /**
+     * Bulk-loaded league context shared by {@code viewerLeagueRole} and {@code checkAction}. Internal
+     * only: {@code leaguesById} is not read-gated, so callers never return its leagues to the client.
+     */
     private record LeagueGameContext(
             Set<Long> leagueGameIds, Map<Long, League> leaguesById, Map<Long, List<Long>> sourceTeamIdsByGameId) {}
 
     /**
-     * Two queries: load the Leagues referenced by the batch's league-scoped games, and the
-     * source-team ids per game (via TeamInstance.sourceTeamId, for the captain-derived role).
+     * Two queries: load the Leagues referenced by the batch's league-scoped games (for org ids and
+     * Cerbos resources), and the source-team ids per game (via TeamInstance.sourceTeamId, for the
+     * captain-derived role).
      */
     private LeagueGameContext loadLeagueGameContext(List<GameGraphQLDto> games) {
         Set<Long> leagueIds = new HashSet<>();

@@ -10,6 +10,7 @@ import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface LeagueService {
@@ -43,6 +44,19 @@ public interface LeagueService {
 
     /** Batch lookup filtered by a Cerbos {@code read} check per league. */
     List<League> findReadableByIds(Collection<Long> leagueIds, PlaygroundPrincipal principal);
+
+    /**
+     * The subset of {@code leagueIds} the principal may {@code read}, decided by one batched Cerbos
+     * call. A {@code null} principal is checked as anonymous. Unknown ids are omitted.
+     */
+    Set<Long> readableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal);
+
+    /**
+     * The subset of {@code leagueIds} the principal may {@code update} (league ADMIN or admin of the
+     * owning organization), decided by one batched Cerbos call. Anonymous or {@code null} principals
+     * get an empty set without a call.
+     */
+    Set<Long> administrableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal);
 
     /** Discovery — PUBLIC + ACTIVE leagues, optionally filtered by name or sport. */
     Window<League> searchPublicLeagues(String nameContains, SportType sportType, Scrollable scrollable);
