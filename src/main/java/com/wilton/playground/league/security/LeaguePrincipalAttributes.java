@@ -36,6 +36,9 @@ public interface LeaguePrincipalAttributes {
     String ATTR_GROUP_ROLES = "league.groupRoles";
     String ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS = "league.captainOfLeagueTeamIds";
 
+    /** {@code ConcurrentMap<Long, Boolean>} of league id to the memoised Cerbos {@code league:read} verdict. */
+    String ATTR_READABLE_LEAGUES = "league.readableLeagues";
+
     /** Organization IDs where the user is an active (non-departed) admin. */
     Set<Long> loadOrgAdminIds(Long userId);
 
