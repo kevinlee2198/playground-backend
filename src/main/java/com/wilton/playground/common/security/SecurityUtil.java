@@ -337,6 +337,7 @@ public final class SecurityUtil {
                 .id(Objects.toString(playgroundPrincipal.id(), ""))
                 .roles(playgroundPrincipal.authorities().stream()
                         .map(GrantedAuthority::getAuthority)
+                        .filter(authority -> authority.startsWith(ROLE_PREFIX))
                         .map(authority -> authority.replaceFirst(ROLE_PREFIX, ""))
                         .map(String::toLowerCase)
                         .collect(Collectors.toSet()))
