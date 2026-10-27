@@ -292,12 +292,96 @@ class LeagueMembershipServiceImplTest {
                     .containsEntry(LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, Map.of(LEAGUE_ID, LeagueRole.ADMIN));
         }
 
+        @Test
+        void removeMember_self_clearsPrincipalAttributes() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            stubActive(ADMIN_ID);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.removeMember(LEAGUE_ID, ADMIN_ID, principal);
+
+            assertThat(principal.attributes()).isEmpty();
+        }
+
+        @Test
+        void promoteToAdmin_self_clearsPrincipalAttributes() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            stubActive(ADMIN_ID);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.promoteToAdmin(LEAGUE_ID, ADMIN_ID, principal);
+
+            assertThat(principal.attributes()).isEmpty();
+        }
+
+        @Test
+        void demoteFromAdmin_self_clearsPrincipalAttributes() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            stubActive(ADMIN_ID, LeagueRole.ADMIN);
+            when(membershipRepository.countByLeagueIdAndRoleAndDepartedAtIsNull(LEAGUE_ID, LeagueRole.ADMIN))
+                    .thenReturn(2L);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.demoteFromAdmin(LEAGUE_ID, ADMIN_ID, principal);
+
+            assertThat(principal.attributes()).isEmpty();
+        }
+
+        @Test
+        void promoteToAdmin_otherUser_keepsPrincipalAttributes() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            stubActive(TARGET_USER_ID);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.promoteToAdmin(LEAGUE_ID, TARGET_USER_ID, principal);
+
+            assertThat(principal.attributes()).containsOnlyKeys(LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES);
+        }
+
+        /** An org admin who is not a league member may add themselves (league_admin matches org admins). */
+        @Test
+        void addMember_self_clearsPrincipalAttributes() {
+            stubNewMembership(ADMIN_ID);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.addMember(LEAGUE_ID, ADMIN_ID, LeagueRole.MEMBER, principal);
+
+            assertThat(principal.attributes()).isEmpty();
+        }
+
+        @Test
+        void addMember_otherUser_keepsPrincipalAttributes() {
+            stubNewMembership(TARGET_USER_ID);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.addMember(LEAGUE_ID, TARGET_USER_ID, LeagueRole.MEMBER, principal);
+
+            assertThat(principal.attributes()).containsOnlyKeys(LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES);
+        }
+
+        private PlaygroundPrincipal seededPrincipal() {
+            PlaygroundPrincipal principal = principal();
+            principal.attributes().put(LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, Map.of());
+            return principal;
+        }
+
+        private void stubNewMembership(Long userId) {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            when(membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, userId))
+                    .thenReturn(Optional.empty());
+            when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
+        }
+
         private void stubActive(Long userId) {
+            stubActive(userId, LeagueRole.MEMBER);
+        }
+
+        private void stubActive(Long userId, LeagueRole role) {
             LeagueMembership active = new LeagueMembership();
             active.setId(3L);
             active.setLeagueId(LEAGUE_ID);
             active.setUserId(userId);
-            active.setRole(LeagueRole.MEMBER);
+            active.setRole(role);
             when(membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, userId))
                     .thenReturn(Optional.of(active));
             when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));

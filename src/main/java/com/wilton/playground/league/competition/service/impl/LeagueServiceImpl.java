@@ -158,6 +158,8 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 List.of(),
                 principal.id()));
         log.debug("League {} created under org {}", saved.getId(), saved.getOrganizationId());
+        // The creator is now league ADMIN; drop the roles memoised by the CREATE check above.
+        principal.attributes().clear();
         return saved;
     }
 

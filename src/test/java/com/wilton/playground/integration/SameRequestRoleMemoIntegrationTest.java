@@ -3,13 +3,21 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
+import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Organization;
+import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
+import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,14 +41,17 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
     private OrganizationService organizationService;
 
     @Autowired
+    private LeagueService leagueService;
+
+    @Autowired
     private LeaguePermissionContext leaguePermissionContext;
 
     @Test
     void createGroup_sameRequest_creatorReadsNewGroup() {
         PlaygroundPrincipal p = provisionedPrincipal("memo-group-creator");
-        assertThat(groupService.findReadableByIds(Set.of(), p)).isEmpty();
 
-        // createGroup's own CREATE check memoises the creator's pre-create (empty) group roles.
+        // No explicit warm-up: createGroup's own CREATE check memoises the creator's pre-create
+        // (empty) group roles on p — the stale state this pins.
         Group created = groupService.createGroup(
                 new CreateGroupRequest("Memo Group", null, null, null, null, "America/New_York", null), p);
 
@@ -56,6 +67,30 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
                 organizationService.createOrganization(new CreateOrganizationRequest("Memo Org", null, null), p);
 
         assertThat(leaguePermissionContext.orgAdminIds(p)).contains(created.getId());
+    }
+
+    @Test
+    void createLeague_sameRequest_creatorHasAdminRole() {
+        HttpGraphQlTester admin = authenticatedTester("memo-league-creator");
+        provisionUser(admin);
+        Long orgId = Long.parseLong(new LeagueTestFixtures(admin).createOrganization("Memo League Org"));
+        PlaygroundPrincipal p = principal(getCurrentUserId(admin), "memo-league-creator");
+        assertThat(leaguePermissionContext.leagueRoles(p)).isEmpty();
+
+        League created = leagueService.createLeague(
+                new CreateLeagueRequest(
+                        orgId,
+                        "Memo League",
+                        SportType.BASKETBALL,
+                        null,
+                        null,
+                        LeagueVisibility.UNLISTED,
+                        "America/New_York",
+                        null,
+                        new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4)),
+                p);
+
+        assertThat(leaguePermissionContext.leagueRoles(p)).containsEntry(created.getId(), LeagueRole.ADMIN);
     }
 
     @Test

@@ -113,7 +113,9 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         // invitation-accept flow does NOT come through here — it calls createOrReactivate via the
         // facade, where the invitee is authorized by the invitation token, not by an admin role.
         permissionContext.assertAllowed(principal, addMembershipResource(userId, league), PlaygroundResourceAction.ADD);
-        return createOrReactivate(leagueId, userId, role, principal.id());
+        LeagueMembership membership = createOrReactivate(leagueId, userId, role, principal.id());
+        clearOwnRoleMemo(userId, principal);
+        return membership;
     }
 
     @Override
