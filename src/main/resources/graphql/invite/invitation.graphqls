@@ -524,6 +524,9 @@ union CreateInviteLinkResult =
   | InsufficientLeagueRoleError
   | InsufficientGroupRoleError
 
+# The role-error members are currently unreachable: invite_link read and revoke share the same
+# derived roles, so a caller who can read a link can always revoke it. They exist for the
+# AuthorizationError convention.
 union RevokeInviteLinkResult =
     RevokeInviteLinkResponse
   | InviteLinkNotFoundError

@@ -7,6 +7,7 @@ import graphql.GraphQLError;
 import graphql.schema.DataFetchingEnvironment;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -107,6 +108,7 @@ public class GraphQLExceptionAdvice {
         return GraphQLError.newError()
                 .errorType(ErrorType.BAD_REQUEST)
                 .message(InvalidInputError.messageFor(ex.getCode()))
+                .extensions(Map.of("field", ex.getField(), "code", ex.getCode()))
                 .path(env.getExecutionStepInfo().getPath())
                 .location(env.getField().getSourceLocation())
                 .build();

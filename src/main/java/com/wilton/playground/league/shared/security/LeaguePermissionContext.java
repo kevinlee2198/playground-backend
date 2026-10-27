@@ -12,6 +12,8 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import java.util.HashMap;
@@ -125,6 +127,26 @@ public class LeaguePermissionContext {
                     resource.getKind(),
                     resource.getId());
             throw notFound.get();
+        }
+    }
+
+    /**
+     * Owner-admin action check for invitations and invite links; a denial (logged by {@link
+     * #assertAllowed}) becomes the owner's role error.
+     */
+    public void assertOwnerAdmin(
+            PlaygroundPrincipal principal,
+            PermissionResource resource,
+            OwnerType ownerType,
+            Long ownerId,
+            PlaygroundResourceAction action) {
+        try {
+            assertAllowed(principal, resource, action);
+        } catch (AccessDeniedException e) {
+            if (ownerType == OwnerType.LEAGUE) {
+                throw new InsufficientLeagueRoleException(ownerId, "LEAGUE_ADMIN");
+            }
+            throw new InsufficientGroupRoleException(ownerId, "GROUP_ADMIN");
         }
     }
 

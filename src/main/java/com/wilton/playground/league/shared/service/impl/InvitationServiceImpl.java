@@ -14,8 +14,6 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.exception.InsufficientGroupRoleException;
-import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
@@ -56,7 +54,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -137,13 +134,13 @@ public class InvitationServiceImpl implements InvitationService {
     @Override
     @Transactional
     public SendInvitationsResult sendInvitations(SendInvitationsRequest request, PlaygroundPrincipal principal) {
-        requireOwnerReadable(
+        ownerReadGate.requireReadable(
                 request.ownerType(),
                 request.ownerId(),
                 principal,
                 () -> new InvitationOwnerNotFoundException(request.ownerType(), request.ownerId()));
         // Cerbos: only owner admins (derived roles league_admin / group_admin) may send.
-        assertOwnerAdmin(
+        permissionContext.assertOwnerAdmin(
                 principal,
                 ownerResource(request.ownerType(), request.ownerId(), null, Map.of()),
                 request.ownerType(),
@@ -226,7 +223,7 @@ public class InvitationServiceImpl implements InvitationService {
     public Invitation resendInvitation(Long invitationId, PlaygroundPrincipal principal) {
         Invitation invitation = requireReadableInvitationAndOwner(invitationId, principal);
         // Cerbos: resend reuses the `send` action — only owner admins may resend.
-        assertOwnerAdmin(
+        permissionContext.assertOwnerAdmin(
                 principal,
                 invitationResource(invitation),
                 invitation.getOwnerType(),
@@ -247,7 +244,7 @@ public class InvitationServiceImpl implements InvitationService {
     @Transactional
     public Invitation revokeInvitation(Long invitationId, PlaygroundPrincipal principal) {
         Invitation invitation = requireReadableInvitationAndOwner(invitationId, principal);
-        assertOwnerAdmin(
+        permissionContext.assertOwnerAdmin(
                 principal,
                 invitationResource(invitation),
                 invitation.getOwnerType(),
@@ -473,44 +470,12 @@ public class InvitationServiceImpl implements InvitationService {
      */
     private Invitation requireReadableInvitationAndOwner(Long invitationId, PlaygroundPrincipal principal) {
         Invitation invitation = requireReadableInvitation(invitationId, principal);
-        requireOwnerReadable(
+        ownerReadGate.requireReadable(
                 invitation.getOwnerType(),
                 invitation.getOwnerId(),
                 principal,
                 () -> new InvitationNotFoundException(invitationId));
         return invitation;
-    }
-
-    private void requireOwnerReadable(
-            OwnerType ownerType,
-            Long ownerId,
-            PlaygroundPrincipal principal,
-            Supplier<? extends RuntimeException> notFound) {
-        if (!ownerReadGate.isReadable(ownerType, ownerId, principal)) {
-            log.warn(
-                    "authz_denied principalId={} kind={} id={} action=READ outcome=NOT_FOUND",
-                    principal.id(),
-                    ownerType == OwnerType.LEAGUE ? ResourceKinds.LEAGUE : ResourceKinds.GROUP,
-                    ownerId);
-            throw notFound.get();
-        }
-    }
-
-    /** Owner-admin action check; a denial (logged by {@code assertAllowed}) becomes the owner's role error. */
-    private void assertOwnerAdmin(
-            PlaygroundPrincipal principal,
-            PermissionResource resource,
-            OwnerType ownerType,
-            Long ownerId,
-            PlaygroundResourceAction action) {
-        try {
-            permissionContext.assertAllowed(principal, resource, action);
-        } catch (AccessDeniedException e) {
-            if (ownerType == OwnerType.LEAGUE) {
-                throw new InsufficientLeagueRoleException(ownerId, "LEAGUE_ADMIN");
-            }
-            throw new InsufficientGroupRoleException(ownerId, "GROUP_ADMIN");
-        }
     }
 
     /** Recipient-only action check (accept / decline); a denial (logged by {@code assertAllowed}) is a mismatch. */

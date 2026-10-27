@@ -100,7 +100,8 @@ class InviteLinkServiceImplTest {
                 permissionContext,
                 ownerReadGate,
                 eventPublisher);
-        when(ownerReadGate.isReadable(any(), any(), any())).thenReturn(true);
+        doNothing().when(ownerReadGate).requireReadable(any(), any(), any(), any());
+        doNothing().when(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
         when(inviteLinkRepository.save(any(InviteLink.class))).thenAnswer(inv -> inv.getArgument(0));
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
     }
@@ -165,9 +166,9 @@ class InviteLinkServiceImplTest {
         @Test
         void invalidInputFromNonAdmin_reportsRoleErrorNotValidation() {
             CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 0, null);
-            doThrow(new AccessDeniedException("nope"))
+            doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
                     .when(permissionContext)
-                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.CREATE));
 
             assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
@@ -176,20 +177,22 @@ class InviteLinkServiceImplTest {
         @Test
         void unreadableOwner_throwsOwnerNotFoundBeforeAnyActionCheck() {
             CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 5, null);
-            when(ownerReadGate.isReadable(eq(OwnerType.LEAGUE), eq(10L), any())).thenReturn(false);
+            doThrow(new InvitationOwnerNotFoundException(OwnerType.LEAGUE, 10L))
+                    .when(ownerReadGate)
+                    .requireReadable(eq(OwnerType.LEAGUE), eq(10L), any(), any());
 
             assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
                     .isInstanceOf(InvitationOwnerNotFoundException.class);
-            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(permissionContext, never()).assertOwnerAdmin(any(), any(), any(), any(), any());
             verify(inviteLinkRepository, never()).save(any());
         }
 
         @Test
         void cerbosDeniesOnLeague_throwsInsufficientLeagueRole() {
             CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 5, null);
-            doThrow(new AccessDeniedException("nope"))
+            doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
                     .when(permissionContext)
-                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.CREATE));
 
             assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
@@ -199,9 +202,9 @@ class InviteLinkServiceImplTest {
         @Test
         void cerbosDeniesOnGroup_throwsInsufficientGroupRole() {
             CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.GROUP, 11L, 5, null);
-            doThrow(new AccessDeniedException("nope"))
+            doThrow(new InsufficientGroupRoleException(11L, "GROUP_ADMIN"))
                     .when(permissionContext)
-                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.CREATE));
 
             assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
                     .isInstanceOf(InsufficientGroupRoleException.class);
@@ -252,9 +255,9 @@ class InviteLinkServiceImplTest {
         void cerbosDenies_throwsInsufficientLeagueRole() {
             InviteLink link = activeLink(5L);
             when(inviteLinkRepository.findById(5L)).thenReturn(Optional.of(link));
-            doThrow(new AccessDeniedException("nope"))
+            doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
                     .when(permissionContext)
-                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.REVOKE));
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.REVOKE));
 
             assertThatThrownBy(() -> service.revokeInviteLink(5L, principal(7L)))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
@@ -271,7 +274,7 @@ class InviteLinkServiceImplTest {
 
             assertThatThrownBy(() -> service.revokeInviteLink(5L, principal(7L)))
                     .isInstanceOf(InviteLinkNotFoundException.class);
-            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(permissionContext, never()).assertOwnerAdmin(any(), any(), any(), any(), any());
             verify(inviteLinkRepository, never()).save(any());
         }
     }

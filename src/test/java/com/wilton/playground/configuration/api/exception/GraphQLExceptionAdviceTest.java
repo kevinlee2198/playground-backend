@@ -36,6 +36,8 @@ class GraphQLExceptionAdviceTest {
             assertThat(error.getMessage()).isEqualTo("This field cannot be cleared.");
             assertThat(error.getMessage()).isNotEqualTo(exception.getMessage());
             assertThat(error.getPath()).containsExactly("updateGame");
+            assertThat(error.getExtensions()).containsEntry("field", "startDate");
+            assertThat(error.getExtensions()).containsEntry("code", "NULL_NOT_ALLOWED");
         }
     }
 }

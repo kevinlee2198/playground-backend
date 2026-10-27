@@ -8,8 +8,8 @@ import org.springframework.graphql.execution.ClassNameTypeResolver;
 /**
  * Resolves every union and interface that has no explicit resolver in {@link GraphQLConfig} by Java class name: a
  * class named {@code <SchemaType>} or {@code <SchemaType>GraphQLDto} (or a subclass of one) resolves to the schema
- * type {@code <SchemaType>}. A new union, {@code Error} implementer or {@code Owner} implementer therefore needs no
- * registration as long as its class follows that naming.
+ * type {@code <SchemaType>}. A new union, {@code Error} implementer (or one of a future {@code Owner} interface)
+ * therefore needs no registration as long as its class follows that naming.
  */
 @Configuration
 public class ResultUnionTypeResolverConfiguration {

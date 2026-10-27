@@ -6,6 +6,9 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +21,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class InvitationOwnerReadGate {
 
+    private static final Logger log = LoggerFactory.getLogger(InvitationOwnerReadGate.class);
+
     private final LeagueService leagueService;
     private final GroupService groupService;
 
@@ -25,6 +30,25 @@ public class InvitationOwnerReadGate {
     public InvitationOwnerReadGate(LeagueService leagueService, GroupService groupService) {
         this.leagueService = leagueService;
         this.groupService = groupService;
+    }
+
+    /**
+     * Authorize-before-reveal: when the owner is unreadable, logs once at WARN and throws the caller's
+     * "not found" exception.
+     */
+    public void requireReadable(
+            OwnerType ownerType,
+            Long ownerId,
+            PlaygroundPrincipal principal,
+            Supplier<? extends RuntimeException> notFound) {
+        if (!isReadable(ownerType, ownerId, principal)) {
+            log.warn(
+                    "authz_denied principalId={} kind={} id={} action=READ outcome=NOT_FOUND",
+                    principal.id(),
+                    ownerType == OwnerType.LEAGUE ? ResourceKinds.LEAGUE : ResourceKinds.GROUP,
+                    ownerId);
+            throw notFound.get();
+        }
     }
 
     public boolean isReadable(OwnerType ownerType, Long ownerId, PlaygroundPrincipal principal) {

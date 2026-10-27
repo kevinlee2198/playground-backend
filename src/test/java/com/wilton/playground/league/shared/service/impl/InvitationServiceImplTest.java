@@ -142,7 +142,8 @@ class InvitationServiceImplTest {
         // Default: Cerbos and the owner read gate allow everything. Denial tests override them.
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
         doNothing().when(permissionContext).requireReadable(any(), any(), any());
-        when(ownerReadGate.isReadable(any(), any(), any())).thenReturn(true);
+        doNothing().when(ownerReadGate).requireReadable(any(), any(), any(), any());
+        doNothing().when(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
     }
 
     private static PlaygroundPrincipal principal(Long id) {
@@ -301,9 +302,9 @@ class InvitationServiceImplTest {
                     10L,
                     List.of(new InvitationRecipient(null, "a@example.com")),
                     MembershipRole.MEMBER);
-            doThrow(new AccessDeniedException("nope"))
+            doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
                     .when(permissionContext)
-                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.SEND));
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
 
             assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
                     .isInstanceOf(InsufficientLeagueRoleException.class)
@@ -317,9 +318,9 @@ class InvitationServiceImplTest {
         void cerbosDeniesOnGroup_throwsInsufficientGroupRole() {
             SendInvitationsRequest request = new SendInvitationsRequest(
                     OwnerType.GROUP, 11L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
-            doThrow(new AccessDeniedException("nope"))
+            doThrow(new InsufficientGroupRoleException(11L, "GROUP_ADMIN"))
                     .when(permissionContext)
-                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.SEND));
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
 
             assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
                     .isInstanceOf(InsufficientGroupRoleException.class);
@@ -332,11 +333,13 @@ class InvitationServiceImplTest {
                     10L,
                     List.of(new InvitationRecipient(null, "a@example.com")),
                     MembershipRole.MEMBER);
-            when(ownerReadGate.isReadable(eq(OwnerType.LEAGUE), eq(10L), any())).thenReturn(false);
+            doThrow(new InvitationOwnerNotFoundException(OwnerType.LEAGUE, 10L))
+                    .when(ownerReadGate)
+                    .requireReadable(eq(OwnerType.LEAGUE), eq(10L), any(), any());
 
             assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
                     .isInstanceOf(InvitationOwnerNotFoundException.class);
-            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(permissionContext, never()).assertOwnerAdmin(any(), any(), any(), any(), any());
             verify(invitationRepository, never()).save(any());
         }
     }
@@ -392,11 +395,14 @@ class InvitationServiceImplTest {
         @Test
         void unreadableOwner_throwsNotFoundBeforeTheSendCheck() {
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(activeInvitation(5L)));
-            when(ownerReadGate.isReadable(eq(OwnerType.LEAGUE), eq(10L), any())).thenReturn(false);
+            doThrow(new InvitationNotFoundException(5L))
+                    .when(ownerReadGate)
+                    .requireReadable(eq(OwnerType.LEAGUE), eq(10L), any(), any());
 
             assertThatThrownBy(() -> service.resendInvitation(5L, principal(INVITEE_ID)))
                     .isInstanceOf(InvitationNotFoundException.class);
-            verify(permissionContext, never()).assertAllowed(any(), any(), eq(PlaygroundResourceAction.SEND));
+            verify(permissionContext, never())
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
         }
 
         @Test
@@ -404,9 +410,9 @@ class InvitationServiceImplTest {
             Invitation inv = activeInvitation(5L);
             inv.setStatus(InvitationStatus.ACCEPTED);
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
-            doThrow(new AccessDeniedException("nope"))
+            doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
                     .when(permissionContext)
-                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.SEND));
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
 
             assertThatThrownBy(() -> service.resendInvitation(5L, principal(INVITEE_ID)))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
@@ -455,9 +461,9 @@ class InvitationServiceImplTest {
         void cerbosDenies_throwsInsufficientLeagueRole() {
             Invitation inv = activeInvitation(5L);
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
-            doThrow(new AccessDeniedException("nope"))
+            doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
                     .when(permissionContext)
-                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.REVOKE));
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.REVOKE));
 
             assertThatThrownBy(() -> service.revokeInvitation(5L, principal(SENDER_ID)))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
@@ -471,7 +477,7 @@ class InvitationServiceImplTest {
 
             assertThatThrownBy(() -> service.revokeInvitation(5L, principal(SENDER_ID)))
                     .isInstanceOf(InvitationNotFoundException.class);
-            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(permissionContext, never()).assertOwnerAdmin(any(), any(), any(), any(), any());
         }
     }
 

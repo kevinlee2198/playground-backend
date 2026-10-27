@@ -12,6 +12,8 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
@@ -23,6 +25,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class LeagueGameReadGate {
+
+    private static final Logger log = LoggerFactory.getLogger(LeagueGameReadGate.class);
+
+    /** Cerbos resource kind of the core game policy that {@code GameService.getGame} checks. */
+    private static final String GAME_KIND = "game";
 
     private final GameService gameService;
     private final LeagueRepository leagueRepository;
@@ -68,6 +75,11 @@ public class LeagueGameReadGate {
         try {
             return gameService.getGame(gameId, principal);
         } catch (AccessDeniedException e) {
+            log.warn(
+                    "authz_denied principalId={} kind={} id={} action=READ outcome=NOT_FOUND",
+                    principal.id(),
+                    GAME_KIND,
+                    gameId);
             return Optional.empty();
         }
     }
