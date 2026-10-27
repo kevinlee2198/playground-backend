@@ -2,11 +2,14 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.core.controller.dto.CancelGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.CancelGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.CreateGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.DeleteGameInputGraphQLDto;
@@ -26,6 +29,7 @@ import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsResponseGr
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.ViewerFollowingUsersGraphQLDto;
+import com.wilton.playground.core.controller.dto.error.InsufficientGameRoleError;
 import com.wilton.playground.core.controller.dto.error.InvalidDateRangeError;
 import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransitionError;
 import com.wilton.playground.core.controller.dto.error.InvalidSportConfigError;
@@ -44,6 +48,7 @@ import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
+import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -317,6 +322,22 @@ public class GameController {
             Game game = gameLifecycleService.unfinalizeGameResults(input.id(), playgroundPrincipal);
             return new UnfinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         });
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object cancelGame(
+            @Argument @Valid CancelGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            Game game = gameLifecycleService.cancelGame(input.gameId(), input.reason(), principal);
+            return new CancelGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
+        } catch (GameNotFoundException e) {
+            return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (InsufficientGameRoleException e) {
+            return new InsufficientGameRoleError(e.getMessage(), e.getGameId());
+        } catch (InvalidGameStatusTransitionException e) {
+            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
+        }
     }
 
     private Object handleLifecycleTransition(Supplier<Object> action) {

@@ -1,11 +1,14 @@
 package com.wilton.playground.core.service.impl;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -54,6 +57,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.Window;
@@ -310,7 +314,55 @@ class GameServiceImplTest {
     }
 
     @Nested
+    class IsReadable {
+
+        @Test
+        void denied_returnsFalseWithoutThrowing() {
+            Game game = createGame(1L, 1L);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionDenied(PlaygroundResourceAction.READ);
+
+            assertThat(gameService.isReadable(game, TestConstants.principal(3L)))
+                    .isFalse();
+        }
+
+        @Test
+        void nullPrincipal_checksAsAnonymous() {
+            Game game = createGame(1L, 1L);
+            stubOwnershipResolve(1L, 1L);
+            ArgumentCaptor<PermissionPrincipal> captor = ArgumentCaptor.forClass(PermissionPrincipal.class);
+            when(permissionService.hasPermission(captor.capture(), any(PermissionActionsOnResource.class)))
+                    .thenReturn(Map.of(PlaygroundResourceAction.READ, true));
+
+            assertThat(gameService.isReadable(game, null)).isTrue();
+            assertThat(captor.getValue().getRoles()).containsExactly("anonymous");
+        }
+    }
+
+    @Nested
     class UpdateGame {
+
+        @BeforeEach
+        void lockedLoadSeesTheSameGameAsFindById() {
+            // In production the locked row is the managed instance findById then returns.
+            when(gameRepository.findWithLockById(any())).thenAnswer(inv -> gameRepository.findById(inv.getArgument(0)));
+        }
+
+        @Test
+        void updateGame_locksBeforeReadCheck() {
+            Game game = createGame(1L, 1L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameRepository, permissionService);
+            order.verify(gameRepository).findWithLockById(1L);
+            // The read check and then the update check, both after the lock.
+            order.verify(permissionService, atLeastOnce()).hasPermission(any(), any(PermissionActionsOnResource.class));
+        }
 
         @Test
         void updatesVisibility() {
@@ -397,13 +449,15 @@ class GameServiceImplTest {
 
         @Test
         void notFound_throwsResourceNotFound() {
-            when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+            // doReturn: when(...) would invoke the delegating stub and record a findById call.
+            doReturn(Optional.empty()).when(gameRepository).findWithLockById(999L);
 
             UpdateGameRequest request = createOmittedUpdateRequest(999L);
 
             assertThrows(
                     ResourceNotFoundException.class,
                     () -> gameService.updateGame(request, TestConstants.principal(1L)));
+            verify(gameRepository, never()).findById(any());
         }
 
         @Test

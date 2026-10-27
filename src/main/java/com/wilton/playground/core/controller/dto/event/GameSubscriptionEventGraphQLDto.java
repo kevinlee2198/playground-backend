@@ -7,6 +7,7 @@ public sealed interface GameSubscriptionEventGraphQLDto
                 GameEndedEventGraphQLDto,
                 GameResultsFinalizedEventGraphQLDto,
                 GameResultsUnfinalizedEventGraphQLDto,
+                GameCancelledEventGraphQLDto,
                 GameScoreUpdatedEventGraphQLDto,
                 GameParticipantAddedEventGraphQLDto,
                 GameParticipantRemovedEventGraphQLDto,

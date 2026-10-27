@@ -408,6 +408,8 @@ type Mutation {
   allowing participants to edit scores and statistics again.
   """
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
+  """Cancel a SCHEDULED game. Owner, editor, group admin (group games) or league admin (league games)."""
+  cancelGame(input: CancelGameInput!): CancelGameResult!
   """
   Add a user as an editor to a game. Only the game owner can do this.
   """

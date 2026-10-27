@@ -1,21 +1,27 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.common.security.SecurityUtil.canUserPerformAction;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
 
+import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
@@ -37,6 +43,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameEventPublisher gameEventPublisher;
     private final GamePermissionPrincipals gamePermissionPrincipals;
+    private final GameService gameService;
 
     @Autowired
     public GameLifecycleServiceImpl(
@@ -44,12 +51,14 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
             PermissionService permissionService,
             GameOwnershipResolver gameOwnershipResolver,
             GameEventPublisher gameEventPublisher,
-            GamePermissionPrincipals gamePermissionPrincipals) {
+            GamePermissionPrincipals gamePermissionPrincipals,
+            GameService gameService) {
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
+        this.gameService = gameService;
     }
 
     @Override
@@ -126,18 +135,61 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         return saved;
     }
 
+    @Override
+    @Transactional
+    public Game cancelGame(Long gameId, String reason, PlaygroundPrincipal principal) {
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        if (!gameService.isReadable(game, principal)) {
+            logDenied(principal, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
+            throw new GameNotFoundException(gameId);
+        }
+        if (!canUserPerformAction(
+                permissionService,
+                gamePermissionPrincipals.build(principal),
+                GAME_RESOURCE_NAME,
+                game,
+                PlaygroundResourceAction.CANCEL,
+                managerEnricher(game))) {
+            logDenied(principal, gameId, PlaygroundResourceAction.CANCEL, "DENIED");
+            throw new InsufficientGameRoleException(gameId);
+        }
+
+        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
+        Game saved = gameRepository.save(game);
+        gameEventPublisher.publishAfterCommit(new GameCancelledEvent(
+                gameId, game.getLeagueId(), game.getGroupId(), principal.id(), reason, Instant.now()));
+        log.info("Game {} cancelled", gameId);
+        return saved;
+    }
+
     private void assertCanPerform(Game game, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
-        var ownership = gameOwnershipResolver.resolve(game.getId());
         canUserPerformActionStrict(
                 permissionService,
                 gamePermissionPrincipals.build(principal),
                 GAME_RESOURCE_NAME,
                 game,
                 action,
-                ResourceAttributeEnrichers.withGameLeague(
-                        ResourceAttributeEnrichers.withGameGroup(
-                                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
-                                game.getGroupId()),
-                        game.getLeagueId()));
+                managerEnricher(game));
+    }
+
+    /** Owner/editor ids plus the game's group and league, which the manager derived roles match on. */
+    private ResourceAttributeEnricher managerEnricher(Game game) {
+        var ownership = gameOwnershipResolver.resolve(game.getId());
+        return ResourceAttributeEnrichers.withGameLeague(
+                ResourceAttributeEnrichers.withGameGroup(
+                        ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
+                        game.getGroupId()),
+                game.getLeagueId());
+    }
+
+    private static void logDenied(
+            PlaygroundPrincipal principal, Long gameId, PlaygroundResourceAction action, String outcome) {
+        log.warn(
+                "authz_denied principalId={} kind={} id={} action={} outcome={}",
+                principal.id(),
+                GAME_RESOURCE_NAME,
+                gameId,
+                action,
+                outcome);
     }
 }

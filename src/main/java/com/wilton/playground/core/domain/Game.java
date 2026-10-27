@@ -25,11 +25,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * Table Containing Information about a game
+ *
+ * <p>{@code @DynamicUpdate}: an UPDATE sends only the changed columns, so a non-lifecycle write never
+ * re-sends {@code game_status}.
  */
 @Entity
+@DynamicUpdate
 @Table(
         name = "game",
         indexes = {

@@ -60,6 +60,16 @@ resourcePolicy:
         - game_group_admin
         - game_league_admin
 
+    # Same manager set may cancel; the lifecycle FSM limits it to SCHEDULED games.
+    - actions:
+        - cancel
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+        - game_group_admin
+        - game_league_admin
+
     # Owner and editor can send and cancel invitations
     - actions:
         - send_invitation

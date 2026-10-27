@@ -40,12 +40,6 @@ public interface LeagueScheduleService {
     Game rescheduleGame(Long gameId, Instant newStartDate, PlaygroundPrincipal principal);
 
     /**
-     * Cancels a scheduled Game by transitioning it to the {@code CANCELLED} terminal state.
-     * Only games still in the {@code SCHEDULED} state may be cancelled.
-     */
-    Game cancelGame(Long gameId, PlaygroundPrincipal principal);
-
-    /**
      * Admin-forced forfeit. Sets {@code Game.gameStatus = FORFEITED} and atomically writes a
      * {@code GameResult} with the admin as both reporter and confirmer (bypassing the report /
      * confirm two-step). The {@code winnerTeamInstanceId} must belong to the game; the losing

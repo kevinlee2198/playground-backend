@@ -9,6 +9,7 @@ public enum PlaygroundResourceAction {
     DELETE,
     START,
     END,
+    CANCEL,
     ADD,
     REMOVE,
     CONFIRM,

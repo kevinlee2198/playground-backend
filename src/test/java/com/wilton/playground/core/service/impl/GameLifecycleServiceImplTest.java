@@ -1,14 +1,25 @@
 package com.wilton.playground.core.service.impl;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -19,12 +30,15 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +48,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.security.access.AccessDeniedException;
@@ -53,6 +68,9 @@ class GameLifecycleServiceImplTest {
     @Mock
     private GameEventPublisher gameEventPublisher;
 
+    @Mock
+    private GameService gameService;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -61,7 +79,8 @@ class GameLifecycleServiceImplTest {
                 permissionService,
                 gameOwnershipResolver,
                 gameEventPublisher,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()));
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
+                gameService);
     }
 
     @Nested
@@ -294,6 +313,119 @@ class GameLifecycleServiceImplTest {
             assertThrows(
                     ResourceNotFoundException.class,
                     () -> lifecycleService.unfinalizeGameResults(999L, TestConstants.principal(1L)));
+        }
+    }
+
+    @Nested
+    class CancelGame {
+
+        @Test
+        void cancelGame_locksGameFirst() {
+            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
+            stubCancellable(game);
+            PlaygroundPrincipal owner = TestConstants.principal(1L);
+
+            lifecycleService.cancelGame(1L, null, owner);
+
+            InOrder order = inOrder(gameRepository, gameService, permissionService);
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(gameService).isReadable(game, owner);
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            order.verify(gameRepository).save(game);
+            verify(gameRepository, never()).findById(any());
+        }
+
+        @Test
+        void cancelGame_publishesGameCancelledEventOnce() {
+            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
+            game.setLeagueId(7L);
+            stubCancellable(game);
+
+            Game result = lifecycleService.cancelGame(1L, "rain", TestConstants.principal(1L));
+
+            assertThat(result.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
+            verify(gameEventPublisher)
+                    .publishAfterCommit(argThat(e -> e instanceof GameCancelledEvent c
+                            && c.gameId().equals(1L)
+                            && c.leagueId().equals(7L)
+                            && c.groupId() == null
+                            && c.actorId().equals(1L)
+                            && c.reason().equals("rain")));
+            verifyNoMoreInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void cancelGame_checksCancelActionWithManagerAttributes() {
+            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
+            game.setGroupId(4L);
+            game.setLeagueId(7L);
+            stubCancellable(game);
+            ArgumentCaptor<PermissionActionsOnResource> captor =
+                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+
+            lifecycleService.cancelGame(1L, null, TestConstants.principal(1L));
+
+            verify(permissionService).hasPermission(any(PermissionPrincipal.class), captor.capture());
+            assertThat(captor.getValue().getResourceActions()).containsExactly(PlaygroundResourceAction.CANCEL);
+            assertThat(captor.getValue().getResource().getAttributes())
+                    .containsKeys("game_owner_id", "game_editor_ids", "game_group_id", "game_league_id");
+        }
+
+        @Test
+        void missingGame_throwsGameNotFound() {
+            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> lifecycleService.cancelGame(999L, null, TestConstants.principal(1L)))
+                    .isInstanceOf(GameNotFoundException.class);
+            verifyNoInteractions(permissionService, gameEventPublisher);
+        }
+
+        @Test
+        void unreadableGame_throwsGameNotFound_beforeActionCheck() {
+            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameService.isReadable(eq(game), any())).thenReturn(false);
+
+            assertThatThrownBy(() -> lifecycleService.cancelGame(1L, null, TestConstants.principal(3L)))
+                    .isInstanceOf(GameNotFoundException.class);
+            verifyNoInteractions(permissionService, gameEventPublisher);
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void cancelDenied_throwsInsufficientGameRole() {
+            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameService.isReadable(eq(game), any())).thenReturn(true);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionDenied(PlaygroundResourceAction.CANCEL);
+
+            assertThatThrownBy(() -> lifecycleService.cancelGame(1L, null, TestConstants.principal(3L)))
+                    .isInstanceOf(InsufficientGameRoleException.class)
+                    .extracting(e -> ((InsufficientGameRoleException) e).getGameId())
+                    .isEqualTo(1L);
+            verifyNoInteractions(gameEventPublisher);
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void notScheduled_throwsInvalidGameStatusTransition() {
+            Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
+            stubCancellable(game);
+
+            assertThatThrownBy(() -> lifecycleService.cancelGame(1L, null, TestConstants.principal(1L)))
+                    .isInstanceOf(InvalidGameStatusTransitionException.class);
+            verifyNoInteractions(gameEventPublisher);
+            verify(gameRepository, never()).save(any());
+        }
+
+        private void stubCancellable(Game game) {
+            when(gameRepository.findWithLockById(game.getId())).thenReturn(Optional.of(game));
+            when(gameService.isReadable(eq(game), any())).thenReturn(true);
+            stubOwnershipResolve(game.getId(), 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.CANCEL);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
         }
     }
 

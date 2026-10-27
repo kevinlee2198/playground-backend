@@ -1,8 +1,8 @@
 package com.wilton.playground.league.listener;
 
+import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.event.WaitlistPromotedEvent;
-import com.wilton.playground.league.competition.event.GameCancelledEvent;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
@@ -172,14 +172,18 @@ public class LeagueNotificationFanoutListener {
                                 "previousStartDate", event.oldStartDate().toString())));
     }
 
+    /** Core's cancel event; only league games notify (a casual game's players are not told). */
     @ApplicationModuleListener
     public void on(GameCancelledEvent event) {
+        if (event.leagueId() == null) {
+            return;
+        }
         publish(
                 "game " + event.gameId(),
                 requests(
                         NotificationTemplate.GAME_CANCELLED,
                         recipients.gameRosters(event.gameId()),
-                        event.cancelledById(),
+                        event.actorId(),
                         Map.of("gameId", event.gameId())));
     }
 

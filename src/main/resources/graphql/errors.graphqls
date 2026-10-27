@@ -131,6 +131,11 @@ type InsufficientRoleError implements Error & AuthorizationError {
   message: String!
 }
 
+type InsufficientGameRoleError implements Error & AuthorizationError {
+  message: String!
+  gameId: ID!
+}
+
 type InvalidRoleTransitionError implements Error {
   message: String!
   currentRole: ChatRoomRole!

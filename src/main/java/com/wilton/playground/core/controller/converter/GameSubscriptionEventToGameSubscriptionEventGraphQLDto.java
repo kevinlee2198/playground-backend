@@ -1,6 +1,7 @@
 package com.wilton.playground.core.controller.converter;
 
 import com.wilton.playground.core.controller.dto.event.BasketballStatsSavedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameCancelledEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantRemovedEventGraphQLDto;
@@ -11,6 +12,7 @@ import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDt
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
+import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
@@ -31,6 +33,7 @@ public class GameSubscriptionEventToGameSubscriptionEventGraphQLDto
             case GameEndedEvent e -> new GameEndedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameResultsFinalizedEvent e -> new GameResultsFinalizedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameResultsUnfinalizedEvent e -> new GameResultsUnfinalizedEventGraphQLDto(e.gameId(), e.occurredAt());
+            case GameCancelledEvent e -> new GameCancelledEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameScoreUpdatedEvent e ->
                 new GameScoreUpdatedEventGraphQLDto(
                         e.gameId(), e.occurredAt(), e.participantId(), e.participationType());
