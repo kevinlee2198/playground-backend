@@ -197,6 +197,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         }
 
         List<T> toSave = new ArrayList<>();
+        // Carries groupAdminIds / leagueAdminIds so the game_group_admin / game_league_admin roles can match.
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
 
         for (S req : saveRequests) {
             StatisticEntityId id = new StatisticEntityId(req.getUserId(), req.getGameId());
@@ -213,7 +215,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             ResourceAttributeEnricher enricher = statisticEnricher(game, ownership, participantUserIds, targetUserId);
 
             canUserPerformActionStrict(
-                    permissionService, principal, resourceName, existingEntity, requiredAction, enricher);
+                    permissionService, permPrincipal, resourceName, existingEntity, requiredAction, enricher);
 
             T entity = isUpdate
                     ? updateStatisticEntity(existingEntity, req)
@@ -233,6 +235,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         Scrollable scrollable = new Scrollable(ScrollPosition.keyset(), batchLimit, stableSort);
 
         List<T> deletedEntities = new ArrayList<>();
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
 
         Specification<T> baseSpec = buildBaseSpec(gameIds, userIds);
 
@@ -258,7 +261,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
             assertBatchPermitted(
                     permissionService,
-                    principal,
+                    permPrincipal,
                     resourceName,
                     window.getContent(),
                     PlaygroundResourceAction.DELETE,
@@ -282,13 +285,17 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
     private ResourceAttributeEnricher statisticEnricher(
             Game game, GameOwnershipResolver.GameOwnership ownership, Set<Long> participantUserIds, Long targetUserId) {
-        return ResourceAttributeEnrichers.statisticContext(
-                ownership.ownerId(),
-                ownership.editorIds(),
-                List.copyOf(participantUserIds),
-                game.getGameStatus().name(),
-                game.getStatEntryMode().name(),
-                targetUserId);
+        return ResourceAttributeEnrichers.withGameLeague(
+                ResourceAttributeEnrichers.withGameGroup(
+                        ResourceAttributeEnrichers.statisticContext(
+                                ownership.ownerId(),
+                                ownership.editorIds(),
+                                List.copyOf(participantUserIds),
+                                game.getGameStatus().name(),
+                                game.getStatEntryMode().name(),
+                                targetUserId),
+                        game.getGroupId()),
+                game.getLeagueId());
     }
 
     private Map<Long, Game> getGamesAndValidateType(
