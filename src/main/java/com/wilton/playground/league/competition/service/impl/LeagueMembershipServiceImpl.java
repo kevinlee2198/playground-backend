@@ -2,6 +2,8 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -21,20 +23,28 @@ import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -172,10 +182,26 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
     @Override
     @Transactional(readOnly = true)
     public Window<LeagueMembership> findMembers(
-            Long leagueId, LeagueRole role, MembershipState state, Scrollable scrollable) {
+            Long leagueId,
+            LeagueRole role,
+            MembershipState state,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal) {
+        if (isAnonymous(principal)) {
+            return emptyWindow();
+        }
         if (state == MembershipState.DEPARTED) {
+            if (!departedVisibleLeagueIds(Set.of(leagueId), principal).contains(leagueId)) {
+                return emptyWindow();
+            }
             return membershipRepository.findByLeagueIdAndDepartedAtIsNotNull(
                     leagueId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        }
+        League league = requireLeague(leagueId);
+        PermissionResource roster =
+                permissionContext.leagueMembershipOwnerResource(leagueId, league.getOrganizationId());
+        if (!permissionContext.isAllowed(principal, roster, PlaygroundResourceAction.LIST)) {
+            return emptyWindow();
         }
         if (role != null) {
             return membershipRepository.findByLeagueIdAndRoleAndDepartedAtIsNull(
@@ -183,6 +209,54 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         }
         return membershipRepository.findByLeagueIdAndDepartedAtIsNull(
                 leagueId, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    /**
+     * Verdicts are memoised per principal in {@link LeaguePrincipalAttributes#ATTR_DEPARTED_VISIBLE_LEAGUES}, so only
+     * ids not yet checked in this request reach Cerbos — in one {@code isAllowedMany} call. A league that no longer
+     * exists is memoised as not visible.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> departedVisibleLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
+        if (isAnonymous(principal) || leagueIds.isEmpty()) {
+            return Set.of();
+        }
+        ConcurrentMap<Long, Boolean> memo =
+                principal.getAttribute(LeaguePrincipalAttributes.ATTR_DEPARTED_VISIBLE_LEAGUES, ConcurrentHashMap::new);
+        Set<Long> misses = new HashSet<>();
+        for (Long leagueId : leagueIds) {
+            if (!memo.containsKey(leagueId)) {
+                misses.add(leagueId);
+            }
+        }
+        if (!misses.isEmpty()) {
+            List<PermissionActionsOnResource> requests = new ArrayList<>();
+            Map<PermissionResource, Long> idByResource = new IdentityHashMap<>();
+            for (League league : leagueRepository.findByIdIn(misses)) {
+                PermissionResource resource =
+                        permissionContext.leagueMembershipOwnerResource(league.getId(), league.getOrganizationId());
+                requests.add(new PermissionActionsOnResource(resource, PlaygroundResourceAction.LIST_DEPARTED));
+                idByResource.put(resource, league.getId());
+            }
+            Set<Long> allowed = new HashSet<>();
+            permissionContext.isAllowedMany(principal, requests).forEach((resource, byAction) -> {
+                Long leagueId = idByResource.get(resource);
+                if (leagueId != null && Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.LIST_DEPARTED))) {
+                    allowed.add(leagueId);
+                }
+            });
+            for (Long leagueId : misses) {
+                memo.put(leagueId, allowed.contains(leagueId));
+            }
+        }
+        Set<Long> visible = new HashSet<>();
+        for (Long leagueId : leagueIds) {
+            if (Boolean.TRUE.equals(memo.get(leagueId))) {
+                visible.add(leagueId);
+            }
+        }
+        return visible;
     }
 
     @Override
@@ -253,6 +327,15 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
             eventPublisher.publishEvent(
                     new LeagueTeamCaptainChangedEvent(team.getId(), leagueId, userId, null, actorId));
         }
+    }
+
+    private static boolean isAnonymous(PlaygroundPrincipal principal) {
+        return principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
+    }
+
+    /** Denied or anonymous roster reads: an empty, last window — no rows are fetched, so paging stays keyset-correct. */
+    private static Window<LeagueMembership> emptyWindow() {
+        return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
     }
 
     private League requireLeague(Long leagueId) {

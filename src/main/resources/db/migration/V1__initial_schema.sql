@@ -1374,6 +1374,7 @@ CREATE TABLE league_membership (
 CREATE UNIQUE INDEX league_membership_active_uidx
     ON league_membership(league_id, user_id) WHERE departed_at IS NULL;
 CREATE INDEX league_membership_user_idx ON league_membership(user_id);
+CREATE INDEX league_membership_league_departed_idx ON league_membership(league_id, id) WHERE departed_at IS NOT NULL;
 
 -- 6. season
 CREATE TABLE season (

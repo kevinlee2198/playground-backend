@@ -23,6 +23,13 @@ resourcePolicy:
         - league_member
         - league_admin
 
+    # Departed rows and the departedAt / departureReason / invitedBy fields are league-admin only.
+    - actions:
+        - list_departed
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin
+
     # Add / remove / role-change actions require league admin.
     - actions:
         - add

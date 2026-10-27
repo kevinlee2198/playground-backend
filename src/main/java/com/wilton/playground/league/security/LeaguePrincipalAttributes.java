@@ -39,6 +39,12 @@ public interface LeaguePrincipalAttributes {
     /** {@code ConcurrentMap<Long, Boolean>} of league id to the memoised Cerbos {@code league:read} verdict. */
     String ATTR_READABLE_LEAGUES = "league.readableLeagues";
 
+    /**
+     * {@code ConcurrentMap<Long, Boolean>} of league id to the memoised Cerbos {@code league_membership:list_departed}
+     * verdict.
+     */
+    String ATTR_DEPARTED_VISIBLE_LEAGUES = "league.departedVisibleLeagues";
+
     /** Organization IDs where the user is an active (non-departed) admin. */
     Set<Long> loadOrgAdminIds(Long userId);
 

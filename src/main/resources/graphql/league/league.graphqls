@@ -96,8 +96,11 @@ type League implements Node {
   """
   currentSeason: Season
   """
-  Active league memberships. Filter by `role` and `status` (departed vs
-  active). Cursor pagination.
+  League memberships. Filter by `role` and `status` (departed vs active,
+  default active). Cursor pagination. Visible to league members and admins
+  (including admins of the owning Organization); empty for everyone else,
+  anonymous viewers included. `status: DEPARTED` is league-admin only and
+  is empty for other viewers.
   """
   members(
     role: LeagueRole
@@ -130,19 +133,29 @@ type LeagueMembership implements Node {
   league: League
   user: User!
   role: LeagueRole!
-  """User who invited this member. Null for League-creator memberships (self-seeded)."""
+  """
+  User who invited this member (the creator themself on the self-seeded
+  League-creator membership). Null unless the viewer is a league admin.
+  """
   invitedBy: User
   """When the member accepted. Null until accept fires."""
   acceptedAt: DateTime
-  """When the member left/was removed. Null for active memberships."""
+  """
+  When the member left/was removed. Null for active memberships, and null
+  unless the viewer is a league admin.
+  """
   departedAt: DateTime
-  """Why the member departed. Null for active memberships."""
+  """
+  Why the member departed. Null for active memberships, and null unless the
+  viewer is a league admin.
+  """
   departureReason: DepartureReason
 }
 
 """Filter on `League.members` by active vs historical state."""
 enum LeagueMembershipStatus {
   ACTIVE
+  """Departed (left or removed) memberships. League-admin only; empty for other viewers."""
   DEPARTED
 }
 
