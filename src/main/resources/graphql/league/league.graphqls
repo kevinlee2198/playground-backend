@@ -75,8 +75,10 @@ type League implements Node {
   """
   Dedicated chat room for league-wide discussion. Created atomically with
   the League; role sync: League ADMIN → ChatRoom ADMIN, MEMBER → MEMBER.
+  Null when the viewer is not a member of the room (anonymous viewers and
+  non-member org admins included).
   """
-  chatRoom: ChatRoom!
+  chatRoom: ChatRoom
   """
   Seasons in this League, newest first. Filter by `status` (defaults to
   all). Cursor pagination.

@@ -13,12 +13,20 @@ import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface ChatRoomService {
     ChatRoom getChatRoomStrict(Long id, PlaygroundPrincipal principal);
+
+    /**
+     * Batched membership lookup: the subset of {@code chatRoomIds} in which {@code userId} is a
+     * member, keyed by room id. No permission check — membership is the gate. A {@code null} or
+     * anonymous user, or empty ids, yields an empty map without querying.
+     */
+    Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId);
 
     Window<ChatRoom> getChatRooms(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 

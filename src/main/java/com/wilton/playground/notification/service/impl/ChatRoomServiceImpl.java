@@ -8,6 +8,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
@@ -139,6 +140,19 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                 chatRoomRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", id));
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.READ, principal);
         return chatRoom;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId) {
+        if (userId == null || SecurityConstants.ANONYMOUS_USER_ID.equals(userId) || chatRoomIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ChatRoom> result = new HashMap<>();
+        for (ChatRoomMember member : chatRoomMemberRepository.findByChatRoomIdInAndUserId(chatRoomIds, userId)) {
+            result.put(member.getChatRoom().getId(), member.getChatRoom());
+        }
+        return result;
     }
 
     @Override

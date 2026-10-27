@@ -98,6 +98,64 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anonymousOnPublicLeague_getsLeagueWithNullChatRoomAndNoErrors() {
+        LeagueMember seeded = leagueMemberOf("PUBLIC", "anon-chat");
+
+        graphQlTester
+                .document("""
+                        query { league(idOrSlug: "%s") { id chatRoom { id } } }
+                        """.formatted(seeded.leagueId()))
+                .execute()
+                .errors()
+                .verify()
+                .path("league.id")
+                .entity(String.class)
+                .isEqualTo(seeded.leagueId())
+                .path("league.chatRoom")
+                .valueIsNull();
+    }
+
+    @Test
+    void member_getsChatRoom() {
+        LeagueMember seeded = leagueMemberOf("PUBLIC", "member-chat");
+
+        seeded.member()
+                .document("""
+                        query { league(idOrSlug: "%s") { id chatRoom { id } } }
+                        """.formatted(seeded.leagueId()))
+                .execute()
+                .errors()
+                .verify()
+                .path("league.chatRoom.id")
+                .entity(String.class)
+                .isEqualTo(String.valueOf(queryLeagueChatRoomId(Long.parseLong(seeded.leagueId()))));
+    }
+
+    @Test
+    void nonMemberOrgAdmin_getsNullChatRoom() {
+        HttpGraphQlTester admin = authenticatedTester("orgadmin-chat-owner");
+        provisionUser(admin);
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        String orgId = fixtures.createOrganization("Chat Org");
+        String leagueId = fixtures.createLeague(orgId, "Chat League", "PUBLIC");
+        HttpGraphQlTester orgAdmin = authenticatedTester("orgadmin-chat-other");
+        provisionUser(orgAdmin);
+        fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+
+        orgAdmin.document("""
+                        query { league(idOrSlug: "%s") { id chatRoom { id } } }
+                        """.formatted(leagueId))
+                .execute()
+                .errors()
+                .verify()
+                .path("league.id")
+                .entity(String.class)
+                .isEqualTo(leagueId)
+                .path("league.chatRoom")
+                .valueIsNull();
+    }
+
+    @Test
     void unlistedLeague_hiddenFromAnonymous_gap14() {
         String adminUserId = "unlisted-admin";
         HttpGraphQlTester admin = authenticatedTester(adminUserId);

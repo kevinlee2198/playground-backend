@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
@@ -16,6 +17,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -1092,6 +1094,44 @@ class ChatRoomServiceImplTest {
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
 
             assertThrows(IllegalArgumentException.class, () -> chatRoomService.removeSyncedMember(1L, 40L));
+        }
+    }
+
+    @Nested
+    class FindRoomsWhereMember {
+
+        @Test
+        void anonymous_returnsEmptyWithoutQuery() {
+            Map<Long, ChatRoom> result =
+                    chatRoomService.findRoomsWhereMember(Set.of(1L, 2L), SecurityConstants.ANONYMOUS_USER_ID);
+
+            assertTrue(result.isEmpty());
+            verifyNoInteractions(chatRoomMemberRepository);
+        }
+
+        @Test
+        void nullUser_returnsEmptyWithoutQuery() {
+            assertTrue(chatRoomService.findRoomsWhereMember(Set.of(1L), null).isEmpty());
+            verifyNoInteractions(chatRoomMemberRepository);
+        }
+
+        @Test
+        void emptyIds_returnsEmptyWithoutQuery() {
+            assertTrue(chatRoomService.findRoomsWhereMember(Set.of(), 10L).isEmpty());
+            verifyNoInteractions(chatRoomMemberRepository);
+        }
+
+        @Test
+        void member_returnsOnlyRoomsTheUserBelongsTo() {
+            LeagueChatRoom room = createLeagueChatRoom(1L);
+            ChatRoomMember member = createMember(10L, 10L, ChatRoomRole.MEMBER);
+            member.setChatRoom(room);
+            when(chatRoomMemberRepository.findByChatRoomIdInAndUserId(Set.of(1L, 2L), 10L))
+                    .thenReturn(List.of(member));
+
+            Map<Long, ChatRoom> result = chatRoomService.findRoomsWhereMember(Set.of(1L, 2L), 10L);
+
+            assertEquals(Map.of(1L, room), result);
         }
     }
 

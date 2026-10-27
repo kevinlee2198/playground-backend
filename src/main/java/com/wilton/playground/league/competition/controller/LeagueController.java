@@ -356,19 +356,18 @@ public class LeagueController {
             List<LeagueGraphQLDto> sources,
             @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
                     PlaygroundPrincipal principal) {
-        Map<LeagueGraphQLDto, ChatRoomGraphQLDto> result = new HashMap<>();
-        PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        Set<Long> chatRoomIds = new HashSet<>();
         for (LeagueGraphQLDto league : sources) {
-            if (league.getChatRoomId() == null) {
-                result.put(league, null);
-                continue;
+            if (league.getChatRoomId() != null) {
+                chatRoomIds.add(league.getChatRoomId());
             }
-            try {
-                ChatRoom chatRoom = chatRoomService.getChatRoomStrict(league.getChatRoomId(), effective);
-                result.put(league, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
-            } catch (RuntimeException e) {
-                result.put(league, null);
-            }
+        }
+        Map<Long, ChatRoom> roomsById =
+                chatRoomService.findRoomsWhereMember(chatRoomIds, principal != null ? principal.id() : null);
+        Map<LeagueGraphQLDto, ChatRoomGraphQLDto> result = new HashMap<>();
+        for (LeagueGraphQLDto league : sources) {
+            ChatRoom chatRoom = league.getChatRoomId() != null ? roomsById.get(league.getChatRoomId()) : null;
+            result.put(league, chatRoom != null ? conversionService.convert(chatRoom, ChatRoomGraphQLDto.class) : null);
         }
         return result;
     }

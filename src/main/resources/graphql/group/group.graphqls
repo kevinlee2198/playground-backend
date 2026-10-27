@@ -72,8 +72,10 @@ type Group implements Node {
   """
   Dedicated chat room for group-wide discussion. Created atomically with
   the Group; role sync: Group ADMIN → ChatRoom ADMIN, MEMBER → MEMBER.
+  Null when the viewer is not a member of the room (anonymous viewers and
+  non-member org admins included).
   """
-  chatRoom: ChatRoom!
+  chatRoom: ChatRoom
   """
   Group memberships. Filter by `role` and `status` (departed vs active).
   Cursor pagination.

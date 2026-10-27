@@ -112,6 +112,23 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void member_getsChatRoom() {
+        HttpGraphQlTester admin = authenticatedTester("chat-admin");
+        provisionUser(admin);
+        String groupIdStr = createGroup(admin, "Chat Group");
+
+        admin.document("""
+                        query { group(idOrSlug: "%s") { id chatRoom { id } } }
+                        """.formatted(groupIdStr))
+                .execute()
+                .errors()
+                .verify()
+                .path("group.chatRoom.id")
+                .entity(String.class)
+                .isEqualTo(String.valueOf(queryGroupChatRoomId(Long.parseLong(groupIdStr))));
+    }
+
+    @Test
     void nonMember_groupRead_returnsNull_memberOnlyGate() {
         HttpGraphQlTester admin = authenticatedTester("gate-admin");
         provisionUser(admin);
