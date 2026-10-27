@@ -2,18 +2,51 @@ package com.wilton.playground.configuration.graphql;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
+import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.integration.AbstractIntegrationTest;
+import graphql.GraphQLContext;
+import graphql.TypeResolutionEnvironment;
+import graphql.execution.TypeResolutionParameters;
+import graphql.language.Definition;
+import graphql.language.ObjectTypeDefinition;
+import graphql.parser.Parser;
 import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLFieldsContainer;
+import graphql.schema.GraphQLInputObjectType;
+import graphql.schema.GraphQLInterfaceType;
 import graphql.schema.GraphQLNamedType;
+import graphql.schema.GraphQLObjectType;
+import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLTypeUtil;
+import graphql.schema.GraphQLUnionType;
+import graphql.schema.TypeResolver;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.execution.GraphQlSource;
+import org.springframework.objenesis.ObjenesisStd;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Controller;
 
 /** Structural conventions every schema change must keep, checked against the loaded schema. */
 class SchemaConventionsTest extends AbstractIntegrationTest {
@@ -55,6 +88,84 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     private static final Set<String> GATED_TYPE_NAMES = Set.of("League", "Group", "Owner");
 
+    /** Abstract types whose resolver is wired explicitly in {@code GraphQLConfig}. */
+    static final Set<String> EXPLICITLY_RESOLVED = Set.of(
+            "GameParticipant",
+            "ParticipantMetadata",
+            "GameMetadata",
+            "ChatRoom",
+            "ChatMessage",
+            "UserChatMessage",
+            "SystemChatMessage",
+            "GameEvent",
+            "ChatEvent",
+            "ChatMessageEvent",
+            "Resource",
+            "Notification",
+            "GameMedia");
+
+    /** Interfaces (besides every union) resolved by the name-based default type resolver. */
+    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error", "AuthorizationError");
+
+    /** Object/input types allowed to end in {@code Result}; the suffix is otherwise reserved for result unions. */
+    static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of(
+            "GameResult",
+            "SendGameInvitationItemResult",
+            "CreateScheduledGameRowResult" // removed in B7 (renamed CreateScheduledGameRowOutcome)
+            );
+
+    /** Schema type to a sample DTO, for implementers whose DTO is not named {@code <Type>GraphQLDto}. */
+    static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
+            "ImageMedia", () -> gameMediaOfType(MediaType.IMAGE),
+            "VideoMedia", () -> gameMediaOfType(MediaType.VIDEO),
+            "LivestreamMedia", () -> gameMediaOfType(MediaType.LIVESTREAM),
+            "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
+
+    /** Union members with no Java class at all (dead members); each needs a comment saying why. */
+    static final Set<String> UNION_MEMBERS_WITHOUT_DTO = Set.of(
+            // Declared in the schema but no *Error class exists yet; only the *Exception is thrown today.
+            "SeasonHasReferencedGamesError", "SeasonNotMutableError", "SportTypeImmutableError");
+
+    private static final String NOT_FOUND_SERIES_ACCESS =
+            "not-found: game_series.yaml read == act, SeriesAccess.lockAsMember -> GameSeriesNotFoundError";
+
+    /**
+     * Permanent exemption (PO-approved): league/group/invite mutations no role can deny, keyed
+     * mutation name to why.
+     */
+    static final Map<String, String> SELF_SERVICE_MUTATIONS = Map.of(
+            "createGroup", "group.yaml create: roles: [user]",
+            "createOrganization", "organization.yaml create: roles: [user]",
+            "leaveLeague", "identity rule userId == P.id; last-admin is a state error",
+            "leaveGroup", "identity rule userId == P.id; last-admin is a state error",
+            "leaveOrganization", "identity rule userId == P.id; last-admin is a state error",
+            "redeemInviteLink", "redeem is granted to any authenticated user with a valid token");
+
+    /**
+     * Permanent exemption (PO-approved): league/group/invite mutations whose denial already collapses
+     * to not-found or is typed per row, keyed mutation name to why.
+     */
+    static final Map<String, String> DENIAL_HANDLED_MUTATIONS = Map.of(
+            "upsertOccurrenceRsvp", NOT_FOUND_SERIES_ACCESS,
+            "removeOccurrenceRsvp", NOT_FOUND_SERIES_ACCESS,
+            "withdrawFromOccurrence", NOT_FOUND_SERIES_ACCESS,
+            "upsertStandingRsvp", NOT_FOUND_SERIES_ACCESS,
+            "removeStandingRsvp", NOT_FOUND_SERIES_ACCESS,
+            "createGameFromSeriesOccurrence", NOT_FOUND_SERIES_ACCESS,
+            "reportGameIssue", "not-found: only a game read check, collapsed by GameIssueReportServiceImpl",
+            "createScheduledGames",
+                    "typed per row: each CreateScheduledGameResult row carries InsufficientLeagueRoleError");
+
+    private static final List<String> LEAGUE_GROUP_INVITE_SCHEMA_DIRECTORIES = List.of("league", "group", "invite");
+
+    private static final String DTO_SUFFIX = "GraphQLDto";
+
+    private static GameMediaGraphQLDto gameMediaOfType(MediaType type) {
+        GameMediaGraphQLDto dto = new GameMediaGraphQLDto();
+        dto.setType(type);
+        return dto;
+    }
+
     @Autowired
     private GraphQlSource graphQlSource;
 
@@ -82,6 +193,329 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .as("A League/Group/Owner-typed field was added or removed: classify it in"
                             + " LEAGUE_GROUP_OWNER_FIELDS (and gate its resolver if it is GATED)")
                     .containsExactlyInAnyOrderElementsOf(LEAGUE_GROUP_OWNER_FIELDS.keySet());
+        }
+    }
+
+    @Nested
+    class Naming {
+
+        @Test
+        void noObjectOrInputTypeEndsInResultOutsideAllowlist() {
+            List<String> offenders = new ArrayList<>();
+            for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
+                boolean objectOrInput = type instanceof GraphQLObjectType || type instanceof GraphQLInputObjectType;
+                if (objectOrInput
+                        && !type.getName().startsWith("__")
+                        && type.getName().endsWith("Result")
+                        && !RESULT_SUFFIX_ALLOWLIST.contains(type.getName())) {
+                    offenders.add(type.getName());
+                }
+            }
+            assertThat(offenders)
+                    .as("`*Result` is reserved for result unions; name object/input types `*Outcome`, `*Row` or"
+                            + " `*Response`")
+                    .isEmpty();
+        }
+    }
+
+    @Nested
+    class ResultUnions {
+
+        @Test
+        void everyResultUnionHasAnErrorMember() {
+            GraphQLSchema schema = graphQlSource.schema();
+            GraphQLInterfaceType error = (GraphQLInterfaceType) schema.getType("Error");
+            Set<String> errorTypes = schema.getImplementations(error).stream()
+                    .map(GraphQLObjectType::getName)
+                    .collect(Collectors.toSet());
+
+            List<String> withoutError = new ArrayList<>();
+            int unionCount = 0;
+            for (GraphQLNamedType type : schema.getAllTypesAsList()) {
+                if (type instanceof GraphQLUnionType union && union.getName().endsWith("Result")) {
+                    unionCount++;
+                    boolean hasError =
+                            union.getTypes().stream().anyMatch(member -> errorTypes.contains(member.getName()));
+                    if (!hasError) {
+                        withoutError.add(union.getName());
+                    }
+                }
+            }
+            assertThat(unionCount).as("result unions were found").isPositive();
+            assertThat(withoutError)
+                    .as("Every `*Result` union needs a member implementing Error")
+                    .isEmpty();
+        }
+    }
+
+    @Nested
+    class MutationAuthentication {
+
+        @Test
+        void everyMutationMappingCarriesPreAuthorize() {
+            ClassPathScanningCandidateComponentProvider scanner =
+                    new ClassPathScanningCandidateComponentProvider(false);
+            scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
+            List<String> missing = new ArrayList<>();
+            int mutationCount = 0;
+            for (BeanDefinition candidate : scanner.findCandidateComponents("com.wilton.playground")) {
+                Class<?> controller = loadClass(candidate.getBeanClassName());
+                for (Method method : controller.getDeclaredMethods()) {
+                    if (!method.isAnnotationPresent(MutationMapping.class)) {
+                        continue;
+                    }
+                    mutationCount++;
+                    if (!method.isAnnotationPresent(PreAuthorize.class)) {
+                        missing.add(controller.getSimpleName() + "." + method.getName());
+                    }
+                }
+            }
+            assertThat(mutationCount).as("controllers were scanned").isPositive();
+            assertThat(missing)
+                    .as("Every @MutationMapping needs @PreAuthorize(\"isAuthenticated()\")")
+                    .isEmpty();
+        }
+
+        private Class<?> loadClass(String name) {
+            try {
+                return Class.forName(name);
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    @Nested
+    class AuthorizationErrors {
+
+        private static final Pattern INSUFFICIENT_ROLE_ERROR = Pattern.compile("Insufficient\\w*RoleError");
+
+        @Test
+        void everyInsufficientRoleErrorImplementsAuthorizationError() {
+            GraphQLSchema schema = graphQlSource.schema();
+            GraphQLInterfaceType authorizationError = (GraphQLInterfaceType) schema.getType("AuthorizationError");
+            assertThat(authorizationError).isNotNull();
+            Set<String> implementers = schema.getImplementations(authorizationError).stream()
+                    .map(GraphQLObjectType::getName)
+                    .collect(Collectors.toSet());
+
+            List<String> mustImplement = schema.getAllTypesAsList().stream()
+                    .map(GraphQLNamedType::getName)
+                    .filter(name -> INSUFFICIENT_ROLE_ERROR.matcher(name).matches()
+                            || name.equals("InvitationRecipientMismatchError"))
+                    .toList();
+
+            assertThat(mustImplement).isNotEmpty();
+            assertThat(implementers).containsAll(mustImplement);
+        }
+
+        @Test
+        void everyLeagueGroupInviteMutationUnionHasAnAuthorizationErrorMember() {
+            GraphQLSchema schema = graphQlSource.schema();
+            Set<String> authorizationErrors = authorizationErrorNames(schema);
+
+            List<String> offenders = new ArrayList<>();
+            int checked = 0;
+            for (GraphQLFieldDefinition mutation : leagueGroupInviteMutations(schema)) {
+                checked++;
+                String name = mutation.getName();
+                if (SELF_SERVICE_MUTATIONS.containsKey(name) || DENIAL_HANDLED_MUTATIONS.containsKey(name)) {
+                    continue;
+                }
+                if (!(GraphQLTypeUtil.unwrapAll(mutation.getType()) instanceof GraphQLUnionType union)
+                        || union.getTypes().stream()
+                                .noneMatch(member -> authorizationErrors.contains(member.getName()))) {
+                    offenders.add(name);
+                }
+            }
+
+            assertThat(checked).as("league/group/invite mutations were found").isPositive();
+            assertThat(offenders)
+                    .as("Every league/group/invite mutation's result union needs an AuthorizationError member"
+                            + " (e.g. InsufficientLeagueRoleError). Only the two permanent exemption maps may skip"
+                            + " it; B4-B8 add no entries")
+                    .isEmpty();
+        }
+
+        @Test
+        void everyExemptedMutationStillExists() {
+            Set<String> existing = leagueGroupInviteMutations(graphQlSource.schema()).stream()
+                    .map(GraphQLFieldDefinition::getName)
+                    .collect(Collectors.toSet());
+
+            Map<String, String> exemptions = new HashMap<>(SELF_SERVICE_MUTATIONS);
+            exemptions.putAll(DENIAL_HANDLED_MUTATIONS);
+            List<String> stale = exemptions.entrySet().stream()
+                    .filter(entry -> !existing.contains(entry.getKey()))
+                    .map(entry -> entry.getKey() + " (" + entry.getValue() + ")")
+                    .toList();
+
+            assertThat(stale)
+                    .as("Remove exemptions whose mutation no longer exists in a league/, group/ or invite/ schema")
+                    .isEmpty();
+        }
+
+        private Set<String> authorizationErrorNames(GraphQLSchema schema) {
+            GraphQLInterfaceType authorizationError = (GraphQLInterfaceType) schema.getType("AuthorizationError");
+            return schema.getImplementations(authorizationError).stream()
+                    .map(GraphQLObjectType::getName)
+                    .collect(Collectors.toSet());
+        }
+
+        private List<GraphQLFieldDefinition> leagueGroupInviteMutations(GraphQLSchema schema) {
+            Set<String> declared = mutationNamesDeclaredUnderLeagueGroupInvite();
+            return schema.getMutationType().getFieldDefinitions().stream()
+                    .filter(field -> declared.contains(field.getName()))
+                    .toList();
+        }
+
+        /**
+         * Spring GraphQL parses the schema files without a source name, so {@code SourceLocation.sourceName}
+         * is null; read the {@code league/}, {@code group/} and {@code invite/} SDL files directly instead.
+         */
+        private Set<String> mutationNamesDeclaredUnderLeagueGroupInvite() {
+            PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+            Set<String> names = new HashSet<>();
+            for (String directory : LEAGUE_GROUP_INVITE_SCHEMA_DIRECTORIES) {
+                Resource[] files;
+                try {
+                    files = resolver.getResources("classpath*:graphql/" + directory + "/*.graphqls");
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                assertThat(files).as("schema files under graphql/" + directory).isNotEmpty();
+                for (Resource file : files) {
+                    String sdl;
+                    try {
+                        sdl = file.getContentAsString(StandardCharsets.UTF_8);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                    for (Definition<?> definition :
+                            new Parser().parseDocument(sdl).getDefinitions()) {
+                        if (definition instanceof ObjectTypeDefinition type
+                                && type.getName().equals("Mutation")) {
+                            type.getFieldDefinitions().forEach(field -> names.add(field.getName()));
+                        }
+                    }
+                }
+            }
+            return names;
+        }
+    }
+
+    @Nested
+    class TypeResolution {
+
+        private final Map<String, Class<?>> classesBySchemaTypeName = scanMainClasses();
+
+        @Test
+        void everyDefaultResolvedAbstractTypeResolvesEachMember() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List<String> failures = new ArrayList<>();
+            for (GraphQLNamedType type : schema.getAllTypesAsList()) {
+                boolean defaultResolved = type instanceof GraphQLUnionType
+                                && !EXPLICITLY_RESOLVED.contains(type.getName())
+                        || type instanceof GraphQLInterfaceType && DEFAULT_RESOLVED_INTERFACES.contains(type.getName());
+                if (defaultResolved) {
+                    checkEachMemberResolves(type, schema, failures);
+                }
+            }
+            assertThat(failures)
+                    .as("Name the Java class <SchemaType> or <SchemaType>GraphQLDto, or list the member in"
+                            + " UNION_MEMBERS_WITHOUT_DTO")
+                    .isEmpty();
+        }
+
+        @Test
+        void everyImplementerOfAnExplicitlyResolvedTypeIsReturnedForSomeDto() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List<String> failures = new ArrayList<>();
+            for (String name : EXPLICITLY_RESOLVED) {
+                checkEachMemberResolves((GraphQLNamedType) schema.getType(name), schema, failures);
+            }
+            assertThat(failures)
+                    .as("Add a sample to EXPLICIT_RESOLVER_SAMPLES or fix the explicit resolver")
+                    .isEmpty();
+        }
+
+        private List<GraphQLObjectType> membersOf(GraphQLNamedType abstractType, GraphQLSchema schema) {
+            return switch (abstractType) {
+                case GraphQLUnionType union ->
+                    union.getTypes().stream().map(GraphQLObjectType.class::cast).toList();
+                case GraphQLInterfaceType iface -> schema.getImplementations(iface);
+                default -> throw new IllegalArgumentException(abstractType.getName() + " is not abstract");
+            };
+        }
+
+        private TypeResolver resolverOf(GraphQLNamedType abstractType, GraphQLSchema schema) {
+            return switch (abstractType) {
+                case GraphQLUnionType union -> schema.getCodeRegistry().getTypeResolver(union);
+                case GraphQLInterfaceType iface -> schema.getCodeRegistry().getTypeResolver(iface);
+                default -> throw new IllegalArgumentException(abstractType.getName() + " is not abstract");
+            };
+        }
+
+        private void checkEachMemberResolves(
+                GraphQLNamedType abstractType, GraphQLSchema schema, List<String> failures) {
+            for (GraphQLObjectType member : membersOf(abstractType, schema)) {
+                Object sample = sampleFor(member.getName());
+                if (sample == null) {
+                    if (!UNION_MEMBERS_WITHOUT_DTO.contains(member.getName())) {
+                        failures.add(abstractType.getName() + " -> " + member.getName() + ": no Java class");
+                    }
+                    continue;
+                }
+                TypeResolutionEnvironment env = TypeResolutionParameters.newParameters()
+                        .value(sample)
+                        .fieldType(abstractType)
+                        .schema(schema)
+                        .graphQLContext(GraphQLContext.getDefault())
+                        .build();
+                GraphQLObjectType resolved = resolverOf(abstractType, schema).getType(env);
+                String resolvedName = resolved == null ? null : resolved.getName();
+                if (!member.getName().equals(resolvedName)) {
+                    failures.add(abstractType.getName() + " -> " + member.getName() + ": resolved " + resolvedName);
+                }
+            }
+        }
+
+        private Object sampleFor(String schemaTypeName) {
+            Supplier<Object> explicit = EXPLICIT_RESOLVER_SAMPLES.get(schemaTypeName);
+            if (explicit != null) {
+                return explicit.get();
+            }
+            Class<?> dtoClass = classesBySchemaTypeName.get(schemaTypeName);
+            return dtoClass == null ? null : new ObjenesisStd().newInstance(dtoClass);
+        }
+
+        private Map<String, Class<?>> scanMainClasses() {
+            ClassPathScanningCandidateComponentProvider scanner =
+                    new ClassPathScanningCandidateComponentProvider(false);
+            scanner.addIncludeFilter((reader, factory) -> true);
+            Map<String, Class<?>> byName = new HashMap<>();
+            for (BeanDefinition candidate : scanner.findCandidateComponents("com.wilton.playground")) {
+                Class<?> clazz;
+                try {
+                    clazz = Class.forName(
+                            candidate.getBeanClassName(), false, getClass().getClassLoader());
+                } catch (ClassNotFoundException e) {
+                    throw new IllegalStateException(e);
+                }
+                if (clazz.getProtectionDomain()
+                        .getCodeSource()
+                        .getLocation()
+                        .getPath()
+                        .contains("/test/")) {
+                    continue;
+                }
+                String simpleName = clazz.getSimpleName();
+                String schemaName = simpleName.endsWith(DTO_SUFFIX)
+                        ? simpleName.substring(0, simpleName.length() - DTO_SUFFIX.length())
+                        : simpleName;
+                byName.putIfAbsent(schemaName, clazz);
+            }
+            return byName;
         }
     }
 }

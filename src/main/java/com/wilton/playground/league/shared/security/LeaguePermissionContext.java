@@ -12,6 +12,8 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import java.util.HashMap;
@@ -21,6 +23,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
@@ -36,6 +40,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class LeaguePermissionContext {
+
+    private static final Logger log = LoggerFactory.getLogger(LeaguePermissionContext.class);
 
     private final PermissionService permissionService;
     private final LeaguePrincipalAttributes leagueAttrs;
@@ -96,8 +102,51 @@ public class LeaguePermissionContext {
     public void assertAllowed(
             PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
         if (!isAllowed(principal, resource, action)) {
+            log.warn(
+                    "authz_denied principalId={} kind={} id={} action={} outcome=DENIED",
+                    principal.id(),
+                    resource.getKind(),
+                    resource.getId(),
+                    action);
             throw new AccessDeniedException(
                     "User " + principal.id() + " is not permitted to " + action + " on " + resource.getKind());
+        }
+    }
+
+    /**
+     * Authorize-before-reveal step: checks {@code READ} on the resource and, when denied, throws the
+     * caller's "not found" exception so an unreadable resource is indistinguishable from a missing
+     * one. Call it before any action check that would otherwise reveal the resource exists.
+     */
+    public void requireReadable(
+            PlaygroundPrincipal principal, PermissionResource resource, Supplier<? extends RuntimeException> notFound) {
+        if (!isAllowed(principal, resource, PlaygroundResourceAction.READ)) {
+            log.warn(
+                    "authz_denied principalId={} kind={} id={} action=READ outcome=NOT_FOUND",
+                    principal.id(),
+                    resource.getKind(),
+                    resource.getId());
+            throw notFound.get();
+        }
+    }
+
+    /**
+     * Owner-admin action check for invitations and invite links; a denial (logged by {@link
+     * #assertAllowed}) becomes the owner's role error.
+     */
+    public void assertOwnerAdmin(
+            PlaygroundPrincipal principal,
+            PermissionResource resource,
+            OwnerType ownerType,
+            Long ownerId,
+            PlaygroundResourceAction action) {
+        try {
+            assertAllowed(principal, resource, action);
+        } catch (AccessDeniedException e) {
+            if (ownerType == OwnerType.LEAGUE) {
+                throw new InsufficientLeagueRoleException(ownerId, "LEAGUE_ADMIN");
+            }
+            throw new InsufficientGroupRoleException(ownerId, "GROUP_ADMIN");
         }
     }
 

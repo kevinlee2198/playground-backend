@@ -41,7 +41,7 @@ type UpdateUserPreferencesResponse {
     preferences: UserPreferences!
 }
 
-union UpdateUserPreferencesResult = UpdateUserPreferencesResponse
+union UpdateUserPreferencesResult = UpdateUserPreferencesResponse | InvalidInputError
 
 extend type CurrentUser {
     preferences: UserPreferences!

@@ -422,15 +422,6 @@ enum UrlResolutionErrorCode {
   UNSUPPORTED_FORMAT
 }
 
-"""
-Rate limit exceeded for link submissions.
-"""
-type RateLimitedError implements Error {
-  message: String!
-  """Seconds until the user can submit again."""
-  retryAfterSeconds: Int!
-}
-
 type GameMediaNotFoundError implements Error {
   message: String!
 }

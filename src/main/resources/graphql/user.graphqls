@@ -299,7 +299,7 @@ type UpdateUserResponse {
     user: CurrentUser!
 }
 
-union UpdateUserResult = UpdateUserResponse
+union UpdateUserResult = UpdateUserResponse | InvalidInputError
 
 # ============================================================================
 # Follow Result Unions

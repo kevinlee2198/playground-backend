@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
@@ -404,6 +406,158 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("declineInvitation.invitation.status")
                 .entity(String.class)
                 .isEqualTo("DECLINED");
+    }
+
+    @Test
+    void declineInvitation_recipientMismatch_mapsToTypedError() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+
+        doThrow(new InvitationRecipientMismatchException())
+                .when(invitationService)
+                .declineInvitation(eq(10L), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          declineInvitation(invitationId: 10) {
+                            __typename
+                            ... on InvitationRecipientMismatchError { message }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("declineInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("InvitationRecipientMismatchError")
+                .path("declineInvitation.message")
+                .entity(String.class)
+                .isEqualTo("This invitation was sent to a different account.");
+    }
+
+    // =========================================================================
+    // Typed role errors (send / resend / revoke)
+    // =========================================================================
+
+    @Test
+    void sendInvitations_insufficientLeagueRole_mapsToTypedError() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        stubRequestConverter();
+
+        doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
+                .when(invitationService)
+                .sendInvitations(any(SendInvitationsRequest.class), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          sendInvitations(input: {
+                            owner: { leagueId: 10 },
+                            recipients: [{ email: "a@example.com" }]
+                          }) {
+                            __typename
+                            ... on InsufficientLeagueRoleError { leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientLeagueRoleError")
+                .path("sendInvitations.leagueId")
+                .entity(String.class)
+                .isEqualTo("10");
+    }
+
+    @Test
+    void sendInvitations_insufficientGroupRole_mapsToTypedError() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        stubRequestConverter();
+
+        doThrow(new InsufficientGroupRoleException(11L, "GROUP_ADMIN"))
+                .when(invitationService)
+                .sendInvitations(any(SendInvitationsRequest.class), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          sendInvitations(input: {
+                            owner: { groupId: 11 },
+                            recipients: [{ email: "a@example.com" }]
+                          }) {
+                            __typename
+                            ... on InsufficientGroupRoleError { groupId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientGroupRoleError")
+                .path("sendInvitations.groupId")
+                .entity(String.class)
+                .isEqualTo("11");
+    }
+
+    @Test
+    void resendInvitation_insufficientLeagueRole_mapsToTypedError() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+
+        doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
+                .when(invitationService)
+                .resendInvitation(eq(5L), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          resendInvitation(invitationId: 5) {
+                            __typename
+                            ... on InsufficientLeagueRoleError { leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("resendInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientLeagueRoleError")
+                .path("resendInvitation.leagueId")
+                .entity(String.class)
+                .isEqualTo("10");
+    }
+
+    @Test
+    void revokeInvitation_insufficientGroupRole_mapsToTypedError() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+
+        doThrow(new InsufficientGroupRoleException(11L, "GROUP_ADMIN"))
+                .when(invitationService)
+                .revokeInvitation(eq(5L), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          revokeInvitation(invitationId: 5) {
+                            __typename
+                            ... on InsufficientGroupRoleError { groupId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("revokeInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientGroupRoleError")
+                .path("revokeInvitation.groupId")
+                .entity(String.class)
+                .isEqualTo("11");
     }
 
     // =========================================================================

@@ -181,7 +181,7 @@ type LastAdminError implements Error {
 """
 The caller does not hold the role required for this Organization mutation.
 """
-type InsufficientOrganizationRoleError implements Error {
+type InsufficientOrganizationRoleError implements Error & AuthorizationError {
   message: String!
   organizationId: ID!
 }

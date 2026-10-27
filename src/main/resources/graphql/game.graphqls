@@ -542,7 +542,7 @@ Fields not specified will not be updated.
 input UpdateTeamInstanceInput {
   id: ID!
   """
-  If null will not be updated
+  Omit to leave the name unchanged. An explicit null is rejected with a BAD_REQUEST error.
   """
   name: String
   description: String
@@ -1010,6 +1010,9 @@ input CreateVolleyballGameInput {
 input UpdateGameInput {
   id: ID!
   description: String
+  """
+  Omit to leave the start date unchanged. An explicit null is rejected with a BAD_REQUEST error.
+  """
   startDate: DateTime
   location: LocationInput
   """

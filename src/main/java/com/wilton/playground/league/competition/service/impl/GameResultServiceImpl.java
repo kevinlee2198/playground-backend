@@ -64,6 +64,7 @@ public class GameResultServiceImpl implements GameResultService {
     private final LeaguePrincipalAttributes principalAttributes;
     private final LeagueRateLimiter rateLimiter;
     private final ApplicationEventPublisher eventPublisher;
+    private final LeagueGameReadGate leagueGameReadGate;
 
     @Autowired
     public GameResultServiceImpl(
@@ -76,7 +77,8 @@ public class GameResultServiceImpl implements GameResultService {
             LeaguePermissionContext permissionContext,
             LeaguePrincipalAttributes principalAttributes,
             LeagueRateLimiter rateLimiter,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            LeagueGameReadGate leagueGameReadGate) {
         this.gameRepository = gameRepository;
         this.gameResultRepository = gameResultRepository;
         this.teamInstanceRepository = teamInstanceRepository;
@@ -87,22 +89,35 @@ public class GameResultServiceImpl implements GameResultService {
         this.principalAttributes = principalAttributes;
         this.rateLimiter = rateLimiter;
         this.eventPublisher = eventPublisher;
+        this.leagueGameReadGate = leagueGameReadGate;
     }
 
     @Override
     @Transactional
     public GameResult report(Long gameId, PlaygroundPrincipal principal) {
-        Game game = requireLeagueGame(gameId);
-        requireReportableStatus(game);
+        Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
-        return doReport(game, league, teamInstances, principal);
+        assertGameResultAllowed(
+                principal,
+                gameResultResource(gameId, league, teamInstances),
+                league.getId(),
+                PlaygroundResourceAction.REPORT);
+        requireReportableStatus(game);
+        return doReport(game, league, principal);
     }
 
     @Override
     @Transactional
     public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
-        Game game = requireLeagueGame(gameId);
+        Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
+        League league = requireLeague(game.getLeagueId());
+        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
+        assertGameResultAllowed(
+                principal,
+                gameResultResource(gameId, league, teamInstances),
+                league.getId(),
+                PlaygroundResourceAction.REPORT);
         requireReportableStatus(game);
         if (scores.sport() != game.getSportType()) {
             throw new ScoreValidationException(
@@ -117,7 +132,6 @@ public class GameResultServiceImpl implements GameResultService {
                     "Expected exactly 2 team-score entries, got " + (teamScores == null ? 0 : teamScores.size()));
         }
 
-        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
         Set<Long> gameTeamInstanceIds = new HashSet<>();
         for (TeamInstance ti : teamInstances) {
             gameTeamInstanceIds.add(ti.getId());
@@ -147,21 +161,13 @@ public class GameResultServiceImpl implements GameResultService {
             participantMetadataService.updateTeamAggregateScore(entry.teamInstanceId(), scores.sport(), entry.value());
         }
 
-        // Share the same Cerbos check + lock + winner derivation + event publish as report().
-        // teamInstances was just fetched — pass it through to avoid a second query.
-        League league = requireLeague(game.getLeagueId());
-        return doReport(game, league, teamInstances, principal);
+        // Share the same lock + winner derivation + event publish as report().
+        return doReport(game, league, principal);
     }
 
-    private GameResult doReport(
-            Game game, League league, List<TeamInstance> teamInstances, PlaygroundPrincipal principal) {
+    /** Callers have already run the {@code REPORT} authorization check, before any score write. */
+    private GameResult doReport(Game game, League league, PlaygroundPrincipal principal) {
         Long gameId = game.getId();
-        assertGameResultAllowed(
-                principal,
-                gameResultResource(gameId, league, teamInstances),
-                league.getId(),
-                PlaygroundResourceAction.REPORT);
-
         // Pessimistic write lock: serialises against a concurrent confirm() on the same row so a
         // re-report cannot wipe an already-committed confirmation by overwriting confirmedAt to null.
         GameResult result = gameResultRepository.findWithLockById(gameId).orElseGet(() -> {

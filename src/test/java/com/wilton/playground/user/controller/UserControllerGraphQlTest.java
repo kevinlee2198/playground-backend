@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -329,6 +330,33 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("updateUser.user.biography")
                 .entity(String.class)
                 .isEqualTo("Updated biography");
+    }
+
+    @Test
+    void updateUser_explicitNullDisplayName_returnsInvalidInputError() {
+        setAuthentication(TestConstants.principal(1L));
+        when(conversionService.convert(any(), eq(UpdateUserRequest.class)))
+                .thenThrow(new InvalidInputException("displayName", "NULL_NOT_ALLOWED"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          updateUser(input: { displayName: null }) {
+                            __typename
+                            ... on InvalidInputError { message field code }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("updateUser.__typename")
+                .entity(String.class)
+                .isEqualTo("InvalidInputError")
+                .path("updateUser.field")
+                .entity(String.class)
+                .isEqualTo("displayName")
+                .path("updateUser.code")
+                .entity(String.class)
+                .isEqualTo("NULL_NOT_ALLOWED");
     }
 
     // =========================================================================

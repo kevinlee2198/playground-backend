@@ -283,7 +283,7 @@ type GroupNotFoundError implements Error {
   groupId: ID
 }
 
-type InsufficientGroupRoleError implements Error {
+type InsufficientGroupRoleError implements Error & AuthorizationError {
   message: String!
   groupId: ID!
 }

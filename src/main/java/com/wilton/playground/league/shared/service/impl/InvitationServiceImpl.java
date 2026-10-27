@@ -18,6 +18,7 @@ import com.wilton.playground.league.exception.InvitationAlreadyRespondedExceptio
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
+import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.shared.api.GroupMembershipFacade;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
@@ -31,6 +32,7 @@ import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.ResourceKinds;
@@ -56,6 +58,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -86,6 +89,7 @@ public class InvitationServiceImpl implements InvitationService {
     private final GroupMembershipFacade groupMembershipFacade;
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
+    private final InvitationOwnerReadGate ownerReadGate;
     private final PlaygroundUserService playgroundUserService;
     private final LeagueRepository leagueRepository;
     private final GroupRepository groupRepository;
@@ -103,6 +107,7 @@ public class InvitationServiceImpl implements InvitationService {
             GroupMembershipFacade groupMembershipFacade,
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
+            InvitationOwnerReadGate ownerReadGate,
             PlaygroundUserService playgroundUserService,
             LeagueRepository leagueRepository,
             GroupRepository groupRepository,
@@ -116,6 +121,7 @@ public class InvitationServiceImpl implements InvitationService {
         this.groupMembershipFacade = groupMembershipFacade;
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
+        this.ownerReadGate = ownerReadGate;
         this.playgroundUserService = playgroundUserService;
         this.leagueRepository = leagueRepository;
         this.groupRepository = groupRepository;
@@ -128,10 +134,17 @@ public class InvitationServiceImpl implements InvitationService {
     @Override
     @Transactional
     public SendInvitationsResult sendInvitations(SendInvitationsRequest request, PlaygroundPrincipal principal) {
+        ownerReadGate.requireReadable(
+                request.ownerType(),
+                request.ownerId(),
+                principal,
+                () -> new InvitationOwnerNotFoundException(request.ownerType(), request.ownerId()));
         // Cerbos: only owner admins (derived roles league_admin / group_admin) may send.
-        permissionContext.assertAllowed(
+        permissionContext.assertOwnerAdmin(
                 principal,
                 ownerResource(request.ownerType(), request.ownerId(), null, Map.of()),
+                request.ownerType(),
+                request.ownerId(),
                 PlaygroundResourceAction.SEND);
 
         List<InvitationRecipient> recipients = request.recipients();
@@ -208,10 +221,15 @@ public class InvitationServiceImpl implements InvitationService {
     @Override
     @Transactional
     public Invitation resendInvitation(Long invitationId, PlaygroundPrincipal principal) {
-        Invitation invitation = requireInvitationById(invitationId);
-        requireSentAndUnexpired(invitation);
+        Invitation invitation = requireReadableInvitationAndOwner(invitationId, principal);
         // Cerbos: resend reuses the `send` action — only owner admins may resend.
-        permissionContext.assertAllowed(principal, invitationResource(invitation), PlaygroundResourceAction.SEND);
+        permissionContext.assertOwnerAdmin(
+                principal,
+                invitationResource(invitation),
+                invitation.getOwnerType(),
+                invitation.getOwnerId(),
+                PlaygroundResourceAction.SEND);
+        requireSentAndUnexpired(invitation);
 
         rateLimiter.tryConsumeOrThrow("resendInvitation:" + invitationId, 1);
 
@@ -225,11 +243,16 @@ public class InvitationServiceImpl implements InvitationService {
     @Override
     @Transactional
     public Invitation revokeInvitation(Long invitationId, PlaygroundPrincipal principal) {
-        Invitation invitation = requireInvitationById(invitationId);
+        Invitation invitation = requireReadableInvitationAndOwner(invitationId, principal);
+        permissionContext.assertOwnerAdmin(
+                principal,
+                invitationResource(invitation),
+                invitation.getOwnerType(),
+                invitation.getOwnerId(),
+                PlaygroundResourceAction.REVOKE);
         if (invitation.getStatus() != InvitationStatus.SENT) {
             throw new InvitationAlreadyRespondedException(invitationId, invitation.getStatus());
         }
-        permissionContext.assertAllowed(principal, invitationResource(invitation), PlaygroundResourceAction.REVOKE);
 
         Instant now = Instant.now();
         invitation.setStatus(InvitationStatus.REVOKED);
@@ -240,23 +263,15 @@ public class InvitationServiceImpl implements InvitationService {
     @Override
     @Transactional
     public Invitation acceptInvitation(AcceptInvitationRequest request, PlaygroundPrincipal principal) {
-        Invitation invitation = resolveInvitation(request);
-        // Check lifecycle first so a stale invitation yields the precise `InvitationExpiredError` /
-        // `InvitationAlreadyRespondedError`. Cerbos then gates the invitee / token path below; a
-        // denial there is an `InvitationRecipientMismatchError`.
-        requireSentAndUnexpired(invitation);
-
+        Invitation invitation = resolveInvitation(request, principal);
+        // Authorize before revealing the lifecycle: only the recipient learns that the invitation
+        // is expired or already answered; anyone else gets `InvitationRecipientMismatchError`.
         boolean tokenMatches = request.hasToken() && request.token().equals(invitation.getToken());
-        if (!permissionContext.isAllowed(
+        assertRecipient(
                 principal,
                 invitationResourceForAccept(invitation, tokenMatches, recipientMatches(invitation, principal)),
-                PlaygroundResourceAction.ACCEPT)) {
-            log.warn(
-                    "invitation_accept_denied invitationId={} principalId={} outcome=InvitationRecipientMismatchError",
-                    invitation.getId(),
-                    principal.id());
-            throw new InvitationRecipientMismatchException();
-        }
+                PlaygroundResourceAction.ACCEPT);
+        requireSentAndUnexpired(invitation);
 
         // Delegate membership + player creation to the owner-specific facade. In PR 4 these are
         // no-op defaults; PR 5 / PR 8 provide real impls.
@@ -294,11 +309,11 @@ public class InvitationServiceImpl implements InvitationService {
     @Override
     @Transactional
     public Invitation declineInvitation(Long invitationId, PlaygroundPrincipal principal) {
-        Invitation invitation = requireInvitationById(invitationId);
+        Invitation invitation = requireReadableInvitation(invitationId, principal);
+        // Decline takes no token, so only the invitee identity rule can match.
+        assertRecipient(
+                principal, invitationResourceForAccept(invitation, false, false), PlaygroundResourceAction.DECLINE);
         requireSentAndUnexpired(invitation);
-        // Decline is scoped identically to accept (invitee-only) — reuse the `accept` action.
-        permissionContext.assertAllowed(
-                principal, invitationResourceForAccept(invitation, false, false), PlaygroundResourceAction.ACCEPT);
 
         Instant now = Instant.now();
         invitation.setStatus(InvitationStatus.DECLINED);
@@ -427,13 +442,50 @@ public class InvitationServiceImpl implements InvitationService {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private Invitation resolveInvitation(AcceptInvitationRequest request) {
+    /**
+     * By token: holding the token is the read, so the row is found whatever its status and the
+     * {@code ACCEPT} check decides before the status is revealed. By id: the {@code read} check.
+     */
+    private Invitation resolveInvitation(AcceptInvitationRequest request, PlaygroundPrincipal principal) {
         if (request.hasToken()) {
             return invitationRepository
-                    .findByTokenAndStatus(request.token(), InvitationStatus.SENT)
+                    .findByToken(request.token())
                     .orElseThrow(() -> new InvitationNotFoundException("Invitation not found for token"));
         }
-        return requireInvitationById(request.invitationId());
+        return requireReadableInvitation(request.invitationId(), principal);
+    }
+
+    /** Loads the invitation and requires {@code invitation:read}; unreadable is reported as not found. */
+    private Invitation requireReadableInvitation(Long invitationId, PlaygroundPrincipal principal) {
+        Invitation invitation = requireInvitationById(invitationId);
+        permissionContext.requireReadable(
+                principal, invitationResource(invitation), () -> new InvitationNotFoundException(invitationId));
+        return invitation;
+    }
+
+    /**
+     * {@link #requireReadableInvitation} plus the owner read gate, for the owner-admin actions whose
+     * denial names the owner: an invitee of an UNLISTED league reads the invitation but must not learn
+     * the league's id from {@code InsufficientLeagueRoleError}, so an unreadable owner is not found too.
+     */
+    private Invitation requireReadableInvitationAndOwner(Long invitationId, PlaygroundPrincipal principal) {
+        Invitation invitation = requireReadableInvitation(invitationId, principal);
+        ownerReadGate.requireReadable(
+                invitation.getOwnerType(),
+                invitation.getOwnerId(),
+                principal,
+                () -> new InvitationNotFoundException(invitationId));
+        return invitation;
+    }
+
+    /** Recipient-only action check (accept / decline); a denial (logged by {@code assertAllowed}) is a mismatch. */
+    private void assertRecipient(
+            PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
+        try {
+            permissionContext.assertAllowed(principal, resource, action);
+        } catch (AccessDeniedException e) {
+            throw new InvitationRecipientMismatchException();
+        }
     }
 
     private Invitation requireInvitationById(Long invitationId) {
@@ -521,7 +573,7 @@ public class InvitationServiceImpl implements InvitationService {
     }
 
     /**
-     * Resource for the {@code accept} action. Adds {@code tokenMatches} — true only when the caller
+     * Resource for the {@code accept} / {@code decline} actions. Adds {@code tokenMatches} — true only when the caller
      * supplied a token that matches the stored one — and {@code recipientMatches} (see {@link
      * #recipientMatches}). The Cerbos policy allows a token accept only when both are true.
      */

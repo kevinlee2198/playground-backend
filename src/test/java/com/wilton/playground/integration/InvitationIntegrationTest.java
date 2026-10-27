@@ -137,11 +137,11 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
     }
 
     // =========================================================================
-    // Scenario 3: Cerbos denial — non-admin attempts to send
+    // Scenario 3: Cerbos denial — non-admin attempts to send to a league they can read
     // =========================================================================
 
     @Test
-    void nonAdminSend_isDeniedByCerbos() {
+    void nonAdminSend_onPublicLeague_returnsInsufficientLeagueRole() {
         HttpGraphQlTester stranger = authenticatedTester("unauth-sender");
         provisionUser(stranger);
 
@@ -156,8 +156,9 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                         }
                         """.formatted(leagueId))
                 .execute()
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")));
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientLeagueRoleError");
     }
 
     // =========================================================================
@@ -383,6 +384,487 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
     }
 
     // =========================================================================
+    // Rule 0 (authorize before reveal): the read check runs first, then the
+    // action check, then the lifecycle check — so a caller learns an
+    // invitation's state, or a league's id, only once they are entitled to.
+    // =========================================================================
+
+    @Nested
+    class RuleZero {
+
+        private static final String SEND = """
+                mutation {
+                  sendInvitations(input: { owner: { leagueId: %d }, recipients: [{ email: "r0@example.com" }] }) {
+                    __typename
+                  }
+                }
+                """;
+
+        private static final String REVOKE = """
+                mutation {
+                  revokeInvitation(invitationId: %d) {
+                    __typename
+                    ... on InvitationAlreadyRespondedError { currentStatus }
+                  }
+                }
+                """;
+
+        private static final String RESEND = """
+                mutation {
+                  resendInvitation(invitationId: %d) { __typename }
+                }
+                """;
+
+        private static final String DECLINE = """
+                mutation {
+                  declineInvitation(invitationId: %d) {
+                    __typename
+                    ... on DeclineInvitationResponse { invitation { status } }
+                  }
+                }
+                """;
+
+        private static final String ACCEPT_BY_TOKEN = """
+                mutation {
+                  acceptInvitation(input: { token: "%s" }) {
+                    __typename
+                    ... on InvitationAlreadyRespondedError { currentStatus }
+                  }
+                }
+                """;
+
+        private Long unlistedLeagueId;
+
+        @BeforeEach
+        void insertUnlistedLeague() {
+            unlistedLeagueId = insertLeague(organizationId, adminUserInternalId, "unlisted-league", "UNLISTED");
+        }
+
+        @Test
+        void revokeAccepted_byAdmin_returnsAlreadyResponded() {
+            Long inviteeId = provisionAndGetId("r0-accepted-invitee");
+            Long invitationId = insertInvitation(leagueId, inviteeId, null, "r0-tok-accepted", "ACCEPTED", inAWeek());
+
+            authenticatedTester(adminUserId)
+                    .document(REVOKE.formatted(invitationId))
+                    .execute()
+                    .path("revokeInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationAlreadyRespondedError")
+                    .path("revokeInvitation.currentStatus")
+                    .entity(String.class)
+                    .isEqualTo("ACCEPTED");
+        }
+
+        @Test
+        void revoke_byInviteeOfUnlistedLeague_returnsInvitationNotFound() {
+            Long inviteeId = provisionAndGetId("r0-unl-invitee");
+            Long invitationId = insertInvitation(unlistedLeagueId, inviteeId, null, "r0-tok-unl", "SENT", inAWeek());
+
+            authenticatedTester("r0-unl-invitee")
+                    .document(REVOKE.formatted(invitationId))
+                    .execute()
+                    .path("revokeInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationNotFoundError");
+        }
+
+        @Test
+        void resend_byInviteeOfUnlistedLeague_returnsInvitationNotFound() {
+            Long inviteeId = provisionAndGetId("r0-unl-resend-invitee");
+            Long invitationId =
+                    insertInvitation(unlistedLeagueId, inviteeId, null, "r0-tok-unl-resend", "SENT", inAWeek());
+
+            authenticatedTester("r0-unl-resend-invitee")
+                    .document(RESEND.formatted(invitationId))
+                    .execute()
+                    .path("resendInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationNotFoundError");
+        }
+
+        @Test
+        void revoke_byMemberOfPublicLeague_returnsInsufficientLeagueRole() {
+            Long memberId = provisionAndGetId("r0-member-invitee");
+            insertLeagueMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+            Long invitationId = insertInvitation(leagueId, memberId, null, "r0-tok-member", "SENT", inAWeek());
+
+            authenticatedTester("r0-member-invitee")
+                    .document("""
+                            mutation {
+                              revokeInvitation(invitationId: %d) {
+                                __typename
+                                ... on InsufficientLeagueRoleError { leagueId }
+                              }
+                            }
+                            """.formatted(invitationId))
+                    .execute()
+                    .path("revokeInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InsufficientLeagueRoleError")
+                    .path("revokeInvitation.leagueId")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(leagueId));
+        }
+
+        @Test
+        void revoke_byStranger_returnsInvitationNotFound() {
+            Long inviteeId = provisionAndGetId("r0-revoke-invitee");
+            Long invitationId = insertInvitation(leagueId, inviteeId, null, "r0-tok-stranger", "SENT", inAWeek());
+            provisionAndGetId("r0-revoke-stranger");
+
+            authenticatedTester("r0-revoke-stranger")
+                    .document(REVOKE.formatted(invitationId))
+                    .execute()
+                    .path("revokeInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationNotFoundError");
+        }
+
+        @Test
+        void resend_byStrangerOnUnlistedLeague_returnsInvitationNotFound() {
+            Long inviteeId = provisionAndGetId("r0-resend-invitee");
+            Long invitationId =
+                    insertInvitation(unlistedLeagueId, inviteeId, null, "r0-tok-resend-stranger", "SENT", inAWeek());
+            provisionAndGetId("r0-resend-stranger");
+
+            authenticatedTester("r0-resend-stranger")
+                    .document(RESEND.formatted(invitationId))
+                    .execute()
+                    .path("resendInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationNotFoundError");
+        }
+
+        @Test
+        void send_byMember_returnsInsufficientLeagueRole() {
+            Long memberId = provisionAndGetId("r0-send-member");
+            insertLeagueMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+
+            authenticatedTester("r0-send-member")
+                    .document("""
+                            mutation {
+                              sendInvitations(input: {
+                                owner: { leagueId: %d },
+                                recipients: [{ email: "r0@example.com" }]
+                              }) {
+                                __typename
+                                ... on InsufficientLeagueRoleError { leagueId }
+                              }
+                            }
+                            """.formatted(leagueId))
+                    .execute()
+                    .path("sendInvitations.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InsufficientLeagueRoleError")
+                    .path("sendInvitations.leagueId")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(leagueId));
+        }
+
+        @Test
+        void send_byStrangerOnUnlistedLeague_returnsOwnerNotFound() {
+            provisionAndGetId("r0-send-stranger");
+
+            authenticatedTester("r0-send-stranger")
+                    .document(SEND.formatted(unlistedLeagueId))
+                    .execute()
+                    .path("sendInvitations.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationOwnerNotFoundError");
+        }
+
+        @Test
+        void decline_byAdminNotInvitee_returnsRecipientMismatch() {
+            Long inviteeId = provisionAndGetId("r0-decline-invitee");
+            Long invitationId = insertInvitation(leagueId, inviteeId, null, "r0-tok-decline-admin", "SENT", inAWeek());
+
+            authenticatedTester(adminUserId)
+                    .document(DECLINE.formatted(invitationId))
+                    .execute()
+                    .path("declineInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationRecipientMismatchError");
+        }
+
+        @Test
+        void decline_byInvitee_declines() {
+            Long inviteeId = provisionAndGetId("r0-decliner");
+            Long invitationId = insertInvitation(leagueId, inviteeId, null, "r0-tok-decliner", "SENT", inAWeek());
+
+            authenticatedTester("r0-decliner")
+                    .document(DECLINE.formatted(invitationId))
+                    .execute()
+                    .path("declineInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("DeclineInvitationResponse")
+                    .path("declineInvitation.invitation.status")
+                    .entity(String.class)
+                    .isEqualTo("DECLINED");
+        }
+
+        @Test
+        void acceptByToken_expiredInvitation_returnsExpiredErrorForRecipient() {
+            Long inviteeId = provisionAndGetId("r0-expired-invitee");
+            insertInvitation(leagueId, inviteeId, null, "r0-tok-expired", "SENT", aDayAgo());
+
+            authenticatedTester("r0-expired-invitee")
+                    .document(ACCEPT_BY_TOKEN.formatted("r0-tok-expired"))
+                    .execute()
+                    .path("acceptInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationExpiredError");
+        }
+
+        @Test
+        void acceptByToken_expiredInvitation_foreignUser_returnsRecipientMismatch() {
+            Long inviteeId = provisionAndGetId("r0-expired-owner");
+            insertInvitation(leagueId, inviteeId, null, "r0-tok-expired-foreign", "SENT", aDayAgo());
+            provisionAndGetId("r0-expired-foreign");
+
+            authenticatedTester("r0-expired-foreign")
+                    .document(ACCEPT_BY_TOKEN.formatted("r0-tok-expired-foreign"))
+                    .execute()
+                    .path("acceptInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationRecipientMismatchError");
+        }
+
+        @Test
+        void acceptByToken_alreadyAccepted_returnsAlreadyRespondedForRecipient() {
+            Long inviteeId = provisionAndGetId("r0-used-invitee");
+            insertInvitation(leagueId, inviteeId, null, "r0-tok-used", "ACCEPTED", inAWeek());
+
+            authenticatedTester("r0-used-invitee")
+                    .document(ACCEPT_BY_TOKEN.formatted("r0-tok-used"))
+                    .execute()
+                    .path("acceptInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationAlreadyRespondedError")
+                    .path("acceptInvitation.currentStatus")
+                    .entity(String.class)
+                    .isEqualTo("ACCEPTED");
+        }
+
+        @Test
+        void acceptByToken_usedToken_foreignUser_returnsRecipientMismatch() {
+            Long inviteeId = provisionAndGetId("r0-used-owner");
+            insertInvitation(leagueId, inviteeId, null, "r0-tok-used-foreign", "ACCEPTED", inAWeek());
+            provisionAndGetId("r0-used-foreign");
+
+            authenticatedTester("r0-used-foreign")
+                    .document(ACCEPT_BY_TOKEN.formatted("r0-tok-used-foreign"))
+                    .execute()
+                    .path("acceptInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationRecipientMismatchError");
+        }
+
+        private Long provisionAndGetId(String keycloakSub) {
+            HttpGraphQlTester tester = authenticatedTester(keycloakSub);
+            provisionUser(tester);
+            return getCurrentUserId(tester);
+        }
+
+        private Instant inAWeek() {
+            return Instant.now().plus(7, ChronoUnit.DAYS);
+        }
+
+        private Instant aDayAgo() {
+            return Instant.now().minus(1, ChronoUnit.DAYS);
+        }
+    }
+
+    // =========================================================================
+    // Invite links: authorize before reveal, typed role and validation errors
+    // =========================================================================
+
+    @Nested
+    class InviteLinkAuthorization {
+
+        private static final String CREATE_LEAGUE_LINK = """
+                mutation {
+                  createInviteLink(input: { owner: { leagueId: %d }%s }) {
+                    __typename
+                    ... on CreateInviteLinkResponse { token }
+                    ... on InsufficientLeagueRoleError { leagueId }
+                    ... on InvalidInputError { field code }
+                  }
+                }
+                """;
+
+        private static final String REVOKE_LINK = """
+                mutation {
+                  revokeInviteLink(linkId: %d) {
+                    __typename
+                    ... on RevokeInviteLinkResponse { inviteLink { id } }
+                  }
+                }
+                """;
+
+        private Long unlistedLeagueId;
+
+        @BeforeEach
+        void insertUnlistedLeague() {
+            unlistedLeagueId = insertLeague(organizationId, adminUserInternalId, "unlisted-link-league", "UNLISTED");
+        }
+
+        @Test
+        void createInviteLink_byAdmin_returnsToken() {
+            authenticatedTester(adminUserId)
+                    .document(CREATE_LEAGUE_LINK.formatted(leagueId, ", maxUses: 3"))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("CreateInviteLinkResponse")
+                    .path("createInviteLink.token")
+                    .entity(String.class)
+                    .matches(token -> !token.isBlank());
+        }
+
+        @Test
+        void createInviteLink_nonPositiveMaxUses_returnsInvalidInput() {
+            authenticatedTester(adminUserId)
+                    .document(CREATE_LEAGUE_LINK.formatted(leagueId, ", maxUses: 0"))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidInputError")
+                    .path("createInviteLink.field")
+                    .entity(String.class)
+                    .isEqualTo("maxUses")
+                    .path("createInviteLink.code")
+                    .entity(String.class)
+                    .isEqualTo("MUST_BE_POSITIVE");
+        }
+
+        @Test
+        void createInviteLink_pastExpiry_returnsInvalidInput() {
+            authenticatedTester(adminUserId)
+                    .document(CREATE_LEAGUE_LINK.formatted(leagueId, ", expiresAt: \"2020-01-01T00:00:00Z\""))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidInputError")
+                    .path("createInviteLink.code")
+                    .entity(String.class)
+                    .isEqualTo("MUST_BE_FUTURE");
+        }
+
+        @Test
+        void createInviteLink_byLeagueMember_returnsInsufficientLeagueRole() {
+            Long memberId = provisionAndGetId("link-league-member");
+            insertLeagueMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+
+            authenticatedTester("link-league-member")
+                    .document(CREATE_LEAGUE_LINK.formatted(leagueId, ""))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InsufficientLeagueRoleError")
+                    .path("createInviteLink.leagueId")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(leagueId));
+        }
+
+        @Test
+        void createInviteLink_byGroupMember_returnsInsufficientGroupRole() {
+            Long groupId = insertGroup("link-group");
+            Long memberId = provisionAndGetId("link-group-member");
+            insertGroupMembership(groupId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+
+            authenticatedTester("link-group-member")
+                    .document("""
+                            mutation {
+                              createInviteLink(input: { owner: { groupId: %d } }) {
+                                __typename
+                                ... on InsufficientGroupRoleError { groupId }
+                              }
+                            }
+                            """.formatted(groupId))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InsufficientGroupRoleError")
+                    .path("createInviteLink.groupId")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(groupId));
+        }
+
+        @Test
+        void createInviteLink_strangerOnUnlistedLeague_returnsOwnerNotFound() {
+            provisionAndGetId("link-stranger");
+
+            authenticatedTester("link-stranger")
+                    .document(CREATE_LEAGUE_LINK.formatted(unlistedLeagueId, ""))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationOwnerNotFoundError");
+        }
+
+        @Test
+        void revokeInviteLink_byAdmin_revokes() {
+            Long linkId = insertLeagueInviteLink(leagueId, "link-tok-admin");
+
+            authenticatedTester(adminUserId)
+                    .document(REVOKE_LINK.formatted(linkId))
+                    .execute()
+                    .path("revokeInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("RevokeInviteLinkResponse");
+        }
+
+        @Test
+        void revokeInviteLink_byStranger_returnsNotFound() {
+            Long linkId = insertLeagueInviteLink(leagueId, "link-tok-stranger");
+            provisionAndGetId("link-revoke-stranger");
+
+            authenticatedTester("link-revoke-stranger")
+                    .document(REVOKE_LINK.formatted(linkId))
+                    .execute()
+                    .path("revokeInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InviteLinkNotFoundError");
+        }
+
+        @Test
+        void revokeInviteLink_byLeagueMember_returnsNotFound() {
+            Long linkId = insertLeagueInviteLink(leagueId, "link-tok-member");
+            Long memberId = provisionAndGetId("link-revoke-member");
+            insertLeagueMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+
+            authenticatedTester("link-revoke-member")
+                    .document(REVOKE_LINK.formatted(linkId))
+                    .execute()
+                    .path("revokeInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InviteLinkNotFoundError");
+        }
+
+        private Long insertLeagueInviteLink(Long ownerLeagueId, String token) {
+            return runInSession(conn -> {
+                try (var stmt = conn.prepareStatement("INSERT INTO invite_link (owner_type, owner_id, created_by_id,"
+                        + " token) VALUES ('LEAGUE', ?, ?, ?) RETURNING id")) {
+                    stmt.setLong(1, ownerLeagueId);
+                    stmt.setLong(2, adminUserInternalId);
+                    stmt.setString(3, token);
+                    try (var rs = stmt.executeQuery()) {
+                        rs.next();
+                        return rs.getLong(1);
+                    }
+                }
+            });
+        }
+
+        private Long provisionAndGetId(String keycloakSub) {
+            HttpGraphQlTester tester = authenticatedTester(keycloakSub);
+            provisionUser(tester);
+            return getCurrentUserId(tester);
+        }
+    }
+
+    // =========================================================================
     // resolveInvite previews (anonymous-OK)
     // =========================================================================
 
@@ -541,6 +1023,10 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long insertLeague(Long orgId, Long creatorUserId, String slug) {
+        return insertLeague(orgId, creatorUserId, slug, "PUBLIC");
+    }
+
+    private Long insertLeague(Long orgId, Long creatorUserId, String slug, String visibility) {
         // league has NOT NULL chat_room_id FK; insert a scratch chat_room first.
         Long chatRoomId = runInSession(conn -> {
             try (var stmt =
@@ -555,13 +1041,14 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         return runInSession(conn -> {
             try (var stmt =
                     conn.prepareStatement("INSERT INTO league (organization_id, slug, name, sport_type, timezone,"
-                            + " chat_room_id, created_by_id) VALUES (?, ?, ?, 'BASKETBALL', 'UTC', ?, ?)"
-                            + " RETURNING id")) {
+                            + " chat_room_id, created_by_id, visibility)"
+                            + " VALUES (?, ?, ?, 'BASKETBALL', 'UTC', ?, ?, ?) RETURNING id")) {
                 stmt.setLong(1, orgId);
                 stmt.setString(2, slug);
                 stmt.setString(3, slug);
                 stmt.setLong(4, chatRoomId);
                 stmt.setLong(5, creatorUserId);
+                stmt.setString(6, visibility);
                 try (var rs = stmt.executeQuery()) {
                     rs.next();
                     return rs.getLong(1);
@@ -623,11 +1110,18 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
 
     /** Inserts a SENT, unexpired LEAGUE invitation for exactly one of {@code inviteeUserId} / {@code email}. */
     private void insertInvitation(Long inviteeUserId, String email, String token) {
-        runInSession(conn -> {
+        insertInvitation(
+                leagueId, inviteeUserId, email, token, "SENT", Instant.now().plus(7, ChronoUnit.DAYS));
+    }
+
+    /** Inserts a LEAGUE invitation in the given status for exactly one of {@code inviteeUserId} / {@code email}. */
+    private Long insertInvitation(
+            Long ownerLeagueId, Long inviteeUserId, String email, String token, String status, Instant expiresAt) {
+        return runInSession(conn -> {
             try (var stmt = conn.prepareStatement("INSERT INTO invitation (owner_type, owner_id, email,"
-                    + " invitee_user_id, invited_by_id, role, token, expires_at)"
-                    + " VALUES ('LEAGUE', ?, ?, ?, ?, 'MEMBER', ?, ?)")) {
-                stmt.setLong(1, leagueId);
+                    + " invitee_user_id, invited_by_id, role, token, expires_at, status)"
+                    + " VALUES ('LEAGUE', ?, ?, ?, ?, 'MEMBER', ?, ?, ?) RETURNING id")) {
+                stmt.setLong(1, ownerLeagueId);
                 if (email != null) {
                     stmt.setString(2, email);
                 } else {
@@ -640,9 +1134,12 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                 }
                 stmt.setLong(4, adminUserInternalId);
                 stmt.setString(5, token);
-                stmt.setObject(6, Instant.now().plus(7, ChronoUnit.DAYS).atOffset(ZoneOffset.UTC));
-                stmt.executeUpdate();
-                return null;
+                stmt.setObject(6, expiresAt.atOffset(ZoneOffset.UTC));
+                stmt.setString(7, status);
+                try (var rs = stmt.executeQuery()) {
+                    rs.next();
+                    return rs.getLong(1);
+                }
             }
         });
     }

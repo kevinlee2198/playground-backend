@@ -1,5 +1,7 @@
 package com.wilton.playground.user.controller;
 
+import com.wilton.playground.common.controller.dto.error.InvalidInputError;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserPreferencesInputGraphQLDto;
@@ -53,13 +55,17 @@ public class UserPreferencesController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UpdateUserPreferencesResponseGraphQLDto updateUserPreferences(
+    public Object updateUserPreferences(
             @Argument UpdateUserPreferencesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        UpdateUserPreferencesRequest request = conversionService.convert(input, UpdateUserPreferencesRequest.class);
-        UserPreferences updated = userPreferencesService.updatePreferences(principal.id(), request);
-        UserPreferencesGraphQLDto dto = conversionService.convert(updated, UserPreferencesGraphQLDto.class);
-        return new UpdateUserPreferencesResponseGraphQLDto(dto);
+        try {
+            UpdateUserPreferencesRequest request = conversionService.convert(input, UpdateUserPreferencesRequest.class);
+            UserPreferences updated = userPreferencesService.updatePreferences(principal.id(), request);
+            UserPreferencesGraphQLDto dto = conversionService.convert(updated, UserPreferencesGraphQLDto.class);
+            return new UpdateUserPreferencesResponseGraphQLDto(dto);
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
+        }
     }
 
     @BatchMapping(typeName = "User", field = "profileVisibility")

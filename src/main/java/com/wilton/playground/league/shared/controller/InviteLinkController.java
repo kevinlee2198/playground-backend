@@ -1,6 +1,12 @@
 package com.wilton.playground.league.shared.controller;
 
+import com.wilton.playground.common.controller.dto.error.InvalidInputError;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
+import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InviteLinkExhaustedException;
 import com.wilton.playground.league.exception.InviteLinkExpiredException;
@@ -54,6 +60,12 @@ public class InviteLinkController {
             return new CreateInviteLinkResponseGraphQLDto(toDto(result.inviteLink()), result.plaintextToken());
         } catch (InvitationOwnerNotFoundException e) {
             return new InvitationOwnerNotFoundError(e.getMessage(), e.getOwnerType(), e.getOwnerId());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        } catch (InsufficientGroupRoleException e) {
+            return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         } catch (RateLimitException e) {
             return RateLimitError.from(e);
         }
@@ -67,6 +79,10 @@ public class InviteLinkController {
             return new RevokeInviteLinkResponseGraphQLDto(toDto(link));
         } catch (InviteLinkNotFoundException e) {
             return new InviteLinkNotFoundError(e.getMessage());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        } catch (InsufficientGroupRoleException e) {
+            return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
         }
     }
 
