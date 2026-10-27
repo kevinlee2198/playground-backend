@@ -38,6 +38,8 @@ public final class GameVisibilityAttributeMaps {
      *       and individual_participant paths.</li>
      *   <li>{@code game_pending_invitee_ids} — subquery on {@code game_invitation} with PENDING status.</li>
      *   <li>{@code game_accepted_invitee_ids} — subquery on {@code game_invitation} with ACCEPTED status.</li>
+     *   <li>{@code game_group_id} — {@code groupId IN (...)} on the game; matches nothing when the list is empty.</li>
+     *   <li>{@code game_league_id} — {@code leagueId IN (...)} on the game; matches nothing when the list is empty.</li>
      * </ul>
      *
      * @param gamePathFromRoot function that, given the entity root, returns the JPA path
@@ -103,8 +105,9 @@ public final class GameVisibilityAttributeMaps {
     }
 
     /**
-     * Cerbos renders {@code game_group_id in principal.groupIds} as an {@code in} against a list of
-     * string ids (or, for a single-id comparison, one string); the column is a BIGINT.
+     * Cerbos renders {@code game_group_id in principal.groupIds} (and likewise {@code game_league_id})
+     * as an {@code in} against a list of string ids (or, for a single-id comparison, one string);
+     * the column is a BIGINT.
      */
     public static List<Long> toLongIds(Object cerbosValue) {
         if (cerbosValue instanceof Collection<?> values) {
