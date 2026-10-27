@@ -18,6 +18,9 @@ public interface LeagueTeamRosterRepository extends JpaRepository<LeagueTeamRost
 
     Window<LeagueTeamRoster> findByTeamId(Long teamId, ScrollPosition position, Limit limit, Sort sort);
 
+    Window<LeagueTeamRoster> findByTeamIdAndRemovedAtIsNull(
+            Long teamId, ScrollPosition position, Limit limit, Sort sort);
+
     Optional<LeagueTeamRoster> findByTeamIdAndPlayerIdAndRemovedAtIsNull(Long teamId, Long playerId);
 
     List<LeagueTeamRoster> findByPlayerIdAndRemovedAtIsNull(Long playerId);

@@ -29,6 +29,7 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsRequest;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsResult;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueTeamRequest;
@@ -87,6 +88,9 @@ class LeagueTeamServiceImplTest {
     private LeaguePermissionContext permissionContext;
 
     @Mock
+    private LeagueMembershipService leagueMembershipService;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private LeagueTeamServiceImpl service;
@@ -101,6 +105,7 @@ class LeagueTeamServiceImplTest {
                 leagueRepository,
                 teamInstanceRepository,
                 permissionContext,
+                leagueMembershipService,
                 eventPublisher);
         when(teamRepository.save(any(LeagueTeam.class))).thenAnswer(inv -> {
             LeagueTeam team = inv.getArgument(0);

@@ -159,6 +159,34 @@ final class LeagueTestFixtures {
                 .isEqualTo("SetLeagueTeamCaptainResponse");
     }
 
+    String createPlaceholderPlayer(String leagueId, String displayName) {
+        return admin.document("""
+                        mutation { createLeaguePlaceholderPlayer(input: { leagueId: "%s", displayName: "%s" }) {
+                          ... on CreateLeaguePlaceholderPlayerResponse { player { id } }
+                        } }
+                        """.formatted(leagueId, displayName))
+                .execute()
+                .path("createLeaguePlaceholderPlayer.player.id")
+                .entity(String.class)
+                .get();
+    }
+
+    void addPlayerToTeam(String teamId, String playerId) {
+        rosterAndCaptain(teamId, playerId, null);
+    }
+
+    void removePlayerFromTeam(String teamId, String playerId) {
+        admin.document("""
+                        mutation { removeLeaguePlayerFromTeam(input: { teamId: "%s", playerId: "%s" }) {
+                          __typename
+                        } }
+                        """.formatted(teamId, playerId))
+                .execute()
+                .path("removeLeaguePlayerFromTeam.__typename")
+                .entity(String.class)
+                .isEqualTo("RemoveLeaguePlayerFromTeamResponse");
+    }
+
     void removeMember(String leagueId, Long userId) {
         admin.document("""
                         mutation { removeLeagueMember(input: { leagueId: "%s", userId: "%d" }) { __typename } }

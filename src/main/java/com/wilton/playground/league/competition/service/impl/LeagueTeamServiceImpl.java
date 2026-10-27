@@ -18,6 +18,7 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsRequest;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsResult;
@@ -39,6 +40,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +64,7 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
     private final LeagueRepository leagueRepository;
     private final TeamInstanceRepository teamInstanceRepository;
     private final LeaguePermissionContext permissionContext;
+    private final LeagueMembershipService leagueMembershipService;
     private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
@@ -72,7 +75,9 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
             LeagueRepository leagueRepository,
             TeamInstanceRepository teamInstanceRepository,
             LeaguePermissionContext permissionContext,
+            LeagueMembershipService leagueMembershipService,
             ApplicationEventPublisher eventPublisher) {
+        this.leagueMembershipService = leagueMembershipService;
         this.teamRepository = teamRepository;
         this.rosterRepository = rosterRepository;
         this.seasonRepository = seasonRepository;
@@ -277,6 +282,20 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
     public Window<LeagueTeam> findBySeason(Long seasonId, Scrollable scrollable) {
         return teamRepository.findBySeasonIdAndArchivedAtIsNull(
                 seasonId, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<LeagueTeamRoster> findRoster(
+            Long teamId, Long seasonId, Scrollable scrollable, PlaygroundPrincipal principal) {
+        Long leagueId = requireSeason(seasonId).getLeagueId();
+        boolean includeRemoved = leagueMembershipService
+                .departedVisibleLeagueIds(Set.of(leagueId), principal)
+                .contains(leagueId);
+        return includeRemoved
+                ? rosterRepository.findByTeamId(teamId, scrollable.position(), scrollable.limit(), scrollable.sort())
+                : rosterRepository.findByTeamIdAndRemovedAtIsNull(
+                        teamId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override

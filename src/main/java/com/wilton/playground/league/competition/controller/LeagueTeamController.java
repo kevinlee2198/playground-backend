@@ -28,7 +28,6 @@ import com.wilton.playground.league.competition.controller.dto.error.StaleWriteE
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsRequest;
@@ -57,6 +56,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
@@ -69,7 +69,6 @@ public class LeagueTeamController {
 
     private final LeagueTeamService leagueTeamService;
     private final SeasonRepository seasonRepository;
-    private final LeagueTeamRosterRepository rosterRepository;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
 
@@ -77,12 +76,10 @@ public class LeagueTeamController {
     public LeagueTeamController(
             LeagueTeamService leagueTeamService,
             SeasonRepository seasonRepository,
-            LeagueTeamRosterRepository rosterRepository,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService) {
         this.leagueTeamService = leagueTeamService;
         this.seasonRepository = seasonRepository;
-        this.rosterRepository = rosterRepository;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
     }
@@ -220,12 +217,15 @@ public class LeagueTeamController {
     }
 
     @SchemaMapping(typeName = "LeagueTeam", field = "roster")
-    public Window<LeagueTeamRosterGraphQLDto> leagueTeamRoster(LeagueTeamGraphQLDto source, ScrollSubrange subrange) {
+    public Window<LeagueTeamRosterGraphQLDto> leagueTeamRoster(
+            LeagueTeamGraphQLDto source,
+            ScrollSubrange subrange,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
-        return rosterRepository
-                .findByTeamId(source.getId(), position, limit, sort)
+        return leagueTeamService
+                .findRoster(source.getId(), source.getSeasonId(), new Scrollable(position, limit, sort), principal)
                 .map(this::toRosterDto);
     }
 
