@@ -1,5 +1,6 @@
 package com.wilton.playground.common.util;
 
+import com.wilton.playground.common.exception.InvalidInputException;
 import java.util.function.Consumer;
 import org.springframework.graphql.data.ArgumentValue;
 
@@ -12,7 +13,7 @@ public final class ArgumentValueUtil {
         if (argumentValue == null) {
             throw new IllegalArgumentException("ArgumentValue must not be null");
         } else if (argumentValue.isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " must not be null");
+            throw new InvalidInputException(fieldName, "NULL_NOT_ALLOWED");
         } else if (argumentValue.isPresent()) {
             consumer.accept(argumentValue.value());
         }

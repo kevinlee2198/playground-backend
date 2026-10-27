@@ -10,6 +10,7 @@ import graphql.TypeResolutionEnvironment;
 import graphql.execution.TypeResolutionParameters;
 import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLFieldsContainer;
+import graphql.schema.GraphQLInputObjectType;
 import graphql.schema.GraphQLInterfaceType;
 import graphql.schema.GraphQLNamedType;
 import graphql.schema.GraphQLObjectType;
@@ -17,6 +18,7 @@ import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLTypeUtil;
 import graphql.schema.GraphQLUnionType;
 import graphql.schema.TypeResolver;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,13 +26,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.execution.GraphQlSource;
 import org.springframework.objenesis.ObjenesisStd;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Controller;
 
 /** Structural conventions every schema change must keep, checked against the loaded schema. */
 class SchemaConventionsTest extends AbstractIntegrationTest {
@@ -89,7 +97,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "GameMedia");
 
     /** Interfaces (besides every union) resolved by the name-based default type resolver. */
-    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error");
+    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error", "AuthorizationError");
+
+    /** Object/input types allowed to end in {@code Result}; the suffix is otherwise reserved for result unions. */
+    static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of(
+            "GameResult",
+            "SendGameInvitationItemResult",
+            "CreateScheduledGameRowResult" // removed in B7 (renamed CreateScheduledGameRowOutcome)
+            );
 
     /** Schema type to a sample DTO, for implementers whose DTO is not named {@code <Type>GraphQLDto}. */
     static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
@@ -138,6 +153,90 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .as("A League/Group/Owner-typed field was added or removed: classify it in"
                             + " LEAGUE_GROUP_OWNER_FIELDS (and gate its resolver if it is GATED)")
                     .containsExactlyInAnyOrderElementsOf(LEAGUE_GROUP_OWNER_FIELDS.keySet());
+        }
+    }
+
+    @Nested
+    class Naming {
+
+        @Test
+        void noObjectOrInputTypeEndsInResultOutsideAllowlist() {
+            List<String> offenders = new ArrayList<>();
+            for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
+                boolean objectOrInput = type instanceof GraphQLObjectType || type instanceof GraphQLInputObjectType;
+                if (objectOrInput
+                        && !type.getName().startsWith("__")
+                        && type.getName().endsWith("Result")
+                        && !RESULT_SUFFIX_ALLOWLIST.contains(type.getName())) {
+                    offenders.add(type.getName());
+                }
+            }
+            assertThat(offenders)
+                    .as("`*Result` is reserved for result unions; name object/input types `*Outcome`, `*Row` or"
+                            + " `*Response`")
+                    .isEmpty();
+        }
+    }
+
+    @Nested
+    class MutationAuthentication {
+
+        @Test
+        void everyMutationMappingCarriesPreAuthorize() {
+            ClassPathScanningCandidateComponentProvider scanner =
+                    new ClassPathScanningCandidateComponentProvider(false);
+            scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
+            List<String> missing = new ArrayList<>();
+            int mutationCount = 0;
+            for (BeanDefinition candidate : scanner.findCandidateComponents("com.wilton.playground")) {
+                Class<?> controller = loadClass(candidate.getBeanClassName());
+                for (Method method : controller.getDeclaredMethods()) {
+                    if (!method.isAnnotationPresent(MutationMapping.class)) {
+                        continue;
+                    }
+                    mutationCount++;
+                    if (!method.isAnnotationPresent(PreAuthorize.class)) {
+                        missing.add(controller.getSimpleName() + "." + method.getName());
+                    }
+                }
+            }
+            assertThat(mutationCount).as("controllers were scanned").isPositive();
+            assertThat(missing)
+                    .as("Every @MutationMapping needs @PreAuthorize(\"isAuthenticated()\")")
+                    .isEmpty();
+        }
+
+        private Class<?> loadClass(String name) {
+            try {
+                return Class.forName(name);
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    @Nested
+    class AuthorizationErrors {
+
+        private static final Pattern INSUFFICIENT_ROLE_ERROR = Pattern.compile("Insufficient\\w*RoleError");
+
+        @Test
+        void everyInsufficientRoleErrorImplementsAuthorizationError() {
+            GraphQLSchema schema = graphQlSource.schema();
+            GraphQLInterfaceType authorizationError = (GraphQLInterfaceType) schema.getType("AuthorizationError");
+            assertThat(authorizationError).isNotNull();
+            Set<String> implementers = schema.getImplementations(authorizationError).stream()
+                    .map(GraphQLObjectType::getName)
+                    .collect(Collectors.toSet());
+
+            List<String> mustImplement = schema.getAllTypesAsList().stream()
+                    .map(GraphQLNamedType::getName)
+                    .filter(name -> INSUFFICIENT_ROLE_ERROR.matcher(name).matches()
+                            || name.equals("InvitationRecipientMismatchError"))
+                    .toList();
+
+            assertThat(mustImplement).isNotEmpty();
+            assertThat(implementers).containsAll(mustImplement);
         }
     }
 

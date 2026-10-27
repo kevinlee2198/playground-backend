@@ -280,7 +280,7 @@ type LeagueArchivedError implements Error {
   leagueId: ID!
 }
 
-type InsufficientLeagueRoleError implements Error {
+type InsufficientLeagueRoleError implements Error & AuthorizationError {
   message: String!
   leagueId: ID!
 }

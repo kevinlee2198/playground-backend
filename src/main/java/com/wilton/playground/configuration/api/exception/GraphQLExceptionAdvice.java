@@ -1,5 +1,7 @@
 package com.wilton.playground.configuration.api.exception;
 
+import com.wilton.playground.common.controller.dto.error.InvalidInputError;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import graphql.GraphQLError;
 import graphql.schema.DataFetchingEnvironment;
@@ -94,6 +96,17 @@ public class GraphQLExceptionAdvice {
         return GraphQLError.newError()
                 .errorType(ErrorType.BAD_REQUEST)
                 .message(ex.getMessage())
+                .path(env.getExecutionStepInfo().getPath())
+                .location(env.getField().getSourceLocation())
+                .build();
+    }
+
+    @GraphQlExceptionHandler
+    public GraphQLError handleInvalidInputException(InvalidInputException ex, DataFetchingEnvironment env) {
+        log.debug("Invalid input at path {}: {}", env.getExecutionStepInfo().getPath(), ex.getMessage());
+        return GraphQLError.newError()
+                .errorType(ErrorType.BAD_REQUEST)
+                .message(InvalidInputError.messageFor(ex.getCode()))
                 .path(env.getExecutionStepInfo().getPath())
                 .location(env.getField().getSourceLocation())
                 .build();

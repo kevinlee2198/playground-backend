@@ -430,7 +430,7 @@ type InvitationAlreadyRespondedError implements Error {
 }
 
 """This invitation was sent to a different account. Fixed copy; never echoes the invited email or account."""
-type InvitationRecipientMismatchError implements Error {
+type InvitationRecipientMismatchError implements Error & AuthorizationError {
   message: String!
 }
 
