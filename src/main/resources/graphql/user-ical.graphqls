@@ -2,7 +2,7 @@ type RotateIcalTokenResponse {
     icalToken: String!
 }
 
-union RotateIcalTokenResult = RotateIcalTokenResponse
+union RotateIcalTokenResult = RotateIcalTokenResponse | RateLimitedError
 
 extend type CurrentUser {
     """

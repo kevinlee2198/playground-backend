@@ -179,6 +179,36 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class ResultUnions {
+
+        @Test
+        void everyResultUnionHasAnErrorMember() {
+            GraphQLSchema schema = graphQlSource.schema();
+            GraphQLInterfaceType error = (GraphQLInterfaceType) schema.getType("Error");
+            Set<String> errorTypes = schema.getImplementations(error).stream()
+                    .map(GraphQLObjectType::getName)
+                    .collect(Collectors.toSet());
+
+            List<String> withoutError = new ArrayList<>();
+            int unionCount = 0;
+            for (GraphQLNamedType type : schema.getAllTypesAsList()) {
+                if (type instanceof GraphQLUnionType union && union.getName().endsWith("Result")) {
+                    unionCount++;
+                    boolean hasError =
+                            union.getTypes().stream().anyMatch(member -> errorTypes.contains(member.getName()));
+                    if (!hasError) {
+                        withoutError.add(union.getName());
+                    }
+                }
+            }
+            assertThat(unionCount).as("result unions were found").isPositive();
+            assertThat(withoutError)
+                    .as("Every `*Result` union needs a member implementing Error")
+                    .isEmpty();
+        }
+    }
+
+    @Nested
     class MutationAuthentication {
 
         @Test

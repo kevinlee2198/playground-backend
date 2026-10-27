@@ -30,6 +30,13 @@ type InvalidInputError implements Error {
   code: String!
 }
 
+"""Rate limit exceeded. Retry after retryAfterSeconds."""
+type RateLimitedError implements Error {
+  message: String!
+  """Seconds until the caller can try again."""
+  retryAfterSeconds: Int!
+}
+
 # ============================================================================
 # Game Errors
 # ============================================================================

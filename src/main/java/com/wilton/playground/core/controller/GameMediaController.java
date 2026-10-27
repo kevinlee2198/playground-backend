@@ -2,6 +2,7 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.RateLimitedError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
@@ -27,7 +28,6 @@ import com.wilton.playground.core.controller.dto.UpdateLivestreamResponseGraphQL
 import com.wilton.playground.core.controller.dto.error.DuplicateMediaError;
 import com.wilton.playground.core.controller.dto.error.GameMediaNotFoundError;
 import com.wilton.playground.core.controller.dto.error.GameNotInProgressError;
-import com.wilton.playground.core.controller.dto.error.RateLimitedError;
 import com.wilton.playground.core.controller.dto.error.UrlResolutionError;
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaSource;

@@ -2,7 +2,9 @@ package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.api.HasUserGraphQLDto;
+import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
@@ -85,11 +87,15 @@ public class UserController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UpdateUserResponseGraphQLDto updateUser(
+    public Object updateUser(
             @Argument UpdateUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        UpdateUserRequest request = conversionService.convert(input, UpdateUserRequest.class);
-        PlaygroundUser user = playgroundUserService.updateUser(request, principal);
-        return new UpdateUserResponseGraphQLDto(toCurrentUserDto(user, principal.email()));
+        try {
+            UpdateUserRequest request = conversionService.convert(input, UpdateUserRequest.class);
+            PlaygroundUser user = playgroundUserService.updateUser(request, principal);
+            return new UpdateUserResponseGraphQLDto(toCurrentUserDto(user, principal.email()));
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
+        }
     }
 
     @PreAuthorize("isAuthenticated()")

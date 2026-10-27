@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.controller.dto.UserPreferencesGraphQLDto;
@@ -220,6 +221,59 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("updateUserPreferences.preferences.profileVisibility")
                     .entity(String.class)
                     .isEqualTo("PRIVATE");
+        }
+
+        @Test
+        void updateUserPreferences_explicitNull_returnsInvalidInputError() {
+            setAuthentication(TestConstants.principal(1L));
+            when(conversionService.convert(any(), eq(UpdateUserPreferencesRequest.class)))
+                    .thenThrow(new InvalidInputException("showGameHistory", "NULL_NOT_ALLOWED"));
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              updateUserPreferences(input: { showGameHistory: null }) {
+                                __typename
+                                ... on InvalidInputError { message field code }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("updateUserPreferences.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidInputError")
+                    .path("updateUserPreferences.field")
+                    .entity(String.class)
+                    .isEqualTo("showGameHistory")
+                    .path("updateUserPreferences.code")
+                    .entity(String.class)
+                    .isEqualTo("NULL_NOT_ALLOWED")
+                    .path("updateUserPreferences.message")
+                    .entity(String.class)
+                    .isEqualTo("This field cannot be cleared.");
+        }
+
+        @Test
+        void updateUserPreferences_errorFragmentSelectionValidates() {
+            setAuthentication(TestConstants.principal(1L));
+            when(conversionService.convert(any(), eq(UpdateUserPreferencesRequest.class)))
+                    .thenThrow(new InvalidInputException("showGameHistory", "NULL_NOT_ALLOWED"));
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              updateUserPreferences(input: { showGameHistory: null }) {
+                                ... on UpdateUserPreferencesResponse { preferences { id } }
+                                ... on Error { message }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .errors()
+                    .verify()
+                    .path("updateUserPreferences.message")
+                    .entity(String.class)
+                    .isEqualTo("This field cannot be cleared.");
         }
 
         @Test

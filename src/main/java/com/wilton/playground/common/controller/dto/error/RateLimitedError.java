@@ -1,3 +1,3 @@
-package com.wilton.playground.core.controller.dto.error;
+package com.wilton.playground.common.controller.dto.error;
 
 public record RateLimitedError(String message, int retryAfterSeconds) {}
