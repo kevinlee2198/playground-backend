@@ -5,12 +5,16 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InviteLinkExhaustedException;
 import com.wilton.playground.league.exception.InviteLinkExpiredException;
 import com.wilton.playground.league.exception.InviteLinkNotFoundException;
+import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.controller.dto.InviteLinkGraphQLDto;
 import com.wilton.playground.league.shared.domain.InviteLink;
 import com.wilton.playground.league.shared.domain.MembershipRole;
@@ -250,6 +254,118 @@ class InviteLinkControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("redeemInviteLink.linkId")
                 .entity(String.class)
                 .isEqualTo("7");
+    }
+
+    private static final String CREATE_INVITE_LINK = """
+            mutation {
+              createInviteLink(input: { owner: { leagueId: 10 }, maxUses: 5 }) {
+                __typename
+                ... on RateLimitError { retryAfterSeconds }
+                ... on InvalidInputError { field code message }
+                ... on InsufficientGroupRoleError { groupId }
+              }
+            }
+            """;
+
+    private void stubCreateThrowing(RuntimeException exception) {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        when(conversionService.convert(any(), eq(CreateInviteLinkRequest.class)))
+                .thenAnswer(a -> new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 5, null));
+        doThrow(exception)
+                .when(inviteLinkService)
+                .createInviteLink(any(CreateInviteLinkRequest.class), any(PlaygroundPrincipal.class));
+    }
+
+    @Test
+    void createInviteLink_rateLimited_returnsRateLimitError() {
+        stubCreateThrowing(new RateLimitException("Rate limit exceeded for createInviteLink", 2_500_000_000L));
+
+        graphQlTester
+                .document(CREATE_INVITE_LINK)
+                .execute()
+                .path("createInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("RateLimitError")
+                .path("createInviteLink.retryAfterSeconds")
+                .entity(Integer.class)
+                .isEqualTo(3);
+    }
+
+    @Test
+    void createInviteLink_nonPositiveMaxUses_returnsInvalidInput() {
+        stubCreateThrowing(new InvalidInputException("maxUses", "MUST_BE_POSITIVE"));
+
+        graphQlTester
+                .document(CREATE_INVITE_LINK)
+                .execute()
+                .path("createInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("InvalidInputError")
+                .path("createInviteLink.field")
+                .entity(String.class)
+                .isEqualTo("maxUses")
+                .path("createInviteLink.code")
+                .entity(String.class)
+                .isEqualTo("MUST_BE_POSITIVE");
+    }
+
+    @Test
+    void createInviteLink_pastExpiry_returnsInvalidInput() {
+        stubCreateThrowing(new InvalidInputException("expiresAt", "MUST_BE_FUTURE"));
+
+        graphQlTester
+                .document(CREATE_INVITE_LINK)
+                .execute()
+                .path("createInviteLink.field")
+                .entity(String.class)
+                .isEqualTo("expiresAt")
+                .path("createInviteLink.code")
+                .entity(String.class)
+                .isEqualTo("MUST_BE_FUTURE");
+    }
+
+    @Test
+    void createInviteLink_groupRoleDenied_returnsInsufficientGroupRole() {
+        stubCreateThrowing(new InsufficientGroupRoleException(10L, "GROUP_ADMIN"));
+
+        graphQlTester
+                .document(CREATE_INVITE_LINK)
+                .execute()
+                .path("createInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientGroupRoleError")
+                .path("createInviteLink.groupId")
+                .entity(String.class)
+                .isEqualTo("10");
+    }
+
+    @Test
+    void revokeInviteLink_leagueRoleDenied_returnsInsufficientLeagueRole() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
+                .when(inviteLinkService)
+                .revokeInviteLink(eq(7L), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          revokeInviteLink(linkId: 7) {
+                            __typename
+                            ... on InsufficientLeagueRoleError { leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("revokeInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientLeagueRoleError")
+                .path("revokeInviteLink.leagueId")
+                .entity(String.class)
+                .isEqualTo("10");
     }
 
     @Test

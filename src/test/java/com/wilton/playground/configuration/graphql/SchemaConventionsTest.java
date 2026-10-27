@@ -8,6 +8,9 @@ import com.wilton.playground.integration.AbstractIntegrationTest;
 import graphql.GraphQLContext;
 import graphql.TypeResolutionEnvironment;
 import graphql.execution.TypeResolutionParameters;
+import graphql.language.Definition;
+import graphql.language.ObjectTypeDefinition;
+import graphql.parser.Parser;
 import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLFieldsContainer;
 import graphql.schema.GraphQLInputObjectType;
@@ -18,7 +21,10 @@ import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLTypeUtil;
 import graphql.schema.GraphQLUnionType;
 import graphql.schema.TypeResolver;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,6 +39,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.execution.GraphQlSource;
@@ -117,6 +125,38 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     static final Set<String> UNION_MEMBERS_WITHOUT_DTO = Set.of(
             // Declared in the schema but no *Error class exists yet; only the *Exception is thrown today.
             "SeasonHasReferencedGamesError", "SeasonNotMutableError", "SportTypeImmutableError");
+
+    private static final String NOT_FOUND_SERIES_ACCESS =
+            "not-found: game_series.yaml read == act, SeriesAccess.lockAsMember -> GameSeriesNotFoundError";
+
+    /**
+     * Permanent exemption (PO-approved): league/group/invite mutations no role can deny, keyed
+     * mutation name to why.
+     */
+    static final Map<String, String> SELF_SERVICE_MUTATIONS = Map.of(
+            "createGroup", "group.yaml create: roles: [user]",
+            "createOrganization", "organization.yaml create: roles: [user]",
+            "leaveLeague", "identity rule userId == P.id; last-admin is a state error",
+            "leaveGroup", "identity rule userId == P.id; last-admin is a state error",
+            "leaveOrganization", "identity rule userId == P.id; last-admin is a state error",
+            "redeemInviteLink", "redeem is granted to any authenticated user with a valid token");
+
+    /**
+     * Permanent exemption (PO-approved): league/group/invite mutations whose denial already collapses
+     * to not-found or is typed per row, keyed mutation name to why.
+     */
+    static final Map<String, String> DENIAL_HANDLED_MUTATIONS = Map.of(
+            "upsertOccurrenceRsvp", NOT_FOUND_SERIES_ACCESS,
+            "removeOccurrenceRsvp", NOT_FOUND_SERIES_ACCESS,
+            "withdrawFromOccurrence", NOT_FOUND_SERIES_ACCESS,
+            "upsertStandingRsvp", NOT_FOUND_SERIES_ACCESS,
+            "removeStandingRsvp", NOT_FOUND_SERIES_ACCESS,
+            "createGameFromSeriesOccurrence", NOT_FOUND_SERIES_ACCESS,
+            "reportGameIssue", "not-found: only a game read check, collapsed by GameIssueReportServiceImpl",
+            "createScheduledGames",
+                    "typed per row: each CreateScheduledGameResult row carries InsufficientLeagueRoleError");
+
+    private static final List<String> LEAGUE_GROUP_INVITE_SCHEMA_DIRECTORIES = List.of("league", "group", "invite");
 
     private static final String DTO_SUFFIX = "GraphQLDto";
 
@@ -267,6 +307,100 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
             assertThat(mustImplement).isNotEmpty();
             assertThat(implementers).containsAll(mustImplement);
+        }
+
+        @Test
+        void everyLeagueGroupInviteMutationUnionHasAnAuthorizationErrorMember() {
+            GraphQLSchema schema = graphQlSource.schema();
+            Set<String> authorizationErrors = authorizationErrorNames(schema);
+
+            List<String> offenders = new ArrayList<>();
+            int checked = 0;
+            for (GraphQLFieldDefinition mutation : leagueGroupInviteMutations(schema)) {
+                checked++;
+                String name = mutation.getName();
+                if (SELF_SERVICE_MUTATIONS.containsKey(name) || DENIAL_HANDLED_MUTATIONS.containsKey(name)) {
+                    continue;
+                }
+                if (!(GraphQLTypeUtil.unwrapAll(mutation.getType()) instanceof GraphQLUnionType union)
+                        || union.getTypes().stream()
+                                .noneMatch(member -> authorizationErrors.contains(member.getName()))) {
+                    offenders.add(name);
+                }
+            }
+
+            assertThat(checked).as("league/group/invite mutations were found").isPositive();
+            assertThat(offenders)
+                    .as("Every league/group/invite mutation's result union needs an AuthorizationError member"
+                            + " (e.g. InsufficientLeagueRoleError). Only the two permanent exemption maps may skip"
+                            + " it; B4-B8 add no entries")
+                    .isEmpty();
+        }
+
+        @Test
+        void everyExemptedMutationStillExists() {
+            Set<String> existing = leagueGroupInviteMutations(graphQlSource.schema()).stream()
+                    .map(GraphQLFieldDefinition::getName)
+                    .collect(Collectors.toSet());
+
+            Map<String, String> exemptions = new HashMap<>(SELF_SERVICE_MUTATIONS);
+            exemptions.putAll(DENIAL_HANDLED_MUTATIONS);
+            List<String> stale = exemptions.entrySet().stream()
+                    .filter(entry -> !existing.contains(entry.getKey()))
+                    .map(entry -> entry.getKey() + " (" + entry.getValue() + ")")
+                    .toList();
+
+            assertThat(stale)
+                    .as("Remove exemptions whose mutation no longer exists in a league/, group/ or invite/ schema")
+                    .isEmpty();
+        }
+
+        private Set<String> authorizationErrorNames(GraphQLSchema schema) {
+            GraphQLInterfaceType authorizationError = (GraphQLInterfaceType) schema.getType("AuthorizationError");
+            return schema.getImplementations(authorizationError).stream()
+                    .map(GraphQLObjectType::getName)
+                    .collect(Collectors.toSet());
+        }
+
+        private List<GraphQLFieldDefinition> leagueGroupInviteMutations(GraphQLSchema schema) {
+            Set<String> declared = mutationNamesDeclaredUnderLeagueGroupInvite();
+            return schema.getMutationType().getFieldDefinitions().stream()
+                    .filter(field -> declared.contains(field.getName()))
+                    .toList();
+        }
+
+        /**
+         * Spring GraphQL parses the schema files without a source name, so {@code SourceLocation.sourceName}
+         * is null; read the {@code league/}, {@code group/} and {@code invite/} SDL files directly instead.
+         */
+        private Set<String> mutationNamesDeclaredUnderLeagueGroupInvite() {
+            PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+            Set<String> names = new HashSet<>();
+            for (String directory : LEAGUE_GROUP_INVITE_SCHEMA_DIRECTORIES) {
+                Resource[] files;
+                try {
+                    files = resolver.getResources("classpath*:graphql/" + directory + "/*.graphqls");
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                assertThat(files).as("schema files under graphql/" + directory).isNotEmpty();
+                for (Resource file : files) {
+                    String sdl;
+                    try {
+                        sdl = file.getContentAsString(StandardCharsets.UTF_8);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                    for (Definition<?> definition :
+                            new Parser().parseDocument(sdl).getDefinitions()) {
+                        if (definition instanceof ObjectTypeDefinition type
+                                && type.getName().equals("Mutation")) {
+                            type.getFieldDefinitions().forEach(field -> names.add(field.getName()));
+                        }
+                    }
+                }
+            }
+            return names;
         }
     }
 

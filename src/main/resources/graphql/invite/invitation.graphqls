@@ -519,10 +519,16 @@ union DeclineInvitationResult =
 union CreateInviteLinkResult =
     CreateInviteLinkResponse
   | InvitationOwnerNotFoundError
+  | InvalidInputError
+  | RateLimitError
+  | InsufficientLeagueRoleError
+  | InsufficientGroupRoleError
 
 union RevokeInviteLinkResult =
     RevokeInviteLinkResponse
   | InviteLinkNotFoundError
+  | InsufficientLeagueRoleError
+  | InsufficientGroupRoleError
 
 union RedeemInviteLinkResult =
     RedeemInviteLinkResponse

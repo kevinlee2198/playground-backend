@@ -12,8 +12,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InviteLinkExhaustedException;
 import com.wilton.playground.league.exception.InviteLinkExpiredException;
 import com.wilton.playground.league.exception.InviteLinkNotFoundException;
@@ -28,6 +32,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
 import com.wilton.playground.league.shared.repository.InviteLinkRedemptionRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
@@ -75,6 +80,9 @@ class InviteLinkServiceImplTest {
     private LeaguePermissionContext permissionContext;
 
     @Mock
+    private InvitationOwnerReadGate ownerReadGate;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private InviteLinkServiceImpl service;
@@ -90,7 +98,9 @@ class InviteLinkServiceImplTest {
                 groupMembershipFacade,
                 leaguePlayerFacade,
                 permissionContext,
+                ownerReadGate,
                 eventPublisher);
+        when(ownerReadGate.isReadable(any(), any(), any())).thenReturn(true);
         when(inviteLinkRepository.save(any(InviteLink.class))).thenAnswer(inv -> inv.getArgument(0));
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
     }
@@ -132,29 +142,69 @@ class InviteLinkServiceImplTest {
         }
 
         @Test
-        void zeroMaxUses_throwsIllegalArgument() {
+        void zeroMaxUses_throwsInvalidInput() {
             CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 0, null);
             assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOfSatisfying(InvalidInputException.class, e -> {
+                        assertThat(e.getField()).isEqualTo("maxUses");
+                        assertThat(e.getCode()).isEqualTo("MUST_BE_POSITIVE");
+                    });
         }
 
         @Test
-        void pastExpiry_throwsIllegalArgument() {
+        void pastExpiry_throwsInvalidInput() {
             CreateInviteLinkRequest request = new CreateInviteLinkRequest(
                     OwnerType.LEAGUE, 10L, null, Instant.now().minus(1, ChronoUnit.HOURS));
             assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOfSatisfying(InvalidInputException.class, e -> {
+                        assertThat(e.getField()).isEqualTo("expiresAt");
+                        assertThat(e.getCode()).isEqualTo("MUST_BE_FUTURE");
+                    });
         }
 
         @Test
-        void cerbosDenies_throwsAccessDenied() {
+        void invalidInputFromNonAdmin_reportsRoleErrorNotValidation() {
+            CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 0, null);
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
+
+            assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+        }
+
+        @Test
+        void unreadableOwner_throwsOwnerNotFoundBeforeAnyActionCheck() {
+            CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 5, null);
+            when(ownerReadGate.isReadable(eq(OwnerType.LEAGUE), eq(10L), any())).thenReturn(false);
+
+            assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
+                    .isInstanceOf(InvitationOwnerNotFoundException.class);
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(inviteLinkRepository, never()).save(any());
+        }
+
+        @Test
+        void cerbosDeniesOnLeague_throwsInsufficientLeagueRole() {
             CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 5, null);
             doThrow(new AccessDeniedException("nope"))
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
 
             assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+            verify(inviteLinkRepository, never()).save(any());
+        }
+
+        @Test
+        void cerbosDeniesOnGroup_throwsInsufficientGroupRole() {
+            CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.GROUP, 11L, 5, null);
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
+
+            assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
             verify(inviteLinkRepository, never()).save(any());
         }
     }
@@ -199,7 +249,7 @@ class InviteLinkServiceImplTest {
         }
 
         @Test
-        void cerbosDenies_throwsAccessDenied() {
+        void cerbosDenies_throwsInsufficientLeagueRole() {
             InviteLink link = activeLink(5L);
             when(inviteLinkRepository.findById(5L)).thenReturn(Optional.of(link));
             doThrow(new AccessDeniedException("nope"))
@@ -207,7 +257,21 @@ class InviteLinkServiceImplTest {
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.REVOKE));
 
             assertThatThrownBy(() -> service.revokeInviteLink(5L, principal(7L)))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+            verify(inviteLinkRepository, never()).save(any());
+        }
+
+        @Test
+        void unreadableLink_throwsNotFoundBeforeRevokeCheck() {
+            InviteLink link = activeLink(5L);
+            when(inviteLinkRepository.findById(5L)).thenReturn(Optional.of(link));
+            doThrow(InviteLinkNotFoundException.byId(5L))
+                    .when(permissionContext)
+                    .requireReadable(any(), any(), any());
+
+            assertThatThrownBy(() -> service.revokeInviteLink(5L, principal(7L)))
+                    .isInstanceOf(InviteLinkNotFoundException.class);
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
             verify(inviteLinkRepository, never()).save(any());
         }
     }

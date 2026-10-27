@@ -1,11 +1,15 @@
 package com.wilton.playground.league.shared.service.impl;
 
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InviteLinkExhaustedException;
 import com.wilton.playground.league.exception.InviteLinkExpiredException;
 import com.wilton.playground.league.exception.InviteLinkNotFoundException;
@@ -20,6 +24,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
 import com.wilton.playground.league.shared.repository.InviteLinkRedemptionRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.ResourceKinds;
@@ -36,6 +41,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,6 +62,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     private final GroupMembershipFacade groupMembershipFacade;
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
+    private final InvitationOwnerReadGate ownerReadGate;
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom secureRandom;
 
@@ -68,6 +75,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             GroupMembershipFacade groupMembershipFacade,
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
+            InvitationOwnerReadGate ownerReadGate,
             ApplicationEventPublisher eventPublisher) {
         this.inviteLinkRepository = inviteLinkRepository;
         this.inviteLinkRedemptionRepository = inviteLinkRedemptionRepository;
@@ -76,6 +84,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         this.groupMembershipFacade = groupMembershipFacade;
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
+        this.ownerReadGate = ownerReadGate;
         this.eventPublisher = eventPublisher;
         this.secureRandom = new SecureRandom();
     }
@@ -83,17 +92,28 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     @Override
     @Transactional
     public CreateInviteLinkResult createInviteLink(CreateInviteLinkRequest request, PlaygroundPrincipal principal) {
+        // Authorize before reveal: a caller who cannot read the owner learns nothing about it.
+        if (!ownerReadGate.isReadable(request.ownerType(), request.ownerId(), principal)) {
+            log.warn(
+                    "authz_denied principalId={} kind={} id={} action=READ outcome=NOT_FOUND",
+                    principal.id(),
+                    request.ownerType() == OwnerType.LEAGUE ? ResourceKinds.LEAGUE : ResourceKinds.GROUP,
+                    request.ownerId());
+            throw new InvitationOwnerNotFoundException(request.ownerType(), request.ownerId());
+        }
         // Cerbos: only owner admins may mint links.
-        permissionContext.assertAllowed(
+        assertOwnerAdmin(
                 principal,
                 ownerResource(request.ownerType(), request.ownerId(), null, Map.of()),
+                request.ownerType(),
+                request.ownerId(),
                 PlaygroundResourceAction.CREATE);
 
         if (request.maxUses() != null && request.maxUses() <= 0) {
-            throw new IllegalArgumentException("maxUses must be > 0 when provided");
+            throw new InvalidInputException("maxUses", "MUST_BE_POSITIVE");
         }
         if (request.expiresAt() != null && request.expiresAt().isBefore(Instant.now())) {
-            throw new IllegalArgumentException("expiresAt must be in the future");
+            throw new InvalidInputException("expiresAt", "MUST_BE_FUTURE");
         }
 
         rateLimiter.tryConsumeOrThrow("createInviteLink:" + principal.id() + ":" + request.ownerId(), 1);
@@ -120,7 +140,15 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     public InviteLink revokeInviteLink(Long linkId, PlaygroundPrincipal principal) {
         InviteLink link =
                 inviteLinkRepository.findById(linkId).orElseThrow(() -> InviteLinkNotFoundException.byId(linkId));
-        permissionContext.assertAllowed(principal, linkResource(link, Map.of()), PlaygroundResourceAction.REVOKE);
+        // Authorize before reveal: invite links are readable by owner admins only.
+        permissionContext.requireReadable(
+                principal, linkResource(link, Map.of()), () -> InviteLinkNotFoundException.byId(linkId));
+        assertOwnerAdmin(
+                principal,
+                linkResource(link, Map.of()),
+                link.getOwnerType(),
+                link.getOwnerId(),
+                PlaygroundResourceAction.REVOKE);
         if (link.getRevokedAt() != null) {
             // Idempotent per schema contract.
             return link;
@@ -195,6 +223,23 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         // The caller gained a membership; drop the roles memoised by the REDEEM check above.
         principal.attributes().clear();
         return new RedeemInviteLinkResult(link, false);
+    }
+
+    /** Owner-admin action check; a denial (logged by {@code assertAllowed}) becomes the owner's role error. */
+    private void assertOwnerAdmin(
+            PlaygroundPrincipal principal,
+            PermissionResource resource,
+            OwnerType ownerType,
+            Long ownerId,
+            PlaygroundResourceAction action) {
+        try {
+            permissionContext.assertAllowed(principal, resource, action);
+        } catch (AccessDeniedException e) {
+            if (ownerType == OwnerType.LEAGUE) {
+                throw new InsufficientLeagueRoleException(ownerId, "LEAGUE_ADMIN");
+            }
+            throw new InsufficientGroupRoleException(ownerId, "GROUP_ADMIN");
+        }
     }
 
     private String generateToken() {

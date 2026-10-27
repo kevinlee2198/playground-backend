@@ -676,6 +676,195 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
     }
 
     // =========================================================================
+    // Invite links: authorize before reveal, typed role and validation errors
+    // =========================================================================
+
+    @Nested
+    class InviteLinkAuthorization {
+
+        private static final String CREATE_LEAGUE_LINK = """
+                mutation {
+                  createInviteLink(input: { owner: { leagueId: %d }%s }) {
+                    __typename
+                    ... on CreateInviteLinkResponse { token }
+                    ... on InsufficientLeagueRoleError { leagueId }
+                    ... on InvalidInputError { field code }
+                  }
+                }
+                """;
+
+        private static final String REVOKE_LINK = """
+                mutation {
+                  revokeInviteLink(linkId: %d) {
+                    __typename
+                    ... on RevokeInviteLinkResponse { inviteLink { id } }
+                  }
+                }
+                """;
+
+        private Long unlistedLeagueId;
+
+        @BeforeEach
+        void insertUnlistedLeague() {
+            unlistedLeagueId = insertLeague(organizationId, adminUserInternalId, "unlisted-link-league", "UNLISTED");
+        }
+
+        @Test
+        void createInviteLink_byAdmin_returnsToken() {
+            authenticatedTester(adminUserId)
+                    .document(CREATE_LEAGUE_LINK.formatted(leagueId, ", maxUses: 3"))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("CreateInviteLinkResponse")
+                    .path("createInviteLink.token")
+                    .entity(String.class)
+                    .matches(token -> !token.isBlank());
+        }
+
+        @Test
+        void createInviteLink_nonPositiveMaxUses_returnsInvalidInput() {
+            authenticatedTester(adminUserId)
+                    .document(CREATE_LEAGUE_LINK.formatted(leagueId, ", maxUses: 0"))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidInputError")
+                    .path("createInviteLink.field")
+                    .entity(String.class)
+                    .isEqualTo("maxUses")
+                    .path("createInviteLink.code")
+                    .entity(String.class)
+                    .isEqualTo("MUST_BE_POSITIVE");
+        }
+
+        @Test
+        void createInviteLink_pastExpiry_returnsInvalidInput() {
+            authenticatedTester(adminUserId)
+                    .document(CREATE_LEAGUE_LINK.formatted(leagueId, ", expiresAt: \"2020-01-01T00:00:00Z\""))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidInputError")
+                    .path("createInviteLink.code")
+                    .entity(String.class)
+                    .isEqualTo("MUST_BE_FUTURE");
+        }
+
+        @Test
+        void createInviteLink_byLeagueMember_returnsInsufficientLeagueRole() {
+            Long memberId = provisionAndGetId("link-league-member");
+            insertLeagueMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+
+            authenticatedTester("link-league-member")
+                    .document(CREATE_LEAGUE_LINK.formatted(leagueId, ""))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InsufficientLeagueRoleError")
+                    .path("createInviteLink.leagueId")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(leagueId));
+        }
+
+        @Test
+        void createInviteLink_byGroupMember_returnsInsufficientGroupRole() {
+            Long groupId = insertGroup("link-group");
+            Long memberId = provisionAndGetId("link-group-member");
+            insertGroupMembership(groupId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+
+            authenticatedTester("link-group-member")
+                    .document("""
+                            mutation {
+                              createInviteLink(input: { owner: { groupId: %d } }) {
+                                __typename
+                                ... on InsufficientGroupRoleError { groupId }
+                              }
+                            }
+                            """.formatted(groupId))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InsufficientGroupRoleError")
+                    .path("createInviteLink.groupId")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(groupId));
+        }
+
+        @Test
+        void createInviteLink_strangerOnUnlistedLeague_returnsOwnerNotFound() {
+            provisionAndGetId("link-stranger");
+
+            authenticatedTester("link-stranger")
+                    .document(CREATE_LEAGUE_LINK.formatted(unlistedLeagueId, ""))
+                    .execute()
+                    .path("createInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationOwnerNotFoundError");
+        }
+
+        @Test
+        void revokeInviteLink_byAdmin_revokes() {
+            Long linkId = insertLeagueInviteLink(leagueId, "link-tok-admin");
+
+            authenticatedTester(adminUserId)
+                    .document(REVOKE_LINK.formatted(linkId))
+                    .execute()
+                    .path("revokeInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("RevokeInviteLinkResponse");
+        }
+
+        @Test
+        void revokeInviteLink_byStranger_returnsNotFound() {
+            Long linkId = insertLeagueInviteLink(leagueId, "link-tok-stranger");
+            provisionAndGetId("link-revoke-stranger");
+
+            authenticatedTester("link-revoke-stranger")
+                    .document(REVOKE_LINK.formatted(linkId))
+                    .execute()
+                    .path("revokeInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InviteLinkNotFoundError");
+        }
+
+        @Test
+        void revokeInviteLink_byLeagueMember_returnsNotFound() {
+            Long linkId = insertLeagueInviteLink(leagueId, "link-tok-member");
+            Long memberId = provisionAndGetId("link-revoke-member");
+            insertLeagueMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+
+            authenticatedTester("link-revoke-member")
+                    .document(REVOKE_LINK.formatted(linkId))
+                    .execute()
+                    .path("revokeInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InviteLinkNotFoundError");
+        }
+
+        private Long insertLeagueInviteLink(Long ownerLeagueId, String token) {
+            return runInSession(conn -> {
+                try (var stmt = conn.prepareStatement("INSERT INTO invite_link (owner_type, owner_id, created_by_id,"
+                        + " token) VALUES ('LEAGUE', ?, ?, ?) RETURNING id")) {
+                    stmt.setLong(1, ownerLeagueId);
+                    stmt.setLong(2, adminUserInternalId);
+                    stmt.setString(3, token);
+                    try (var rs = stmt.executeQuery()) {
+                        rs.next();
+                        return rs.getLong(1);
+                    }
+                }
+            });
+        }
+
+        private Long provisionAndGetId(String keycloakSub) {
+            HttpGraphQlTester tester = authenticatedTester(keycloakSub);
+            provisionUser(tester);
+            return getCurrentUserId(tester);
+        }
+    }
+
+    // =========================================================================
     // resolveInvite previews (anonymous-OK)
     // =========================================================================
 
