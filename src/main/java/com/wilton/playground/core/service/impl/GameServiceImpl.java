@@ -207,16 +207,15 @@ public class GameServiceImpl implements GameService {
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.READ,
-                ResourceAttributeEnrichers.withGameLeague(
-                        ResourceAttributeEnrichers.withGameGroup(
-                                ResourceAttributeEnrichers.gameReadContext(
-                                        ownership.ownerId(),
-                                        ownership.editorIds(),
-                                        game.getVisibility(),
-                                        participantUserIds,
-                                        invitees.pendingInviteeIds(),
-                                        invitees.acceptedInviteeIds()),
-                                game.getGroupId()),
+                ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameReadContext(
+                                ownership.ownerId(),
+                                ownership.editorIds(),
+                                game.getVisibility(),
+                                participantUserIds,
+                                invitees.pendingInviteeIds(),
+                                invitees.acceptedInviteeIds()),
+                        game.getGroupId(),
                         game.getLeagueId()));
     }
 
@@ -413,10 +412,9 @@ public class GameServiceImpl implements GameService {
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.withGameLeague(
-                        ResourceAttributeEnrichers.withGameGroup(
-                                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
-                                game.getGroupId()),
+                ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
+                        game.getGroupId(),
                         game.getLeagueId()));
 
         callIfNotOmittedRejectNull(

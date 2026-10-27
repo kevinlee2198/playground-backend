@@ -20,7 +20,8 @@ resourcePolicy:
         - game_owner
         - game_editor
 
-    # Group admins manage players on their group's games (PR 9 backstop for the materializer).
+    # Group and league admins manage players on their group's or league's games (PR 9 backstop for
+    # the materializer).
     - actions:
         - create
         - delete

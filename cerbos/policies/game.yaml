@@ -48,7 +48,8 @@ resourcePolicy:
         - game_league_admin
 
     # Owner and editor can update, start, end. Group admins are the operational backstop for
-    # group games when the materializer (the owner) is unavailable.
+    # group games when the materializer (the owner) is unavailable; league admins likewise for
+    # league games when the scheduler (the owner) is unavailable.
     - actions:
         - update
         - start

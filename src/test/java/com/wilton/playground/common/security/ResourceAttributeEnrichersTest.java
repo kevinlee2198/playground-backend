@@ -60,6 +60,48 @@ class ResourceAttributeEnrichersTest {
     }
 
     @Test
+    void withGameScope_addsGroupAndLeagueWhenBothSet() {
+        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameOwnership(1L, List.of()), 42L, 7L)
+                .enrich();
+
+        assertEquals(
+                "42", attrs.get("game_group_id").getAttributeValue().toValue().getStringValue());
+        assertEquals(
+                "7", attrs.get("game_league_id").getAttributeValue().toValue().getStringValue());
+        assertTrue(attrs.containsKey("game_owner_id"));
+    }
+
+    @Test
+    void withGameScope_nullGroup_omitsGroupKeepsLeague() {
+        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameOwnership(1L, List.of()), null, 7L)
+                .enrich();
+
+        assertTrue(!attrs.containsKey("game_group_id"));
+        assertTrue(attrs.containsKey("game_league_id"));
+    }
+
+    @Test
+    void withGameScope_nullLeague_omitsLeagueKeepsGroup() {
+        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameOwnership(1L, List.of()), 42L, null)
+                .enrich();
+
+        assertTrue(attrs.containsKey("game_group_id"));
+        assertTrue(!attrs.containsKey("game_league_id"));
+    }
+
+    @Test
+    void withGameScope_bothNull_returnsBaseAttributesOnly() {
+        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameOwnership(1L, List.of()), null, null)
+                .enrich();
+
+        assertEquals(2, attrs.size());
+    }
+
+    @Test
     void gameOwnership_enrichIsIdempotent() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameOwnership(1L, List.of(2L));
 

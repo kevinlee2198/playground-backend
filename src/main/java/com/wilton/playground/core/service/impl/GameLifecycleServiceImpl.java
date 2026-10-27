@@ -175,10 +175,9 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     /** Owner/editor ids plus the game's group and league, which the manager derived roles match on. */
     private ResourceAttributeEnricher managerEnricher(Game game) {
         var ownership = gameOwnershipResolver.resolve(game.getId());
-        return ResourceAttributeEnrichers.withGameLeague(
-                ResourceAttributeEnrichers.withGameGroup(
-                        ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
-                        game.getGroupId()),
+        return ResourceAttributeEnrichers.withGameScope(
+                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
+                game.getGroupId(),
                 game.getLeagueId());
     }
 

@@ -276,10 +276,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.withGameLeague(
-                        ResourceAttributeEnrichers.withGameGroup(
-                                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
-                                game.getGroupId()),
+                ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
+                        game.getGroupId(),
                         game.getLeagueId()));
     }
 
@@ -884,17 +883,16 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             memberUserIds =
                     teamInstance.getRoster().stream().map(PlaygroundUser::getId).toList();
         }
-        return ResourceAttributeEnrichers.withGameLeague(
-                ResourceAttributeEnrichers.withGameGroup(
-                        ResourceAttributeEnrichers.teamInstanceContext(
-                                ownership.ownerId(),
-                                ownership.editorIds(),
-                                game.getVisibility(),
-                                memberUserIds,
-                                invitees.pendingInviteeIds(),
-                                invitees.acceptedInviteeIds(),
-                                game.getGameStatus().name()),
-                        game.getGroupId()),
+        return ResourceAttributeEnrichers.withGameScope(
+                ResourceAttributeEnrichers.teamInstanceContext(
+                        ownership.ownerId(),
+                        ownership.editorIds(),
+                        game.getVisibility(),
+                        memberUserIds,
+                        invitees.pendingInviteeIds(),
+                        invitees.acceptedInviteeIds(),
+                        game.getGameStatus().name()),
+                game.getGroupId(),
                 game.getLeagueId());
     }
 
@@ -915,17 +913,16 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameOwnershipResolver.GameOwnership ownership,
             Long participantUserId,
             GameInviteeResolver.GameInvitees invitees) {
-        return ResourceAttributeEnrichers.withGameLeague(
-                ResourceAttributeEnrichers.withGameGroup(
-                        ResourceAttributeEnrichers.individualParticipantContext(
-                                ownership.ownerId(),
-                                ownership.editorIds(),
-                                game.getVisibility(),
-                                participantUserId,
-                                invitees.pendingInviteeIds(),
-                                invitees.acceptedInviteeIds(),
-                                game.getGameStatus().name()),
-                        game.getGroupId()),
+        return ResourceAttributeEnrichers.withGameScope(
+                ResourceAttributeEnrichers.individualParticipantContext(
+                        ownership.ownerId(),
+                        ownership.editorIds(),
+                        game.getVisibility(),
+                        participantUserId,
+                        invitees.pendingInviteeIds(),
+                        invitees.acceptedInviteeIds(),
+                        game.getGameStatus().name()),
+                game.getGroupId(),
                 game.getLeagueId());
     }
 }

@@ -23,8 +23,14 @@ final class GameRowLockGate implements AutoCloseable {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
-    private static final String LOCK_WAITERS_SQL = "select count(*) from pg_stat_activity"
-            + " where datname = current_database() and wait_event_type = 'Lock'";
+    /**
+     * Counts the sessions in the transitive blocking chain behind the holder. A second queued writer is
+     * blocked by the first writer's tuple lock, not by the holder, so direct blockers alone undercount.
+     */
+    private static final String BLOCKED_BEHIND_HOLDER_SQL = "with recursive chain(pid) as ("
+            + " select ? union"
+            + " select a.pid from pg_stat_activity a join chain c on c.pid = any(pg_blocking_pids(a.pid)))"
+            + " select count(*) - 1 from chain";
 
     private final TransactionTemplate transactionTemplate;
     private final GameRepository gameRepository;
@@ -34,6 +40,7 @@ final class GameRowLockGate implements AutoCloseable {
     private final CountDownLatch locked = new CountDownLatch(1);
     private final CountDownLatch released = new CountDownLatch(1);
     private Future<?> holder;
+    private volatile Integer holderPid;
 
     GameRowLockGate(
             PlatformTransactionManager transactionManager,
@@ -50,6 +57,8 @@ final class GameRowLockGate implements AutoCloseable {
     void hold() throws InterruptedException {
         holder = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
             gameRepository.findWithLockById(gameId).orElseThrow();
+            // Same transaction, hence the same backend connection that holds the lock.
+            holderPid = jdbcTemplate.queryForObject("select pg_backend_pid()", Integer.class);
             locked.countDown();
             try {
                 released.await();
@@ -62,12 +71,12 @@ final class GameRowLockGate implements AutoCloseable {
         }
     }
 
-    /** Waits until at least {@code n} database sessions are blocked on a lock. */
+    /** Waits until at least {@code n} database sessions are (transitively) blocked behind the held lock. */
     void awaitWaiters(int n) {
         Awaitility.await()
                 .atMost(TIMEOUT)
                 .pollInterval(Duration.ofMillis(20))
-                .until(() -> jdbcTemplate.queryForObject(LOCK_WAITERS_SQL, Long.class) >= n);
+                .until(() -> jdbcTemplate.queryForObject(BLOCKED_BEHIND_HOLDER_SQL, Long.class, holderPid) >= n);
     }
 
     /** Commits the holding transaction, letting the queued writers acquire the lock. */

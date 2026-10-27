@@ -21,7 +21,9 @@ import org.springframework.data.jpa.repository.Lock;
 public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificationExecutor<Game> {
     /**
      * Loads the game holding a {@code SELECT ... FOR UPDATE} row lock until the transaction ends. Every
-     * transaction that writes a {@code game} row loads it through here as its first statement.
+     * transaction that writes a {@code game} row must load it through here as its first statement.
+     * Converted so far: updateGame and cancelGame; startGame, endGame, finalize/unfinalize and league
+     * reschedule/forfeit are converted in B4.
      *
      * <p>Lock order: game → game_result → team_instance.
      */

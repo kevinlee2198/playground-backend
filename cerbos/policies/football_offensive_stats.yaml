@@ -13,7 +13,7 @@ resourcePolicy:
         - anonymous
         - user
 
-    # Game owner/editor can always create/update stats regardless of mode or finalization
+    # Game owner/editor, and group and league admins, can always create/update stats regardless of mode or finalization
     - actions:
         - create
         - update

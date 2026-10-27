@@ -1,12 +1,26 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 /**
  * The {@code game_league_admin} derived role: league admins (league ADMIN membership or admin of the
@@ -14,6 +28,12 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
  * them, and see the league's PRIVATE games in every read path.
  */
 class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private GameParticipantService gameParticipantService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private HttpGraphQlTester leagueAdmin;
     private HttpGraphQlTester orgAdmin;
@@ -190,6 +210,58 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(statEdgeCount(orgAdmin, gameId)).isEqualTo(1);
         assertThat(statEdgeCount(otherOrgAdmin, gameId)).isZero();
+    }
+
+    /**
+     * League games are team-participation through the API, so the {@code individual_participant}
+     * {@code game_league_admin} grant is exercised on an INDIVIDUAL-participation game whose
+     * {@code league_id} is set directly. PRIVATE, so the self-join rule cannot allow the denied caller.
+     */
+    @Test
+    void individualParticipantCreate_leagueAdminAllowed_adminOfAnotherLeagueDenied() {
+        String gameId = createPrivateTennisGame(stranger);
+        jdbcTemplate.update("update game set league_id = ? where id = ?", Long.valueOf(leagueId), Long.valueOf(gameId));
+        LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
+        otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Four"), "Their League", "PUBLIC");
+        CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
+        request.setGameId(Long.valueOf(gameId));
+        request.setUserId(getCurrentUserId(member));
+
+        assertThatThrownBy(
+                        () -> gameParticipantService.createIndividualParticipant(request, principalOf(otherOrgAdmin)))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(gameParticipantService
+                        .createIndividualParticipant(request, principalOf(orgAdmin))
+                        .getUserId())
+                .isEqualTo(getCurrentUserId(member));
+    }
+
+    private String createPrivateTennisGame(HttpGraphQlTester creator) {
+        return creator.document(
+                        """
+                        mutation { createGame(input: { tennis: {
+                          startDate: "%s", metadata: { format: SINGLES }, visibility: PRIVATE
+                        } }) { ... on CreateGameResponse { game { id } } } }
+                        """.formatted(Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+    }
+
+    /** Builds the principal as production does; the group/league access attributes load lazily. */
+    private PlaygroundPrincipal principalOf(HttpGraphQlTester tester) {
+        Long id = getCurrentUserId(tester);
+        return new PlaygroundPrincipal(
+                id,
+                "lga-" + id,
+                "lga-" + id + "@example.com",
+                "Lga",
+                "User",
+                "Lga User " + id,
+                Set.of(new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + "USER")),
+                Locale.US,
+                new ConcurrentHashMap<>());
     }
 
     private int statEdgeCount(HttpGraphQlTester tester, String gameId) {

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -360,8 +361,9 @@ class GameServiceImplTest {
 
             InOrder order = inOrder(gameRepository, permissionService);
             order.verify(gameRepository).findWithLockById(1L);
-            // The read check and then the update check, both after the lock.
-            order.verify(permissionService, atLeastOnce()).hasPermission(any(), any(PermissionActionsOnResource.class));
+            // Exactly the READ check and the UPDATE check run after the lock. Had the lock moved after
+            // getGameStrict, the READ check would precede it and only one check would follow it.
+            order.verify(permissionService, times(2)).hasPermission(any(), any(PermissionActionsOnResource.class));
         }
 
         @Test

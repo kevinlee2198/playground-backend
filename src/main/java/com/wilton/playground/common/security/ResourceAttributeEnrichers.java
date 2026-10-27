@@ -94,6 +94,18 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
+     * Decorates a game-scoped enricher with both {@code game_group_id} and {@code game_league_id}.
+     * Both ids must come from the loaded {@code Game} row, never from request input.
+     *
+     * @param base     the enricher supplying the remaining game attributes
+     * @param groupId the game's {@code group_id}, or null
+     * @param leagueId the game's {@code league_id}, or null
+     */
+    public static ResourceAttributeEnricher withGameScope(ResourceAttributeEnricher base, Long groupId, Long leagueId) {
+        return withGameLeague(withGameGroup(base, groupId), leagueId);
+    }
+
+    /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_participant_ids,
      * game_pending_invitee_ids, and game_accepted_invitee_ids attributes. Used for game READ checks
      * where Cerbos needs to evaluate PRIVATE visibility conditions and invitee-based access.

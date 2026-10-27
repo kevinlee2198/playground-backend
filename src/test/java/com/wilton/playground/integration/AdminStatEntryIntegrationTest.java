@@ -138,7 +138,7 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void groupAdmin_createsPlayerStat_onFinalizedGroupGame() {
+    void groupAdmin_createsAndUpdatesPlayerStat_onFinalizedGroupGame() {
         GroupGame group = startedGroupGame();
         endAndFinalize(group.owner(), group.gameId());
 

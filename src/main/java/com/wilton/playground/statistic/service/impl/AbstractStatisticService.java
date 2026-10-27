@@ -285,16 +285,15 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
     private ResourceAttributeEnricher statisticEnricher(
             Game game, GameOwnershipResolver.GameOwnership ownership, Set<Long> participantUserIds, Long targetUserId) {
-        return ResourceAttributeEnrichers.withGameLeague(
-                ResourceAttributeEnrichers.withGameGroup(
-                        ResourceAttributeEnrichers.statisticContext(
-                                ownership.ownerId(),
-                                ownership.editorIds(),
-                                List.copyOf(participantUserIds),
-                                game.getGameStatus().name(),
-                                game.getStatEntryMode().name(),
-                                targetUserId),
-                        game.getGroupId()),
+        return ResourceAttributeEnrichers.withGameScope(
+                ResourceAttributeEnrichers.statisticContext(
+                        ownership.ownerId(),
+                        ownership.editorIds(),
+                        List.copyOf(participantUserIds),
+                        game.getGameStatus().name(),
+                        game.getStatEntryMode().name(),
+                        targetUserId),
+                game.getGroupId(),
                 game.getLeagueId());
     }
 

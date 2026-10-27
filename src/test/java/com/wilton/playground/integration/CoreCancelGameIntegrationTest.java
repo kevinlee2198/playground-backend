@@ -76,6 +76,27 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void editor_cancelsCasualGame() {
+        HttpGraphQlTester editor = provisionedTester("ccg-editor");
+        String gameId = createTennisGame(owner, "PUBLIC");
+        owner.document("""
+                        mutation { addGameEditor(input: { gameId: %s, userId: %d }) { __typename } }
+                        """.formatted(gameId, getCurrentUserId(editor)))
+                .execute()
+                .path("addGameEditor.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameEditorResponse");
+
+        cancel(editor, gameId)
+                .path("cancelGame.__typename")
+                .entity(String.class)
+                .isEqualTo("CancelGameResponse")
+                .path("cancelGame.game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("CANCELLED");
+    }
+
+    @Test
     void groupAdmin_cancelsOccurrenceGame() {
         HttpGraphQlTester groupAdmin = provisionedTester("ccg-group-admin");
         HttpGraphQlTester member = provisionedTester("ccg-group-member");
