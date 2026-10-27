@@ -126,7 +126,7 @@ class GameParticipantServiceImplTest {
                 gameEventPublisher,
                 gameInviteeResolver,
                 guestParticipantRepository,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of())));
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()));
         TransactionSynchronizationManager.initSynchronization();
         // Default stub: invitee resolver returns empty lists for any game
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));

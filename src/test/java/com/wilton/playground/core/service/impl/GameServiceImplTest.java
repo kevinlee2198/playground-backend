@@ -114,7 +114,7 @@ class GameServiceImplTest {
                 playgroundUserRepository,
                 gameParticipantUserIdResolver,
                 gameInviteeResolver,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of())));
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()));
 
         // Default stub: resolveParticipantUserIds returns empty set for any game
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());

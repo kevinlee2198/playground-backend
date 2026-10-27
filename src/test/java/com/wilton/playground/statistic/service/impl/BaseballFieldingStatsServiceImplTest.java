@@ -104,7 +104,7 @@ class BaseballFieldingStatsServiceImplTest {
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of())));
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()));
         Field emField = BaseballFieldingStatsServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
         emField.set(impl, entityManager);

@@ -61,7 +61,7 @@ class GameLifecycleServiceImplTest {
                 permissionService,
                 gameOwnershipResolver,
                 gameEventPublisher,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of())));
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()));
     }
 
     @Nested

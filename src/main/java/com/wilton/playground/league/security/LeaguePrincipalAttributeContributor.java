@@ -1,6 +1,7 @@
 package com.wilton.playground.league.security;
 
 import com.wilton.playground.core.service.GameGroupAccessLookup;
+import com.wilton.playground.core.service.GameLeagueAccessLookup;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
@@ -8,6 +9,7 @@ import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
+import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import java.util.HashMap;
@@ -26,19 +28,23 @@ import org.springframework.stereotype.Component;
  * runs at most once per request.
  */
 @Component
-public class LeaguePrincipalAttributeContributor implements LeaguePrincipalAttributes, GameGroupAccessLookup {
+public class LeaguePrincipalAttributeContributor
+        implements LeaguePrincipalAttributes, GameGroupAccessLookup, GameLeagueAccessLookup {
 
     private final OrganizationAdminRepository organizationAdminRepository;
     private final LeagueMembershipRepository leagueMembershipRepository;
     private final GroupMembershipRepository groupMembershipRepository;
     private final LeagueTeamRepository leagueTeamRepository;
+    private final LeagueRepository leagueRepository;
 
     @Autowired
     public LeaguePrincipalAttributeContributor(
             OrganizationAdminRepository organizationAdminRepository,
             LeagueMembershipRepository leagueMembershipRepository,
             GroupMembershipRepository groupMembershipRepository,
-            LeagueTeamRepository leagueTeamRepository) {
+            LeagueTeamRepository leagueTeamRepository,
+            LeagueRepository leagueRepository) {
+        this.leagueRepository = leagueRepository;
         this.organizationAdminRepository = organizationAdminRepository;
         this.leagueMembershipRepository = leagueMembershipRepository;
         this.groupMembershipRepository = groupMembershipRepository;
@@ -88,5 +94,25 @@ public class LeaguePrincipalAttributeContributor implements LeaguePrincipalAttri
             }
         });
         return new GroupAccess(roles.keySet(), adminGroupIds);
+    }
+
+    /**
+     * {@link GameLeagueAccessLookup} — leagues the user administers, mirroring the {@code
+     * league_admin} derived role: active ADMIN membership, or active admin of the owning
+     * organization. Archived leagues are deliberately not filtered, as in the derived role.
+     */
+    @Override
+    public Set<Long> loadAdminLeagueIds(Long userId) {
+        Set<Long> adminLeagueIds = new HashSet<>();
+        loadLeagueRoles(userId).forEach((leagueId, role) -> {
+            if (role == LeagueRole.ADMIN) {
+                adminLeagueIds.add(leagueId);
+            }
+        });
+        Set<Long> orgAdminIds = loadOrgAdminIds(userId);
+        if (!orgAdminIds.isEmpty()) {
+            leagueRepository.findByOrganizationIdIn(orgAdminIds).forEach(league -> adminLeagueIds.add(league.getId()));
+        }
+        return adminLeagueIds;
     }
 }

@@ -42,4 +42,6 @@ public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecif
     Window<League> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     List<League> findByIdIn(Collection<Long> ids);
+
+    List<League> findByOrganizationIdIn(Collection<Long> organizationIds);
 }
