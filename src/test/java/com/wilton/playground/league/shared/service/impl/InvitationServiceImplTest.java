@@ -20,6 +20,7 @@ import com.wilton.playground.league.exception.InvitationAlreadyRespondedExceptio
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
+import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.api.GroupMembershipFacade;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
@@ -108,8 +109,9 @@ class InvitationServiceImplTest {
         // Default: repository save returns the argument unchanged so the service can read back
         // the persisted row. Tests override when a specific id is needed.
         when(invitationRepository.save(any(Invitation.class))).thenAnswer(inv -> inv.getArgument(0));
-        // Default: Cerbos allows everything. Denial tests override with doThrow.
+        // Default: Cerbos allows everything. Denial tests override with doThrow / thenReturn(false).
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
+        when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
     }
 
     private static PlaygroundPrincipal principal(Long id) {
@@ -442,16 +444,15 @@ class InvitationServiceImplTest {
         }
 
         @Test
-        void cerbosDenies_throwsAccessDenied() {
+        void cerbosDenies_throwsRecipientMismatch() {
             Invitation inv = activeInvitation(5L);
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
-            doThrow(new AccessDeniedException("nope"))
-                    .when(permissionContext)
-                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
+            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT)))
+                    .thenReturn(false);
 
             assertThatThrownBy(() ->
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InvitationRecipientMismatchException.class);
             verify(invitationRepository, never()).save(any());
         }
     }

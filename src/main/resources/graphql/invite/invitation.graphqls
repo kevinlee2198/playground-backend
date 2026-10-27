@@ -292,9 +292,9 @@ Accept an invitation. Exactly one identifier must be supplied:
 - `invitationId`: used by in-app direct-add recipients (already
   authenticated, clicked an in-app notification).
 - `token`: used by email / deep-link recipients clicking a mailer link.
-  The token path bypasses Cerbos resource checks (policy token-gate), but
-  still requires the caller to be authenticated and match the invited
-  email (if the invitation was email-based).
+  The caller must be the invited account, or hold a verified email equal
+  to the invitation's email (case-insensitive); anyone else gets
+  `InvitationRecipientMismatchError`.
 """
 input AcceptInvitationInput @oneOf {
   invitationId: ID
@@ -429,6 +429,11 @@ type InvitationAlreadyRespondedError implements Error {
   currentStatus: InvitationStatus!
 }
 
+"""This invitation was sent to a different account. Fixed copy; never echoes the invited email or account."""
+type InvitationRecipientMismatchError implements Error {
+  message: String!
+}
+
 """
 The batch exceeded the 200-recipient cap for `sendInvitations`.
 """
@@ -496,6 +501,7 @@ union AcceptInvitationResult =
   | InvitationNotFoundError
   | InvitationAlreadyRespondedError
   | InvitationExpiredError
+  | InvitationRecipientMismatchError
 
 union DeclineInvitationResult =
     DeclineInvitationResponse

@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -10,9 +11,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.hibernate.SessionFactory;
 import org.hibernate.StatelessSession;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 
 /**
  * Integration tests for the shared invitation flow (PR 4): send → accept via direct-add and
@@ -60,8 +63,10 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
 
         String token = sendInvitationByEmailAndReturnToken(admin, leagueId, "stranger@example.com");
 
-        // Stranger registers (provisions PlaygroundUser via JWT converter) and accepts via token.
-        HttpGraphQlTester stranger = authenticatedTester("stranger-user");
+        // Stranger registers (provisions PlaygroundUser via JWT converter) with the invited email,
+        // verified, and accepts via token.
+        HttpGraphQlTester stranger =
+                authenticatedTester("stranger-user", "stranger-user", "stranger@example.com", true);
         provisionUser(stranger);
 
         stranger.document("""
@@ -256,6 +261,126 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("InvitationExpiredError");
     }
 
+    // =========================================================================
+    // Recipient binding (N9): a token accept needs the invitee, or a verified
+    // email matching the invitation's email. Rows are inserted directly so the
+    // fixtures do not depend on sendInvitations accepting email-only recipients.
+    // =========================================================================
+
+    @Nested
+    class RecipientBinding {
+
+        private static final String ACCEPT_BY_TOKEN = """
+                mutation {
+                  acceptInvitation(input: { token: "%s" }) {
+                    __typename
+                    ... on AcceptInvitationResponse {
+                      invitation { status }
+                    }
+                    ... on InvitationRecipientMismatchError {
+                      message
+                    }
+                  }
+                }
+                """;
+
+        @Test
+        void otherSignedInUserHoldingToken_getsRecipientMismatch() {
+            insertInvitation(null, "invitee@example.com", "rb-token-other");
+            HttpGraphQlTester other = authenticatedTester("rb-other");
+            provisionUser(other);
+
+            other.document(ACCEPT_BY_TOKEN.formatted("rb-token-other"))
+                    .execute()
+                    .path("acceptInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationRecipientMismatchError")
+                    .path("acceptInvitation.message")
+                    .entity(String.class)
+                    .isEqualTo("This invitation was sent to a different account.");
+        }
+
+        @Test
+        void verifiedMatchingEmail_accepts() {
+            insertInvitation(null, "invitee@example.com", "rb-token-verified");
+            HttpGraphQlTester invitee = authenticatedTester("rb-verified", "rb-verified", "invitee@example.com", true);
+            provisionUser(invitee);
+
+            invitee.document(ACCEPT_BY_TOKEN.formatted("rb-token-verified"))
+                    .execute()
+                    .path("acceptInvitation.invitation.status")
+                    .entity(String.class)
+                    .isEqualTo("ACCEPTED");
+        }
+
+        @Test
+        void acceptByToken_verifiedEmailDifferingOnlyByCase_succeeds() {
+            insertInvitation(null, "Stranger@Example.com", "rb-token-case");
+            HttpGraphQlTester invitee = authenticatedTester("rb-case", "rb-case", "stranger@example.com", true);
+            provisionUser(invitee);
+
+            invitee.document(ACCEPT_BY_TOKEN.formatted("rb-token-case"))
+                    .execute()
+                    .path("acceptInvitation.invitation.status")
+                    .entity(String.class)
+                    .isEqualTo("ACCEPTED");
+        }
+
+        @Test
+        void unverifiedMatchingEmail_getsRecipientMismatch() {
+            insertInvitation(null, "invitee@example.com", "rb-token-unverified");
+            HttpGraphQlTester invitee =
+                    authenticatedTester("rb-unverified", "rb-unverified", "invitee@example.com", false);
+            provisionUser(invitee);
+
+            invitee.document(ACCEPT_BY_TOKEN.formatted("rb-token-unverified"))
+                    .execute()
+                    .path("acceptInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationRecipientMismatchError");
+        }
+
+        @Test
+        void storedEmailDiffersFromVerifiedJwtEmail_getsRecipientMismatch() {
+            insertInvitation(null, "victim@example.com", "rb-token-stored");
+            // Provisioned with the default (unverified) email, then re-authenticated with the
+            // victim's email marked verified: the stored email still differs, so no EMAIL_VERIFIED.
+            provisionUser(authenticatedTester("rb-stored", "rb-stored"));
+            HttpGraphQlTester attacker = authenticatedTester("rb-stored", "rb-stored", "victim@example.com", true);
+
+            attacker.document(ACCEPT_BY_TOKEN.formatted("rb-token-stored"))
+                    .execute()
+                    .path("acceptInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationRecipientMismatchError");
+        }
+
+        @Test
+        void webSocketAccept_verifiedMatchingEmail_accepts() {
+            insertInvitation(null, "ws-invitee@example.com", "rb-token-ws");
+            WebSocketGraphQlTester invitee = authenticatedWsTester("rb-ws", "rb-ws", "ws-invitee@example.com", true);
+
+            invitee.document(ACCEPT_BY_TOKEN.formatted("rb-token-ws"))
+                    .execute()
+                    .path("acceptInvitation.invitation.status")
+                    .entity(String.class)
+                    .isEqualTo("ACCEPTED");
+        }
+
+        @Test
+        void inviteeByUserId_tokenPath_accepts() {
+            HttpGraphQlTester invitee = authenticatedTester("rb-by-id");
+            provisionUser(invitee);
+            insertInvitation(getCurrentUserId(invitee), null, "rb-token-by-id");
+
+            invitee.document(ACCEPT_BY_TOKEN.formatted("rb-token-by-id"))
+                    .execute()
+                    .path("acceptInvitation.invitation.status")
+                    .entity(String.class)
+                    .isEqualTo("ACCEPTED");
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Helpers — GraphQL
     // -------------------------------------------------------------------------
@@ -339,6 +464,32 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                     rs.next();
                     return rs.getLong(1);
                 }
+            }
+        });
+    }
+
+    /** Inserts a SENT, unexpired LEAGUE invitation for exactly one of {@code inviteeUserId} / {@code email}. */
+    private void insertInvitation(Long inviteeUserId, String email, String token) {
+        runInSession(conn -> {
+            try (var stmt = conn.prepareStatement("INSERT INTO invitation (owner_type, owner_id, email,"
+                    + " invitee_user_id, invited_by_id, role, token, expires_at)"
+                    + " VALUES ('LEAGUE', ?, ?, ?, ?, 'MEMBER', ?, ?)")) {
+                stmt.setLong(1, leagueId);
+                if (email != null) {
+                    stmt.setString(2, email);
+                } else {
+                    stmt.setNull(2, Types.VARCHAR);
+                }
+                if (inviteeUserId != null) {
+                    stmt.setLong(3, inviteeUserId);
+                } else {
+                    stmt.setNull(3, Types.BIGINT);
+                }
+                stmt.setLong(4, adminUserInternalId);
+                stmt.setString(5, token);
+                stmt.setObject(6, Instant.now().plus(7, ChronoUnit.DAYS).atOffset(ZoneOffset.UTC));
+                stmt.executeUpdate();
+                return null;
             }
         });
     }

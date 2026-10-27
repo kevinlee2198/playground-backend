@@ -6,6 +6,7 @@ import com.wilton.playground.league.exception.InvitationBatchCapExceededExceptio
 import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
 import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
+import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.controller.dto.AcceptInvitationInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.AcceptInvitationResponseGraphQLDto;
@@ -21,6 +22,7 @@ import com.wilton.playground.league.shared.controller.dto.error.InvitationBatchC
 import com.wilton.playground.league.shared.controller.dto.error.InvitationExpiredError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationNotFoundError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationOwnerNotFoundError;
+import com.wilton.playground.league.shared.controller.dto.error.InvitationRecipientMismatchError;
 import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.service.InvitationService;
@@ -123,6 +125,8 @@ public class InvitationController {
             return new InvitationAlreadyRespondedError(e.getMessage(), e.getInvitationId(), e.getCurrentStatus());
         } catch (InvitationExpiredException e) {
             return new InvitationExpiredError(e.getMessage(), e.getInvitationId());
+        } catch (InvitationRecipientMismatchException e) {
+            return new InvitationRecipientMismatchError(e.getMessage());
         }
     }
 

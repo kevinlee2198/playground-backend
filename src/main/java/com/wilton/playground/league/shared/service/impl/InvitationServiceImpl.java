@@ -1,6 +1,7 @@
 package com.wilton.playground.league.shared.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -10,6 +11,7 @@ import com.wilton.playground.league.exception.InvitationAlreadyRespondedExceptio
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
+import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.shared.api.GroupMembershipFacade;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
@@ -227,8 +229,16 @@ public class InvitationServiceImpl implements InvitationService {
         requireSentAndUnexpired(invitation);
 
         boolean tokenMatches = request.hasToken() && request.token().equals(invitation.getToken());
-        permissionContext.assertAllowed(
-                principal, invitationResourceForAccept(invitation, tokenMatches), PlaygroundResourceAction.ACCEPT);
+        if (!permissionContext.isAllowed(
+                principal,
+                invitationResourceForAccept(invitation, tokenMatches, recipientMatches(invitation, principal)),
+                PlaygroundResourceAction.ACCEPT)) {
+            log.warn(
+                    "invitation_accept_denied invitationId={} principalId={} outcome=InvitationRecipientMismatchError",
+                    invitation.getId(),
+                    principal.id());
+            throw new InvitationRecipientMismatchException();
+        }
 
         // Delegate membership + player creation to the owner-specific facade. In PR 4 these are
         // no-op defaults; PR 5 / PR 8 provide real impls.
@@ -270,7 +280,7 @@ public class InvitationServiceImpl implements InvitationService {
         requireSentAndUnexpired(invitation);
         // Decline is scoped identically to accept (invitee-only) — reuse the `accept` action.
         permissionContext.assertAllowed(
-                principal, invitationResourceForAccept(invitation, false), PlaygroundResourceAction.ACCEPT);
+                principal, invitationResourceForAccept(invitation, false, false), PlaygroundResourceAction.ACCEPT);
 
         Instant now = Instant.now();
         invitation.setStatus(InvitationStatus.DECLINED);
@@ -442,16 +452,18 @@ public class InvitationServiceImpl implements InvitationService {
     }
 
     /**
-     * Resource for the {@code accept} action. Adds a {@code tokenMatches} attribute — true only
-     * when the caller supplied a token that matches the stored one. The Cerbos policy grants any
-     * authenticated user access when {@code tokenMatches == true}.
+     * Resource for the {@code accept} action. Adds {@code tokenMatches} — true only when the caller
+     * supplied a token that matches the stored one — and {@code recipientMatches} (see {@link
+     * #recipientMatches}). The Cerbos policy allows a token accept only when both are true.
      */
-    private PermissionResource invitationResourceForAccept(Invitation invitation, boolean tokenMatches) {
+    private PermissionResource invitationResourceForAccept(
+            Invitation invitation, boolean tokenMatches, boolean recipientMatches) {
         Map<String, PermissionAttribute> extra = new HashMap<>();
         extra.put(
                 "status", PermissionAttribute.stringValue(invitation.getStatus().name()));
         extra.put("isExpired", PermissionAttribute.boolValue(isExpired(invitation)));
         extra.put("tokenMatches", PermissionAttribute.boolValue(tokenMatches));
+        extra.put("recipientMatches", PermissionAttribute.boolValue(recipientMatches));
         if (invitation.getInviteeUserId() != null) {
             extra.put(
                     "inviteeUserId",
@@ -459,6 +471,18 @@ public class InvitationServiceImpl implements InvitationService {
                             invitation.getInviteeUserId().toString()));
         }
         return ownerResource(invitation.getOwnerType(), invitation.getOwnerId(), invitation.getId(), extra);
+    }
+
+    /**
+     * True when the principal holds {@code EMAIL_VERIFIED} and its email equals the invitation's
+     * email, ignoring case. Computed only from the persisted row and the principal, never from
+     * request input.
+     */
+    private static boolean recipientMatches(Invitation invitation, PlaygroundPrincipal principal) {
+        return principal.authorities().stream()
+                        .anyMatch(a -> SecurityConstants.EMAIL_VERIFIED_AUTHORITY.equals(a.getAuthority()))
+                && invitation.getEmail() != null
+                && invitation.getEmail().equalsIgnoreCase(principal.email());
     }
 
     private static boolean isExpired(Invitation invitation) {
