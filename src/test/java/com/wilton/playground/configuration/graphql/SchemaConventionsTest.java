@@ -2,18 +2,35 @@ package com.wilton.playground.configuration.graphql;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
+import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.integration.AbstractIntegrationTest;
+import graphql.GraphQLContext;
+import graphql.TypeResolutionEnvironment;
+import graphql.execution.TypeResolutionParameters;
 import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLFieldsContainer;
+import graphql.schema.GraphQLInterfaceType;
 import graphql.schema.GraphQLNamedType;
+import graphql.schema.GraphQLObjectType;
+import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLTypeUtil;
+import graphql.schema.GraphQLUnionType;
+import graphql.schema.TypeResolver;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.graphql.execution.GraphQlSource;
+import org.springframework.objenesis.ObjenesisStd;
 
 /** Structural conventions every schema change must keep, checked against the loaded schema. */
 class SchemaConventionsTest extends AbstractIntegrationTest {
@@ -55,6 +72,45 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     private static final Set<String> GATED_TYPE_NAMES = Set.of("League", "Group", "Owner");
 
+    /** Abstract types whose resolver is wired explicitly in {@code GraphQLConfig}. */
+    static final Set<String> EXPLICITLY_RESOLVED = Set.of(
+            "GameParticipant",
+            "ParticipantMetadata",
+            "GameMetadata",
+            "ChatRoom",
+            "ChatMessage",
+            "UserChatMessage",
+            "SystemChatMessage",
+            "GameEvent",
+            "ChatEvent",
+            "ChatMessageEvent",
+            "Resource",
+            "Notification",
+            "GameMedia");
+
+    /** Interfaces (besides every union) resolved by the name-based default type resolver. */
+    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error");
+
+    /** Schema type to a sample DTO, for implementers whose DTO is not named {@code <Type>GraphQLDto}. */
+    static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
+            "ImageMedia", () -> gameMediaOfType(MediaType.IMAGE),
+            "VideoMedia", () -> gameMediaOfType(MediaType.VIDEO),
+            "LivestreamMedia", () -> gameMediaOfType(MediaType.LIVESTREAM),
+            "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
+
+    /** Union members with no Java class at all (dead members); each needs a comment saying why. */
+    static final Set<String> UNION_MEMBERS_WITHOUT_DTO = Set.of(
+            // Declared in the schema but no *Error class exists yet; only the *Exception is thrown today.
+            "SeasonHasReferencedGamesError", "SeasonNotMutableError", "SportTypeImmutableError");
+
+    private static final String DTO_SUFFIX = "GraphQLDto";
+
+    private static GameMediaGraphQLDto gameMediaOfType(MediaType type) {
+        GameMediaGraphQLDto dto = new GameMediaGraphQLDto();
+        dto.setType(type);
+        return dto;
+    }
+
     @Autowired
     private GraphQlSource graphQlSource;
 
@@ -82,6 +138,120 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .as("A League/Group/Owner-typed field was added or removed: classify it in"
                             + " LEAGUE_GROUP_OWNER_FIELDS (and gate its resolver if it is GATED)")
                     .containsExactlyInAnyOrderElementsOf(LEAGUE_GROUP_OWNER_FIELDS.keySet());
+        }
+    }
+
+    @Nested
+    class TypeResolution {
+
+        private final Map<String, Class<?>> classesBySchemaTypeName = scanMainClasses();
+
+        @Test
+        void everyDefaultResolvedAbstractTypeResolvesEachMember() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List<String> failures = new ArrayList<>();
+            for (GraphQLNamedType type : schema.getAllTypesAsList()) {
+                boolean defaultResolved = type instanceof GraphQLUnionType
+                                && !EXPLICITLY_RESOLVED.contains(type.getName())
+                        || type instanceof GraphQLInterfaceType && DEFAULT_RESOLVED_INTERFACES.contains(type.getName());
+                if (defaultResolved) {
+                    checkEachMemberResolves(type, schema, failures);
+                }
+            }
+            assertThat(failures)
+                    .as("Name the Java class <SchemaType> or <SchemaType>GraphQLDto, or list the member in"
+                            + " UNION_MEMBERS_WITHOUT_DTO")
+                    .isEmpty();
+        }
+
+        @Test
+        void everyImplementerOfAnExplicitlyResolvedTypeIsReturnedForSomeDto() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List<String> failures = new ArrayList<>();
+            for (String name : EXPLICITLY_RESOLVED) {
+                checkEachMemberResolves((GraphQLNamedType) schema.getType(name), schema, failures);
+            }
+            assertThat(failures)
+                    .as("Add a sample to EXPLICIT_RESOLVER_SAMPLES or fix the explicit resolver")
+                    .isEmpty();
+        }
+
+        private List<GraphQLObjectType> membersOf(GraphQLNamedType abstractType, GraphQLSchema schema) {
+            return switch (abstractType) {
+                case GraphQLUnionType union ->
+                    union.getTypes().stream().map(GraphQLObjectType.class::cast).toList();
+                case GraphQLInterfaceType iface -> schema.getImplementations(iface);
+                default -> throw new IllegalArgumentException(abstractType.getName() + " is not abstract");
+            };
+        }
+
+        private TypeResolver resolverOf(GraphQLNamedType abstractType, GraphQLSchema schema) {
+            return switch (abstractType) {
+                case GraphQLUnionType union -> schema.getCodeRegistry().getTypeResolver(union);
+                case GraphQLInterfaceType iface -> schema.getCodeRegistry().getTypeResolver(iface);
+                default -> throw new IllegalArgumentException(abstractType.getName() + " is not abstract");
+            };
+        }
+
+        private void checkEachMemberResolves(
+                GraphQLNamedType abstractType, GraphQLSchema schema, List<String> failures) {
+            for (GraphQLObjectType member : membersOf(abstractType, schema)) {
+                Object sample = sampleFor(member.getName());
+                if (sample == null) {
+                    if (!UNION_MEMBERS_WITHOUT_DTO.contains(member.getName())) {
+                        failures.add(abstractType.getName() + " -> " + member.getName() + ": no Java class");
+                    }
+                    continue;
+                }
+                TypeResolutionEnvironment env = TypeResolutionParameters.newParameters()
+                        .value(sample)
+                        .fieldType(abstractType)
+                        .schema(schema)
+                        .graphQLContext(GraphQLContext.getDefault())
+                        .build();
+                GraphQLObjectType resolved = resolverOf(abstractType, schema).getType(env);
+                String resolvedName = resolved == null ? null : resolved.getName();
+                if (!member.getName().equals(resolvedName)) {
+                    failures.add(abstractType.getName() + " -> " + member.getName() + ": resolved " + resolvedName);
+                }
+            }
+        }
+
+        private Object sampleFor(String schemaTypeName) {
+            Supplier<Object> explicit = EXPLICIT_RESOLVER_SAMPLES.get(schemaTypeName);
+            if (explicit != null) {
+                return explicit.get();
+            }
+            Class<?> dtoClass = classesBySchemaTypeName.get(schemaTypeName);
+            return dtoClass == null ? null : new ObjenesisStd().newInstance(dtoClass);
+        }
+
+        private Map<String, Class<?>> scanMainClasses() {
+            ClassPathScanningCandidateComponentProvider scanner =
+                    new ClassPathScanningCandidateComponentProvider(false);
+            scanner.addIncludeFilter((reader, factory) -> true);
+            Map<String, Class<?>> byName = new HashMap<>();
+            for (BeanDefinition candidate : scanner.findCandidateComponents("com.wilton.playground")) {
+                Class<?> clazz;
+                try {
+                    clazz = Class.forName(candidate.getBeanClassName());
+                } catch (ClassNotFoundException e) {
+                    throw new IllegalStateException(e);
+                }
+                if (clazz.getProtectionDomain()
+                        .getCodeSource()
+                        .getLocation()
+                        .getPath()
+                        .contains("/test/")) {
+                    continue;
+                }
+                String simpleName = clazz.getSimpleName();
+                String schemaName = simpleName.endsWith(DTO_SUFFIX)
+                        ? simpleName.substring(0, simpleName.length() - DTO_SUFFIX.length())
+                        : simpleName;
+                byName.putIfAbsent(schemaName, clazz);
+            }
+            return byName;
         }
     }
 }
