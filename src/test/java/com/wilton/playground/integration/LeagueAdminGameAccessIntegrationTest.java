@@ -144,6 +144,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Two"), "Their League", "PUBLIC");
 
         assertThat(searchedGameIds(otherOrgAdmin)).doesNotContain(gameId);
+        // The Cerbos `in` is false, so getGame rejects the single read before any participants resolver runs.
         otherOrgAdmin
                 .document("""
                         query { game(id: "%s") { participants(first: 10) { edges { node {
@@ -158,6 +159,50 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                 .errors()
                 .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
                 .verify();
+    }
+
+    /** Exercises the JPA visibility plan ({@code leagueId.in(...)}) used by statistic reads by game id. */
+    @Test
+    void statsOfPrivateLeagueGame_visibleToItsLeagueAdmin_notToAdminOfAnotherLeague() {
+        Long memberId = getCurrentUserId(member);
+        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, memberId), null);
+        String gameId = scheduleGame("PRIVATE");
+        leagueAdmin
+                .document("""
+                        mutation { startGame(input: { id: %s }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("startGame.__typename")
+                .entity(String.class)
+                .isEqualTo("StartGameResponse");
+        leagueAdmin
+                .document("""
+                        mutation { saveBasketballStats(input: { userId: %d, gameId: %s, assists: 7 }) {
+                          ... on SaveBasketballStatsResponse { basketballStats { id } }
+                        } }
+                        """.formatted(memberId, gameId))
+                .execute()
+                .path("saveBasketballStats.basketballStats.id")
+                .hasValue();
+        // Non-empty leagueAdminIds that exclude this game's league.
+        LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
+        otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Three"), "Their League", "PUBLIC");
+
+        assertThat(statEdgeCount(orgAdmin, gameId)).isEqualTo(1);
+        assertThat(statEdgeCount(otherOrgAdmin, gameId)).isZero();
+    }
+
+    private int statEdgeCount(HttpGraphQlTester tester, String gameId) {
+        return tester.document("""
+                        query { basketballStats(input: { gameIds: [%s] }, first: 10) {
+                          edges { node { id } }
+                        } }
+                        """.formatted(gameId))
+                .execute()
+                .path("basketballStats.edges")
+                .entityList(Object.class)
+                .get()
+                .size();
     }
 
     @Test
