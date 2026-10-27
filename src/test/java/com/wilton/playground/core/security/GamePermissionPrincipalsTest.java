@@ -15,6 +15,7 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.service.GameGroupAccessLookup;
 import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
+import com.wilton.playground.core.service.GameLeagueAccessLookup;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,12 +28,45 @@ class GamePermissionPrincipalsTest {
     @Mock
     private GameGroupAccessLookup groupAccessLookup;
 
+    @Mock
+    private GameLeagueAccessLookup leagueAccessLookup;
+
     private GamePermissionPrincipals principals;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        principals = new GamePermissionPrincipals(groupAccessLookup);
+        principals = new GamePermissionPrincipals(groupAccessLookup, leagueAccessLookup);
+        when(groupAccessLookup.load(any())).thenReturn(new GroupAccess(Set.of(), Set.of()));
+        when(leagueAccessLookup.loadAdminLeagueIds(any())).thenReturn(Set.of());
+    }
+
+    @Test
+    void build_attachesLeagueAdminIdsAsStrings() {
+        when(leagueAccessLookup.loadAdminLeagueIds(7L)).thenReturn(Set.of(11L, 12L));
+
+        PermissionPrincipal result = principals.build(TestConstants.principal(7L));
+
+        assertThat(stringList(result.getAttributes().get(GamePermissionPrincipals.LEAGUE_ADMIN_IDS)))
+                .containsExactlyInAnyOrder("11", "12");
+    }
+
+    @Test
+    void build_memoisesLeagueAccessPerRequest() {
+        PlaygroundPrincipal principal = TestConstants.principal(7L);
+
+        principals.build(principal);
+        principals.build(principal, Set.of(99L));
+
+        verify(leagueAccessLookup, times(1)).loadAdminLeagueIds(7L);
+    }
+
+    @Test
+    void build_anonymous_skipsLeagueLookup() {
+        PermissionPrincipal result = principals.build(SecurityUtil.getAnonymousUser());
+
+        verify(leagueAccessLookup, never()).loadAdminLeagueIds(any());
+        assertThat(result.getAttributes()).doesNotContainKey(GamePermissionPrincipals.LEAGUE_ADMIN_IDS);
     }
 
     private static List<String> stringList(PermissionAttribute attribute) {

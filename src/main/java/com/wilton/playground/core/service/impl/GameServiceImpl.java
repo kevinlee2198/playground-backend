@@ -61,6 +61,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -130,6 +131,15 @@ public class GameServiceImpl implements GameService {
                     : new SqlFragment("g.group_id IN (:" + prefix + ")", Map.of(prefix, groupIds));
         }));
 
+        map.put(
+                "request.resource.attr.game_league_id",
+                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> {
+                    List<Long> leagueIds = GameVisibilityAttributeMaps.toLongIds(val);
+                    return leagueIds.isEmpty()
+                            ? new SqlFragment("FALSE", Map.of())
+                            : new SqlFragment("g.league_id IN (:" + prefix + ")", Map.of(prefix, leagueIds));
+                }));
+
         return Map.copyOf(map);
     }
 
@@ -176,27 +186,37 @@ public class GameServiceImpl implements GameService {
     public Optional<Game> getGame(Long id, PlaygroundPrincipal principal) {
         Optional<Game> game = gameRepository.findById(id);
         game.ifPresent(value -> {
-            var ownership = gameOwnershipResolver.resolve(value.getId());
-            List<Long> participantUserIds =
-                    List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(value.getId()));
-            var invitees = gameInviteeResolver.resolve(value.getId());
-            canUserPerformActionStrict(
-                    permissionService,
-                    gamePermissionPrincipals.build(principal),
-                    GAME_RESOURCE_NAME,
-                    value,
-                    PlaygroundResourceAction.READ,
-                    ResourceAttributeEnrichers.withGameGroup(
-                            ResourceAttributeEnrichers.gameReadContext(
-                                    ownership.ownerId(),
-                                    ownership.editorIds(),
-                                    value.getVisibility(),
-                                    participantUserIds,
-                                    invitees.pendingInviteeIds(),
-                                    invitees.acceptedInviteeIds()),
-                            value.getGroupId()));
+            if (!isReadable(value, principal)) {
+                throw new AccessDeniedException(
+                        "User cannot " + PlaygroundResourceAction.READ + " on " + GAME_RESOURCE_NAME);
+            }
         });
         return game;
+    }
+
+    @Override
+    public boolean isReadable(Game game, PlaygroundPrincipal principal) {
+        PlaygroundPrincipal viewer = principal == null ? SecurityUtil.getAnonymousUser() : principal;
+        var ownership = gameOwnershipResolver.resolve(game.getId());
+        List<Long> participantUserIds =
+                List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId()));
+        var invitees = gameInviteeResolver.resolve(game.getId());
+        return SecurityUtil.canUserPerformAction(
+                permissionService,
+                gamePermissionPrincipals.build(viewer),
+                GAME_RESOURCE_NAME,
+                game,
+                PlaygroundResourceAction.READ,
+                ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameReadContext(
+                                ownership.ownerId(),
+                                ownership.editorIds(),
+                                game.getVisibility(),
+                                participantUserIds,
+                                invitees.pendingInviteeIds(),
+                                invitees.acceptedInviteeIds()),
+                        game.getGroupId(),
+                        game.getLeagueId()));
     }
 
     @Override
@@ -380,6 +400,10 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal) {
+        // Lock first: the read check below then returns this same managed entity.
+        gameRepository
+                .findWithLockById(request.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", request.getId()));
         Game game = getGameStrict(request.getId(), principal);
         var ownership = gameOwnershipResolver.resolve(game.getId());
         canUserPerformActionStrict(
@@ -388,9 +412,10 @@ public class GameServiceImpl implements GameService {
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.withGameGroup(
+                ResourceAttributeEnrichers.withGameScope(
                         ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
-                        game.getGroupId()));
+                        game.getGroupId(),
+                        game.getLeagueId()));
 
         callIfNotOmittedRejectNull(
                 request.getStartDate(),

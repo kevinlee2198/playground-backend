@@ -30,7 +30,6 @@ import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.event.GameCancelledEvent;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
@@ -576,60 +575,6 @@ class LeagueScheduleServiceImplTest {
                     .isInstanceOf(InsufficientLeagueRoleException.class);
 
             verify(gameRepository, never()).save(any());
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // cancelGame
-    // -------------------------------------------------------------------------
-
-    @Nested
-    class CancelGame {
-
-        @Test
-        void happyPath_scheduledGameBecomeCancelledAndPublishesEvent() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(gameRepository.save(g)).thenReturn(g);
-
-            Game result = service.cancelGame(GAME_ID, principal());
-
-            assertThat(result.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
-
-            ArgumentCaptor<GameCancelledEvent> captor = ArgumentCaptor.forClass(GameCancelledEvent.class);
-            verify(eventPublisher).publishEvent(captor.capture());
-            assertThat(captor.getValue().gameId()).isEqualTo(GAME_ID);
-            assertThat(captor.getValue().leagueId()).isEqualTo(LEAGUE_ID);
-            assertThat(captor.getValue().cancelledById()).isEqualTo(CREATOR_ID);
-        }
-
-        @Test
-        void gameNotFound_throwsGameNotFound() {
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> service.cancelGame(GAME_ID, principal()))
-                    .isInstanceOf(GameNotFoundException.class);
-        }
-
-        @Test
-        void alreadyCancelled_throwsInvalidGameStatusTransition() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.CANCELLED);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-
-            assertThatThrownBy(() -> service.cancelGame(GAME_ID, principal()))
-                    .isInstanceOf(InvalidGameStatusTransitionException.class);
-        }
-
-        @Test
-        void inProgress_throwsInvalidGameStatusTransition() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-
-            assertThatThrownBy(() -> service.cancelGame(GAME_ID, principal()))
-                    .isInstanceOf(InvalidGameStatusTransitionException.class);
         }
     }
 

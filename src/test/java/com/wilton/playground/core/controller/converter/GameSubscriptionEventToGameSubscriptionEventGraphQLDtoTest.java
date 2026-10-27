@@ -3,6 +3,7 @@ package com.wilton.playground.core.controller.converter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.controller.dto.event.BasketballStatsSavedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameCancelledEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantRemovedEventGraphQLDto;
@@ -13,6 +14,7 @@ import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDt
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
+import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
@@ -99,5 +101,12 @@ class GameSubscriptionEventToGameSubscriptionEventGraphQLDtoTest {
         assertThat(result).isInstanceOf(BasketballStatsSavedEventGraphQLDto.class);
         assertThat(((BasketballStatsSavedEventGraphQLDto) result).statisticIds())
                 .containsExactly(100L, 200L);
+    }
+
+    @Test
+    void convertsGameCancelledEvent() {
+        Instant occurredAt = Instant.parse("2026-05-01T18:00:00Z");
+        assertThat(converter.convert(new GameCancelledEvent(1L, 2L, null, 3L, "r", occurredAt)))
+                .isEqualTo(new GameCancelledEventGraphQLDto(1L, occurredAt));
     }
 }

@@ -13,7 +13,7 @@ resourcePolicy:
         - anonymous
         - user
 
-    # Game owner/editor can always create/update stats regardless of mode or finalization
+    # Game owner/editor, and group and league admins, can always create/update stats regardless of mode or finalization
     - actions:
         - create
         - update
@@ -21,6 +21,8 @@ resourcePolicy:
       derivedRoles:
         - game_owner
         - game_editor
+        - game_group_admin
+        - game_league_admin
 
     # Participants can create/update in OPEN mode when not finalized
     - actions:

@@ -32,13 +32,6 @@ extend type Mutation {
   rescheduleGame(input: RescheduleGameInput!): RescheduleGameResult!
 
   """
-  Cancels a SCHEDULED Game (transitions to CANCELLED via the FSM). Only
-  SCHEDULED games may be cancelled; the FSM rejects other source states.
-  League admins only.
-  """
-  cancelGame(input: CancelGameInput!): CancelGameResult!
-
-  """
   Admin-forced forfeit. Sets `gameStatus = FORFEITED` and atomically writes a
   GameResult with the admin as both reporter and confirmer (bypassing the
   participant report → confirm flow). The `winnerTeamInstanceId` must belong
@@ -80,10 +73,6 @@ input RescheduleGameInput {
   newStartDate: DateTime!
 }
 
-input CancelGameInput {
-  gameId: ID!
-}
-
 input ForfeitGameInput {
   gameId: ID!
   winnerTeamInstanceId: ID!
@@ -98,10 +87,6 @@ type CreateScheduledGameResponse {
 }
 
 type RescheduleGameResponse {
-  game: Game!
-}
-
-type CancelGameResponse {
   game: Game!
 }
 
@@ -171,13 +156,6 @@ union CreateScheduledGamesBatchResult =
 
 union RescheduleGameResult =
     RescheduleGameResponse
-  | GameNotFoundError
-  | InvalidGameStatusTransitionError
-  | InvalidScheduleInputError
-  | InsufficientLeagueRoleError
-
-union CancelGameResult =
-    CancelGameResponse
   | GameNotFoundError
   | InvalidGameStatusTransitionError
   | InvalidScheduleInputError

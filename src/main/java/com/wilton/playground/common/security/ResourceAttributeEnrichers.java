@@ -71,6 +71,40 @@ public final class ResourceAttributeEnrichers {
         };
     }
 
+    public static final String GAME_LEAGUE_ID = "game_league_id";
+
+    /**
+     * Decorates a game-scoped enricher with {@code game_league_id} — the league a scheduled game
+     * belongs to — which the {@code game_league_admin} derived role matches against the principal's
+     * league-admin ids. Omitted for non-league games, so that role never matches them. The id must
+     * come from the loaded {@code Game} row, never from request input.
+     *
+     * @param base     the enricher supplying the remaining game attributes
+     * @param leagueId the game's {@code league_id}, or null
+     */
+    public static ResourceAttributeEnricher withGameLeague(ResourceAttributeEnricher base, Long leagueId) {
+        if (leagueId == null) {
+            return base;
+        }
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
+            attrs.put(GAME_LEAGUE_ID, PermissionAttribute.stringValue(leagueId.toString()));
+            return attrs;
+        };
+    }
+
+    /**
+     * Decorates a game-scoped enricher with both {@code game_group_id} and {@code game_league_id}.
+     * Both ids must come from the loaded {@code Game} row, never from request input.
+     *
+     * @param base     the enricher supplying the remaining game attributes
+     * @param groupId the game's {@code group_id}, or null
+     * @param leagueId the game's {@code league_id}, or null
+     */
+    public static ResourceAttributeEnricher withGameScope(ResourceAttributeEnricher base, Long groupId, Long leagueId) {
+        return withGameLeague(withGameGroup(base, groupId), leagueId);
+    }
+
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_participant_ids,
      * game_pending_invitee_ids, and game_accepted_invitee_ids attributes. Used for game READ checks

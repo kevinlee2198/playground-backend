@@ -12,4 +12,14 @@ public interface GameLifecycleService {
     Game finalizeGameResults(Long gameId, PlaygroundPrincipal principal);
 
     Game unfinalizeGameResults(Long gameId, PlaygroundPrincipal principal);
+
+    /**
+     * Cancels a SCHEDULED game and publishes {@code GameCancelledEvent} once, after commit. Throws
+     * {@code GameNotFoundException} when the game is missing or unreadable to the caller, {@code
+     * InsufficientGameRoleException} when the caller may read but not cancel it, and {@code
+     * InvalidGameStatusTransitionException} when it is not SCHEDULED.
+     *
+     * @param reason optional free text, at most 1000 characters (validated by the caller)
+     */
+    Game cancelGame(Long gameId, String reason, PlaygroundPrincipal principal);
 }

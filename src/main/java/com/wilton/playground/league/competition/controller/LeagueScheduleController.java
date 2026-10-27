@@ -11,8 +11,6 @@ import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransiti
 import com.wilton.playground.core.controller.dto.error.TeamInstanceNotFoundError;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.league.competition.controller.dto.CancelGameInputGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.CancelGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResult;
@@ -135,24 +133,6 @@ public class LeagueScheduleController {
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (InvalidScheduleInputException | InvalidGameStatusTransitionException e) {
-            return new InvalidGameStatusTransitionError(e.getMessage(), null);
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object cancelGame(
-            @Argument CancelGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Game game = scheduleService.cancelGame(input.gameId(), principal);
-            return new CancelGameResponseGraphQLDto(toGameDto(game));
-        } catch (GameNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), input.gameId());
-        } catch (InvalidGameStatusTransitionException e) {
-            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
-        } catch (InvalidScheduleInputException e) {
             return new InvalidGameStatusTransitionError(e.getMessage(), null);
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());

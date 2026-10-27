@@ -3,9 +3,11 @@ package com.wilton.playground.core.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
@@ -17,6 +19,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -819,5 +822,143 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("unfinalizeGameResults.game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("COMPLETE");
+    }
+
+    // =========================================================================
+    // Mutation: cancelGame
+    // =========================================================================
+
+    @Nested
+    class CancelGame {
+
+        private static final String CANCEL_GAME = """
+                mutation {
+                  cancelGame(input: { gameId: "5", reason: "rain" }) {
+                    __typename
+                    ... on CancelGameResponse { game { id gameStatus } }
+                    ... on GameNotFoundError { message gameId }
+                    ... on InsufficientGameRoleError { message gameId }
+                    ... on InvalidGameStatusTransitionError { message currentStatus }
+                  }
+                }
+                """;
+
+        @Test
+        void cancelGame_success_returnsCancelGameResponse() {
+            var principal = TestConstants.principal(14L);
+            setAuthentication(principal);
+
+            Game game = new Game();
+            game.setId(5L);
+            game.setGameStatus(GameStatus.CANCELLED);
+            GameGraphQLDto dto = new GameGraphQLDto();
+            dto.setId(5L);
+            dto.setSportType(SportType.BASKETBALL);
+            dto.setGameStatus(GameStatus.CANCELLED);
+            dto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
+            dto.setVisibility(GameVisibility.PUBLIC);
+            dto.setStatEntryMode(StatEntryMode.OPEN);
+
+            when(gameLifecycleService.cancelGame(eq(5L), eq("rain"), eq(principal)))
+                    .thenReturn(game);
+            when(gameGraphQLDtoFactory.create(game)).thenReturn(dto);
+
+            graphQlTester
+                    .document(CANCEL_GAME)
+                    .execute()
+                    .path("cancelGame.__typename")
+                    .entity(String.class)
+                    .isEqualTo("CancelGameResponse")
+                    .path("cancelGame.game.id")
+                    .entity(String.class)
+                    .isEqualTo("5")
+                    .path("cancelGame.game.gameStatus")
+                    .entity(String.class)
+                    .isEqualTo("CANCELLED");
+        }
+
+        @Test
+        void cancelGame_gameNotFound_returnsGameNotFoundError() {
+            setAuthentication(TestConstants.principal(14L));
+            when(gameLifecycleService.cancelGame(eq(5L), any(), any())).thenThrow(new GameNotFoundException(5L));
+
+            graphQlTester
+                    .document(CANCEL_GAME)
+                    .execute()
+                    .path("cancelGame.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GameNotFoundError")
+                    .path("cancelGame.gameId")
+                    .entity(String.class)
+                    .isEqualTo("5");
+        }
+
+        @Test
+        void cancelGame_insufficientRole_returnsInsufficientGameRoleError() {
+            setAuthentication(TestConstants.principal(14L));
+            when(gameLifecycleService.cancelGame(eq(5L), any(), any()))
+                    .thenThrow(new InsufficientGameRoleException(5L));
+
+            graphQlTester
+                    .document(CANCEL_GAME)
+                    .execute()
+                    .path("cancelGame.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InsufficientGameRoleError")
+                    .path("cancelGame.gameId")
+                    .entity(String.class)
+                    .isEqualTo("5");
+        }
+
+        @Test
+        void cancelGame_notScheduled_returnsInvalidGameStatusTransitionError() {
+            setAuthentication(TestConstants.principal(14L));
+            when(gameLifecycleService.cancelGame(eq(5L), any(), any()))
+                    .thenThrow(new InvalidGameStatusTransitionException(GameStatus.IN_PROGRESS));
+
+            graphQlTester
+                    .document(CANCEL_GAME)
+                    .execute()
+                    .path("cancelGame.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidGameStatusTransitionError")
+                    .path("cancelGame.currentStatus")
+                    .entity(String.class)
+                    .isEqualTo("IN_PROGRESS");
+        }
+
+        @Test
+        void cancelGame_reasonOver1000Chars_isTopLevelBadRequest() {
+            setAuthentication(TestConstants.principal(14L));
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              cancelGame(input: { gameId: "5", reason: "%s" }) { __typename }
+                            }
+                            """.formatted("r".repeat(1001)))
+                    .execute()
+                    .errors()
+                    .expect(error -> error.getErrorType() != null
+                            && "BAD_REQUEST".equals(error.getErrorType().toString()))
+                    .verify()
+                    .path("cancelGame")
+                    .pathDoesNotExist();
+            verifyNoInteractions(gameLifecycleService);
+        }
+
+        @Test
+        void cancelGame_anonymous_isTopLevelUnauthorized() {
+            graphQlTester
+                    .document(CANCEL_GAME)
+                    .execute()
+                    .errors()
+                    .expect(error -> error.getErrorType() != null
+                            && "UNAUTHORIZED".equals(error.getErrorType().toString()))
+                    .verify()
+                    .path("cancelGame")
+                    .pathDoesNotExist();
+            verifyNoInteractions(gameLifecycleService);
+        }
     }
 }

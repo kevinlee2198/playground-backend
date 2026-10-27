@@ -8,12 +8,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.event.WaitlistPromotedEvent;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
-import com.wilton.playground.league.competition.event.GameCancelledEvent;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
@@ -253,12 +253,19 @@ class LeagueNotificationFanoutListenerTest {
         }
 
         @Test
-        void cancelled_notifiesRosters() {
-            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
+        void onCoreGameCancelled_leagueGame_notifiesRostersMinusActor() {
+            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(1L, 2L));
 
-            listener.on(new GameCancelledEvent(GAME_ID, LEAGUE_ID, 1L));
+            listener.on(new GameCancelledEvent(GAME_ID, LEAGUE_ID, null, 1L, "rain", Instant.now()));
 
             assertPublished(NotificationTemplate.GAME_CANCELLED, Map.of(2L, Map.of("gameId", GAME_ID)));
+        }
+
+        @Test
+        void onCoreGameCancelled_nonLeagueGame_publishesNothing() {
+            listener.on(new GameCancelledEvent(GAME_ID, null, GROUP_ID, 1L, null, Instant.now()));
+
+            verifyNoInteractions(recipients, notificationPublisher);
         }
 
         @Test
@@ -276,7 +283,7 @@ class LeagueNotificationFanoutListenerTest {
         void emptyRoster_publishesNothing() {
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of());
 
-            listener.on(new GameCancelledEvent(GAME_ID, LEAGUE_ID, 1L));
+            listener.on(new GameCancelledEvent(GAME_ID, LEAGUE_ID, null, 1L, null, Instant.now()));
 
             verify(notificationPublisher, never()).publish(anyList());
         }

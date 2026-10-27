@@ -23,7 +23,6 @@ import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.event.GameCancelledEvent;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
@@ -228,25 +227,6 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         eventPublisher.publishEvent(
                 new GameRescheduledEvent(saved.getId(), league.getId(), oldStartDate, newStartDate, principal.id()));
         log.debug("Rescheduled game {} from {} to {}", saved.getId(), oldStartDate, newStartDate);
-        return saved;
-    }
-
-    @Override
-    @Transactional
-    public Game cancelGame(Long gameId, PlaygroundPrincipal principal) {
-        Game game = requireLeagueGame(gameId);
-        League league = leagueRepository
-                .findById(game.getLeagueId())
-                .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
-        assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
-
-        // FSM enforces SCHEDULED → CANCELLED only; any other source state throws
-        // InvalidGameStatusTransitionException.
-        GameStatus next = game.getGameStatus().next(GameLifecycleEvent.CANCEL);
-        game.setGameStatus(next);
-        Game saved = gameRepository.save(game);
-        eventPublisher.publishEvent(new GameCancelledEvent(saved.getId(), league.getId(), principal.id()));
-        log.debug("Cancelled game {}", saved.getId());
         return saved;
     }
 

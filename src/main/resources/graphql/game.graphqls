@@ -1106,6 +1106,16 @@ type UnfinalizeGameResultsResponse {
   game: Game!
 }
 
+input CancelGameInput {
+  gameId: ID!
+  """Optional, at most 1000 characters."""
+  reason: String
+}
+
+type CancelGameResponse {
+  game: Game!
+}
+
 # ============================================================================
 # Result Unions
 # ============================================================================
@@ -1117,6 +1127,7 @@ union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatu
 union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTransitionError
 union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError
+union CancelGameResult = CancelGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | InsufficientGameRoleError
 union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError
 union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError
 union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError
@@ -1203,6 +1214,12 @@ type GameResultsFinalizedEvent implements GameEvent {
 }
 
 type GameResultsUnfinalizedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+}
+
+"""The game was cancelled."""
+type GameCancelledEvent implements GameEvent {
   game: Game!
   occurredAt: DateTime!
 }

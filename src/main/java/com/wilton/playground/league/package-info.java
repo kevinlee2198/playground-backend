@@ -18,7 +18,8 @@
             "core :: dto",
             "core :: dto.sport",
             "core :: repository",
-            "core :: service"
+            "core :: service",
+            "core :: service.dto.event"
         })
 package com.wilton.playground.league;
 

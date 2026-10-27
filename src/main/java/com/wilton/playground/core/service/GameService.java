@@ -39,6 +39,15 @@ public interface GameService {
     Game getGameStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
     /**
+     * The {@code game:read} check of {@link #getGame}, without throwing.
+     *
+     * @param game an already loaded game
+     * @param principal the viewer; {@code null} is anonymous
+     * @return whether the viewer may read the game
+     */
+    boolean isReadable(Game game, PlaygroundPrincipal principal);
+
+    /**
      * Get games from IDs, applying visibility-based authorization filtering.
      * PRIVATE games are excluded unless the viewer is a manager, participant, or invitee.
      *

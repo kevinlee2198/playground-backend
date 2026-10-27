@@ -22,8 +22,8 @@ resourcePolicy:
         - game_owner
         - game_editor
 
-    # Group admins form and manage game-day teams for their group's games (PR 9 §3.6) — the
-    # operational backstop when the materializer (the game owner) is unavailable.
+    # Group and league admins form and manage teams for their group's or league's games (PR 9 §3.6) —
+    # the operational backstop when the materializer or scheduler (the game owner) is unavailable.
     - actions:
         - create
         - update
@@ -33,6 +33,7 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_group_admin
+        - game_league_admin
 
     - actions:
         - add_user
