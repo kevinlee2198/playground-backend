@@ -497,7 +497,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             for (BeanDefinition candidate : scanner.findCandidateComponents("com.wilton.playground")) {
                 Class<?> clazz;
                 try {
-                    clazz = Class.forName(candidate.getBeanClassName());
+                    clazz = Class.forName(
+                            candidate.getBeanClassName(), false, getClass().getClassLoader());
                 } catch (ClassNotFoundException e) {
                     throw new IllegalStateException(e);
                 }
