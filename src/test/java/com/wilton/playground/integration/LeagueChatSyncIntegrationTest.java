@@ -101,6 +101,33 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void chatRooms_listsManagedLeagueRoomAsGroupChatRoom() {
+        HttpGraphQlTester admin = authenticatedTester("list-admin");
+        provisionUser(admin);
+        Long leagueId = createLeague(admin, "Listed League");
+        Long chatRoomId = leagueChatRoomId(leagueId);
+
+        HttpGraphQlTester member = authenticatedTester("list-member");
+        provisionUser(member);
+        Long memberId = getCurrentUserId(member);
+        inviteAndAccept(admin, member, leagueId, memberId);
+        awaitChatRole(chatRoomId, memberId, "MEMBER");
+
+        // A managed room used to convert to null, which null-bubbled the whole response to the Query root.
+        member.document("""
+                        query { chatRooms(first: 20) { edges { node { __typename id } } } }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("chatRooms.edges[?(@.node.id == '%d')].node.__typename".formatted(chatRoomId))
+                .entityList(String.class)
+                .containsExactly("GroupChatRoom");
+
+        awaitNoIncompletePublications();
+    }
+
+    @Test
     void groupMembership_addAndRemove_mirroredOntoChatRoom() {
         HttpGraphQlTester admin = authenticatedTester("group-sync-admin");
         provisionUser(admin);
