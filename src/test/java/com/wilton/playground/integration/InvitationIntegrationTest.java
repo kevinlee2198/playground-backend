@@ -382,6 +382,107 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    // =========================================================================
+    // resolveInvite previews (anonymous-OK)
+    // =========================================================================
+
+    @Nested
+    class Preview {
+
+        private static final String RESOLVE_INVITE = """
+                query {
+                  resolveInvite(token: "%s") {
+                    ownerName
+                    ownerType
+                    sport
+                    memberCount
+                    invitedByUser { id }
+                    displayAdmins { id }
+                  }
+                }
+                """;
+
+        @Test
+        void invitationToken_previewHasOwnerSportCountsInviterAndAdmins() {
+            Long memberA = provisionAndGetId("pv-member-a");
+            Long memberB = provisionAndGetId("pv-member-b");
+            insertLeagueMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
+            insertLeagueMembership(leagueId, memberA, "MEMBER", "2026-01-02T00:00:00Z");
+            insertLeagueMembership(leagueId, memberB, "MEMBER", "2026-01-03T00:00:00Z");
+            insertInvitation(null, "someone@example.com", "pv-token");
+
+            authenticatedTester("pv-member-a")
+                    .document(RESOLVE_INVITE.formatted("pv-token"))
+                    .execute()
+                    .path("resolveInvite.ownerName")
+                    .entity(String.class)
+                    .isEqualTo("league-under-test")
+                    .path("resolveInvite.ownerType")
+                    .entity(String.class)
+                    .isEqualTo("LEAGUE")
+                    .path("resolveInvite.sport")
+                    .entity(String.class)
+                    .isEqualTo("BASKETBALL")
+                    .path("resolveInvite.memberCount")
+                    .entity(Integer.class)
+                    .isEqualTo(3)
+                    .path("resolveInvite.invitedByUser.id")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(adminUserInternalId))
+                    .path("resolveInvite.displayAdmins[*].id")
+                    .entityList(String.class)
+                    .containsExactly(String.valueOf(adminUserInternalId));
+        }
+
+        @Test
+        void inviteLinkToken_groupPreview_coarsensMemberCount() {
+            Long groupId = insertGroup("preview-group");
+            insertGroupMembership(groupId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
+            for (int i = 0; i < 6; i++) {
+                insertGroupMembership(
+                        groupId, provisionAndGetId("pv-grp-" + i), "MEMBER", "2026-02-0" + (i + 1) + "T00:00:00Z");
+            }
+            insertGroupInviteLink(groupId, "pv-link-token");
+
+            graphQlTester
+                    .document(RESOLVE_INVITE.formatted("pv-link-token"))
+                    .execute()
+                    .path("resolveInvite.ownerName")
+                    .entity(String.class)
+                    .isEqualTo("preview-group")
+                    .path("resolveInvite.ownerType")
+                    .entity(String.class)
+                    .isEqualTo("GROUP")
+                    .path("resolveInvite.memberCount")
+                    .entity(Integer.class)
+                    .isEqualTo(5)
+                    .path("resolveInvite.displayAdmins[*].id")
+                    .entityList(String.class)
+                    .containsExactly(String.valueOf(adminUserInternalId));
+        }
+
+        @Test
+        void anonymousCaller_getsPreviewWithoutErrors() {
+            insertLeagueMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
+            insertInvitation(null, "someone@example.com", "pv-anon-token");
+
+            graphQlTester
+                    .document(RESOLVE_INVITE.formatted("pv-anon-token"))
+                    .execute()
+                    .errors()
+                    .verify()
+                    .path("resolveInvite.displayAdmins")
+                    .entityList(Object.class)
+                    .hasSize(1);
+        }
+
+        private Long provisionAndGetId(String keycloakSub) {
+            HttpGraphQlTester tester = authenticatedTester(keycloakSub);
+            provisionUser(tester);
+            return getCurrentUserId(tester);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Helpers — GraphQL
     // -------------------------------------------------------------------------
@@ -465,6 +566,57 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                     rs.next();
                     return rs.getLong(1);
                 }
+            }
+        });
+    }
+
+    private void insertLeagueMembership(Long leagueId, Long userId, String role, String acceptedAt) {
+        insertMembership("league_membership", "league_id", leagueId, userId, role, acceptedAt);
+    }
+
+    private void insertGroupMembership(Long groupId, Long userId, String role, String acceptedAt) {
+        insertMembership("group_membership", "group_id", groupId, userId, role, acceptedAt);
+    }
+
+    private void insertMembership(
+            String table, String ownerColumn, Long ownerId, Long userId, String role, String acceptedAt) {
+        runInSession(conn -> {
+            try (var stmt = conn.prepareStatement("INSERT INTO " + table + " (" + ownerColumn
+                    + ", user_id, role, accepted_at) VALUES (?, ?, ?, ?)")) {
+                stmt.setLong(1, ownerId);
+                stmt.setLong(2, userId);
+                stmt.setString(3, role);
+                stmt.setObject(4, Instant.parse(acceptedAt).atOffset(ZoneOffset.UTC));
+                stmt.executeUpdate();
+                return null;
+            }
+        });
+    }
+
+    private Long insertGroup(String slug) {
+        return runInSession(conn -> {
+            try (var stmt = conn.prepareStatement("INSERT INTO casual_group (slug, name, sport_type, timezone,"
+                    + " created_by_id) VALUES (?, ?, 'BASKETBALL', 'UTC', ?) RETURNING id")) {
+                stmt.setString(1, slug);
+                stmt.setString(2, slug);
+                stmt.setLong(3, adminUserInternalId);
+                try (var rs = stmt.executeQuery()) {
+                    rs.next();
+                    return rs.getLong(1);
+                }
+            }
+        });
+    }
+
+    private void insertGroupInviteLink(Long groupId, String token) {
+        runInSession(conn -> {
+            try (var stmt = conn.prepareStatement(
+                    "INSERT INTO invite_link (owner_type, owner_id, created_by_id, token) VALUES ('GROUP', ?, ?, ?)")) {
+                stmt.setLong(1, groupId);
+                stmt.setLong(2, adminUserInternalId);
+                stmt.setString(3, token);
+                stmt.executeUpdate();
+                return null;
             }
         });
     }

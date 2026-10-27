@@ -21,6 +21,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
+import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +39,9 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    private PlaygroundUserService playgroundUserService;
 
     // -------------------------------------------------------------------------
     // Helpers

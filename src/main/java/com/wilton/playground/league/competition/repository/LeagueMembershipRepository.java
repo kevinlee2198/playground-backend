@@ -21,6 +21,12 @@ public interface LeagueMembershipRepository extends JpaRepository<LeagueMembersh
 
     long countByLeagueIdAndRoleAndDepartedAtIsNull(Long leagueId, LeagueRole role);
 
+    long countByLeagueIdAndDepartedAtIsNull(Long leagueId);
+
+    /** First three active members of one role by join date — {@code resolveInvite} display admins. */
+    List<LeagueMembership> findTop3ByLeagueIdAndRoleAndDepartedAtIsNullOrderByAcceptedAtAscIdAsc(
+            Long leagueId, LeagueRole role);
+
     /** Unpaged active members — notification recipient resolution (#7 season status). */
     List<LeagueMembership> findByLeagueIdAndDepartedAtIsNull(Long leagueId);
 
