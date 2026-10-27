@@ -9,7 +9,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsRequest;
@@ -43,9 +42,6 @@ class LeagueTeamControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private SeasonRepository seasonRepository;
-
-    @MockitoBean
-    private LeagueTeamRosterRepository rosterRepository;
 
     @MockitoBean
     private PlaygroundUserService playgroundUserService;

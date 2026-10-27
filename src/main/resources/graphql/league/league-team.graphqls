@@ -21,7 +21,7 @@ type LeagueTeam implements Node {
   Null when unset.
   """
   captain: User
-  """Active + departed roster entries. Filter client-side via `removedAt`."""
+  """Active roster entries. League admins (league_membership:list_departed) also see removed entries, identified by removedAt."""
   roster(first: Int, after: String, last: Int, before: String): LeagueTeamRosterConnection!
   """
   Set when the team was soft-archived (had Game references at delete time).
@@ -46,7 +46,7 @@ type LeagueTeamRoster implements Node {
   team: LeagueTeam!
   player: LeaguePlayer!
   addedAt: DateTime!
-  """Set when the player was removed from the team; null while active."""
+  """Set when the player was removed from the team. Removed entries are returned only to league admins, so this is always null for other viewers."""
   removedAt: DateTime
 }
 

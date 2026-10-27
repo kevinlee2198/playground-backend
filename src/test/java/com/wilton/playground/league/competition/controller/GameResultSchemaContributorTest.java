@@ -179,13 +179,71 @@ class GameResultSchemaContributorTest {
     @Nested
     class Outcome {
 
+        @BeforeEach
+        void leagueReadable() {
+            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of(LEAGUE_ID));
+        }
+
+        @Test
+        void unreadableLeague_unconfirmedResult_returnsSCORE_ENTEREDAsForNonLeagueGame() {
+            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
+            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of());
+            when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of(unconfirmedResult(GAME_ID)));
+            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of(GAME_ID, Optional.of(TI_ID)));
+
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), null);
+
+            assertThat(result).containsEntry(game, GameOutcome.SCORE_ENTERED);
+        }
+
+        @Test
+        void unreadableLeague_confirmedResult_returnsNOT_REPORTEDWhenNoScores() {
+            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
+            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of());
+            when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of(confirmedResult(GAME_ID)));
+            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
+
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
+
+            assertThat(result).containsEntry(game, GameOutcome.NOT_REPORTED);
+        }
+
+        @Test
+        void unreadableLeague_forfeitStillComesFromStatus() {
+            GameGraphQLDto game = game(GAME_ID, GameStatus.FORFEITED, LEAGUE_ID);
+            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of());
+            when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
+            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
+
+            assertThat(contributor.outcome(List.of(game), principal())).containsEntry(game, GameOutcome.FORFEITED);
+        }
+
+        @Test
+        void mixedBatch_asksReadableLeagueIdsOnce_andLoadsRowsOnlyForReadableGames() {
+            Long otherGameId = 101L;
+            Long otherLeagueId = 201L;
+            GameGraphQLDto readable = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
+            GameGraphQLDto hidden = game(otherGameId, GameStatus.COMPLETE, otherLeagueId);
+            when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID, otherLeagueId)), any()))
+                    .thenReturn(Set.of(LEAGUE_ID));
+            when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(unconfirmedResult(GAME_ID)));
+            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of(otherGameId, Optional.of(TI_ID)));
+
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(readable, hidden), principal());
+
+            assertThat(result)
+                    .containsEntry(readable, GameOutcome.REPORTED_AWAITING_CONFIRM)
+                    .containsEntry(hidden, GameOutcome.SCORE_ENTERED);
+            verify(leagueService).readableLeagueIds(any(), any());
+        }
+
         @Test
         void forfeit_returnsFORFEITED() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.FORFEITED, LEAGUE_ID);
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
             when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
 
-            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game));
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
             assertThat(result).containsEntry(game, GameOutcome.FORFEITED);
         }
@@ -196,7 +254,7 @@ class GameResultSchemaContributorTest {
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
             when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
 
-            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game));
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
             assertThat(result).containsEntry(game, GameOutcome.CANCELLED);
         }
@@ -207,7 +265,7 @@ class GameResultSchemaContributorTest {
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
             when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of(GAME_ID, Optional.empty()));
 
-            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game));
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
             assertThat(result).containsEntry(game, GameOutcome.NOT_REPORTED);
         }
@@ -218,7 +276,7 @@ class GameResultSchemaContributorTest {
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
             when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of(GAME_ID, Optional.of(TI_ID)));
 
-            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game));
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
             assertThat(result).containsEntry(game, GameOutcome.SCORE_ENTERED);
         }
@@ -229,7 +287,7 @@ class GameResultSchemaContributorTest {
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of(unconfirmedResult(GAME_ID)));
             when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
 
-            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game));
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
             assertThat(result).containsEntry(game, GameOutcome.REPORTED_AWAITING_CONFIRM);
         }
@@ -240,7 +298,7 @@ class GameResultSchemaContributorTest {
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of(confirmedResult(GAME_ID)));
             when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
 
-            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game));
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
             assertThat(result).containsEntry(game, GameOutcome.CONFIRMED_WIN);
         }
@@ -556,13 +614,46 @@ class GameResultSchemaContributorTest {
             GameResultGraphQLDto dto1 = new GameResultGraphQLDto(
                     gameId1, USER_ID, result1.getReportedAt(), USER_ID, result1.getConfirmedAt(), null);
 
+            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of(LEAGUE_ID));
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of(result1));
             when(conversionService.convert(result1, GameResultGraphQLDto.class)).thenReturn(dto1);
 
-            Map<GameGraphQLDto, GameResultGraphQLDto> result = contributor.result(List.of(game1, game2));
+            Map<GameGraphQLDto, GameResultGraphQLDto> result = contributor.result(List.of(game1, game2), principal());
 
             assertThat(result).containsEntry(game1, dto1);
             assertThat(result).containsEntry(game2, null);
+        }
+
+        @Test
+        void unreadableLeague_returnsNull_andNeverLoadsRows() {
+            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
+            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of());
+
+            Map<GameGraphQLDto, GameResultGraphQLDto> result = contributor.result(List.of(game), null);
+
+            assertThat(result).containsEntry(game, null);
+            verifyNoInteractions(gameResultRepository);
+        }
+
+        @Test
+        void mixedBatch_onlyReadableLeagueGameKeepsResult() {
+            Long hiddenGameId = 101L;
+            Long hiddenLeagueId = 201L;
+            GameGraphQLDto readable = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
+            GameGraphQLDto hidden = game(hiddenGameId, GameStatus.COMPLETE, hiddenLeagueId);
+            GameResult row = confirmedResult(GAME_ID);
+            GameResultGraphQLDto dto = new GameResultGraphQLDto(
+                    GAME_ID, USER_ID, row.getReportedAt(), USER_ID, row.getConfirmedAt(), null);
+            when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID, hiddenLeagueId)), any()))
+                    .thenReturn(Set.of(LEAGUE_ID));
+            when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(row));
+            when(conversionService.convert(row, GameResultGraphQLDto.class)).thenReturn(dto);
+
+            Map<GameGraphQLDto, GameResultGraphQLDto> result =
+                    contributor.result(List.of(readable, hidden), principal());
+
+            assertThat(result).containsEntry(readable, dto).containsEntry(hidden, null);
+            verify(leagueService).readableLeagueIds(any(), any());
         }
     }
 

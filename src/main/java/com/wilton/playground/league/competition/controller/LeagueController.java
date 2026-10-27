@@ -51,18 +51,21 @@ import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.SlugUnavailableException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.controller.converter.GameDefaultsToGameMetadataResponse;
+import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -71,6 +74,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
@@ -314,7 +318,8 @@ public class LeagueController {
             LeagueGraphQLDto source,
             @Argument LeagueRole role,
             @Argument com.wilton.playground.league.competition.controller.dto.LeagueMembershipStatus status,
-            ScrollSubrange subrange) {
+            ScrollSubrange subrange,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
@@ -323,7 +328,7 @@ public class LeagueController {
                         ? MembershipState.DEPARTED
                         : MembershipState.ACTIVE;
         return leagueMembershipService
-                .findMembers(source.getId(), role, state, new Scrollable(position, limit, sort))
+                .findMembers(source.getId(), role, state, new Scrollable(position, limit, sort), principal)
                 .map(this::toMembershipDto);
     }
 
@@ -352,22 +357,19 @@ public class LeagueController {
 
     @BatchMapping(typeName = "League", field = "chatRoom")
     public Map<LeagueGraphQLDto, ChatRoomGraphQLDto> leagueChatRoom(
-            List<LeagueGraphQLDto> sources,
-            @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
-                    PlaygroundPrincipal principal) {
-        Map<LeagueGraphQLDto, ChatRoomGraphQLDto> result = new HashMap<>();
-        PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
+            List<LeagueGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<Long> chatRoomIds = new HashSet<>();
         for (LeagueGraphQLDto league : sources) {
-            if (league.getChatRoomId() == null) {
-                result.put(league, null);
-                continue;
+            if (league.getChatRoomId() != null) {
+                chatRoomIds.add(league.getChatRoomId());
             }
-            try {
-                ChatRoom chatRoom = chatRoomService.getChatRoomStrict(league.getChatRoomId(), effective);
-                result.put(league, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
-            } catch (RuntimeException e) {
-                result.put(league, null);
-            }
+        }
+        Map<Long, ChatRoom> roomsById =
+                chatRoomService.findRoomsWhereMember(chatRoomIds, principal != null ? principal.id() : null);
+        Map<LeagueGraphQLDto, ChatRoomGraphQLDto> result = new HashMap<>();
+        for (LeagueGraphQLDto league : sources) {
+            ChatRoom chatRoom = league.getChatRoomId() != null ? roomsById.get(league.getChatRoomId()) : null;
+            result.put(league, chatRoom != null ? conversionService.convert(chatRoom, ChatRoomGraphQLDto.class) : null);
         }
         return result;
     }
@@ -429,9 +431,10 @@ public class LeagueController {
                 sources, LeagueGraphQLDto::getCreatedByUserId, principal, playgroundUserService, conversionService);
     }
 
+    /** Null when the viewer cannot read the league — e.g. their own membership after leaving an UNLISTED league. */
     @BatchMapping(typeName = "LeagueMembership", field = "league")
     public Map<LeagueMembershipGraphQLDto, LeagueGraphQLDto> membershipLeague(
-            List<LeagueMembershipGraphQLDto> sources) {
+            List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<Long> leagueIds = new HashSet<>();
         Map<Long, List<LeagueMembershipGraphQLDto>> sourcesByLeagueId = new HashMap<>();
         for (LeagueMembershipGraphQLDto membership : sources) {
@@ -441,7 +444,8 @@ public class LeagueController {
                     .add(membership);
         }
         Map<LeagueMembershipGraphQLDto, LeagueGraphQLDto> result = new HashMap<>();
-        List<League> leagues = leagueService.findAllByIds(leagueIds);
+        Set<Long> readable = leagueService.readableLeagueIds(leagueIds, principal);
+        List<League> leagues = leagueService.findAllByIds(readable);
         for (League league : leagues) {
             LeagueGraphQLDto dto = toLeagueDto(league);
             List<LeagueMembershipGraphQLDto> matching = sourcesByLeagueId.get(league.getId());
@@ -466,17 +470,44 @@ public class LeagueController {
                 sources, LeagueMembershipGraphQLDto::getUserId, principal, playgroundUserService, conversionService);
     }
 
+    /** Null unless the viewer is a league admin ({@code list_departed}). */
     @BatchMapping(typeName = "LeagueMembership", field = "invitedBy")
     public Map<LeagueMembershipGraphQLDto, UserGraphQLDto> membershipInvitedBy(
-            List<LeagueMembershipGraphQLDto> sources,
-            @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
-                    PlaygroundPrincipal principal) {
+            List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<Long> visibleLeagueIds = departedVisibleLeagueIds(sources, principal);
         return BatchUserResolver.resolveBatch(
                 sources,
-                LeagueMembershipGraphQLDto::getInvitedByUserId,
+                m -> visibleLeagueIds.contains(m.getLeagueId()) ? m.getInvitedByUserId() : null,
                 principal,
                 playgroundUserService,
                 conversionService);
+    }
+
+    /** Null unless the viewer is a league admin ({@code list_departed}). */
+    @BatchMapping(typeName = "LeagueMembership", field = "departedAt")
+    public Map<LeagueMembershipGraphQLDto, Instant> membershipDepartedAt(
+            List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return departedVisible(sources, principal, LeagueMembershipGraphQLDto::getDepartedAt);
+    }
+
+    /** Null unless the viewer is a league admin ({@code list_departed}). */
+    @BatchMapping(typeName = "LeagueMembership", field = "departureReason")
+    public Map<LeagueMembershipGraphQLDto, DepartureReason> membershipDepartureReason(
+            List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return departedVisible(sources, principal, LeagueMembershipGraphQLDto::getDepartureReason);
+    }
+
+    private <V> Map<LeagueMembershipGraphQLDto, V> departedVisible(
+            List<LeagueMembershipGraphQLDto> sources,
+            PlaygroundPrincipal principal,
+            Function<LeagueMembershipGraphQLDto, V> getter) {
+        Set<Long> visibleLeagueIds = departedVisibleLeagueIds(sources, principal);
+        Map<LeagueMembershipGraphQLDto, V> result = new HashMap<>();
+        for (LeagueMembershipGraphQLDto membership : sources) {
+            result.put(
+                    membership, visibleLeagueIds.contains(membership.getLeagueId()) ? getter.apply(membership) : null);
+        }
+        return result;
     }
 
     @SchemaMapping(typeName = "Organization", field = "leagues")
@@ -504,6 +535,15 @@ public class LeagueController {
     /** Stable (enum-declaration) ordering for the {@code [SportType!]!} fields on the new errors. */
     private static List<SportType> sortedSports(Set<SportType> sports) {
         return sports.stream().sorted().toList();
+    }
+
+    private Set<Long> departedVisibleLeagueIds(
+            List<LeagueMembershipGraphQLDto> memberships, PlaygroundPrincipal principal) {
+        Set<Long> leagueIds = new HashSet<>();
+        for (LeagueMembershipGraphQLDto membership : memberships) {
+            leagueIds.add(membership.getLeagueId());
+        }
+        return leagueMembershipService.departedVisibleLeagueIds(leagueIds, principal);
     }
 
     private LeagueMembershipGraphQLDto toMembershipDto(LeagueMembership membership) {

@@ -20,6 +20,8 @@ public interface LeagueTeamRepository extends JpaRepository<LeagueTeam, Long> {
     Window<LeagueTeam> findBySeasonIdAndArchivedAtIsNull(
             Long seasonId, ScrollPosition position, Limit limit, Sort sort);
 
+    List<LeagueTeam> findByCaptainUserIdAndSeasonIdIn(Long userId, Collection<Long> seasonIds);
+
     List<LeagueTeam> findByIdIn(Collection<Long> ids);
 
     @Query("""

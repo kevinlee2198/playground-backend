@@ -1,15 +1,24 @@
 package com.wilton.playground.league.shared.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
+import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
+import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
+import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
+import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.shared.api.GroupMembershipFacade;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
@@ -37,7 +46,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -79,6 +87,10 @@ public class InvitationServiceImpl implements InvitationService {
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
     private final PlaygroundUserService playgroundUserService;
+    private final LeagueRepository leagueRepository;
+    private final GroupRepository groupRepository;
+    private final LeagueMembershipRepository leagueMembershipRepository;
+    private final GroupMembershipRepository groupMembershipRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom secureRandom;
 
@@ -92,6 +104,10 @@ public class InvitationServiceImpl implements InvitationService {
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
             PlaygroundUserService playgroundUserService,
+            LeagueRepository leagueRepository,
+            GroupRepository groupRepository,
+            LeagueMembershipRepository leagueMembershipRepository,
+            GroupMembershipRepository groupMembershipRepository,
             ApplicationEventPublisher eventPublisher) {
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
@@ -101,6 +117,10 @@ public class InvitationServiceImpl implements InvitationService {
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
         this.playgroundUserService = playgroundUserService;
+        this.leagueRepository = leagueRepository;
+        this.groupRepository = groupRepository;
+        this.leagueMembershipRepository = leagueMembershipRepository;
+        this.groupMembershipRepository = groupMembershipRepository;
         this.eventPublisher = eventPublisher;
         this.secureRandom = new SecureRandom();
     }
@@ -221,14 +241,22 @@ public class InvitationServiceImpl implements InvitationService {
     @Transactional
     public Invitation acceptInvitation(AcceptInvitationRequest request, PlaygroundPrincipal principal) {
         Invitation invitation = resolveInvitation(request);
-        // Check lifecycle first so the caller gets the precise `InvitationExpiredError` /
-        // `InvitationAlreadyRespondedError` rather than a generic FORBIDDEN when the invitation is
-        // simply stale. Cerbos still gates the authorization on the invitee / token path below.
+        // Check lifecycle first so a stale invitation yields the precise `InvitationExpiredError` /
+        // `InvitationAlreadyRespondedError`. Cerbos then gates the invitee / token path below; a
+        // denial there is an `InvitationRecipientMismatchError`.
         requireSentAndUnexpired(invitation);
 
         boolean tokenMatches = request.hasToken() && request.token().equals(invitation.getToken());
-        permissionContext.assertAllowed(
-                principal, invitationResourceForAccept(invitation, tokenMatches), PlaygroundResourceAction.ACCEPT);
+        if (!permissionContext.isAllowed(
+                principal,
+                invitationResourceForAccept(invitation, tokenMatches, recipientMatches(invitation, principal)),
+                PlaygroundResourceAction.ACCEPT)) {
+            log.warn(
+                    "invitation_accept_denied invitationId={} principalId={} outcome=InvitationRecipientMismatchError",
+                    invitation.getId(),
+                    principal.id());
+            throw new InvitationRecipientMismatchException();
+        }
 
         // Delegate membership + player creation to the owner-specific facade. In PR 4 these are
         // no-op defaults; PR 5 / PR 8 provide real impls.
@@ -258,6 +286,8 @@ public class InvitationServiceImpl implements InvitationService {
         Invitation saved = invitationRepository.save(invitation);
         eventPublisher.publishEvent(new InvitationAcceptedEvent(
                 saved.getId(), saved.getOwnerType(), saved.getOwnerId(), saved.getInvitedById(), principal.id()));
+        // The caller gained a membership; drop the roles memoised by the ACCEPT check above.
+        principal.attributes().clear();
         return saved;
     }
 
@@ -268,7 +298,7 @@ public class InvitationServiceImpl implements InvitationService {
         requireSentAndUnexpired(invitation);
         // Decline is scoped identically to accept (invitee-only) — reuse the `accept` action.
         permissionContext.assertAllowed(
-                principal, invitationResourceForAccept(invitation, false), PlaygroundResourceAction.ACCEPT);
+                principal, invitationResourceForAccept(invitation, false, false), PlaygroundResourceAction.ACCEPT);
 
         Instant now = Instant.now();
         invitation.setStatus(InvitationStatus.DECLINED);
@@ -299,19 +329,13 @@ public class InvitationServiceImpl implements InvitationService {
             if (inv.getExpiresAt() != null && inv.getExpiresAt().isBefore(Instant.now())) {
                 return Optional.empty();
             }
-            // ownerName / sport / memberCount / displayAdminUserIds are populated by League/Group
-            // services in PR 5 / PR 8; PR 4 returns a structural skeleton with the known fields.
-            return Optional.of(new InvitePreview(
-                    /* ownerName */ "",
+            return buildPreview(
                     inv.getOwnerType(),
                     inv.getOwnerId(),
-                    /* sport */ null,
-                    /* memberCount */ 0,
                     inv.getInvitedById(),
-                    /* displayAdminUserIds */ Collections.emptyList(),
                     inv.getStatus(),
                     inv.getExpiresAt(),
-                    /* usesRemaining */ null));
+                    null);
         }
 
         // Fall back to invite-link token lookup.
@@ -328,18 +352,75 @@ public class InvitationServiceImpl implements InvitationService {
             } else {
                 synthesized = InvitationStatus.SENT;
             }
-            return Optional.of(new InvitePreview(
-                    /* ownerName */ "",
+            return buildPreview(
                     link.getOwnerType(),
                     link.getOwnerId(),
-                    /* sport */ null,
-                    /* memberCount */ 0,
                     link.getCreatedById(),
-                    /* displayAdminUserIds */ Collections.emptyList(),
                     synthesized,
                     link.getExpiresAt(),
-                    link.getUsesRemaining()));
+                    link.getUsesRemaining());
         });
+    }
+
+    /**
+     * Anonymous-reachable: reveals only owner name, sport, a coarsened member count (exact only for
+     * PUBLIC leagues), the inviter and up to three admins. Empty when the owner no longer exists.
+     */
+    private Optional<InvitePreview> buildPreview(
+            OwnerType ownerType,
+            Long ownerId,
+            Long invitedByUserId,
+            InvitationStatus status,
+            Instant expiresAt,
+            Integer usesRemaining) {
+        if (ownerType == OwnerType.LEAGUE) {
+            return leagueRepository.findById(ownerId).map(league -> {
+                long count = leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(ownerId);
+                List<Long> adminUserIds = leagueMembershipRepository
+                        .findTop3ByLeagueIdAndRoleAndDepartedAtIsNullOrderByAcceptedAtAscIdAsc(
+                                ownerId, LeagueRole.ADMIN)
+                        .stream()
+                        .map(LeagueMembership::getUserId)
+                        .toList();
+                int memberCount =
+                        league.getVisibility() == LeagueVisibility.PUBLIC ? (int) count : coarsenMemberCount(count);
+                return new InvitePreview(
+                        league.getName(),
+                        ownerType,
+                        ownerId,
+                        league.getSportType(),
+                        memberCount,
+                        invitedByUserId,
+                        adminUserIds,
+                        status,
+                        expiresAt,
+                        usesRemaining);
+            });
+        }
+        return groupRepository.findById(ownerId).map(group -> {
+            long count = groupMembershipRepository.countByGroupIdAndDepartedAtIsNull(ownerId);
+            List<Long> adminUserIds = groupMembershipRepository
+                    .findTop3ByGroupIdAndRoleAndDepartedAtIsNullOrderByAcceptedAtAscIdAsc(ownerId, GroupRole.ADMIN)
+                    .stream()
+                    .map(GroupMembership::getUserId)
+                    .toList();
+            return new InvitePreview(
+                    group.getName(),
+                    ownerType,
+                    ownerId,
+                    group.getSportType(),
+                    coarsenMemberCount(count),
+                    invitedByUserId,
+                    adminUserIds,
+                    status,
+                    expiresAt,
+                    usesRemaining);
+        });
+    }
+
+    /** Floor to the nearest 5, minimum 5, so non-public headcounts are not leaked precisely. */
+    static int coarsenMemberCount(long count) {
+        return (int) Math.max(5, (count / 5) * 5);
     }
 
     // -------------------------------------------------------------------------
@@ -440,16 +521,18 @@ public class InvitationServiceImpl implements InvitationService {
     }
 
     /**
-     * Resource for the {@code accept} action. Adds a {@code tokenMatches} attribute — true only
-     * when the caller supplied a token that matches the stored one. The Cerbos policy grants any
-     * authenticated user access when {@code tokenMatches == true}.
+     * Resource for the {@code accept} action. Adds {@code tokenMatches} — true only when the caller
+     * supplied a token that matches the stored one — and {@code recipientMatches} (see {@link
+     * #recipientMatches}). The Cerbos policy allows a token accept only when both are true.
      */
-    private PermissionResource invitationResourceForAccept(Invitation invitation, boolean tokenMatches) {
+    private PermissionResource invitationResourceForAccept(
+            Invitation invitation, boolean tokenMatches, boolean recipientMatches) {
         Map<String, PermissionAttribute> extra = new HashMap<>();
         extra.put(
                 "status", PermissionAttribute.stringValue(invitation.getStatus().name()));
         extra.put("isExpired", PermissionAttribute.boolValue(isExpired(invitation)));
         extra.put("tokenMatches", PermissionAttribute.boolValue(tokenMatches));
+        extra.put("recipientMatches", PermissionAttribute.boolValue(recipientMatches));
         if (invitation.getInviteeUserId() != null) {
             extra.put(
                     "inviteeUserId",
@@ -457,6 +540,18 @@ public class InvitationServiceImpl implements InvitationService {
                             invitation.getInviteeUserId().toString()));
         }
         return ownerResource(invitation.getOwnerType(), invitation.getOwnerId(), invitation.getId(), extra);
+    }
+
+    /**
+     * True when the principal holds {@code EMAIL_VERIFIED} and its email equals the invitation's
+     * email, ignoring case. Computed only from the persisted row and the principal, never from
+     * request input.
+     */
+    private static boolean recipientMatches(Invitation invitation, PlaygroundPrincipal principal) {
+        return principal.authorities().stream()
+                        .anyMatch(a -> SecurityConstants.EMAIL_VERIFIED_AUTHORITY.equals(a.getAuthority()))
+                && invitation.getEmail() != null
+                && invitation.getEmail().equalsIgnoreCase(principal.email());
     }
 
     private static boolean isExpired(Invitation invitation) {

@@ -112,6 +112,23 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void member_getsChatRoom() {
+        HttpGraphQlTester admin = authenticatedTester("chat-admin");
+        provisionUser(admin);
+        String groupIdStr = createGroup(admin, "Chat Group");
+
+        admin.document("""
+                        query { group(idOrSlug: "%s") { id chatRoom { id } } }
+                        """.formatted(groupIdStr))
+                .execute()
+                .errors()
+                .verify()
+                .path("group.chatRoom.id")
+                .entity(String.class)
+                .isEqualTo(String.valueOf(queryGroupChatRoomId(Long.parseLong(groupIdStr))));
+    }
+
+    @Test
     void nonMember_groupRead_returnsNull_memberOnlyGate() {
         HttpGraphQlTester admin = authenticatedTester("gate-admin");
         provisionUser(admin);
@@ -167,6 +184,37 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(groupIdStr);
     }
 
+    /**
+     * The leave and the back-ref read happen in ONE request, so the leave's Cerbos check has already
+     * memoised the pre-leave group roles on the principal — this fails unless leaveGroup clears it.
+     */
+    @Test
+    void leaveGroup_sameRequest_membershipGroupIsNull() {
+        HttpGraphQlTester admin = authenticatedTester("leave-group-admin");
+        provisionUser(admin);
+        String groupIdStr = createGroup(admin, "Leave Group");
+        HttpGraphQlTester member = authenticatedTester("leave-group-member");
+        provisionUser(member);
+        joinGroup(admin, groupIdStr, member, getCurrentUserId(member));
+
+        member.document("""
+                        mutation {
+                          leaveGroup(groupId: "%s") {
+                            __typename
+                            ... on LeaveGroupResponse { membership { id group { id } } }
+                          }
+                        }
+                        """.formatted(groupIdStr))
+                .execute()
+                .path("leaveGroup.__typename")
+                .entity(String.class)
+                .isEqualTo("LeaveGroupResponse")
+                .path("leaveGroup.membership.id")
+                .hasValue()
+                .path("leaveGroup.membership.group")
+                .valueIsNull();
+    }
+
     @Test
     void slugCollision_resolvesDeterministically() {
         HttpGraphQlTester admin = authenticatedTester("slug-admin");
@@ -198,6 +246,28 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .path("createGroup.group.id")
                 .entity(String.class)
                 .get();
+    }
+
+    /** Invites {@code member} by user id and accepts, making them a group MEMBER. */
+    private void joinGroup(HttpGraphQlTester admin, String groupId, HttpGraphQlTester member, Long memberUserId) {
+        String invitationId = admin.document("""
+                        mutation { sendInvitations(input: {
+                          owner: { groupId: %s }, recipients: [{ userId: %d }]
+                        }) { ... on SendInvitationsResponse { invitations { id } } } }
+                        """.formatted(groupId, memberUserId))
+                .execute()
+                .path("sendInvitations.invitations[0].id")
+                .entity(String.class)
+                .get();
+        member.document("""
+                        mutation { acceptInvitation(input: { invitationId: %s }) {
+                          ... on AcceptInvitationResponse { invitation { status } }
+                        } }
+                        """.formatted(invitationId))
+                .execute()
+                .path("acceptInvitation.invitation.status")
+                .entity(String.class)
+                .isEqualTo("ACCEPTED");
     }
 
     private String querySlug(HttpGraphQlTester tester, String groupId) {

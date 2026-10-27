@@ -76,6 +76,58 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void leagueMember_leavingLeagueChatRoomManually_returnsManagedChatRoomError() {
+        HttpGraphQlTester admin = authenticatedTester("managed-admin");
+        provisionUser(admin);
+        Long leagueId = createLeague(admin, "Managed League");
+        Long chatRoomId = leagueChatRoomId(leagueId);
+
+        HttpGraphQlTester member = authenticatedTester("managed-member");
+        provisionUser(member);
+        Long memberId = getCurrentUserId(member);
+        inviteAndAccept(admin, member, leagueId, memberId);
+        awaitChatRole(chatRoomId, memberId, "MEMBER");
+
+        member.document("""
+                        mutation { leaveChatRoom(input: { chatRoomId: %d }) { __typename } }
+                        """.formatted(chatRoomId))
+                .execute()
+                .path("leaveChatRoom.__typename")
+                .entity(String.class)
+                .isEqualTo("ManagedChatRoomError");
+        assertThat(chatRole(chatRoomId, memberId)).isEqualTo("MEMBER");
+
+        awaitNoIncompletePublications();
+    }
+
+    @Test
+    void chatRooms_listsManagedLeagueRoomAsGroupChatRoom() {
+        HttpGraphQlTester admin = authenticatedTester("list-admin");
+        provisionUser(admin);
+        Long leagueId = createLeague(admin, "Listed League");
+        Long chatRoomId = leagueChatRoomId(leagueId);
+
+        HttpGraphQlTester member = authenticatedTester("list-member");
+        provisionUser(member);
+        Long memberId = getCurrentUserId(member);
+        inviteAndAccept(admin, member, leagueId, memberId);
+        awaitChatRole(chatRoomId, memberId, "MEMBER");
+
+        // A managed room used to convert to null, which null-bubbled the whole response to the Query root.
+        member.document("""
+                        query { chatRooms(first: 20) { edges { node { __typename id } } } }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("chatRooms.edges[?(@.node.id == '%d')].node.__typename".formatted(chatRoomId))
+                .entityList(String.class)
+                .containsExactly("GroupChatRoom");
+
+        awaitNoIncompletePublications();
+    }
+
+    @Test
     void groupMembership_addAndRemove_mirroredOntoChatRoom() {
         HttpGraphQlTester admin = authenticatedTester("group-sync-admin");
         provisionUser(admin);

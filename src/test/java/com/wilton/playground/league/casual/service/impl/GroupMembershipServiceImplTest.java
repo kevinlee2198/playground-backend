@@ -362,6 +362,74 @@ class GroupMembershipServiceImplTest {
         }
     }
 
+    /**
+     * Role data is memoised on the request principal; a write that changes the caller's own role must
+     * drop that memo so the same request's field resolvers re-load the post-write roles.
+     */
+    @Nested
+    class PrincipalMemo {
+
+        private static final String MEMO_KEY = "memo";
+
+        @Test
+        void removeMember_self_clearsPrincipalAttributes() {
+            stubActive(CALLER_ID, GroupRole.MEMBER);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.removeGroupMember(GROUP_ID, CALLER_ID, principal);
+
+            assertThat(principal.attributes()).isEmpty();
+        }
+
+        @Test
+        void promote_self_clearsPrincipalAttributes() {
+            stubActive(CALLER_ID, GroupRole.MEMBER);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.promoteToGroupAdmin(GROUP_ID, CALLER_ID, principal);
+
+            assertThat(principal.attributes()).isEmpty();
+        }
+
+        @Test
+        void demote_self_clearsPrincipalAttributes() {
+            stubActive(CALLER_ID, GroupRole.ADMIN);
+            when(membershipRepository.countByGroupIdAndRoleAndDepartedAtIsNull(GROUP_ID, GroupRole.ADMIN))
+                    .thenReturn(2L);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.demoteFromGroupAdmin(GROUP_ID, CALLER_ID, principal);
+
+            assertThat(principal.attributes()).isEmpty();
+        }
+
+        @Test
+        void removeMember_otherUser_keepsPrincipalAttributes() {
+            stubActive(TARGET_USER_ID, GroupRole.MEMBER);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.removeGroupMember(GROUP_ID, TARGET_USER_ID, principal);
+
+            assertThat(principal.attributes()).containsOnlyKeys(MEMO_KEY);
+        }
+
+        @Test
+        void promote_otherUser_keepsPrincipalAttributes() {
+            stubActive(TARGET_USER_ID, GroupRole.MEMBER);
+            PlaygroundPrincipal principal = seededPrincipal();
+
+            service.promoteToGroupAdmin(GROUP_ID, TARGET_USER_ID, principal);
+
+            assertThat(principal.attributes()).containsOnlyKeys(MEMO_KEY);
+        }
+
+        private PlaygroundPrincipal seededPrincipal() {
+            PlaygroundPrincipal principal = principal();
+            principal.attributes().put(MEMO_KEY, "cached");
+            return principal;
+        }
+    }
+
     @Nested
     class FindMembers {
 

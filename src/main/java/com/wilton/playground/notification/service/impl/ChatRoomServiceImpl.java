@@ -8,6 +8,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
@@ -26,6 +27,7 @@ import com.wilton.playground.notification.domain.SystemChatMessage;
 import com.wilton.playground.notification.domain.SystemChatMessageType;
 import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
 import com.wilton.playground.notification.exception.InvalidRoleTransitionException;
+import com.wilton.playground.notification.exception.ManagedChatRoomException;
 import com.wilton.playground.notification.exception.OwnerCannotLeaveException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
@@ -139,6 +141,19 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                 chatRoomRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", id));
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.READ, principal);
         return chatRoom;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId) {
+        if (userId == null || SecurityConstants.ANONYMOUS_USER_ID.equals(userId) || chatRoomIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ChatRoom> result = new HashMap<>();
+        for (ChatRoomMember member : chatRoomMemberRepository.findByChatRoomIdInAndUserId(chatRoomIds, userId)) {
+            result.put(member.getChatRoom().getId(), member.getChatRoom());
+        }
+        return result;
     }
 
     @Override
@@ -306,6 +321,14 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         return chatRoom;
     }
 
+    /** League / casual-group rooms mirror their aggregate's membership; users cannot change it by hand. */
+    private void requireNotAggregate(ChatRoom chatRoom) {
+        if (chatRoom instanceof LeagueChatRoom || chatRoom instanceof CasualGroupChatRoom) {
+            throw new ManagedChatRoomException(
+                    "Members of this chat room are managed automatically and cannot be changed manually");
+        }
+    }
+
     /** Saves the MEMBER_JOINED / MEMBER_LEFT system message and publishes the member + message events after commit. */
     private void publishMemberChange(
             Long chatRoomId, Long userId, SystemChatMessageType type, Instant memberEventDate) {
@@ -371,6 +394,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         if (chatRoom instanceof DirectMessageChatRoom) {
             throw new DirectMessageNotAllowedException("Cannot add members to a direct message chat room");
         }
+        requireNotAggregate(chatRoom);
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.ADD, principal);
 
@@ -418,6 +442,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         if (chatRoom instanceof DirectMessageChatRoom) {
             throw new DirectMessageNotAllowedException("Cannot remove members from a direct message chat room");
         }
+        requireNotAggregate(chatRoom);
 
         // Step 1: Cerbos check - is the principal an Owner or Admin of the room?
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.REMOVE, principal);
@@ -474,6 +499,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         if (chatRoom instanceof DirectMessageChatRoom) {
             throw new DirectMessageNotAllowedException("Cannot rename a direct message chat room");
         }
+        requireNotAggregate(chatRoom);
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.UPDATE, principal);
 
@@ -491,6 +517,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             throw new DirectMessageNotAllowedException(
                     "Role management is not applicable to direct message chat rooms");
         }
+        requireNotAggregate(chatRoom);
 
         ChatRoomMember target = chatRoomMemberRepository
                 .findByChatRoomIdAndUserId(chatRoomId, userId)
@@ -558,6 +585,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         if (chatRoom instanceof DirectMessageChatRoom) {
             throw new DirectMessageNotAllowedException("Cannot leave a direct message chat room");
         }
+        requireNotAggregate(chatRoom);
 
         ChatRoomMember member = chatRoomMemberRepository
                 .findByChatRoomIdAndUserId(chatRoomId, principal.id())

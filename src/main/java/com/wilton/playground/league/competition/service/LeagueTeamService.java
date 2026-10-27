@@ -3,6 +3,7 @@ package com.wilton.playground.league.competition.service;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsRequest;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsResult;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueTeamRequest;
@@ -27,6 +28,14 @@ public interface LeagueTeamService {
     LeagueTeam requireById(Long teamId);
 
     Window<LeagueTeam> findBySeason(Long seasonId, Scrollable scrollable);
+
+    /**
+     * A team's roster page. Removed entries are included only for viewers allowed to list departed members in the
+     * owning league; everyone else gets active entries only (the finder is chosen before paging, so cursors stay
+     * contiguous).
+     */
+    Window<LeagueTeamRoster> findRoster(
+            Long teamId, Long seasonId, Scrollable scrollable, PlaygroundPrincipal principal);
 
     List<LeagueTeam> findAllByIds(Collection<Long> ids);
 }

@@ -42,6 +42,16 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
 
         authorities.add(new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + USER_AUTHORITY));
 
+        // email_verified attests the CURRENT JWT email, while the principal's email is the stored one set at
+        // provisioning. Requiring both to match stops a user provisioned with an unverified address from
+        // verifying a different one and claiming invitations addressed to the first.
+        String jwtEmail = source.getClaimAsString("email");
+        if (Boolean.TRUE.equals(source.getClaimAsBoolean("email_verified"))
+                && jwtEmail != null
+                && jwtEmail.equalsIgnoreCase(playgroundUser.getEmail())) {
+            authorities.add(new SimpleGrantedAuthority(SecurityConstants.EMAIL_VERIFIED_AUTHORITY));
+        }
+
         PlaygroundPrincipal principal = new PlaygroundPrincipal(
                 playgroundUser.getId(),
                 playgroundUser.getUsername(),

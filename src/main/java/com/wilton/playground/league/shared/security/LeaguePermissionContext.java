@@ -181,6 +181,22 @@ public class LeaguePermissionContext {
     }
 
     /**
+     * The owner-level {@code league_membership} resource for {@code list} / {@code list_departed} on a league's
+     * roster: no single row, so the id is the league id. Carries {@code leagueId} + {@code organizationId} for
+     * the {@code league_member} / {@code league_admin} derived roles.
+     */
+    public PermissionResource leagueMembershipOwnerResource(Long leagueId, Long organizationId) {
+        Map<String, PermissionAttribute> attrs = new HashMap<>();
+        attrs.put("leagueId", PermissionAttribute.stringValue(leagueId.toString()));
+        attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
+        return PermissionResource.builder()
+                .kind(ResourceKinds.LEAGUE_MEMBERSHIP)
+                .id(leagueId.toString())
+                .attributes(attrs)
+                .build();
+    }
+
+    /**
      * Builds the {@code game_result} permission resource shared by the write path ({@code
      * GameResultServiceImpl}) and the viewer-can-* batch reads ({@code GameResultSchemaContributor}),
      * so the attribute set lives in exactly one place. {@code sourceTeamIds} are the {@code

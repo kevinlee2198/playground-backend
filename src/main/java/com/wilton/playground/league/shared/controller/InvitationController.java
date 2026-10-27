@@ -1,11 +1,14 @@
 package com.wilton.playground.league.shared.controller;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
 import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
+import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.controller.dto.AcceptInvitationInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.AcceptInvitationResponseGraphQLDto;
@@ -21,16 +24,27 @@ import com.wilton.playground.league.shared.controller.dto.error.InvitationBatchC
 import com.wilton.playground.league.shared.controller.dto.error.InvitationExpiredError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationNotFoundError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationOwnerNotFoundError;
+import com.wilton.playground.league.shared.controller.dto.error.InvitationRecipientMismatchError;
 import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -42,11 +56,16 @@ public class InvitationController {
 
     private final InvitationService invitationService;
     private final ConversionService conversionService;
+    private final PlaygroundUserService playgroundUserService;
 
     @Autowired
-    public InvitationController(InvitationService invitationService, ConversionService conversionService) {
+    public InvitationController(
+            InvitationService invitationService,
+            ConversionService conversionService,
+            PlaygroundUserService playgroundUserService) {
         this.invitationService = invitationService;
         this.conversionService = conversionService;
+        this.playgroundUserService = playgroundUserService;
     }
 
     @QueryMapping
@@ -55,6 +74,41 @@ public class InvitationController {
                 .resolveInvite(token)
                 .map(p -> conversionService.convert(p, InvitePreviewGraphQLDto.class))
                 .orElse(null);
+    }
+
+    @BatchMapping(typeName = "InvitePreview", field = "invitedByUser")
+    public Map<InvitePreviewGraphQLDto, UserGraphQLDto> invitedByUser(
+            List<InvitePreviewGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return BatchUserResolver.resolveBatch(
+                sources, InvitePreviewGraphQLDto::invitedByUserId, principal, playgroundUserService, conversionService);
+    }
+
+    /** One user lookup for the whole batch; order within each preview is preserved, unreadable users are dropped. */
+    @BatchMapping(typeName = "InvitePreview", field = "displayAdmins")
+    public Map<InvitePreviewGraphQLDto, List<UserGraphQLDto>> displayAdmins(
+            List<InvitePreviewGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<Long> userIds = new HashSet<>();
+        for (InvitePreviewGraphQLDto source : sources) {
+            userIds.addAll(source.displayAdminUserIds());
+        }
+        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
+        if (!userIds.isEmpty()) {
+            for (PlaygroundUser user : playgroundUserService.getUsers(userIds, Scrollable.unbounded(), principal)) {
+                usersById.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
+            }
+        }
+        Map<InvitePreviewGraphQLDto, List<UserGraphQLDto>> result = new HashMap<>();
+        for (InvitePreviewGraphQLDto source : sources) {
+            List<UserGraphQLDto> admins = new ArrayList<>();
+            for (Long userId : source.displayAdminUserIds()) {
+                UserGraphQLDto admin = usersById.get(userId);
+                if (admin != null) {
+                    admins.add(admin);
+                }
+            }
+            result.put(source, admins);
+        }
+        return result;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -123,6 +177,8 @@ public class InvitationController {
             return new InvitationAlreadyRespondedError(e.getMessage(), e.getInvitationId(), e.getCurrentStatus());
         } catch (InvitationExpiredException e) {
             return new InvitationExpiredError(e.getMessage(), e.getInvitationId());
+        } catch (InvitationRecipientMismatchException e) {
+            return new InvitationRecipientMismatchError(e.getMessage());
         }
     }
 

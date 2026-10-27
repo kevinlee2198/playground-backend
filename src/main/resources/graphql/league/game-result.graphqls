@@ -22,9 +22,7 @@ type GameResult implements Node {
 
 extend type Game {
   """
-  Reported / confirmed result for this Game, or null when no result has been
-  recorded yet. A row exists only after `reportGameResult` (or `forfeitGame`).
-  Disputes hard-delete the row, returning to null.
+  Reported or confirmed result, or null when none is recorded or the viewer cannot read the league (C4).
   """
   result: GameResult
   """

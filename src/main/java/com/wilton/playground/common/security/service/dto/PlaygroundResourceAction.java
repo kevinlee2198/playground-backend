@@ -29,6 +29,7 @@ public enum PlaygroundResourceAction {
     ACCEPT,
     REDEEM,
     LIST,
+    LIST_DEPARTED,
     ARCHIVE,
     SET_STATUS,
     REPORT,

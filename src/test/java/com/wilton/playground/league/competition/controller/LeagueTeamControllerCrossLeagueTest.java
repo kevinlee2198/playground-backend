@@ -12,7 +12,6 @@ import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -47,9 +46,6 @@ class LeagueTeamControllerCrossLeagueTest {
     private SeasonRepository seasonRepository;
 
     @Mock
-    private LeagueTeamRosterRepository rosterRepository;
-
-    @Mock
     private PlaygroundUserService playgroundUserService;
 
     @Mock
@@ -60,8 +56,8 @@ class LeagueTeamControllerCrossLeagueTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new LeagueTeamController(
-                leagueTeamService, seasonRepository, rosterRepository, playgroundUserService, conversionService);
+        controller =
+                new LeagueTeamController(leagueTeamService, seasonRepository, playgroundUserService, conversionService);
     }
 
     private LeagueGraphQLDto leagueDto(Long leagueId) {

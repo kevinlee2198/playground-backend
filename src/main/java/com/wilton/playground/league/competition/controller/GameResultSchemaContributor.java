@@ -77,20 +77,45 @@ public class GameResultSchemaContributor {
     }
 
     @BatchMapping(typeName = "Game", field = "result")
-    public Map<GameGraphQLDto, GameResultGraphQLDto> result(List<GameGraphQLDto> games) {
+    public Map<GameGraphQLDto, GameResultGraphQLDto> result(
+            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Map<GameGraphQLDto, GameResultGraphQLDto> out = new HashMap<>();
-        Set<Long> gameIds = new HashSet<>();
-        for (GameGraphQLDto game : games) {
-            gameIds.add(game.getId());
-        }
         Map<Long, GameResultGraphQLDto> resultsById = new HashMap<>();
-        for (GameResult row : gameResultRepository.findAllByIdIn(gameIds)) {
-            resultsById.put(row.getId(), conversionService.convert(row, GameResultGraphQLDto.class));
+        Set<Long> readableGameIds = readableLeagueGameIds(games, principal);
+        if (!readableGameIds.isEmpty()) {
+            for (GameResult row : gameResultRepository.findAllByIdIn(readableGameIds)) {
+                resultsById.put(row.getId(), conversionService.convert(row, GameResultGraphQLDto.class));
+            }
         }
         for (GameGraphQLDto game : games) {
             out.put(game, resultsById.get(game.getId()));
         }
         return out;
+    }
+
+    /**
+     * Ids of the batch's league-scoped games whose league the viewer can read, using one
+     * {@code readableLeagueIds} call. Result rows exist only for such games; every other game is
+     * treated as a non-league game so an unreadable league is not revealed through result fields.
+     */
+    private Set<Long> readableLeagueGameIds(List<GameGraphQLDto> games, PlaygroundPrincipal principal) {
+        Set<Long> leagueIds = new HashSet<>();
+        for (GameGraphQLDto game : games) {
+            if (game.getLeagueId() != null) {
+                leagueIds.add(game.getLeagueId());
+            }
+        }
+        Set<Long> readableGameIds = new HashSet<>();
+        if (leagueIds.isEmpty()) {
+            return readableGameIds;
+        }
+        Set<Long> readableLeagueIds = leagueService.readableLeagueIds(leagueIds, principal);
+        for (GameGraphQLDto game : games) {
+            if (game.getLeagueId() != null && readableLeagueIds.contains(game.getLeagueId())) {
+                readableGameIds.add(game.getId());
+            }
+        }
+        return readableGameIds;
     }
 
     @BatchMapping(typeName = "Game", field = "sportAllowsDraws")
@@ -105,7 +130,8 @@ public class GameResultSchemaContributor {
     }
 
     @BatchMapping(typeName = "Game", field = "outcome")
-    public Map<GameGraphQLDto, GameOutcome> outcome(List<GameGraphQLDto> games) {
+    public Map<GameGraphQLDto, GameOutcome> outcome(
+            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Map<GameGraphQLDto, GameOutcome> out = new HashMap<>();
 
         Set<Long> gameIds = new HashSet<>();
@@ -114,8 +140,11 @@ public class GameResultSchemaContributor {
         }
 
         Map<Long, GameResult> resultsById = new HashMap<>();
-        for (GameResult row : gameResultRepository.findAllByIdIn(gameIds)) {
-            resultsById.put(row.getId(), row);
+        Set<Long> readableGameIds = readableLeagueGameIds(games, principal);
+        if (!readableGameIds.isEmpty()) {
+            for (GameResult row : gameResultRepository.findAllByIdIn(readableGameIds)) {
+                resultsById.put(row.getId(), row);
+            }
         }
 
         Map<Long, Optional<Long>> winnersByGameId = gameOutcomeService.getGameWinners(gameIds);

@@ -192,6 +192,8 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         eventPublisher.publishEvent(new InviteLinkRedeemedEvent(
                 link.getId(), link.getOwnerType(), link.getOwnerId(), link.getCreatedById(), principal.id()));
         log.debug("Invite link {} redeemed by user {}", link.getId(), principal.id());
+        // The caller gained a membership; drop the roles memoised by the REDEEM check above.
+        principal.attributes().clear();
         return new RedeemInviteLinkResult(link, false);
     }
 

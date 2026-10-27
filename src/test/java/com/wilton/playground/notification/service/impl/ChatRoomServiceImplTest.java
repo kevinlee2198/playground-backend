@@ -1,5 +1,6 @@
 package com.wilton.playground.notification.service.impl;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -9,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
@@ -16,6 +18,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -31,6 +34,7 @@ import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.domain.SystemChatMessage;
 import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
 import com.wilton.playground.notification.exception.InvalidRoleTransitionException;
+import com.wilton.playground.notification.exception.ManagedChatRoomException;
 import com.wilton.playground.notification.exception.OwnerCannotLeaveException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
@@ -45,15 +49,20 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -739,6 +748,53 @@ class ChatRoomServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
+    // managed (league / casual group) rooms reject manual membership changes
+    // -------------------------------------------------------------------------
+
+    @Nested
+    class ManagedChatRoomRejectsManualChanges {
+
+        @ParameterizedTest(name = "{0} {1}")
+        @MethodSource("com.wilton.playground.notification.service.impl.ChatRoomServiceImplTest#managedRoomOperations")
+        void manualChange_throwsManagedChatRoomException(String roomKind, String operation, ManualChange change) {
+            ChatRoom room =
+                    roomKind.equals("LeagueChatRoom") ? createLeagueChatRoom(1L) : createCasualGroupChatRoom(1L);
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
+            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(createMember(10L, 10L, ChatRoomRole.OWNER)), p -> ScrollPosition.offset()));
+            stubPermissionAlwaysAllowed();
+
+            assertThatThrownBy(() -> change.apply(chatRoomService, TestConstants.principal(10L)))
+                    .isInstanceOf(ManagedChatRoomException.class);
+
+            verify(chatRoomMemberRepository, never()).save(any());
+        }
+    }
+
+    @FunctionalInterface
+    interface ManualChange {
+        void apply(ChatRoomService service, PlaygroundPrincipal principal);
+    }
+
+    static Stream<Arguments> managedRoomOperations() {
+        List<Arguments> arguments = new ArrayList<>();
+        for (String roomKind : List.of("LeagueChatRoom", "CasualGroupChatRoom")) {
+            arguments.add(Arguments.of(roomKind, "add", (ManualChange)
+                    (service, principal) -> service.addChatRoomMember(1L, 40L, principal)));
+            arguments.add(Arguments.of(roomKind, "remove", (ManualChange)
+                    (service, principal) -> service.removeChatRoomMember(1L, 40L, principal)));
+            arguments.add(Arguments.of(roomKind, "rename", (ManualChange)
+                    (service, principal) -> service.renameChatRoom(1L, "X", principal)));
+            arguments.add(Arguments.of(roomKind, "updateMemberRole", (ManualChange)
+                    (service, principal) -> service.updateChatRoomMemberRole(1L, 40L, ChatRoomRole.ADMIN, principal)));
+            arguments.add(Arguments.of(
+                    roomKind, "leave", (ManualChange) (service, principal) -> service.leaveChatRoom(1L, principal)));
+        }
+        return arguments.stream();
+    }
+
+    // -------------------------------------------------------------------------
     // createDirectMessage
     // -------------------------------------------------------------------------
 
@@ -1092,6 +1148,44 @@ class ChatRoomServiceImplTest {
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
 
             assertThrows(IllegalArgumentException.class, () -> chatRoomService.removeSyncedMember(1L, 40L));
+        }
+    }
+
+    @Nested
+    class FindRoomsWhereMember {
+
+        @Test
+        void anonymous_returnsEmptyWithoutQuery() {
+            Map<Long, ChatRoom> result =
+                    chatRoomService.findRoomsWhereMember(Set.of(1L, 2L), SecurityConstants.ANONYMOUS_USER_ID);
+
+            assertTrue(result.isEmpty());
+            verifyNoInteractions(chatRoomMemberRepository);
+        }
+
+        @Test
+        void nullUser_returnsEmptyWithoutQuery() {
+            assertTrue(chatRoomService.findRoomsWhereMember(Set.of(1L), null).isEmpty());
+            verifyNoInteractions(chatRoomMemberRepository);
+        }
+
+        @Test
+        void emptyIds_returnsEmptyWithoutQuery() {
+            assertTrue(chatRoomService.findRoomsWhereMember(Set.of(), 10L).isEmpty());
+            verifyNoInteractions(chatRoomMemberRepository);
+        }
+
+        @Test
+        void member_returnsOnlyRoomsTheUserBelongsTo() {
+            LeagueChatRoom room = createLeagueChatRoom(1L);
+            ChatRoomMember member = createMember(10L, 10L, ChatRoomRole.MEMBER);
+            member.setChatRoom(room);
+            when(chatRoomMemberRepository.findByChatRoomIdInAndUserId(Set.of(1L, 2L), 10L))
+                    .thenReturn(List.of(member));
+
+            Map<Long, ChatRoom> result = chatRoomService.findRoomsWhereMember(Set.of(1L, 2L), 10L);
+
+            assertEquals(Map.of(1L, room), result);
         }
     }
 

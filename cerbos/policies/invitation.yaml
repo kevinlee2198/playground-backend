@@ -57,7 +57,8 @@ resourcePolicy:
         match:
           expr: request.resource.attr.status != "ACCEPTED"
 
-    # Accept: the invitee can accept their own SENT, non-expired invitation.
+    # Accept: the invitee can accept their own invitation. Lifecycle (SENT, not expired) is
+    # checked by the service before this authorization call.
     - actions:
         - accept
       effect: EFFECT_ALLOW
@@ -65,19 +66,17 @@ resourcePolicy:
         - user
       condition:
         match:
-          all:
-            of:
-              - expr: |
-                  has(request.resource.attr.inviteeUserId)
-                  && request.resource.attr.inviteeUserId != null
-                  && request.resource.attr.inviteeUserId == request.principal.id
-              - expr: request.resource.attr.status == "SENT"
-              - expr: request.resource.attr.isExpired == false
+          expr: |
+            has(R.attr.inviteeUserId)
+            && R.attr.inviteeUserId != null
+            && R.attr.inviteeUserId == P.id
 
-    # Accept (token-gated bypass): any authenticated user whose supplied token matches
-    # the invitation's token hash and where the invitation is still SENT and not expired.
-    # The service populates R.attr.tokenMatches = true ONLY after validating the token
-    # against the stored hash; if no token is supplied, tokenMatches is false/absent.
+    # Accept by token: the caller must hold the token AND be the email recipient. There is
+    # no stored hash yet — tokens are compared in plaintext until hashing ships with email
+    # delivery. The service sets R.attr.tokenMatches = true only when the supplied token
+    # equals the stored one, and R.attr.recipientMatches = true only when the principal has
+    # the EMAIL_VERIFIED authority and its email equals the invitation's email (ignoring
+    # case); both are computed from the persisted row and the principal, never request input.
     - actions:
         - accept
       effect: EFFECT_ALLOW
@@ -85,10 +84,6 @@ resourcePolicy:
         - user
       condition:
         match:
-          all:
-            of:
-              - expr: |
-                  has(request.resource.attr.tokenMatches)
-                  && request.resource.attr.tokenMatches == true
-              - expr: request.resource.attr.status == "SENT"
-              - expr: request.resource.attr.isExpired == false
+          expr: |
+            has(R.attr.tokenMatches) && R.attr.tokenMatches == true
+            && has(R.attr.recipientMatches) && R.attr.recipientMatches == true

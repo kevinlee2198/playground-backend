@@ -11,9 +11,9 @@ import java.util.List;
  * {@code resolveInvite} query to render an accept/decline landing page for not-yet-authenticated
  * recipients.
  *
- * <p>In PR 4 only the fields the shared module can populate are set; {@code ownerName},
- * {@code sport}, {@code memberCount}, and {@code displayAdminUserIds} will be filled by the
- * competition/casual services in later PRs.
+ * <p>Reachable anonymously, so it carries only what the landing page needs: owner name, sport, a
+ * member count that is exact for PUBLIC leagues and coarsened (floor to 5, minimum 5) otherwise,
+ * the inviter, and up to three admin user ids by join date.
  */
 public record InvitePreview(
         String ownerName,

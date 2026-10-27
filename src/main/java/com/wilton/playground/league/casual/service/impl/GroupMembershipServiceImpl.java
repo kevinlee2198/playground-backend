@@ -135,6 +135,7 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         occurrenceRsvpService.dropRsvpsForDepartedMember(groupId, userId);
         eventPublisher.publishEvent(
                 new GroupMembershipChangedEvent(groupId, List.of(), List.of(userId), List.of(), principal.id()));
+        clearOwnRoleMemo(userId, principal);
         return saved;
     }
 
@@ -153,6 +154,7 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         occurrenceRsvpService.dropRsvpsForDepartedMember(groupId, principal.id());
         eventPublisher.publishEvent(new GroupMembershipChangedEvent(
                 groupId, List.of(), List.of(principal.id()), List.of(), principal.id()));
+        principal.attributes().clear();
         return saved;
     }
 
@@ -207,7 +209,18 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         GroupMembership saved = membershipRepository.save(member);
         eventPublisher.publishEvent(new GroupMembershipChangedEvent(
                 groupId, List.of(), List.of(), List.of(new RoleChange(userId, newRole)), principal.id()));
+        clearOwnRoleMemo(userId, principal);
         return saved;
+    }
+
+    /**
+     * The caller's league/group/org roles are memoised on the request principal; when the write targeted the
+     * caller, drop the memo so the same request's field resolvers re-load the post-write roles.
+     */
+    private static void clearOwnRoleMemo(Long userId, PlaygroundPrincipal principal) {
+        if (userId.equals(principal.id())) {
+            principal.attributes().clear();
+        }
     }
 
     private Group requireGroup(Long groupId) {

@@ -16,10 +16,17 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
+import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
+import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
+import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.api.GroupMembershipFacade;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
@@ -87,6 +94,18 @@ class InvitationServiceImplTest {
     private PlaygroundUserService playgroundUserService;
 
     @Mock
+    private LeagueRepository leagueRepository;
+
+    @Mock
+    private GroupRepository groupRepository;
+
+    @Mock
+    private LeagueMembershipRepository leagueMembershipRepository;
+
+    @Mock
+    private GroupMembershipRepository groupMembershipRepository;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private InvitationServiceImpl service;
@@ -103,13 +122,18 @@ class InvitationServiceImplTest {
                 leaguePlayerFacade,
                 permissionContext,
                 playgroundUserService,
+                leagueRepository,
+                groupRepository,
+                leagueMembershipRepository,
+                groupMembershipRepository,
                 eventPublisher);
 
         // Default: repository save returns the argument unchanged so the service can read back
         // the persisted row. Tests override when a specific id is needed.
         when(invitationRepository.save(any(Invitation.class))).thenAnswer(inv -> inv.getArgument(0));
-        // Default: Cerbos allows everything. Denial tests override with doThrow.
+        // Default: Cerbos allows everything. Denial tests override with doThrow / thenReturn(false).
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
+        when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
     }
 
     private static PlaygroundPrincipal principal(Long id) {
@@ -442,16 +466,15 @@ class InvitationServiceImplTest {
         }
 
         @Test
-        void cerbosDenies_throwsAccessDenied() {
+        void cerbosDenies_throwsRecipientMismatch() {
             Invitation inv = activeInvitation(5L);
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
-            doThrow(new AccessDeniedException("nope"))
-                    .when(permissionContext)
-                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
+            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT)))
+                    .thenReturn(false);
 
             assertThatThrownBy(() ->
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InvitationRecipientMismatchException.class);
             verify(invitationRepository, never()).save(any());
         }
     }
@@ -514,13 +537,54 @@ class InvitationServiceImplTest {
             inv.setOwnerId(10L);
             when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
                     .thenReturn(Optional.of(inv));
+            League league = new League();
+            league.setName("Test League");
+            league.setVisibility(LeagueVisibility.PUBLIC);
+            when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
+            when(leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(10L))
+                    .thenReturn(3L);
 
             var preview = service.resolveInvite("tok");
 
             assertThat(preview).isPresent();
             assertThat(preview.get().ownerType()).isEqualTo(OwnerType.LEAGUE);
             assertThat(preview.get().ownerId()).isEqualTo(10L);
+            assertThat(preview.get().ownerName()).isEqualTo("Test League");
+            assertThat(preview.get().memberCount()).isEqualTo(3);
             assertThat(preview.get().status()).isEqualTo(InvitationStatus.SENT);
+        }
+
+        @Test
+        void unlistedLeague_coarsensMemberCount() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
+                    .thenReturn(Optional.of(inv));
+            League league = new League();
+            league.setVisibility(LeagueVisibility.UNLISTED);
+            when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
+            when(leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(10L))
+                    .thenReturn(13L);
+
+            assertThat(service.resolveInvite("tok").orElseThrow().memberCount()).isEqualTo(10);
+        }
+
+        @Test
+        void missingOwner_returnsEmpty() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
+                    .thenReturn(Optional.of(inv));
+            when(leagueRepository.findById(10L)).thenReturn(Optional.empty());
+
+            assertThat(service.resolveInvite("tok")).isEmpty();
+        }
+
+        @Test
+        void coarsenMemberCount_floorsToFiveWithMinimumFive() {
+            assertThat(InvitationServiceImpl.coarsenMemberCount(0)).isEqualTo(5);
+            assertThat(InvitationServiceImpl.coarsenMemberCount(4)).isEqualTo(5);
+            assertThat(InvitationServiceImpl.coarsenMemberCount(7)).isEqualTo(5);
+            assertThat(InvitationServiceImpl.coarsenMemberCount(10)).isEqualTo(10);
+            assertThat(InvitationServiceImpl.coarsenMemberCount(14)).isEqualTo(10);
         }
     }
 

@@ -279,8 +279,18 @@ public abstract class AbstractIntegrationTest {
      * Stubs the mocked {@link JwtDecoder} to return the corresponding JWT.
      */
     protected HttpGraphQlTester authenticatedTester(String userId, String username) {
+        return authenticatedTester(userId, username, username + "@test.example.com", false);
+    }
+
+    /**
+     * Like {@link #authenticatedTester(String, String)} but with an explicit JWT {@code email} claim and
+     * {@code email_verified} flag. The user is provisioned with that email on first request.
+     */
+    protected HttpGraphQlTester authenticatedTester(
+            String userId, String username, String email, boolean emailVerified) {
         String token = TOKEN_PREFIX + userId;
-        when(jwtDecoder.decode(token)).thenReturn(buildTestJwt(userId, username));
+        when(jwtDecoder.decode(token))
+                .thenReturn(buildTestJwt(userId, username, email, emailVerified, Duration.ofSeconds(3600)));
         return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
     }
 
@@ -329,8 +339,18 @@ public abstract class AbstractIntegrationTest {
      * <p>The connection is tracked and automatically closed in {@code @AfterEach}.
      */
     protected WebSocketGraphQlTester authenticatedWsTester(String userId, String username) {
+        return authenticatedWsTester(userId, username, username + "@test.example.com", false);
+    }
+
+    /**
+     * Like {@link #authenticatedWsTester(String, String)} but with an explicit JWT {@code email} claim and
+     * {@code email_verified} flag.
+     */
+    protected WebSocketGraphQlTester authenticatedWsTester(
+            String userId, String username, String email, boolean emailVerified) {
         String token = TOKEN_PREFIX + userId;
-        when(jwtDecoder.decode(token)).thenReturn(buildTestJwt(userId, username));
+        when(jwtDecoder.decode(token))
+                .thenReturn(buildTestJwt(userId, username, email, emailVerified, Duration.ofSeconds(3600)));
         return buildAndStartWsTester(token);
     }
 
@@ -403,17 +423,19 @@ public abstract class AbstractIntegrationTest {
         }
     }
 
-    private static Jwt buildTestJwt(String userId, String username) {
-        return buildTestJwt(userId, username, Duration.ofSeconds(3600));
+    private static Jwt buildTestJwt(String userId, String username, Duration validity) {
+        return buildTestJwt(userId, username, username + "@test.example.com", false, validity);
     }
 
-    private static Jwt buildTestJwt(String userId, String username, Duration validity) {
+    private static Jwt buildTestJwt(
+            String userId, String username, String email, boolean emailVerified, Duration validity) {
         Instant now = Instant.now();
         return Jwt.withTokenValue(TOKEN_PREFIX + userId)
                 .header("alg", "none")
                 .subject(userId)
                 .claim("preferred_username", username)
-                .claim("email", username + "@test.example.com")
+                .claim("email", email)
+                .claim("email_verified", emailVerified)
                 .claim("given_name", "Test")
                 .claim("family_name", "User")
                 .claim("resource_access", Map.of("playground", Map.of("roles", List.of("user"))))

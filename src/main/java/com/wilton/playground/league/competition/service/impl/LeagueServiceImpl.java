@@ -28,6 +28,7 @@ import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.api.LeagueChatRoomLookup;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -48,6 +49,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -155,6 +158,8 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 List.of(),
                 principal.id()));
         log.debug("League {} created under org {}", saved.getId(), saved.getOrganizationId());
+        // The creator is now league ADMIN; drop the roles memoised by the CREATE check above.
+        principal.attributes().clear();
         return saved;
     }
 
@@ -239,16 +244,43 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public List<League> findReadableByIds(Collection<Long> leagueIds, PlaygroundPrincipal principal) {
-        return findAllByIds(leagueIds).stream()
-                .filter(league -> canRead(league, principal))
+        List<League> leagues = findAllByIds(leagueIds);
+        Set<Long> readable = readableLeagueIds(new HashSet<>(leagueIds), principal);
+        return leagues.stream()
+                .filter(league -> readable.contains(league.getId()))
                 .toList();
     }
 
+    /**
+     * Verdicts are memoised per principal in {@link LeaguePrincipalAttributes#ATTR_READABLE_LEAGUES}, so only ids
+     * not yet checked in this request (or subscription event) reach Cerbos. Concurrent callers may both ask for the
+     * same miss; the verdict is deterministic, so the duplicate {@code put} is harmless.
+     */
     @Override
     @Transactional(readOnly = true)
     public Set<Long> readableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
         PlaygroundPrincipal checked = principal != null ? principal : SecurityUtil.getAnonymousUser();
-        return allowedLeagueIds(leagueIds, checked, PlaygroundResourceAction.READ);
+        ConcurrentMap<Long, Boolean> memo =
+                checked.getAttribute(LeaguePrincipalAttributes.ATTR_READABLE_LEAGUES, ConcurrentHashMap::new);
+        Set<Long> misses = new HashSet<>();
+        for (Long leagueId : leagueIds) {
+            if (!memo.containsKey(leagueId)) {
+                misses.add(leagueId);
+            }
+        }
+        if (!misses.isEmpty()) {
+            Set<Long> allowed = allowedLeagueIds(misses, checked, PlaygroundResourceAction.READ);
+            for (Long leagueId : misses) {
+                memo.put(leagueId, allowed.contains(leagueId));
+            }
+        }
+        Set<Long> readable = new HashSet<>();
+        for (Long leagueId : leagueIds) {
+            if (Boolean.TRUE.equals(memo.get(leagueId))) {
+                readable.add(leagueId);
+            }
+        }
+        return readable;
     }
 
     @Override
@@ -381,8 +413,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     }
 
     private boolean canRead(League league, PlaygroundPrincipal principal) {
-        return permissionContext.isAllowed(
-                principal, permissionContext.leagueResource(league), PlaygroundResourceAction.READ);
+        return readableLeagueIds(Set.of(league.getId()), principal).contains(league.getId());
     }
 
     private static void validateTimezone(String tz) {

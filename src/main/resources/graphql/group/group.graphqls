@@ -72,8 +72,10 @@ type Group implements Node {
   """
   Dedicated chat room for group-wide discussion. Created atomically with
   the Group; role sync: Group ADMIN → ChatRoom ADMIN, MEMBER → MEMBER.
+  Null when the viewer is not a member of the room (anonymous viewers and
+  non-member org admins included).
   """
-  chatRoom: ChatRoom!
+  chatRoom: ChatRoom
   """
   Group memberships. Filter by `role` and `status` (departed vs active).
   Cursor pagination.
@@ -106,7 +108,8 @@ event-driven (see requirements §3.11).
 """
 type GroupMembership implements Node {
   id: ID!
-  group: Group!
+  """Null when the viewer can no longer read the group (e.g. after leaving it)."""
+  group: Group
   user: User!
   role: GroupRole!
   """User who invited this member. Null for Group-creator memberships (self-seeded)."""

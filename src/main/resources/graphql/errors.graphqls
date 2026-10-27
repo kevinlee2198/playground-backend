@@ -81,6 +81,10 @@ type DirectMessageNotAllowedError implements Error {
   message: String!
 }
 
+type ManagedChatRoomError implements Error {
+  message: String!
+}
+
 type UserBlockedError implements Error {
   message: String!
 }

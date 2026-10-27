@@ -31,11 +31,13 @@ import com.wilton.playground.notification.controller.dto.error.DirectMessageNotA
 import com.wilton.playground.notification.controller.dto.error.EmptyChatRoomError;
 import com.wilton.playground.notification.controller.dto.error.InsufficientRoleError;
 import com.wilton.playground.notification.controller.dto.error.InvalidRoleTransitionError;
+import com.wilton.playground.notification.controller.dto.error.ManagedChatRoomError;
 import com.wilton.playground.notification.controller.dto.error.OwnerCannotLeaveError;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
 import com.wilton.playground.notification.exception.InvalidRoleTransitionException;
+import com.wilton.playground.notification.exception.ManagedChatRoomException;
 import com.wilton.playground.notification.exception.OwnerCannotLeaveException;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -227,6 +229,8 @@ public class ChatRoomController {
             return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (DirectMessageNotAllowedException e) {
             return new DirectMessageNotAllowedError(e.getMessage());
+        } catch (ManagedChatRoomException e) {
+            return new ManagedChatRoomError(e.getMessage());
         } catch (MutualFollowRequiredException e) {
             return new MutualFollowRequiredError(e.getMessage());
         }
@@ -251,6 +255,8 @@ public class ChatRoomController {
             throw e;
         } catch (DirectMessageNotAllowedException e) {
             return new DirectMessageNotAllowedError(e.getMessage());
+        } catch (ManagedChatRoomException e) {
+            return new ManagedChatRoomError(e.getMessage());
         } catch (AccessDeniedException e) {
             return new InsufficientRoleError(e.getMessage());
         } catch (IllegalArgumentException e) {
@@ -269,6 +275,8 @@ public class ChatRoomController {
             return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (DirectMessageNotAllowedException e) {
             return new DirectMessageNotAllowedError(e.getMessage());
+        } catch (ManagedChatRoomException e) {
+            return new ManagedChatRoomError(e.getMessage());
         }
     }
 
@@ -289,6 +297,8 @@ public class ChatRoomController {
             throw e;
         } catch (DirectMessageNotAllowedException e) {
             return new DirectMessageNotAllowedError(e.getMessage());
+        } catch (ManagedChatRoomException e) {
+            return new ManagedChatRoomError(e.getMessage());
         } catch (OwnerCannotLeaveException e) {
             return new OwnerCannotLeaveError(e.getMessage());
         }
@@ -317,6 +327,8 @@ public class ChatRoomController {
             throw e;
         } catch (DirectMessageNotAllowedException e) {
             return new DirectMessageNotAllowedError(e.getMessage());
+        } catch (ManagedChatRoomException e) {
+            return new ManagedChatRoomError(e.getMessage());
         } catch (InvalidRoleTransitionException e) {
             return new InvalidRoleTransitionError(e.getMessage(), e.getCurrentRole(), e.getRequestedRole());
         } catch (AccessDeniedException e) {

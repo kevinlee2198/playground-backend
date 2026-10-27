@@ -11,6 +11,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
+import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.controller.dto.InvitationGraphQLDto;
 import com.wilton.playground.league.shared.domain.Invitation;
@@ -20,6 +21,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
+import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +39,9 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    private PlaygroundUserService playgroundUserService;
 
     // -------------------------------------------------------------------------
     // Helpers
@@ -314,6 +319,36 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("acceptInvitation.currentStatus")
                 .entity(String.class)
                 .isEqualTo("ACCEPTED");
+    }
+
+    @Test
+    void acceptInvitation_recipientMismatch_mapsToTypedError() {
+        var principal = TestConstants.principal(42L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+
+        doThrow(new InvitationRecipientMismatchException())
+                .when(invitationService)
+                .acceptInvitation(any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          acceptInvitation(input: { token: "tok-10" }) {
+                            __typename
+                            ... on InvitationRecipientMismatchError {
+                              message
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("acceptInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("InvitationRecipientMismatchError")
+                .path("acceptInvitation.message")
+                .entity(String.class)
+                .isEqualTo("This invitation was sent to a different account.");
     }
 
     @Test
