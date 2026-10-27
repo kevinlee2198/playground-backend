@@ -401,11 +401,11 @@ type UpdateChatRoomMemberRoleResponse {
 
 union CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError | MutualFollowRequiredError
 union CreateGroupChatResult = CreateGroupChatResponse | EmptyChatRoomError
-union AddChatRoomMemberResult = AddChatRoomMemberResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | MutualFollowRequiredError
-union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | CannotRemoveOwnerError | InsufficientRoleError
-union RenameChatRoomResult = RenameChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError
-union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | InvalidRoleTransitionError
-union LeaveChatRoomResult = LeaveChatRoomResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | OwnerCannotLeaveError
+union AddChatRoomMemberResult = AddChatRoomMemberResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | MutualFollowRequiredError
+union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | CannotRemoveOwnerError | InsufficientRoleError
+union RenameChatRoomResult = RenameChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError
+union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | InvalidRoleTransitionError
+union LeaveChatRoomResult = LeaveChatRoomResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | OwnerCannotLeaveError
 union SendChatMessageResult = SendChatMessageResponse | ChatRoomNotFoundError | MutualFollowRequiredError
 union UpdateChatMessageResult = UpdateChatMessageResponse | ChatMessageNotFoundError | MessageNotEditableError
 union DeleteChatMessageResult = DeleteChatMessageResponse | ChatMessageNotFoundError
