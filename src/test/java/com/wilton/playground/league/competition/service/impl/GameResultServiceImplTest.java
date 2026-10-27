@@ -248,6 +248,21 @@ class GameResultServiceImplTest {
         }
 
         @Test
+        void deniedOnCancelledGame_throwsInsufficientLeagueRoleNotGameNotReportable() {
+            Game cancelled = leagueGame();
+            cancelled.setGameStatus(GameStatus.CANCELLED);
+            stubLeagueGame();
+            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(cancelled));
+            doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(gameResultRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
         void cancelledGame_throwsGameNotReportableWithoutWrite() {
             Game cancelled = leagueGame();
             cancelled.setGameStatus(GameStatus.CANCELLED);
@@ -347,6 +362,37 @@ class GameResultServiceImplTest {
 
             verifyNoInteractions(participantMetadataService);
             verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void reportDenied_throwsInsufficientLeagueRoleBeforeAnyScoreWrite() {
+            stubLeagueGame();
+            doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
+            ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(twoValidTeamScores());
+
+            assertThatThrownBy(() -> service.reportWithScore(GAME_ID, scores, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(participantMetadataService);
+            verify(gameResultRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void reportDeniedOnCancelledGame_throwsInsufficientLeagueRoleNotGameNotReportable() {
+            Game cancelled = leagueGame();
+            cancelled.setGameStatus(GameStatus.CANCELLED);
+            stubLeagueGame();
+            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(cancelled));
+            doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
+            ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(twoValidTeamScores());
+
+            assertThatThrownBy(() -> service.reportWithScore(GAME_ID, scores, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(participantMetadataService);
+            verify(gameResultRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
