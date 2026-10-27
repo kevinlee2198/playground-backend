@@ -136,6 +136,31 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void adminOfAnotherLeague_cannotSeeOrManagePrivateGameOfThisLeague() {
+        String gameId = scheduleGame("PRIVATE");
+        String teamInstanceId = fixtures.teamInstanceId(gameId, "Reds");
+        // Non-empty leagueAdminIds that do not contain this game's league, so the role's `in` is evaluated.
+        LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
+        otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Two"), "Their League", "PUBLIC");
+
+        assertThat(searchedGameIds(otherOrgAdmin)).doesNotContain(gameId);
+        otherOrgAdmin
+                .document("""
+                        query { game(id: "%s") { participants(first: 10) { edges { node {
+                          ... on TeamInstance { metadata { __typename } }
+                        } } } } }
+                        """.formatted(gameId))
+                .execute()
+                .errors()
+                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                .verify();
+        updateScore(otherOrgAdmin, teamInstanceId)
+                .errors()
+                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                .verify();
+    }
+
+    @Test
     void userWithNoLeagues_gamesSearchStillWorks() {
         String gameId = scheduleGame("PUBLIC");
 
