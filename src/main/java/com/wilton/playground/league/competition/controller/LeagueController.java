@@ -65,6 +65,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -356,9 +357,7 @@ public class LeagueController {
 
     @BatchMapping(typeName = "League", field = "chatRoom")
     public Map<LeagueGraphQLDto, ChatRoomGraphQLDto> leagueChatRoom(
-            List<LeagueGraphQLDto> sources,
-            @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
-                    PlaygroundPrincipal principal) {
+            List<LeagueGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<Long> chatRoomIds = new HashSet<>();
         for (LeagueGraphQLDto league : sources) {
             if (league.getChatRoomId() != null) {
@@ -474,52 +473,39 @@ public class LeagueController {
     /** Null unless the viewer is a league admin ({@code list_departed}). */
     @BatchMapping(typeName = "LeagueMembership", field = "invitedBy")
     public Map<LeagueMembershipGraphQLDto, UserGraphQLDto> membershipInvitedBy(
-            List<LeagueMembershipGraphQLDto> sources,
-            @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
-                    PlaygroundPrincipal principal) {
+            List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<Long> visibleLeagueIds = departedVisibleLeagueIds(sources, principal);
-        List<LeagueMembershipGraphQLDto> visible = new ArrayList<>();
-        for (LeagueMembershipGraphQLDto membership : sources) {
-            if (visibleLeagueIds.contains(membership.getLeagueId())) {
-                visible.add(membership);
-            }
-        }
-        Map<LeagueMembershipGraphQLDto, UserGraphQLDto> result = new HashMap<>(BatchUserResolver.resolveBatch(
-                visible,
-                LeagueMembershipGraphQLDto::getInvitedByUserId,
+        return BatchUserResolver.resolveBatch(
+                sources,
+                m -> visibleLeagueIds.contains(m.getLeagueId()) ? m.getInvitedByUserId() : null,
                 principal,
                 playgroundUserService,
-                conversionService));
-        for (LeagueMembershipGraphQLDto membership : sources) {
-            result.putIfAbsent(membership, null);
-        }
-        return result;
+                conversionService);
     }
 
     /** Null unless the viewer is a league admin ({@code list_departed}). */
     @BatchMapping(typeName = "LeagueMembership", field = "departedAt")
     public Map<LeagueMembershipGraphQLDto, Instant> membershipDepartedAt(
             List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<Long> visibleLeagueIds = departedVisibleLeagueIds(sources, principal);
-        Map<LeagueMembershipGraphQLDto, Instant> result = new HashMap<>();
-        for (LeagueMembershipGraphQLDto membership : sources) {
-            result.put(
-                    membership,
-                    visibleLeagueIds.contains(membership.getLeagueId()) ? membership.getDepartedAt() : null);
-        }
-        return result;
+        return departedVisible(sources, principal, LeagueMembershipGraphQLDto::getDepartedAt);
     }
 
     /** Null unless the viewer is a league admin ({@code list_departed}). */
     @BatchMapping(typeName = "LeagueMembership", field = "departureReason")
     public Map<LeagueMembershipGraphQLDto, DepartureReason> membershipDepartureReason(
             List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return departedVisible(sources, principal, LeagueMembershipGraphQLDto::getDepartureReason);
+    }
+
+    private <V> Map<LeagueMembershipGraphQLDto, V> departedVisible(
+            List<LeagueMembershipGraphQLDto> sources,
+            PlaygroundPrincipal principal,
+            Function<LeagueMembershipGraphQLDto, V> getter) {
         Set<Long> visibleLeagueIds = departedVisibleLeagueIds(sources, principal);
-        Map<LeagueMembershipGraphQLDto, DepartureReason> result = new HashMap<>();
+        Map<LeagueMembershipGraphQLDto, V> result = new HashMap<>();
         for (LeagueMembershipGraphQLDto membership : sources) {
             result.put(
-                    membership,
-                    visibleLeagueIds.contains(membership.getLeagueId()) ? membership.getDepartureReason() : null);
+                    membership, visibleLeagueIds.contains(membership.getLeagueId()) ? getter.apply(membership) : null);
         }
         return result;
     }

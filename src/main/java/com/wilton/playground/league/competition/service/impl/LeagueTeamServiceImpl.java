@@ -77,13 +77,13 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
             LeaguePermissionContext permissionContext,
             LeagueMembershipService leagueMembershipService,
             ApplicationEventPublisher eventPublisher) {
-        this.leagueMembershipService = leagueMembershipService;
         this.teamRepository = teamRepository;
         this.rosterRepository = rosterRepository;
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
         this.teamInstanceRepository = teamInstanceRepository;
         this.permissionContext = permissionContext;
+        this.leagueMembershipService = leagueMembershipService;
         this.eventPublisher = eventPublisher;
     }
 
