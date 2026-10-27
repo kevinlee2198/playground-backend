@@ -197,6 +197,35 @@ final class LeagueTestFixtures {
                 .isEqualTo("RemoveLeagueMemberResponse");
     }
 
+    /** Promotes an existing league member to league ADMIN. */
+    void promoteToAdmin(String leagueId, Long userId) {
+        admin.document("""
+                        mutation { promoteToLeagueAdmin(input: { leagueId: "%s", userId: "%d" }) { __typename } }
+                        """.formatted(leagueId, userId))
+                .execute()
+                .path("promoteToLeagueAdmin.__typename")
+                .entity(String.class)
+                .isEqualTo("PromoteToLeagueAdminResponse");
+    }
+
+    /** Reports a BASKETBALL score as {@code reporter} and asserts the report was accepted. */
+    void reportWithScore(
+            HttpGraphQlTester reporter, String gameId, String homeTiId, int home, String awayTiId, int away) {
+        reporter.document("""
+                        mutation { reportGameResultWithScore(input: {
+                          gameId: "%s",
+                          scores: { basketball: { teamScores: [
+                            { teamInstanceId: "%s", value: %d },
+                            { teamInstanceId: "%s", value: %d }
+                          ] } }
+                        }) { __typename } }
+                        """.formatted(gameId, homeTiId, home, awayTiId, away))
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("ReportGameResultResponse");
+    }
+
     void addOrgAdmin(String orgId, Long userId) {
         admin.document("""
                         mutation { addOrganizationAdmin(input: {

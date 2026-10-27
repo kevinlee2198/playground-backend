@@ -134,8 +134,10 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
                 GAME_RESOURCE_NAME,
                 game,
                 action,
-                ResourceAttributeEnrichers.withGameGroup(
-                        ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
-                        game.getGroupId()));
+                ResourceAttributeEnrichers.withGameLeague(
+                        ResourceAttributeEnrichers.withGameGroup(
+                                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
+                                game.getGroupId()),
+                        game.getLeagueId()));
     }
 }

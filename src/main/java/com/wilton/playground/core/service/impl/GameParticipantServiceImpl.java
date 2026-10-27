@@ -276,9 +276,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.withGameGroup(
-                        ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
-                        game.getGroupId()));
+                ResourceAttributeEnrichers.withGameLeague(
+                        ResourceAttributeEnrichers.withGameGroup(
+                                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
+                                game.getGroupId()),
+                        game.getLeagueId()));
     }
 
     private static GuestParticipant newGuest(String displayName, Long addedByUserId) {
@@ -882,16 +884,18 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             memberUserIds =
                     teamInstance.getRoster().stream().map(PlaygroundUser::getId).toList();
         }
-        return ResourceAttributeEnrichers.withGameGroup(
-                ResourceAttributeEnrichers.teamInstanceContext(
-                        ownership.ownerId(),
-                        ownership.editorIds(),
-                        game.getVisibility(),
-                        memberUserIds,
-                        invitees.pendingInviteeIds(),
-                        invitees.acceptedInviteeIds(),
-                        game.getGameStatus().name()),
-                game.getGroupId());
+        return ResourceAttributeEnrichers.withGameLeague(
+                ResourceAttributeEnrichers.withGameGroup(
+                        ResourceAttributeEnrichers.teamInstanceContext(
+                                ownership.ownerId(),
+                                ownership.editorIds(),
+                                game.getVisibility(),
+                                memberUserIds,
+                                invitees.pendingInviteeIds(),
+                                invitees.acceptedInviteeIds(),
+                                game.getGameStatus().name()),
+                        game.getGroupId()),
+                game.getLeagueId());
     }
 
     private void validateStatEntryModeForScoreUpdate(
@@ -911,15 +915,17 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameOwnershipResolver.GameOwnership ownership,
             Long participantUserId,
             GameInviteeResolver.GameInvitees invitees) {
-        return ResourceAttributeEnrichers.withGameGroup(
-                ResourceAttributeEnrichers.individualParticipantContext(
-                        ownership.ownerId(),
-                        ownership.editorIds(),
-                        game.getVisibility(),
-                        participantUserId,
-                        invitees.pendingInviteeIds(),
-                        invitees.acceptedInviteeIds(),
-                        game.getGameStatus().name()),
-                game.getGroupId());
+        return ResourceAttributeEnrichers.withGameLeague(
+                ResourceAttributeEnrichers.withGameGroup(
+                        ResourceAttributeEnrichers.individualParticipantContext(
+                                ownership.ownerId(),
+                                ownership.editorIds(),
+                                game.getVisibility(),
+                                participantUserId,
+                                invitees.pendingInviteeIds(),
+                                invitees.acceptedInviteeIds(),
+                                game.getGameStatus().name()),
+                        game.getGroupId()),
+                game.getLeagueId());
     }
 }

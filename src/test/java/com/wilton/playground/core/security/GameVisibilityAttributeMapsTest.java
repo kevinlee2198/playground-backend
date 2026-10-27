@@ -18,7 +18,8 @@ class GameVisibilityAttributeMapsTest {
         "request.resource.attr.game_participant_ids",
         "request.resource.attr.game_pending_invitee_ids",
         "request.resource.attr.game_accepted_invitee_ids",
-        "request.resource.attr.game_group_id"
+        "request.resource.attr.game_group_id",
+        "request.resource.attr.game_league_id"
     };
 
     @Nested
@@ -40,6 +41,12 @@ class GameVisibilityAttributeMapsTest {
         @Test
         void groupMapping_isPredicateMapping_convertingCerbosStringIdsToLongs() {
             assertThat(map.get("request.resource.attr.game_group_id"))
+                    .isInstanceOf(AttributeMapping.PredicateMapping.class);
+        }
+
+        @Test
+        void leagueMapping_isPredicateMapping() {
+            assertThat(map.get("request.resource.attr.game_league_id"))
                     .isInstanceOf(AttributeMapping.PredicateMapping.class);
         }
 

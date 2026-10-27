@@ -45,6 +45,7 @@ resourcePolicy:
         - game_accepted_invitee
         - game_group_member
         - game_group_admin
+        - game_league_admin
 
     # Owner and editor can update, start, end. Group admins are the operational backstop for
     # group games when the materializer (the owner) is unavailable.
@@ -57,6 +58,7 @@ resourcePolicy:
         - game_owner
         - game_editor
         - game_group_admin
+        - game_league_admin
 
     # Owner and editor can send and cancel invitations
     - actions:

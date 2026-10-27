@@ -92,6 +92,13 @@ public final class GameVisibilityAttributeMaps {
                     : gamePathFromRoot.apply(root).get("groupId").in(groupIds);
         }));
 
+        map.put("request.resource.attr.game_league_id", new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+            List<Long> leagueIds = toLongIds(val);
+            return leagueIds.isEmpty()
+                    ? cb.disjunction()
+                    : gamePathFromRoot.apply(root).get("leagueId").in(leagueIds);
+        }));
+
         return Map.copyOf(map);
     }
 

@@ -27,6 +27,7 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_group_admin
+        - game_league_admin
 
     # Any user can self-join PUBLIC games when not finalized
     - actions:

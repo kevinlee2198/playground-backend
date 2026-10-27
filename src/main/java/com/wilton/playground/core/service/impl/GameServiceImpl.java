@@ -130,6 +130,15 @@ public class GameServiceImpl implements GameService {
                     : new SqlFragment("g.group_id IN (:" + prefix + ")", Map.of(prefix, groupIds));
         }));
 
+        map.put(
+                "request.resource.attr.game_league_id",
+                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> {
+                    List<Long> leagueIds = GameVisibilityAttributeMaps.toLongIds(val);
+                    return leagueIds.isEmpty()
+                            ? new SqlFragment("FALSE", Map.of())
+                            : new SqlFragment("g.league_id IN (:" + prefix + ")", Map.of(prefix, leagueIds));
+                }));
+
         return Map.copyOf(map);
     }
 
@@ -186,15 +195,17 @@ public class GameServiceImpl implements GameService {
                     GAME_RESOURCE_NAME,
                     value,
                     PlaygroundResourceAction.READ,
-                    ResourceAttributeEnrichers.withGameGroup(
-                            ResourceAttributeEnrichers.gameReadContext(
-                                    ownership.ownerId(),
-                                    ownership.editorIds(),
-                                    value.getVisibility(),
-                                    participantUserIds,
-                                    invitees.pendingInviteeIds(),
-                                    invitees.acceptedInviteeIds()),
-                            value.getGroupId()));
+                    ResourceAttributeEnrichers.withGameLeague(
+                            ResourceAttributeEnrichers.withGameGroup(
+                                    ResourceAttributeEnrichers.gameReadContext(
+                                            ownership.ownerId(),
+                                            ownership.editorIds(),
+                                            value.getVisibility(),
+                                            participantUserIds,
+                                            invitees.pendingInviteeIds(),
+                                            invitees.acceptedInviteeIds()),
+                                    value.getGroupId()),
+                            value.getLeagueId()));
         });
         return game;
     }
@@ -388,9 +399,11 @@ public class GameServiceImpl implements GameService {
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.withGameGroup(
-                        ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
-                        game.getGroupId()));
+                ResourceAttributeEnrichers.withGameLeague(
+                        ResourceAttributeEnrichers.withGameGroup(
+                                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
+                                game.getGroupId()),
+                        game.getLeagueId()));
 
         callIfNotOmittedRejectNull(
                 request.getStartDate(),
