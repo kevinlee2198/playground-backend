@@ -22,10 +22,13 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
+import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.api.GroupMembershipFacade;
@@ -40,6 +43,7 @@ import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
@@ -91,6 +95,9 @@ class InvitationServiceImplTest {
     private LeaguePermissionContext permissionContext;
 
     @Mock
+    private InvitationOwnerReadGate ownerReadGate;
+
+    @Mock
     private PlaygroundUserService playgroundUserService;
 
     @Mock
@@ -121,6 +128,7 @@ class InvitationServiceImplTest {
                 groupMembershipFacade,
                 leaguePlayerFacade,
                 permissionContext,
+                ownerReadGate,
                 playgroundUserService,
                 leagueRepository,
                 groupRepository,
@@ -131,9 +139,10 @@ class InvitationServiceImplTest {
         // Default: repository save returns the argument unchanged so the service can read back
         // the persisted row. Tests override when a specific id is needed.
         when(invitationRepository.save(any(Invitation.class))).thenAnswer(inv -> inv.getArgument(0));
-        // Default: Cerbos allows everything. Denial tests override with doThrow / thenReturn(false).
+        // Default: Cerbos and the owner read gate allow everything. Denial tests override them.
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
-        when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+        doNothing().when(permissionContext).requireReadable(any(), any(), any());
+        when(ownerReadGate.isReadable(any(), any(), any())).thenReturn(true);
     }
 
     private static PlaygroundPrincipal principal(Long id) {
@@ -286,7 +295,7 @@ class InvitationServiceImplTest {
         }
 
         @Test
-        void cerbosDenies_throwsAccessDenied() {
+        void cerbosDenies_throwsInsufficientLeagueRole() {
             SendInvitationsRequest request = new SendInvitationsRequest(
                     OwnerType.LEAGUE,
                     10L,
@@ -297,9 +306,38 @@ class InvitationServiceImplTest {
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.SEND));
 
             assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InsufficientLeagueRoleException.class)
+                    .extracting(e -> ((InsufficientLeagueRoleException) e).getLeagueId())
+                    .isEqualTo(10L);
             verify(invitationRepository, never()).save(any());
             verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+        }
+
+        @Test
+        void cerbosDeniesOnGroup_throwsInsufficientGroupRole() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.GROUP, 11L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.SEND));
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+        }
+
+        @Test
+        void unreadableOwner_throwsOwnerNotFoundBeforeTheSendCheck() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE,
+                    10L,
+                    List.of(new InvitationRecipient(null, "a@example.com")),
+                    MembershipRole.MEMBER);
+            when(ownerReadGate.isReadable(eq(OwnerType.LEAGUE), eq(10L), any())).thenReturn(false);
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(InvitationOwnerNotFoundException.class);
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(invitationRepository, never()).save(any());
         }
     }
 
@@ -350,6 +388,30 @@ class InvitationServiceImplTest {
             assertThatThrownBy(() -> service.resendInvitation(5L, principal(SENDER_ID)))
                     .isInstanceOf(InvitationNotFoundException.class);
         }
+
+        @Test
+        void unreadableOwner_throwsNotFoundBeforeTheSendCheck() {
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(activeInvitation(5L)));
+            when(ownerReadGate.isReadable(eq(OwnerType.LEAGUE), eq(10L), any())).thenReturn(false);
+
+            assertThatThrownBy(() -> service.resendInvitation(5L, principal(INVITEE_ID)))
+                    .isInstanceOf(InvitationNotFoundException.class);
+            verify(permissionContext, never()).assertAllowed(any(), any(), eq(PlaygroundResourceAction.SEND));
+        }
+
+        @Test
+        void acceptedInvitation_nonAdmin_throwsRoleErrorBeforeLifecycle() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.ACCEPTED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.SEND));
+
+            assertThatThrownBy(() -> service.resendInvitation(5L, principal(INVITEE_ID)))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+            verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+        }
     }
 
     // =========================================================================
@@ -390,7 +452,7 @@ class InvitationServiceImplTest {
         }
 
         @Test
-        void cerbosDenies_throwsAccessDenied() {
+        void cerbosDenies_throwsInsufficientLeagueRole() {
             Invitation inv = activeInvitation(5L);
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
             doThrow(new AccessDeniedException("nope"))
@@ -398,8 +460,18 @@ class InvitationServiceImplTest {
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.REVOKE));
 
             assertThatThrownBy(() -> service.revokeInvitation(5L, principal(SENDER_ID)))
-                    .isInstanceOf(AccessDeniedException.class);
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
             verify(invitationRepository, never()).save(any());
+        }
+
+        @Test
+        void unreadableInvitation_throwsNotFound() {
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(activeInvitation(5L)));
+            doThrow(new InvitationNotFoundException(5L)).when(permissionContext).requireReadable(any(), any(), any());
+
+            assertThatThrownBy(() -> service.revokeInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOf(InvitationNotFoundException.class);
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
         }
     }
 
@@ -442,16 +514,30 @@ class InvitationServiceImplTest {
         }
 
         @Test
-        void tokenPath_lookupBySent() {
+        void tokenPath_lookupByTokenWithoutReadCheck() {
             Invitation inv = activeInvitation(5L);
             inv.setToken("tok-abc");
-            when(invitationRepository.findByTokenAndStatus("tok-abc", InvitationStatus.SENT))
-                    .thenReturn(Optional.of(inv));
+            when(invitationRepository.findByToken("tok-abc")).thenReturn(Optional.of(inv));
 
             Invitation updated =
                     service.acceptInvitation(new AcceptInvitationRequest(null, "tok-abc"), principal(INVITEE_ID));
 
             assertThat(updated.getStatus()).isEqualTo(InvitationStatus.ACCEPTED);
+            verify(permissionContext, never()).requireReadable(any(), any(), any());
+        }
+
+        @Test
+        void tokenPath_answeredInvitation_foreignUser_throwsRecipientMismatch() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.ACCEPTED);
+            when(invitationRepository.findByToken("tok-used")).thenReturn(Optional.of(inv));
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(null, "tok-used"), principal(7L)))
+                    .isInstanceOf(InvitationRecipientMismatchException.class);
         }
 
         @Test
@@ -469,8 +555,9 @@ class InvitationServiceImplTest {
         void cerbosDenies_throwsRecipientMismatch() {
             Invitation inv = activeInvitation(5L);
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
-            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT)))
-                    .thenReturn(false);
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
 
             assertThatThrownBy(() ->
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
@@ -505,6 +592,20 @@ class InvitationServiceImplTest {
 
             assertThatThrownBy(() -> service.declineInvitation(5L, principal(INVITEE_ID)))
                     .isInstanceOf(InvitationAlreadyRespondedException.class);
+        }
+
+        @Test
+        void notInvitee_throwsRecipientMismatchBeforeLifecycle() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.ACCEPTED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.DECLINE));
+
+            assertThatThrownBy(() -> service.declineInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOf(InvitationRecipientMismatchException.class);
+            verify(invitationRepository, never()).save(any());
         }
     }
 

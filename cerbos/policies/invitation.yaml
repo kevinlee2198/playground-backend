@@ -44,23 +44,21 @@ resourcePolicy:
         - league_admin
         - group_admin
 
-    # Only owner admins can revoke, and only when the invitation has not yet been accepted.
-    # Status transitions (SENT -> ACCEPTED / DECLINED / REVOKED / EXPIRED) are fully
-    # enforced by the service; this rule hardens the ACCEPTED case at the policy layer.
+    # Only owner admins can revoke. Lifecycle (only a SENT invitation can be revoked) is
+    # enforced by the service after this check, so an admin revoking an answered invitation
+    # gets InvitationAlreadyRespondedError rather than a denial.
     - actions:
         - revoke
       effect: EFFECT_ALLOW
       derivedRoles:
         - league_admin
         - group_admin
-      condition:
-        match:
-          expr: request.resource.attr.status != "ACCEPTED"
 
-    # Accept: the invitee can accept their own invitation. Lifecycle (SENT, not expired) is
-    # checked by the service before this authorization call.
+    # Accept / decline: the invitee can answer their own invitation. Lifecycle (SENT, not
+    # expired) is checked by the service after this authorization call.
     - actions:
         - accept
+        - decline
       effect: EFFECT_ALLOW
       roles:
         - user
@@ -77,8 +75,10 @@ resourcePolicy:
     # equals the stored one, and R.attr.recipientMatches = true only when the principal has
     # the EMAIL_VERIFIED authority and its email equals the invitation's email (ignoring
     # case); both are computed from the persisted row and the principal, never request input.
+    # Decline takes no token today, so the service always sends tokenMatches = false for it.
     - actions:
         - accept
+        - decline
       effect: EFFECT_ALLOW
       roles:
         - user

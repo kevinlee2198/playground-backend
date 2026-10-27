@@ -27,6 +27,7 @@ public enum PlaygroundResourceAction {
     HEARTBEAT,
     REVOKE,
     ACCEPT,
+    DECLINE,
     REDEEM,
     LIST,
     LIST_DEPARTED,

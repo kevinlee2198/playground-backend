@@ -481,12 +481,16 @@ type InviteLinkExpiredError implements Error {
 union SendInvitationsResult =
     SendInvitationsResponse
   | InvitationOwnerNotFoundError
+  | InsufficientLeagueRoleError
+  | InsufficientGroupRoleError
   | InvitationBatchCapExceededError
   | RateLimitError
 
 union ResendInvitationResult =
     ResendInvitationResponse
   | InvitationNotFoundError
+  | InsufficientLeagueRoleError
+  | InsufficientGroupRoleError
   | InvitationAlreadyRespondedError
   | InvitationExpiredError
   | RateLimitError
@@ -494,6 +498,8 @@ union ResendInvitationResult =
 union RevokeInvitationResult =
     RevokeInvitationResponse
   | InvitationNotFoundError
+  | InsufficientLeagueRoleError
+  | InsufficientGroupRoleError
   | InvitationAlreadyRespondedError
 
 union AcceptInvitationResult =
@@ -508,6 +514,7 @@ union DeclineInvitationResult =
   | InvitationNotFoundError
   | InvitationAlreadyRespondedError
   | InvitationExpiredError
+  | InvitationRecipientMismatchError
 
 union CreateInviteLinkResult =
     CreateInviteLinkResponse
@@ -547,25 +554,44 @@ extend type Mutation {
   within the batch are collapsed and echoed in `skippedDuplicates`; a
   prior `SENT` invitation for the same owner + recipient is auto-revoked
   before the new row is written.
+
+  A caller who cannot read the owner (or an owner that does not exist)
+  gets `InvitationOwnerNotFoundError`; a caller who can read it but is not
+  its Admin gets `InsufficientLeagueRoleError` / `InsufficientGroupRoleError`.
   """
   sendInvitations(input: SendInvitationsInput!): SendInvitationsResult!
 
   """
   Re-send an existing `SENT` invitation, extending `expiresAt` to the
-  server's default window and refreshing `lastEventAt`. No-op on
-  terminal invitations. Rate-limited.
+  server's default window and refreshing `lastEventAt`. Rate-limited.
+
+  Checks run in order: a caller who cannot read the invitation or its
+  owner gets `InvitationNotFoundError`; a non-Admin of the owner gets
+  `InsufficientLeagueRoleError` / `InsufficientGroupRoleError`; only then
+  does a terminal or expired invitation yield
+  `InvitationAlreadyRespondedError` / `InvitationExpiredError`.
   """
   resendInvitation(invitationId: ID!): ResendInvitationResult!
 
   """
   Revoke a still-pending invitation. Only Admins of the owning aggregate
-  (or the inviter) can call this. Terminal for the invitation row.
+  can call this. Terminal for the invitation row.
+
+  Checks run in order: a caller who cannot read the invitation or its
+  owner gets `InvitationNotFoundError`; a non-Admin of the owner gets
+  `InsufficientLeagueRoleError` / `InsufficientGroupRoleError`; only then
+  does a non-`SENT` invitation yield `InvitationAlreadyRespondedError`.
   """
   revokeInvitation(invitationId: ID!): RevokeInvitationResult!
 
   """
   Accept an invitation. See `AcceptInvitationInput` for the token vs.
-  invitation-id path distinction. On success, atomically:
+  invitation-id path distinction. An unknown token, or an invitation id
+  the caller cannot read, gets `InvitationNotFoundError`; a caller who is
+  not the recipient gets `InvitationRecipientMismatchError` whatever the
+  invitation's status, so only the recipient learns that it is expired
+  (`InvitationExpiredError`) or already answered
+  (`InvitationAlreadyRespondedError`). On success, atomically:
   - sets `status = ACCEPTED` + `acceptedBy`
   - creates `LeagueMembership` / `GroupMembership` with the invited role
   - for LEAGUE owners, creates or re-activates the `LeaguePlayer`
@@ -580,6 +606,11 @@ extend type Mutation {
   `INVITATION_DECLINED` to the inviter; for email-only or link-derived
   invitations, no notification is sent (declining an email outreach is
   silent).
+
+  Only the invitee can decline. A caller who cannot read the invitation
+  gets `InvitationNotFoundError`; one who can read it but is not the
+  invitee (an Admin of the owner) gets `InvitationRecipientMismatchError`.
+  Expiry and already-answered errors are returned only to the invitee.
   """
   declineInvitation(invitationId: ID!): DeclineInvitationResult!
 

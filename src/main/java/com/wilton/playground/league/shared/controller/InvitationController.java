@@ -2,7 +2,11 @@ package com.wilton.playground.league.shared.controller;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
+import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
+import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
@@ -126,6 +130,10 @@ public class InvitationController {
             return new InvitationBatchCapExceededError(e.getMessage(), e.getSubmittedCount(), e.getMaxCount());
         } catch (InvitationOwnerNotFoundException e) {
             return new InvitationOwnerNotFoundError(e.getMessage(), e.getOwnerType(), e.getOwnerId());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        } catch (InsufficientGroupRoleException e) {
+            return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
         } catch (RateLimitException e) {
             return RateLimitError.from(e);
         }
@@ -140,6 +148,10 @@ public class InvitationController {
             return new ResendInvitationResponseGraphQLDto(toDto(invitation));
         } catch (InvitationNotFoundException e) {
             return new InvitationNotFoundError(e.getMessage());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        } catch (InsufficientGroupRoleException e) {
+            return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
         } catch (InvitationAlreadyRespondedException e) {
             return new InvitationAlreadyRespondedError(e.getMessage(), e.getInvitationId(), e.getCurrentStatus());
         } catch (InvitationExpiredException e) {
@@ -158,6 +170,10 @@ public class InvitationController {
             return new RevokeInvitationResponseGraphQLDto(toDto(invitation));
         } catch (InvitationNotFoundException e) {
             return new InvitationNotFoundError(e.getMessage());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        } catch (InsufficientGroupRoleException e) {
+            return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
         } catch (InvitationAlreadyRespondedException e) {
             return new InvitationAlreadyRespondedError(e.getMessage(), e.getInvitationId(), e.getCurrentStatus());
         }
@@ -195,6 +211,8 @@ public class InvitationController {
             return new InvitationAlreadyRespondedError(e.getMessage(), e.getInvitationId(), e.getCurrentStatus());
         } catch (InvitationExpiredException e) {
             return new InvitationExpiredError(e.getMessage(), e.getInvitationId());
+        } catch (InvitationRecipientMismatchException e) {
+            return new InvitationRecipientMismatchError(e.getMessage());
         }
     }
 
