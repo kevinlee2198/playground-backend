@@ -223,9 +223,9 @@ public class InvitationServiceImpl implements InvitationService {
     @Transactional
     public Invitation acceptInvitation(AcceptInvitationRequest request, PlaygroundPrincipal principal) {
         Invitation invitation = resolveInvitation(request);
-        // Check lifecycle first so the caller gets the precise `InvitationExpiredError` /
-        // `InvitationAlreadyRespondedError` rather than a generic FORBIDDEN when the invitation is
-        // simply stale. Cerbos still gates the authorization on the invitee / token path below.
+        // Check lifecycle first so a stale invitation yields the precise `InvitationExpiredError` /
+        // `InvitationAlreadyRespondedError`. Cerbos then gates the invitee / token path below; a
+        // denial there is an `InvitationRecipientMismatchError`.
         requireSentAndUnexpired(invitation);
 
         boolean tokenMatches = request.hasToken() && request.token().equals(invitation.getToken());

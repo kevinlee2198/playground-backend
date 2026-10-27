@@ -54,7 +54,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
     }
 
     // =========================================================================
-    // Scenario 1: happy path — email invitation accepted via token bypass
+    // Scenario 1: happy path — email invitation accepted by token with a verified matching email
     // =========================================================================
 
     @Test
@@ -287,7 +287,8 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         @Test
         void otherSignedInUserHoldingToken_getsRecipientMismatch() {
             insertInvitation(null, "invitee@example.com", "rb-token-other");
-            HttpGraphQlTester other = authenticatedTester("rb-other");
+            // Verified, so the denial can only come from the email mismatch.
+            HttpGraphQlTester other = authenticatedTester("rb-other", "rb-other", "other@example.com", true);
             provisionUser(other);
 
             other.document(ACCEPT_BY_TOKEN.formatted("rb-token-other"))
