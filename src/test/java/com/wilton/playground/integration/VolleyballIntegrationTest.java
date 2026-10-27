@@ -239,6 +239,37 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
         private static final String USER_ID = "integ-vb-participant";
 
         @Test
+        void updateTeamInstance_explicitNullName_isTopLevelBadRequestAndChangesNothing() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-null-name");
+            String gameId = createVolleyballIndoorGameAndGetId(tester);
+            String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
+
+            HttpGraphQlTester.Response response =
+                    tester.document("""
+                            mutation {
+                              updateGameParticipant(input: { teamInstance: { id: %s, name: null }}) {
+                                __typename
+                                ... on UpdateGameParticipantResponse { participant { ... on TeamInstance { id } } }
+                              }
+                            }
+                            """.formatted(teamId)).execute();
+
+            response.errors()
+                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification"))
+                            && "This field cannot be cleared.".equals(error.getMessage()))
+                    .verify();
+            response.path("updateGameParticipant").pathDoesNotExist();
+
+            tester.document("""
+                            query { game(id: %s) { participants(first: 10) { edges { node { ... on TeamInstance { name } } } } } }
+                            """.formatted(gameId))
+                    .execute()
+                    .path("game.participants.edges[0].node.name")
+                    .entity(String.class)
+                    .isEqualTo("Team A");
+        }
+
+        @Test
         void updateTeamInstanceWithVolleyballMetadata_setsScoreAndSets() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 

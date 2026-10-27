@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -356,6 +358,36 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("updateGame.game.gameStatus")
                     .entity(String.class)
                     .isEqualTo("SCHEDULED");
+        }
+
+        @Test
+        void updateGame_explicitNullStartDate_isTopLevelBadRequestAndChangesNothing() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID);
+            String gameId = createBasketballGameAndGetId(tester);
+
+            HttpGraphQlTester.Response response =
+                    tester.document("""
+                            mutation {
+                              updateGame(input: { id: %s, startDate: null }) {
+                                __typename
+                                ... on UpdateGameResponse { game { id } }
+                              }
+                            }
+                            """.formatted(gameId)).execute();
+
+            response.errors()
+                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification"))
+                            && "This field cannot be cleared.".equals(error.getMessage()))
+                    .verify();
+            response.path("updateGame").pathDoesNotExist();
+
+            tester.document("""
+                            query { game(id: %s) { startDate } }
+                            """.formatted(gameId))
+                    .execute()
+                    .path("game.startDate")
+                    .entity(String.class)
+                    .satisfies(startDate -> assertThat(startDate).contains("2026-04-01"));
         }
     }
 
