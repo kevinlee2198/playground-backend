@@ -36,7 +36,6 @@ import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
-import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.exception.ScoreErrorCode;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
@@ -96,6 +95,9 @@ class GameResultServiceImplTest {
     private LeaguePermissionContext permissionContext;
 
     @Mock
+    private LeagueGameReadGate leagueGameReadGate;
+
+    @Mock
     private LeaguePrincipalAttributes principalAttributes;
 
     @Mock
@@ -119,7 +121,14 @@ class GameResultServiceImplTest {
                 permissionContext,
                 principalAttributes,
                 rateLimiter,
-                eventPublisher);
+                eventPublisher,
+                leagueGameReadGate);
+        // The gate's authorize-before-reveal behaviour is covered by LeagueRuleZeroIntegrationTest; here it
+        // loads the stubbed game, or reports it missing.
+        when(leagueGameReadGate.requireReadableLeagueGame(any(), any())).thenAnswer(inv -> {
+            Long gameId = inv.getArgument(0);
+            return gameRepository.findById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        });
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
         when(gameResultRepository.save(any(GameResult.class))).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -224,23 +233,6 @@ class GameResultServiceImplTest {
         }
 
         @Test
-        void gameNotLeagueScoped_throwsInvalidScheduleInputException() {
-            Game nonLeagueGame = new Game();
-            nonLeagueGame.setId(GAME_ID);
-            nonLeagueGame.setSportType(SportType.BASKETBALL);
-            nonLeagueGame.setGameStatus(GameStatus.SCHEDULED);
-            nonLeagueGame.setStartDate(Instant.parse("2026-06-01T18:00:00Z"));
-            // leagueId is null
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(nonLeagueGame));
-
-            assertThatThrownBy(() -> service.report(GAME_ID, principal()))
-                    .isInstanceOf(InvalidScheduleInputException.class);
-
-            verify(gameResultRepository, never()).save(any());
-            verify(eventPublisher, never()).publishEvent(any());
-        }
-
-        @Test
         void cerbosDenial_throwsInsufficientLeagueRoleWithoutWrite() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
@@ -259,6 +251,7 @@ class GameResultServiceImplTest {
         void cancelledGame_throwsGameNotReportableWithoutWrite() {
             Game cancelled = leagueGame();
             cancelled.setGameStatus(GameStatus.CANCELLED);
+            stubLeagueGame();
             when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(cancelled));
 
             assertThatThrownBy(() -> service.report(GAME_ID, principal()))
@@ -329,8 +322,7 @@ class GameResultServiceImplTest {
 
         @Test
         void sportMismatch_throwsScoreValidationExceptionWithSportMismatchCode() {
-            Game game = leagueGame(); // BASKETBALL
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game));
+            stubLeagueGame(); // BASKETBALL
             // FOOTBALL input vs BASKETBALL game
             ReportWithScoreInput scores = new ReportWithScoreInput.Football(twoValidTeamScores());
 
@@ -346,6 +338,7 @@ class GameResultServiceImplTest {
         void cancelledGame_throwsGameNotReportableBeforeAnyScoreWrite() {
             Game cancelled = leagueGame();
             cancelled.setGameStatus(GameStatus.CANCELLED);
+            stubLeagueGame();
             when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(cancelled));
             ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(twoValidTeamScores());
 

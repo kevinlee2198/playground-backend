@@ -167,6 +167,8 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Transactional
     public League updateLeague(UpdateLeagueRequest request, PlaygroundPrincipal principal) {
         League league = requireById(request.leagueId());
+        permissionContext.requireReadable(
+                principal, permissionContext.leagueResource(league), () -> new LeagueNotFoundException(league.getId()));
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.UPDATE);
 
@@ -201,6 +203,8 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Transactional
     public League archiveLeague(Long leagueId, PlaygroundPrincipal principal) {
         League league = requireById(leagueId);
+        permissionContext.requireReadable(
+                principal, permissionContext.leagueResource(league), () -> new LeagueNotFoundException(leagueId));
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.ARCHIVE);
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
