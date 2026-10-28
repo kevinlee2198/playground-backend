@@ -8,7 +8,9 @@ import com.wilton.playground.notification.controller.dto.GameIssueReportedNotifi
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
@@ -248,6 +250,33 @@ class NotificationToNotificationGraphQLDtoTest {
                     convert(NotificationTemplate.GAME_RESULT_CONFIRMED, Map.of("gameId", 200L, "confirmerId", 43L));
             assertThat(dto.getGameId()).isEqualTo(200L);
             assertThat(dto.getConfirmerId()).isEqualTo(43L);
+        }
+
+        @Test
+        void gameResultDisputed_withNote() {
+            var dto = (GameResultDisputedNotificationGraphQLDto) convert(
+                    NotificationTemplate.GAME_RESULT_DISPUTED,
+                    Map.of("gameId", 200, "disputedById", 43, "note", "wrong score"));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+            assertThat(dto.getDisputedById()).isEqualTo(43L);
+            assertThat(dto.getNote()).isEqualTo("wrong score");
+        }
+
+        @Test
+        void gameResultDisputed_withoutNote_isNull() {
+            var dto = (GameResultDisputedNotificationGraphQLDto)
+                    convert(NotificationTemplate.GAME_RESULT_DISPUTED, Map.of("gameId", 200L, "disputedById", 43L));
+            assertThat(dto.getNote()).isNull();
+        }
+
+        @Test
+        void gameResultVoided() {
+            var dto = (GameResultVoidedNotificationGraphQLDto) convert(
+                    NotificationTemplate.GAME_RESULT_VOIDED,
+                    Map.of("gameId", 200, "voidedById", 43, "reason", "bad data"));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+            assertThat(dto.getVoidedById()).isEqualTo(43L);
+            assertThat(dto.getReason()).isEqualTo("bad data");
         }
     }
 

@@ -6,7 +6,9 @@ import com.wilton.playground.league.casual.event.WaitlistPromotedEvent;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
+import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
+import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
@@ -261,6 +263,32 @@ public class LeagueNotificationFanoutListener {
                         recipientIds,
                         event.confirmedById(),
                         Map.of("gameId", event.gameId(), "confirmerId", event.confirmedById())));
+    }
+
+    @ApplicationModuleListener
+    public void on(GameResultDisputedEvent event) {
+        Set<Long> recipientIds = new HashSet<>(recipients.leagueAdmins(event.leagueId()));
+        recipientIds.add(event.reportedById());
+        Map<String, Object> tokens = new HashMap<>();
+        tokens.put("gameId", event.gameId());
+        tokens.put("disputedById", event.disputedById());
+        if (event.note() != null) {
+            tokens.put("note", event.note());
+        }
+        publish(
+                "game " + event.gameId(),
+                requests(NotificationTemplate.GAME_RESULT_DISPUTED, recipientIds, event.disputedById(), tokens));
+    }
+
+    @ApplicationModuleListener
+    public void on(GameResultVoidedEvent event) {
+        publish(
+                "game " + event.gameId(),
+                requests(
+                        NotificationTemplate.GAME_RESULT_VOIDED,
+                        recipients.gameCaptains(event.gameId()),
+                        event.actorId(),
+                        Map.of("gameId", event.gameId(), "voidedById", event.actorId(), "reason", event.reason())));
     }
 
     private static Map<String, Object> withActor(String aggregateKey, Long aggregateId, Long actorUserId) {

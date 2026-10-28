@@ -37,7 +37,9 @@ import com.wilton.playground.notification.controller.dto.GameIssueReportedNotifi
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
@@ -328,6 +330,10 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("GameResultReportedNotification");
                                 case GameResultConfirmedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameResultConfirmedNotification");
+                                case GameResultDisputedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameResultDisputedNotification");
+                                case GameResultVoidedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameResultVoidedNotification");
                                 case null, default -> null;
                             };
                         }))
