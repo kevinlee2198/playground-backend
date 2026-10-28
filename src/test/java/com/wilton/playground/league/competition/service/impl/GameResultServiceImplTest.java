@@ -725,6 +725,24 @@ class GameResultServiceImplTest {
         }
 
         @Test
+        void confirm_forfeitedGame_throwsGameNotReportable() {
+            stubLeagueGame();
+            gameRepository.findWithLockById(GAME_ID).orElseThrow().setGameStatus(GameStatus.FORFEITED);
+            // A forfeit row is confirmed by construction.
+            GameResult forfeitRow = reportedBy(OTHER_USER_ID);
+            forfeitRow.setConfirmedById(OTHER_USER_ID);
+            forfeitRow.setConfirmedAt(Instant.parse("2026-06-02T10:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(forfeitRow));
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
+                    .isInstanceOfSatisfying(GameNotReportableException.class, e -> {
+                        assertThat(e.getGameStatus()).isEqualTo(GameStatus.FORFEITED);
+                    });
+
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
         void secondConfirmOnFinalizedGame_throwsAlreadyConfirmed_notGameNotReportable() {
             stubLeagueGame();
             gameRepository.findWithLockById(GAME_ID).orElseThrow().setGameStatus(GameStatus.FINALIZED);

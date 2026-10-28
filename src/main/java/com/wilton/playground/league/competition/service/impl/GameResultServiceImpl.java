@@ -243,8 +243,11 @@ public class GameResultServiceImpl implements GameResultService {
         GameResult result = gameResultRepository
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new GameResultNotReportedException(gameId));
-        // Row checks come before the status check: once confirm finalizes the game, a second confirm must
-        // report AlreadyConfirmed rather than GameNotReportable.
+        // A forfeit row is confirmed by construction, so the terminal statuses are answered before the confirmed
+        // check; FINALIZED is not, since a second confirm on a finalized game must report AlreadyConfirmed.
+        if (game.getGameStatus() == GameStatus.CANCELLED || game.getGameStatus() == GameStatus.FORFEITED) {
+            throw new GameNotReportableException(gameId, game.getGameStatus());
+        }
         if (result.getConfirmedAt() != null) {
             throw new GameResultAlreadyConfirmedException(gameId);
         }
