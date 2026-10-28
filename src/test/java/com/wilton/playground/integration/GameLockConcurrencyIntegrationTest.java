@@ -101,6 +101,20 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     /**
+     * The owner cancels while a report queues behind it, cancel first in the lock queue. The
+     * report must see the committed CANCELLED game and be rejected, leaving no game_result row. A report that
+     * skipped the game lock would read SCHEDULED and insert an unconfirmed row on the cancelled game.
+     */
+    @Test
+    void reportVsCancel_noResultRowOnCancelledGame() throws Exception {
+        List<String> outcome = race(() -> cancel(), () -> report());
+
+        assertThat(outcome).containsExactly("CancelGameResponse", "GameNotReportableError");
+        assertThat(gameStatus()).isEqualTo("CANCELLED");
+        assertThat(resultRows()).isZero();
+    }
+
+    /**
      * A confirmed result: a league admin voids while the owner unfinalizes. Both take game then game_result,
      * so there is no deadlock, and exactly one of them acts. A void that wins deletes the row and leaves
      * COMPLETE, so the unfinalize finds nothing to undo; an unfinalize that wins clears {@code confirmed_at},
@@ -214,6 +228,10 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     private void reportAndConfirm() {
         fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, 1);
         assertThat(confirm()).isEqualTo("ConfirmGameResultResponse");
+    }
+
+    private String report() {
+        return typename(owner, "reportGameResult", "gameId: \"%s\"".formatted(gameId));
     }
 
     private String confirm() {

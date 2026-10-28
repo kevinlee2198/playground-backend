@@ -246,6 +246,20 @@ class GameResultServiceImplTest {
         }
 
         @Test
+        void locksGameBeforeTheReadGate() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.of(TEAM_INSTANCE_1_ID));
+
+            service.report(GAME_ID, principal());
+
+            InOrder order = inOrder(gameRepository, leagueGameReadGate, gameResultRepository);
+            order.verify(gameRepository).findWithLockById(GAME_ID);
+            order.verify(leagueGameReadGate).requireReadableLeagueGame(eq(GAME_ID), any());
+            order.verify(gameResultRepository).findWithLockById(GAME_ID);
+        }
+
+        @Test
         void report_publishesResultChanged() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
@@ -406,6 +420,21 @@ class GameResultServiceImplTest {
                             .isEqualTo(ScoreErrorCode.SPORT_MISMATCH));
 
             verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void locksGameBeforeTheReadGate() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.of(TEAM_INSTANCE_1_ID));
+            ReportWithScoreInput scores = new ReportWithScoreInput.Basketball(twoValidTeamScores());
+
+            service.reportWithScore(GAME_ID, scores, principal());
+
+            InOrder order = inOrder(gameRepository, leagueGameReadGate, gameResultRepository);
+            order.verify(gameRepository).findWithLockById(GAME_ID);
+            order.verify(leagueGameReadGate).requireReadableLeagueGame(eq(GAME_ID), any());
+            order.verify(gameResultRepository).findWithLockById(GAME_ID);
         }
 
         @Test
