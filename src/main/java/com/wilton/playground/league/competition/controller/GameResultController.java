@@ -4,6 +4,7 @@ import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.DisputeGameResultInputGraphQLDto;
@@ -34,6 +35,7 @@ import com.wilton.playground.league.exception.ScoreValidationException;
 import com.wilton.playground.league.exception.SelfConfirmBlockedException;
 import com.wilton.playground.league.exception.TeamScoreException;
 import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -128,16 +130,21 @@ public class GameResultController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object disputeGameResult(
-            @Argument DisputeGameResultInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid DisputeGameResultInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            gameResultService.dispute(input.gameId(), input.note(), principal);
-            return new DisputeGameResultResponseGraphQLDto(input.gameId());
+            Game game = gameResultService.dispute(input.gameId(), input.note(), principal);
+            return new DisputeGameResultResponseGraphQLDto(conversionService.convert(game, GameGraphQLDto.class));
         } catch (RateLimitException e) {
             return RateLimitError.from(e);
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (GameResultNotReportedException e) {
             return new GameResultNotReportedError(e.getMessage(), input.gameId());
+        } catch (GameResultAlreadyConfirmedException e) {
+            return new GameResultAlreadyConfirmedError(e.getMessage(), input.gameId());
+        } catch (GameNotReportableException e) {
+            return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }

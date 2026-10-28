@@ -1,8 +1,8 @@
 package com.wilton.playground.league.competition.event;
 
 /**
- * Emitted after a participant disputes a reported result. The {@code GameResult} row is
- * hard-deleted as part of dispute, so listeners receive only IDs and the optional note — they
- * cannot re-fetch the row. No v1 consumer: requirements §8 defines no dispute notification.
+ * Emitted after a captain or league admin disputes an unconfirmed report. The {@code GameResult} row is
+ * deleted as part of the dispute (an audit row keeps the history), so listeners receive the ids they need,
+ * including the reporter captured before the delete, and the optional note.
  */
-public record GameResultDisputedEvent(Long gameId, Long leagueId, Long disputedById, String note) {}
+public record GameResultDisputedEvent(Long gameId, Long leagueId, Long disputedById, Long reportedById, String note) {}

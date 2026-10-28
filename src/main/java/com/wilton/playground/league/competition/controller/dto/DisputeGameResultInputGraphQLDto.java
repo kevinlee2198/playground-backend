@@ -1,3 +1,6 @@
 package com.wilton.playground.league.competition.controller.dto;
 
-public record DisputeGameResultInputGraphQLDto(Long gameId, String note) {}
+import jakarta.validation.constraints.Size;
+
+public record DisputeGameResultInputGraphQLDto(
+        Long gameId, @Size(max = 1000) String note) {}

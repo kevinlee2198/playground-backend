@@ -2,8 +2,8 @@ package com.wilton.playground.league.competition.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
@@ -771,14 +771,21 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        doNothing().when(gameResultService).dispute(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+        Game game = new Game();
+        game.setId(GAME_ID);
+        GameGraphQLDto gameDto = new GameGraphQLDto();
+        gameDto.setId(GAME_ID);
+        gameDto.setGameStatus(GameStatus.SCHEDULED);
+        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
+        when(gameResultService.dispute(eq(GAME_ID), eq("Score was wrong"), any(PlaygroundPrincipal.class)))
+                .thenReturn(game);
 
         graphQlTester
                 .document("""
                         mutation {
                           disputeGameResult(input: { gameId: "200", note: "Score was wrong" }) {
                             __typename
-                            ... on DisputeGameResultResponse { gameId }
+                            ... on DisputeGameResultResponse { game { id gameStatus } }
                           }
                         }
                         """)
@@ -786,9 +793,88 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("disputeGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("DisputeGameResultResponse")
+                .path("disputeGameResult.game.id")
+                .entity(String.class)
+                .isEqualTo("200")
+                .path("disputeGameResult.game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("SCHEDULED");
+    }
+
+    @Test
+    void disputeGameResult_alreadyConfirmed_returnsGameResultAlreadyConfirmedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new GameResultAlreadyConfirmedException(GAME_ID))
+                .when(gameResultService)
+                .dispute(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          disputeGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameResultAlreadyConfirmedError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("disputeGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameResultAlreadyConfirmedError")
                 .path("disputeGameResult.gameId")
                 .entity(String.class)
                 .isEqualTo("200");
+    }
+
+    @Test
+    void disputeGameResult_gameNotReportable_returnsGameNotReportableError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new GameNotReportableException(GAME_ID, GameStatus.FORFEITED))
+                .when(gameResultService)
+                .dispute(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          disputeGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameNotReportableError { gameId gameStatus }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("disputeGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotReportableError")
+                .path("disputeGameResult.gameStatus")
+                .entity(String.class)
+                .isEqualTo("FORFEITED");
+    }
+
+    @Test
+    void disputeGameResult_noteOver1000Chars_isTopLevelBadRequest() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          disputeGameResult(input: { gameId: "200", note: "%s" }) { __typename }
+                        }
+                        """.formatted("n".repeat(1001)))
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
+                .verify()
+                .path("disputeGameResult")
+                .pathDoesNotExist();
+        verifyNoInteractions(gameResultService);
     }
 
     @Test

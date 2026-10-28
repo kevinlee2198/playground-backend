@@ -13,11 +13,14 @@ import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.league.competition.domain.GameResultAudit;
+import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
+import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.GameResultService;
@@ -28,7 +31,6 @@ import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
-import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.ScoreErrorCode;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
@@ -69,6 +71,7 @@ public class GameResultServiceImpl implements GameResultService {
     private final ApplicationEventPublisher eventPublisher;
     private final LeagueGameReadGate leagueGameReadGate;
     private final GameLifecycleService gameLifecycleService;
+    private final GameResultAuditRepository gameResultAuditRepository;
 
     @Autowired
     public GameResultServiceImpl(
@@ -83,7 +86,8 @@ public class GameResultServiceImpl implements GameResultService {
             LeagueRateLimiter rateLimiter,
             ApplicationEventPublisher eventPublisher,
             LeagueGameReadGate leagueGameReadGate,
-            GameLifecycleService gameLifecycleService) {
+            GameLifecycleService gameLifecycleService,
+            GameResultAuditRepository gameResultAuditRepository) {
         this.gameRepository = gameRepository;
         this.gameResultRepository = gameResultRepository;
         this.teamInstanceRepository = teamInstanceRepository;
@@ -96,6 +100,7 @@ public class GameResultServiceImpl implements GameResultService {
         this.eventPublisher = eventPublisher;
         this.leagueGameReadGate = leagueGameReadGate;
         this.gameLifecycleService = gameLifecycleService;
+        this.gameResultAuditRepository = gameResultAuditRepository;
     }
 
     @Override
@@ -252,8 +257,10 @@ public class GameResultServiceImpl implements GameResultService {
 
     @Override
     @Transactional
-    public void dispute(Long gameId, String note, PlaygroundPrincipal principal) {
-        Game game = requireLeagueGame(gameId);
+    public Game dispute(Long gameId, String note, PlaygroundPrincipal principal) {
+        // Lock order is game -> game_result; every check below re-runs under both locks.
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
         assertGameResultAllowed(
@@ -269,17 +276,32 @@ public class GameResultServiceImpl implements GameResultService {
         GameResult result = gameResultRepository
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new GameResultNotReportedException(gameId));
+        // A forfeit row is confirmed by construction, so the terminal statuses are answered before the confirmed
+        // check; FINALIZED is not, since a confirmed result on a FINALIZED game must report AlreadyConfirmed.
+        if (game.getGameStatus() == GameStatus.CANCELLED || game.getGameStatus() == GameStatus.FORFEITED) {
+            throw new GameNotReportableException(gameId, game.getGameStatus());
+        }
+        if (result.getConfirmedAt() != null) {
+            throw new GameResultAlreadyConfirmedException(gameId);
+        }
+        if (!GameResultStateRules.canDispute(game.getGameStatus(), result)) {
+            throw new GameNotReportableException(gameId, game.getGameStatus());
+        }
+
+        Long winnerTeamInstanceId = gameOutcomeService.getGameWinner(gameId).orElse(null);
+        gameResultAuditRepository.save(GameResultAudit.of(
+                gameId,
+                GameResultAuditAction.DISPUTE,
+                principal.id(),
+                note,
+                winnerTeamInstanceId,
+                GameResultAudit.snapshotOf(result, winnerTeamInstanceId)));
+        Long reportedById = result.getReportedById();
         gameResultRepository.delete(result);
 
-        eventPublisher.publishEvent(new GameResultDisputedEvent(gameId, league.getId(), principal.id(), note));
+        eventPublisher.publishEvent(
+                new GameResultDisputedEvent(gameId, league.getId(), principal.id(), reportedById, note));
         log.debug("Disputed result for game {} by user {}", gameId, principal.id());
-    }
-
-    private Game requireLeagueGame(Long gameId) {
-        Game game = gameRepository.findById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
-        if (game.getLeagueId() == null) {
-            throw new InvalidScheduleInputException("Game " + gameId + " is not a league-scoped game");
-        }
         return game;
     }
 

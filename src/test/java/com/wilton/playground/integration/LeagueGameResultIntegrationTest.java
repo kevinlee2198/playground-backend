@@ -21,7 +21,7 @@ import reactor.core.Disposable;
 
 /**
  * Integration coverage for PR 7: report → confirm → standings flow, forfeit-bypass writes,
- * dispute hard-delete, the captain self-confirm guard, and the post-confirm re-report guard
+ * dispute of an unconfirmed report, the captain self-confirm guard, and the post-confirm re-report guard
  * (regression for {@code 966a6dc}).
  */
 class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
@@ -191,7 +191,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void disputeGameResult_hardDeletesAndAllowsReReport() {
+    void disputeGameResult_clearsUnconfirmedReportAndAllowsReReport() {
         HttpGraphQlTester admin = authenticatedTester("dispute-admin");
         provisionUser(admin);
         Long orgId = Long.parseLong(createOrganization(admin, "Dispute Org"));
@@ -203,29 +203,25 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
         Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
 
-        // Admin reports + confirms (admin can self-confirm by Cerbos role) at 90-80.
+        // Admin reports 90-80; the report stays unconfirmed.
         Long firstResultId = reportWithScore(admin, gameId, redsTeamInstanceId, 90, bluesTeamInstanceId, 80);
-        admin.document("""
-                        mutation { confirmGameResult(input: { gameId: "%d" }) { __typename } }
-                        """.formatted(gameId))
-                .execute()
-                .path("confirmGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("ConfirmGameResultResponse");
-        assert queryGameResultExists(firstResultId) : "GameResult row must exist post-confirm";
+        assert queryGameResultExists(firstResultId) : "GameResult row must exist post-report";
 
-        // Dispute — hard-deletes the row.
+        // Dispute — clears the unconfirmed report.
         admin.document("""
                         mutation { disputeGameResult(input: { gameId: "%d", note: "score wrong" }) {
                           __typename
-                          ... on DisputeGameResultResponse { gameId }
+                          ... on DisputeGameResultResponse { game { id } }
                         } }
                         """.formatted(gameId))
                 .execute()
                 .path("disputeGameResult.__typename")
                 .entity(String.class)
-                .isEqualTo("DisputeGameResultResponse");
-        assert !queryGameResultExists(firstResultId) : "Dispute must hard-delete the GameResult row";
+                .isEqualTo("DisputeGameResultResponse")
+                .path("disputeGameResult.game.id")
+                .entity(String.class)
+                .isEqualTo(String.valueOf(gameId));
+        assert !queryGameResultExists(firstResultId) : "Dispute must clear the GameResult row";
 
         // Game.result is now null, outcome rolled back.
         admin.document("""

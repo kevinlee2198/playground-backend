@@ -107,8 +107,7 @@ extend type Mutation {
   confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
 
   """
-  Hard-deletes the GameResult row, returning the Game to "no result" so a
-  fresh report can land. Rate-limited 1 / 24h per (gameId, viewerUserId).
+  Reject an UNCONFIRMED report. Captains of either team or league admins. Clears the report so it can be re-reported; notifies the reporter and admins with the note (≤ 1000 characters).
   """
   disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
 }
@@ -161,6 +160,7 @@ input ConfirmGameResultInput {
 
 input DisputeGameResultInput {
   gameId: ID!
+  """Optional. At most 1000 characters."""
   note: String
 }
 
@@ -175,7 +175,8 @@ type ConfirmGameResultResponse {
 }
 
 type DisputeGameResultResponse {
-  gameId: ID!
+  """The game, with its result cleared, so callers can refresh status, outcome and viewerCan in one round trip."""
+  game: Game!
 }
 
 """
@@ -197,7 +198,7 @@ type GameResultNotReportedError implements Error {
 }
 
 """
-The Game's result has already been confirmed. To re-report, dispute first.
+The Game's result has already been confirmed, so it can no longer be reported over or disputed.
 """
 type GameResultAlreadyConfirmedError implements Error {
   message: String!
@@ -295,5 +296,7 @@ union DisputeGameResultResult =
     DisputeGameResultResponse
   | GameNotFoundError
   | GameResultNotReportedError
+  | GameResultAlreadyConfirmedError
+  | GameNotReportableError
   | InsufficientLeagueRoleError
   | RateLimitError
