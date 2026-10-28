@@ -391,12 +391,23 @@ class GameOutcomeServiceImplTest {
         }
 
         @Test
-        void sportWithoutTeamMetadata_returnsEmpty() {
+        void sportWithoutTeamMetadata_defaultsEveryTeamInstanceToZero() {
             Game g = game(GAME_1, SportType.SWIM);
             when(gameRepository.findById(GAME_1)).thenReturn(Optional.of(g));
             when(teamInstanceRepository.findByGame_IdIn(Set.of(GAME_1))).thenReturn(List.of(teamInstance(TI_1, g)));
 
-            assertThat(service.getTeamScores(GAME_1)).isEmpty();
+            assertThat(service.getTeamScores(GAME_1)).containsExactlyInAnyOrderEntriesOf(Map.of(TI_1, 0));
+        }
+
+        @Test
+        void teamInstanceWithoutMetadataRow_defaultsToZero() {
+            Game g = game(GAME_1, SportType.BASKETBALL);
+            when(gameRepository.findById(GAME_1)).thenReturn(Optional.of(g));
+            when(teamInstanceRepository.findByGame_IdIn(Set.of(GAME_1)))
+                    .thenReturn(List.of(teamInstance(TI_1, g), teamInstance(TI_2, g)));
+            when(basketballRepo.findAllById(Set.of(TI_1, TI_2))).thenReturn(List.of(basketballMeta(TI_1, 9)));
+
+            assertThat(service.getTeamScores(GAME_1)).containsExactlyInAnyOrderEntriesOf(Map.of(TI_1, 9, TI_2, 0));
         }
     }
 

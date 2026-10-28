@@ -20,8 +20,10 @@ import org.springframework.stereotype.Component;
  * result is confirmed. Captains are not notified (PO decision Q4). Runs inside the edit's transaction, so the
  * audit row commits or rolls back with the score change.
  *
- * <p>The result row is read without a lock: the hook only appends an audit row and never mutates the result,
- * so it does not join the game, game_result, team_instance lock order.
+ * <p>Locking: the result row is read without a lock and never mutated. The audit INSERT does take Postgres
+ * foreign-key {@code FOR KEY SHARE} locks on the game and winner team_instance rows, and it runs after the edit
+ * already holds the team metadata row lock. A writer that holds the game lock and then writes team metadata
+ * must not assume this path is lock-free.
  */
 @Component
 public class GameResultScoreEditAuditHook implements GameScoreEditHook {

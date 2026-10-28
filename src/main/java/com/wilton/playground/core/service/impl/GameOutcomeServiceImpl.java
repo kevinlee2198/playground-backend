@@ -121,7 +121,13 @@ public class GameOutcomeServiceImpl implements GameOutcomeService {
         for (TeamInstance ti : teamInstanceRepository.findByGame_IdIn(Set.of(gameId))) {
             teamInstanceIds.add(ti.getId());
         }
-        return loadScores(game.getSportType(), teamInstanceIds);
+        Map<Long, Integer> stored = loadScores(game.getSportType(), teamInstanceIds);
+        // Every team instance gets an entry; a missing score counts as 0, as in resolveWinner.
+        Map<Long, Integer> scores = new HashMap<>();
+        for (Long teamInstanceId : teamInstanceIds) {
+            scores.put(teamInstanceId, stored.getOrDefault(teamInstanceId, 0));
+        }
+        return scores;
     }
 
     /**
