@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -339,6 +340,44 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void unfinalizeCycle_reConfirmReachesFinalizedAgain_oneUnfinalizeAudit() {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain, gameId);
+
+        owner.document("""
+                        mutation { unfinalizeGameResults(input: { id: %s }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("unfinalizeGameResults.__typename")
+                .entity(String.class)
+                .isEqualTo("UnfinalizeGameResultsResponse");
+        assertThat(gameStatus(gameId)).isEqualTo("COMPLETE");
+
+        confirmAndExpectFinalizedConfirmed(awayCaptain, gameId);
+
+        assertThat(gameStatus(gameId)).isEqualTo("FINALIZED");
+        assertThat(auditActions(gameId)).containsExactly("UNFINALIZE");
+    }
+
+    @Test
+    void voidCycle_reReportAndConfirmReachFinalizedAgain_oneVoidAuditNoUnfinalize() {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain, gameId);
+
+        voidResult(owner, gameId, "\"scorer mistake\"", "")
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("VoidGameResultResponse");
+        assertThat(gameStatus(gameId)).isEqualTo("COMPLETE");
+
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 5, awayTi, 2);
+        confirmAndExpectFinalizedConfirmed(awayCaptain, gameId);
+
+        assertThat(gameStatus(gameId)).isEqualTo("FINALIZED");
+        assertThat(auditActions(gameId)).containsExactly("VOID");
+    }
+
+    @Test
     void captain_void_getsInsufficientLeagueRoleError() {
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
         confirm(awayCaptain, gameId);
@@ -522,6 +561,28 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
+    }
+
+    private void confirmAndExpectFinalizedConfirmed(HttpGraphQlTester captain, String forGameId) {
+        captain.document("""
+                        mutation {
+                          confirmGameResult(input: { gameId: "%s" }) {
+                            ... on ConfirmGameResultResponse { game { gameStatus outcome } }
+                          }
+                        }
+                        """.formatted(forGameId))
+                .execute()
+                .path("confirmGameResult.game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("FINALIZED")
+                .path("confirmGameResult.game.outcome")
+                .entity(String.class)
+                .isEqualTo("CONFIRMED");
+    }
+
+    private List<String> auditActions(String forGameId) {
+        return jdbcTemplate.queryForList(
+                "select action from game_result_audit where game_id = ?", String.class, Long.valueOf(forGameId));
     }
 
     /** {@code reasonLiteral} is a GraphQL string literal. */
