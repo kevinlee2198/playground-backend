@@ -61,6 +61,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class GameResultServiceImpl implements GameResultService {
 
     private static final Logger log = LoggerFactory.getLogger(GameResultServiceImpl.class);
+    private static final String CAPTAIN_OR_ADMIN = "LEAGUE_CAPTAIN_OR_ADMIN";
+    private static final String ADMIN = "LEAGUE_ADMIN";
 
     private final GameRepository gameRepository;
     private final GameResultRepository gameResultRepository;
@@ -119,7 +121,8 @@ public class GameResultServiceImpl implements GameResultService {
                 principal,
                 gameResultResource(gameId, league, teamInstances),
                 league.getId(),
-                PlaygroundResourceAction.REPORT);
+                PlaygroundResourceAction.REPORT,
+                CAPTAIN_OR_ADMIN);
         requireReportableStatus(game);
         return doReport(game, league, principal);
     }
@@ -134,7 +137,8 @@ public class GameResultServiceImpl implements GameResultService {
                 principal,
                 gameResultResource(gameId, league, teamInstances),
                 league.getId(),
-                PlaygroundResourceAction.REPORT);
+                PlaygroundResourceAction.REPORT,
+                CAPTAIN_OR_ADMIN);
         requireReportableStatus(game);
         if (scores.sport() != game.getSportType()) {
             throw new ScoreValidationException(
@@ -226,7 +230,8 @@ public class GameResultServiceImpl implements GameResultService {
                 principal,
                 gameResultResource(gameId, league, teamInstances),
                 league.getId(),
-                PlaygroundResourceAction.CONFIRM);
+                PlaygroundResourceAction.CONFIRM,
+                CAPTAIN_OR_ADMIN);
 
         // Pessimistic write lock: serialises against a concurrent dispute() (which deletes the row)
         // and a concurrent re-report — confirm reads, mutates, and writes a single row, and we want
@@ -274,7 +279,8 @@ public class GameResultServiceImpl implements GameResultService {
                 principal,
                 gameResultResource(gameId, league, teamInstances),
                 league.getId(),
-                PlaygroundResourceAction.DISPUTE);
+                PlaygroundResourceAction.DISPUTE,
+                CAPTAIN_OR_ADMIN);
 
         // Authorize first, then consume the per-(game, user) bucket — a non-member's misclicks
         // shouldn't burn their own dispute quota for that game.
@@ -321,12 +327,12 @@ public class GameResultServiceImpl implements GameResultService {
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
-        PermissionResource resource = gameResultResource(gameId, league, teamInstances);
-        try {
-            permissionContext.assertAllowed(principal, resource, PlaygroundResourceAction.VOID);
-        } catch (AccessDeniedException e) {
-            throw new InsufficientLeagueRoleException(league.getId(), "LEAGUE_ADMIN");
-        }
+        assertGameResultAllowed(
+                principal,
+                gameResultResource(gameId, league, teamInstances),
+                league.getId(),
+                PlaygroundResourceAction.VOID,
+                ADMIN);
 
         GameResult result = gameResultRepository
                 .findWithLockById(gameId)
@@ -385,11 +391,12 @@ public class GameResultServiceImpl implements GameResultService {
             PlaygroundPrincipal principal,
             PermissionResource resource,
             Long leagueId,
-            PlaygroundResourceAction action) {
+            PlaygroundResourceAction action,
+            String requiredRole) {
         try {
             permissionContext.assertAllowed(principal, resource, action);
         } catch (AccessDeniedException e) {
-            throw new InsufficientLeagueRoleException(leagueId, "LEAGUE_CAPTAIN_OR_ADMIN");
+            throw new InsufficientLeagueRoleException(leagueId, requiredRole);
         }
     }
 

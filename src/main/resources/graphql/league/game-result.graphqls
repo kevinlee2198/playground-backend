@@ -111,9 +111,7 @@ extend type Mutation {
   """
   disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
 
-  """
-  Void a CONFIRMED result. League admins only. Writes an audit row with the reason (required, ≤ 1000 characters), clears the result and returns the game from FINALIZED to COMPLETE so a fresh result can be reported. Forfeits cannot be voided.
-  """
+  """League admin only. Voids a CONFIRMED, non-forfeit result: audit row, clears the result, moves the game FINALIZED → COMPLETE (scores become editable again), notifies both captains."""
   voidGameResult(input: VoidGameResultInput!): VoidGameResultResult!
 }
 
@@ -171,7 +169,7 @@ input DisputeGameResultInput {
 
 input VoidGameResultInput {
   gameId: ID!
-  """Required. Between 1 and 1000 characters."""
+  """Required, 1-1000 characters. Shown to both captains."""
   reason: String!
 }
 

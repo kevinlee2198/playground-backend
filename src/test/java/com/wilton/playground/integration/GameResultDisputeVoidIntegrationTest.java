@@ -323,6 +323,17 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                     assertThat(row.get("winner_team_instance_id")).isEqualTo(Long.valueOf(homeTi));
                 });
 
+        // Scores are editable again once the game is back in COMPLETE.
+        owner.document("""
+                        mutation { updateGameParticipant(input: { teamInstance: {
+                          id: %s, metadata: { basketball: { score: 9 } }
+                        } }) { __typename } }
+                        """.formatted(homeTi))
+                .execute()
+                .path("updateGameParticipant.__typename")
+                .entity(String.class)
+                .isEqualTo("UpdateGameParticipantResponse");
+
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 5, awayTi, 2);
         assertThat(resultRows(gameId)).as("game_result rows after re-report").isOne();
     }
