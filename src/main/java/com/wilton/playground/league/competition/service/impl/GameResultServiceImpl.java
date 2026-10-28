@@ -288,8 +288,8 @@ public class GameResultServiceImpl implements GameResultService {
     }
 
     private static void requireReportableStatus(Game game) {
-        // CANCELLED and FORFEITED are terminal — neither accepts a report. FINALIZED is not rejected here:
-        // an owner-finalized game may still hold an unconfirmed report that is re-reported.
+        // CANCELLED and FORFEITED are terminal — neither accepts a report. FINALIZED gating for report moves
+        // to GameResultStateRules in B6.3; behaviour for FINALIZED is unchanged here.
         if (game.getGameStatus() == GameStatus.CANCELLED || game.getGameStatus() == GameStatus.FORFEITED) {
             throw new GameNotReportableException(game.getId(), game.getGameStatus());
         }

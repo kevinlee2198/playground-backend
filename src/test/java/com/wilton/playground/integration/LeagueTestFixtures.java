@@ -35,7 +35,7 @@ final class LeagueTestFixtures {
 
     /**
      * A league of {@code sportType} with the given visibility; {@code gameDefaultsBranch} is the body of the
-     * {@code gameDefaults} one-of, e.g. {@code tennis: { format: SINGLES }}.
+     * {@code gameDefaults} one-of, e.g. {@code tennis: { format: DOUBLES, bestOf: 3 }}.
      */
     String createLeague(String orgId, String name, String visibility, String sportType, String gameDefaultsBranch) {
         return admin.document("""

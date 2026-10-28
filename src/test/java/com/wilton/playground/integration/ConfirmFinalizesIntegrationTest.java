@@ -46,8 +46,8 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
             "basketball: { score: %d }");
 
     /**
-     * Every sport a league can schedule games for. TENNIS and PICKLEBALL are individual-only ("does not support
-     * teams"), and SOFTBALL and SWIM have no league game metadata, so none of those can be a league game.
+     * Every sport a league can schedule games for (TENNIS and PICKLEBALL use their team DOUBLES format). SOFTBALL
+     * and SWIM are excluded because they have no game metadata variant, so a league cannot be created for them.
      */
     static Stream<Arguments> leagueSports() {
         return Stream.of(
@@ -59,6 +59,16 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                                 "football: { format: FLAG_FOOTBALL, periods: 4 }",
                                 "football",
                                 "football: { score: %d }"),
+                        new SportScenario(
+                                "TENNIS",
+                                "tennis: { format: DOUBLES, bestOf: 3 }",
+                                "tennis",
+                                "tennis: { setsWon: %d, sets: [] }"),
+                        new SportScenario(
+                                "PICKLEBALL",
+                                "pickleball: { format: DOUBLES, bestOf: 3 }",
+                                "pickleball",
+                                "pickleball: { gamesWon: %d, games: [] }"),
                         new SportScenario(
                                 "VOLLEYBALL",
                                 "volleyball: { format: INDOOR, bestOf: 3 }",

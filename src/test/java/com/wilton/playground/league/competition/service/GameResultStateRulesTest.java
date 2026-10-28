@@ -77,6 +77,7 @@ class GameResultStateRulesTest {
     void canReport_reportableStatusWithNoRow(GameStatus status) {
         assertThat(GameResultStateRules.canReport(status, null)).isEqualTo(REPORTABLE.contains(status));
         assertThat(GameResultStateRules.canReport(status, unconfirmedRow())).isFalse();
+        assertThat(GameResultStateRules.canReport(status, confirmedRow())).isFalse();
     }
 
     @Test
