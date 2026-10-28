@@ -3,6 +3,7 @@ package com.wilton.playground.league.competition.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -126,6 +127,9 @@ class LeagueScheduleServiceImplTest {
     private LeaguePermissionContext permissionContext;
 
     @Mock
+    private LeagueGameReadGate leagueGameReadGate;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
@@ -152,6 +156,7 @@ class LeagueScheduleServiceImplTest {
                 gameParticipantService,
                 playgroundUserRepository,
                 permissionContext,
+                leagueGameReadGate,
                 eventPublisher,
                 gameEventPublisher,
                 self);
@@ -526,7 +531,7 @@ class LeagueScheduleServiceImplTest {
         @Test
         void happyPath_updatesStartDateAndPublishesEvent() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(g));
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
             when(gameRepository.save(g)).thenReturn(g);
 
@@ -545,26 +550,48 @@ class LeagueScheduleServiceImplTest {
         }
 
         @Test
+        void reschedule_locksGameThenReadsBeforeLeagueRoleCheck() {
+            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            when(gameRepository.save(g)).thenReturn(g);
+
+            service.rescheduleGame(GAME_ID, NEW_START_DATE, principal());
+
+            InOrder order = inOrder(gameRepository, leagueGameReadGate, permissionContext);
+            order.verify(gameRepository).findWithLockById(GAME_ID);
+            order.verify(leagueGameReadGate).requireReadableLeagueGame(eq(GAME_ID), any());
+            order.verify(permissionContext).assertAllowed(any(), any(), any());
+            verify(gameRepository, never()).findById(any());
+        }
+
+        @Test
         void gameNotFound_throwsGameNotFound() {
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_START_DATE, principal()))
                     .isInstanceOf(GameNotFoundException.class);
         }
 
         @Test
-        void notLeagueScoped_throwsInvalidScheduleInput() {
+        void unreadableOrCasualGame_throwsGameNotFound_beforeAnyRoleCheck() {
             Game g = game(GAME_ID, null, null, GameStatus.SCHEDULED);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(g));
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            doThrow(new GameNotFoundException(GAME_ID))
+                    .when(leagueGameReadGate)
+                    .requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_START_DATE, principal()))
-                    .isInstanceOf(InvalidScheduleInputException.class);
+                    .isInstanceOf(GameNotFoundException.class);
+
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(gameRepository, never()).save(any());
         }
 
         @Test
         void notScheduled_throwsInvalidScheduleInput() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(g));
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
 
             assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_START_DATE, principal()))
@@ -574,7 +601,7 @@ class LeagueScheduleServiceImplTest {
         @Test
         void cerbosDenial_propagates() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(g));
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
 
@@ -734,6 +761,39 @@ class LeagueScheduleServiceImplTest {
 
             assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_TI_ID, principal()))
                     .isInstanceOf(GameNotFoundException.class);
+        }
+
+        @Test
+        void unreadableOrCasualGame_throwsGameNotFound_beforeRoleCheckAndWrites() {
+            Game g = game(GAME_ID, null, null, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            doThrow(new GameNotFoundException(GAME_ID))
+                    .when(leagueGameReadGate)
+                    .requireReadableLeagueGame(any(), any());
+
+            assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_TI_ID, principal()))
+                    .isInstanceOf(GameNotFoundException.class);
+
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(gameResultRepository, never()).findWithLockById(any());
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void confirmedResultRow_throwsInvalidScheduleInput_withoutWrites() {
+            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.COMPLETE);
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            GameResult confirmed = new GameResult();
+            confirmed.setId(GAME_ID);
+            confirmed.setConfirmedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(confirmed));
+
+            assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_TI_ID, principal()))
+                    .isInstanceOf(InvalidScheduleInputException.class);
+
+            verify(gameRepository, never()).save(any());
+            verify(gameResultRepository, never()).save(any());
         }
 
         @Test
