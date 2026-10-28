@@ -23,6 +23,7 @@ import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.competition.domain.GameResult;
@@ -128,6 +129,9 @@ class LeagueScheduleServiceImplTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
+    private GameEventPublisher gameEventPublisher;
+
+    @Mock
     private LeagueScheduleService self;
 
     private LeagueScheduleServiceImpl service;
@@ -149,6 +153,7 @@ class LeagueScheduleServiceImplTest {
                 playgroundUserRepository,
                 permissionContext,
                 eventPublisher,
+                gameEventPublisher,
                 self);
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
         when(rosterRepository.findByTeamIdAndRemovedAtIsNull(any())).thenReturn(List.of());
@@ -634,6 +639,21 @@ class LeagueScheduleServiceImplTest {
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().winnerTeamInstanceId()).isEqualTo(HOME_TI_ID);
             assertThat(eventCaptor.getValue().forfeitedById()).isEqualTo(CREATOR_ID);
+        }
+
+        @Test
+        void forfeitGame_publishesResultChangedOnce() {
+            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(winnerTi()));
+            when(gameRepository.save(g)).thenReturn(g);
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameResultRepository.save(any(GameResult.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            service.forfeitGame(GAME_ID, HOME_TI_ID, principal());
+
+            verify(gameEventPublisher, times(1)).publishResultChanged(GAME_ID);
         }
 
         @Test

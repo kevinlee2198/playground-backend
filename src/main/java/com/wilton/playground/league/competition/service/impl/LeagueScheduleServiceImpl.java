@@ -12,6 +12,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
@@ -87,6 +88,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
+    private final GameEventPublisher gameEventPublisher;
 
     // Self-reference resolved lazily so the per-row tx via REQUIRES_NEW on
     // createScheduledGame is interception-aware when called from createScheduledGames.
@@ -107,6 +109,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             PlaygroundUserRepository playgroundUserRepository,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher,
+            GameEventPublisher gameEventPublisher,
             @Lazy LeagueScheduleService self) {
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
@@ -121,6 +124,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
+        this.gameEventPublisher = gameEventPublisher;
         this.self = self;
     }
 
@@ -274,6 +278,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
         eventPublisher.publishEvent(
                 new GameForfeitedEvent(saved.getId(), league.getId(), winnerTeamInstanceId, principal.id()));
+        gameEventPublisher.publishResultChanged(saved.getId());
         log.debug("Forfeited game {} with winner team_instance {}", saved.getId(), winnerTeamInstanceId);
         return saved;
     }

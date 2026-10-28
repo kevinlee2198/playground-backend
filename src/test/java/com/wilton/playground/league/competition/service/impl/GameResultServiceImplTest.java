@@ -21,6 +21,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
@@ -120,6 +121,9 @@ class GameResultServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private GameEventPublisher gameEventPublisher;
+
     private GameResultServiceImpl service;
 
     @BeforeEach
@@ -138,7 +142,8 @@ class GameResultServiceImplTest {
                 eventPublisher,
                 leagueGameReadGate,
                 gameLifecycleService,
-                gameResultAuditRepository);
+                gameResultAuditRepository,
+                gameEventPublisher);
         // The gate's authorize-before-reveal behaviour is covered by LeagueRuleZeroIntegrationTest; here it
         // loads the stubbed game, or reports it missing.
         when(leagueGameReadGate.requireReadableLeagueGame(any(), any())).thenAnswer(inv -> {
@@ -238,6 +243,28 @@ class GameResultServiceImplTest {
             assertThat(event.gameId()).isEqualTo(GAME_ID);
             assertThat(event.leagueId()).isEqualTo(LEAGUE_ID);
             assertThat(event.reportedById()).isEqualTo(USER_ID);
+        }
+
+        @Test
+        void report_publishesResultChanged() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.of(TEAM_INSTANCE_1_ID));
+
+            service.report(GAME_ID, principal());
+
+            verify(gameEventPublisher).publishResultChanged(GAME_ID);
+        }
+
+        @Test
+        void rejectedReport_doesNotPublishResultChanged() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(ScoreNotEnteredException.class);
+
+            verify(gameEventPublisher, never()).publishResultChanged(any());
         }
 
         @Test
@@ -566,6 +593,19 @@ class GameResultServiceImplTest {
         }
 
         @Test
+        void confirm_doesNotPublishResultChanged() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+
+            service.confirm(GAME_ID, principalWithId(USER_ID));
+
+            // GameResultsFinalizedEvent, published by the lifecycle service, already covers a confirm.
+            verify(gameEventPublisher, never()).publishResultChanged(any());
+        }
+
+        @Test
         void locksGameBeforeResult_thenFinalizesAfterSave() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
@@ -834,6 +874,16 @@ class GameResultServiceImplTest {
             assertThat(event.disputedById()).isEqualTo(USER_ID);
             assertThat(event.reportedById()).isEqualTo(OTHER_USER_ID);
             assertThat(event.note()).isEqualTo("bad call");
+        }
+
+        @Test
+        void dispute_publishesResultChanged() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
+
+            service.dispute(GAME_ID, null, principal());
+
+            verify(gameEventPublisher).publishResultChanged(GAME_ID);
         }
 
         @Test

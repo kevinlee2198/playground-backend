@@ -5,6 +5,7 @@ import com.wilton.playground.core.controller.dto.event.GameCancelledEventGraphQL
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantRemovedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameResultChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameResultsFinalizedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameResultsUnfinalizedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
@@ -16,6 +17,7 @@ import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
@@ -33,6 +35,7 @@ public class GameSubscriptionEventToGameSubscriptionEventGraphQLDto
             case GameEndedEvent e -> new GameEndedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameResultsFinalizedEvent e -> new GameResultsFinalizedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameResultsUnfinalizedEvent e -> new GameResultsUnfinalizedEventGraphQLDto(e.gameId(), e.occurredAt());
+            case GameResultChangedEvent e -> new GameResultChangedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameCancelledEvent e -> new GameCancelledEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameScoreUpdatedEvent e ->
                 new GameScoreUpdatedEventGraphQLDto(

@@ -9,6 +9,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
@@ -72,6 +73,7 @@ public class GameResultServiceImpl implements GameResultService {
     private final LeagueGameReadGate leagueGameReadGate;
     private final GameLifecycleService gameLifecycleService;
     private final GameResultAuditRepository gameResultAuditRepository;
+    private final GameEventPublisher gameEventPublisher;
 
     @Autowired
     public GameResultServiceImpl(
@@ -87,7 +89,8 @@ public class GameResultServiceImpl implements GameResultService {
             ApplicationEventPublisher eventPublisher,
             LeagueGameReadGate leagueGameReadGate,
             GameLifecycleService gameLifecycleService,
-            GameResultAuditRepository gameResultAuditRepository) {
+            GameResultAuditRepository gameResultAuditRepository,
+            GameEventPublisher gameEventPublisher) {
         this.gameRepository = gameRepository;
         this.gameResultRepository = gameResultRepository;
         this.teamInstanceRepository = teamInstanceRepository;
@@ -101,6 +104,7 @@ public class GameResultServiceImpl implements GameResultService {
         this.leagueGameReadGate = leagueGameReadGate;
         this.gameLifecycleService = gameLifecycleService;
         this.gameResultAuditRepository = gameResultAuditRepository;
+        this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
@@ -203,6 +207,7 @@ public class GameResultServiceImpl implements GameResultService {
         GameResult saved = gameResultRepository.save(result);
 
         eventPublisher.publishEvent(new GameResultReportedEvent(gameId, saved.getId(), league.getId(), principal.id()));
+        gameEventPublisher.publishResultChanged(gameId);
         log.debug("Reported result for game {} by user {}", gameId, principal.id());
         return saved;
     }
@@ -301,6 +306,7 @@ public class GameResultServiceImpl implements GameResultService {
 
         eventPublisher.publishEvent(
                 new GameResultDisputedEvent(gameId, league.getId(), principal.id(), reportedById, note));
+        gameEventPublisher.publishResultChanged(gameId);
         log.debug("Disputed result for game {} by user {}", gameId, principal.id());
         return game;
     }
