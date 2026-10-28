@@ -12,17 +12,14 @@ type GameResult implements Node {
   reportedAt: DateTime!
   confirmedBy: User
   confirmedAt: DateTime
-  """
-  When non-null, the team awarded the win via admin forfeit. Score-based
-  winners are derived at standings time and not stored on this row — only
-  forfeits carry an explicit winner.
-  """
-  forfeitWinnerTeamInstance: TeamInstance
+  """The winning team: the forfeit winner for forfeits, otherwise derived from current team scores.
+  Null when the current scores are tied (a manager edited a FINALIZED game to a tie); such games are excluded from standings."""
+  winnerTeamInstance: TeamInstance
 }
 
 extend type Game {
   """
-  Reported or confirmed result, or null when none is recorded or the viewer cannot read the league (C4).
+  Reported or confirmed result, or null when none is recorded or the viewer cannot read the league (C4). Disputes and voids clear it.
   """
   result: GameResult
   """
@@ -52,9 +49,11 @@ extend type Game {
 
 """
 Coarse state of a Game's result, used by clients to drive UI states such as
-"needs score entered", "awaiting opponent confirmation", or "final". Once a
-GameResult row exists, that row is the source of truth — post-confirm score
-edits do not roll the state back.
+"needs score entered", "awaiting opponent confirmation", or "final".
+CONFIRMED means the result row is confirmed and the game is FINALIZED. Managers
+may still edit scores; the winner is always derived from current scores
+(GameResult.winnerTeamInstance). Unfinalizing returns the outcome to
+REPORTED_AWAITING_CONFIRM.
 """
 enum GameOutcome {
   """No GameResult row and no derivable winner from currently-entered scores."""
@@ -67,9 +66,11 @@ enum GameOutcome {
   SCORE_ENTERED
   """GameResult row exists with confirmedAt = null."""
   REPORTED_AWAITING_CONFIRM
-  """GameResult is confirmed; winner derivable from the row at confirm time."""
-  CONFIRMED_WIN
-  """Game.gameStatus = FORFEITED — winner carried by GameResult.forfeitWinnerTeamInstanceId."""
+  """
+  Result confirmed; Game.gameStatus is FINALIZED. GameResult.winnerTeamInstance may be null if a manager has since edited the scores to a tie.
+  """
+  CONFIRMED
+  """Game.gameStatus = FORFEITED — the winner is GameResult.winnerTeamInstance."""
   FORFEITED
   """Game.gameStatus = CANCELLED — terminal; the game cannot be reported, confirmed, or won."""
   CANCELLED

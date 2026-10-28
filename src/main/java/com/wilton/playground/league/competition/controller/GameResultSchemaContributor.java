@@ -4,14 +4,14 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameOutcome;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
+import com.wilton.playground.league.competition.domain.GameOutcome;
+import com.wilton.playground.league.competition.domain.GameOutcomes;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueGameRole;
@@ -150,27 +150,9 @@ public class GameResultSchemaContributor {
         Map<Long, Optional<Long>> winnersByGameId = gameOutcomeService.getGameWinners(gameIds);
 
         for (GameGraphQLDto game : games) {
-            if (game.getGameStatus() == GameStatus.FORFEITED) {
-                out.put(game, GameOutcome.FORFEITED);
-                continue;
-            }
-            if (game.getGameStatus() == GameStatus.CANCELLED) {
-                out.put(game, GameOutcome.CANCELLED);
-                continue;
-            }
-            GameResult result = resultsById.get(game.getId());
-            if (result == null) {
-                Optional<Long> winner = winnersByGameId.getOrDefault(game.getId(), Optional.empty());
-                out.put(game, winner.isPresent() ? GameOutcome.SCORE_ENTERED : GameOutcome.NOT_REPORTED);
-                continue;
-            }
-            if (result.getConfirmedAt() == null) {
-                out.put(game, GameOutcome.REPORTED_AWAITING_CONFIRM);
-                continue;
-            }
-            // Confirmed result: the row itself is the source of truth. Post-confirm score edits
-            // do not roll the outcome back, so we don't re-derive the winner here.
-            out.put(game, GameOutcome.CONFIRMED_WIN);
+            boolean winnerDerivable =
+                    winnersByGameId.getOrDefault(game.getId(), Optional.empty()).isPresent();
+            out.put(game, GameOutcomes.derive(game.getGameStatus(), resultsById.get(game.getId()), winnerDerivable));
         }
         return out;
     }
@@ -297,24 +279,44 @@ public class GameResultSchemaContributor {
                 sources, GameResultGraphQLDto::confirmedById, principal, playgroundUserService, conversionService);
     }
 
-    @BatchMapping(typeName = "GameResult", field = "forfeitWinnerTeamInstance")
-    public Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> forfeitWinnerTeamInstance(
-            List<GameResultGraphQLDto> sources) {
-        Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> out = new HashMap<>();
-        Set<Long> tiIds = new HashSet<>();
+    /**
+     * The forfeit winner when the row stores one, otherwise the winner derived from the game's current
+     * scores (null on a tie). A {@code GameResult} shares its id with its game, so {@code source.id()} is the
+     * game id.
+     */
+    @BatchMapping(typeName = "GameResult", field = "winnerTeamInstance")
+    public Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> winnerTeamInstance(List<GameResultGraphQLDto> sources) {
+        Set<Long> scoredGameIds = new HashSet<>();
         for (GameResultGraphQLDto source : sources) {
-            if (source.forfeitWinnerTeamInstanceId() != null) {
-                tiIds.add(source.forfeitWinnerTeamInstanceId());
+            if (source.forfeitWinnerTeamInstanceId() == null) {
+                scoredGameIds.add(source.id());
             }
         }
+        Map<Long, Optional<Long>> derivedWinners =
+                scoredGameIds.isEmpty() ? Map.of() : gameOutcomeService.getGameWinners(scoredGameIds);
+
+        Map<GameResultGraphQLDto, Long> winnerIdBySource = new HashMap<>();
+        Set<Long> tiIds = new HashSet<>();
+        for (GameResultGraphQLDto source : sources) {
+            Long winnerId = source.forfeitWinnerTeamInstanceId() != null
+                    ? source.forfeitWinnerTeamInstanceId()
+                    : derivedWinners.getOrDefault(source.id(), Optional.empty()).orElse(null);
+            winnerIdBySource.put(source, winnerId);
+            if (winnerId != null) {
+                tiIds.add(winnerId);
+            }
+        }
+
         Map<Long, TeamInstanceGraphQLDto> byId = new HashMap<>();
         if (!tiIds.isEmpty()) {
             for (TeamInstance ti : teamInstanceRepository.findAllById(tiIds)) {
                 byId.put(ti.getId(), conversionService.convert(ti, TeamInstanceGraphQLDto.class));
             }
         }
+        Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> out = new HashMap<>();
         for (GameResultGraphQLDto source : sources) {
-            out.put(source, byId.get(source.forfeitWinnerTeamInstanceId()));
+            Long winnerId = winnerIdBySource.get(source);
+            out.put(source, winnerId == null ? null : byId.get(winnerId));
         }
         return out;
     }
