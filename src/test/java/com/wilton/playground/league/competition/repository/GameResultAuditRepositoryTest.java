@@ -8,13 +8,13 @@ import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
@@ -57,6 +57,7 @@ class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
         Map<String, Object> stored = jdbc.queryForMap(
                 "SELECT action, reason, snapshot->>'reportedById' AS reported_by, snapshot->>'reportedAt' AS "
                         + "reported_at, jsonb_exists(snapshot, 'confirmedAt') AS has_confirmed, "
+                        + "jsonb_exists(snapshot, 'confirmedById') AS has_confirmed_by, "
                         + "jsonb_exists(snapshot, 'winnerTeamInstanceId') AS has_winner FROM game_result_audit WHERE game_id = ?",
                 gameId);
         assertThat(stored.get("action")).isEqualTo("VOID");
@@ -64,6 +65,7 @@ class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
         assertThat(stored.get("reported_by")).isEqualTo(String.valueOf(ACTOR_ID));
         assertThat(stored.get("reported_at")).isEqualTo("2026-04-19T18:00:00Z");
         assertThat(stored.get("has_confirmed")).isEqualTo(false);
+        assertThat(stored.get("has_confirmed_by")).isEqualTo(false);
         assertThat(stored.get("has_winner")).isEqualTo(false);
     }
 
@@ -74,7 +76,9 @@ class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
                             GameResultAudit.of(gameId, GameResultAuditAction.VOID, ACTOR_ID, null, null, Map.of()));
                     entityManager.flush();
                 })
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(PersistenceException.class)
+                // the constraint name is in the driver message on the cause chain, not the top-level message
+                .hasStackTraceContaining("game_result_audit_reason_chk");
     }
 
     @Test

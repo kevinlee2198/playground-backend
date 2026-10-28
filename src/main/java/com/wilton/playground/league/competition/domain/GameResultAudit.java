@@ -83,7 +83,9 @@ public class GameResultAudit extends AbstractAuditingEntity<Long> {
         Map<String, Object> snapshot = new HashMap<>();
         snapshot.put("reportedById", row.getReportedById());
         snapshot.put("reportedAt", row.getReportedAt().toString());
-        snapshot.put("confirmedById", row.getConfirmedById());
+        if (row.getConfirmedById() != null) {
+            snapshot.put("confirmedById", row.getConfirmedById());
+        }
         if (row.getConfirmedAt() != null) {
             snapshot.put("confirmedAt", row.getConfirmedAt().toString());
         }
