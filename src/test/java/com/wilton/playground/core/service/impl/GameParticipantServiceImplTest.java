@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -22,6 +23,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.IndividualParticipant;
@@ -41,8 +43,10 @@ import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameScoreEditHook;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
@@ -110,6 +114,12 @@ class GameParticipantServiceImplTest {
     @Mock
     private GuestParticipantRepository guestParticipantRepository;
 
+    @Mock
+    private GameOutcomeService gameOutcomeService;
+
+    @Mock
+    private GameScoreEditHook gameScoreEditHook;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -126,7 +136,9 @@ class GameParticipantServiceImplTest {
                 gameEventPublisher,
                 gameInviteeResolver,
                 guestParticipantRepository,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()));
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
+                gameOutcomeService,
+                List.of(gameScoreEditHook));
         TransactionSynchronizationManager.initSynchronization();
         // Default stub: invitee resolver returns empty lists for any game
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
@@ -653,6 +665,115 @@ class GameParticipantServiceImplTest {
             assertThrows(
                     AccessDeniedException.class,
                     () -> service.createTeamInstances(List.of(req), TestConstants.principal(1L)));
+        }
+    }
+
+    @Nested
+    class UpdateTeamInstanceScoreEditHook {
+
+        private static final Long ACTOR_ID = 7L;
+        private static final Map<Long, Integer> SCORES_BEFORE = Map.of(10L, 3, 11L, 1);
+        private static final Map<Long, Integer> SCORES_AFTER = Map.of(10L, 0, 11L, 1);
+
+        private Game game(GameStatus status, Long leagueId) {
+            Game game = createGame(1L, 1L);
+            game.setGameStatus(status);
+            game.setLeagueId(leagueId);
+            return game;
+        }
+
+        private UpdateTeamInstanceRequest scoreRequest(Long id, boolean withMetadata) {
+            UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
+            request.setId(id);
+            request.setName(ArgumentValue.omitted());
+            request.setDescription(ArgumentValue.omitted());
+            request.setUserIds(ArgumentValue.omitted());
+            request.setMetadata(
+                    withMetadata
+                            ? ArgumentValue.ofNullable(
+                                    new ParticipantMetadataInputGraphQLDto(null, null, null, null, null, null))
+                            : ArgumentValue.omitted());
+            return request;
+        }
+
+        private void stubSingleUpdate(Game game, TeamInstance ti) {
+            when(teamInstanceRepository.findById(ti.getId())).thenReturn(Optional.of(ti));
+            stubOwnershipResolve(game.getId(), 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        @Test
+        void updateTeamInstance_finalizedLeagueGame_callsHookWithBeforeAfterAndActor() {
+            Game game = game(GameStatus.FINALIZED, 5L);
+            TeamInstance ti = createTeamInstance(10L, game);
+            stubSingleUpdate(game, ti);
+            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, SCORES_AFTER);
+
+            service.updateTeamInstance(scoreRequest(10L, true), TestConstants.principal(ACTOR_ID));
+
+            verify(gameScoreEditHook).afterTeamScoreEdit(1L, ACTOR_ID, SCORES_BEFORE, SCORES_AFTER);
+        }
+
+        @Test
+        void updateTeamInstance_notFinalized_orCasual_orMetadataOmitted_noHookCall() {
+            updateWithChangingScores(game(GameStatus.COMPLETE, 5L), true);
+            updateWithChangingScores(game(GameStatus.FINALIZED, null), true);
+            updateWithChangingScores(game(GameStatus.FINALIZED, 5L), false);
+
+            verify(gameScoreEditHook, never()).afterTeamScoreEdit(any(), any(), any(), any());
+        }
+
+        private void updateWithChangingScores(Game game, boolean withMetadata) {
+            TeamInstance ti = createTeamInstance(10L, game);
+            stubSingleUpdate(game, ti);
+            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, SCORES_AFTER);
+            service.updateTeamInstance(scoreRequest(10L, withMetadata), TestConstants.principal(ACTOR_ID));
+        }
+
+        @Test
+        void updateTeamInstance_scoresUnchanged_noHookCall() {
+            Game game = game(GameStatus.FINALIZED, 5L);
+            TeamInstance ti = createTeamInstance(10L, game);
+            stubSingleUpdate(game, ti);
+            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, Map.of(10L, 3, 11L, 1));
+
+            service.updateTeamInstance(scoreRequest(10L, true), TestConstants.principal(ACTOR_ID));
+
+            verify(gameScoreEditHook, never()).afterTeamScoreEdit(any(), any(), any(), any());
+        }
+
+        @Test
+        void updateTeamInstance_hookThrows_propagates() {
+            Game game = game(GameStatus.FINALIZED, 5L);
+            TeamInstance ti = createTeamInstance(10L, game);
+            stubSingleUpdate(game, ti);
+            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, SCORES_AFTER);
+            doThrow(new IllegalStateException("audit failed"))
+                    .when(gameScoreEditHook)
+                    .afterTeamScoreEdit(any(), any(), any(), any());
+
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> service.updateTeamInstance(scoreRequest(10L, true), TestConstants.principal(ACTOR_ID)));
+        }
+
+        @Test
+        void updateTeamInstances_twoTeamsOfOneFinalizedLeagueGame_callsHookOncePerGameAfterAllUpdates() {
+            Game game = game(GameStatus.FINALIZED, 5L);
+            TeamInstance ti1 = createTeamInstance(10L, game);
+            TeamInstance ti2 = createTeamInstance(11L, game);
+            when(teamInstanceRepository.findWithGameByIdIn(eq(Set.of(10L, 11L)), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(ti1, ti2), p -> ScrollPosition.offset()));
+            stubOwnershipResolve(1L, 1L);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(teamInstanceRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
+            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, SCORES_AFTER);
+
+            service.updateTeamInstances(
+                    List.of(scoreRequest(10L, true), scoreRequest(11L, true)), TestConstants.principal(ACTOR_ID));
+
+            verify(gameScoreEditHook).afterTeamScoreEdit(1L, ACTOR_ID, SCORES_BEFORE, SCORES_AFTER);
         }
     }
 

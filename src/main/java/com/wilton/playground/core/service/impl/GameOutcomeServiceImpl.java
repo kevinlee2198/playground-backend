@@ -110,6 +110,20 @@ public class GameOutcomeServiceImpl implements GameOutcomeService {
         return result;
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> getTeamScores(Long gameId) {
+        Game game = gameRepository.findById(gameId).orElse(null);
+        if (game == null) {
+            return Map.of();
+        }
+        Set<Long> teamInstanceIds = new HashSet<>();
+        for (TeamInstance ti : teamInstanceRepository.findByGame_IdIn(Set.of(gameId))) {
+            teamInstanceIds.add(ti.getId());
+        }
+        return loadScores(game.getSportType(), teamInstanceIds);
+    }
+
     /**
      * Returns the winning {@code TeamInstance.id}, or empty when the game does not have exactly
      * two team instances or when the two scores are equal. None of the six current sports allow

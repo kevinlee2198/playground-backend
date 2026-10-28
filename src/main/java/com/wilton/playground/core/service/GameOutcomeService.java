@@ -27,4 +27,10 @@ public interface GameOutcomeService {
      * are omitted from the returned map.
      */
     Map<Long, Optional<Long>> getGameWinners(Collection<Long> gameIds);
+
+    /**
+     * The aggregate score of each of the game's team instances, keyed by {@code TeamInstance.id}: the values
+     * the winner resolution compares. Empty when the game is missing or its sport has no team score.
+     */
+    Map<Long, Integer> getTeamScores(Long gameId);
 }
