@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -258,7 +259,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         // FORFEITED, CANCELLED, FINALIZED reject.
         GameStatus next = game.getGameStatus().next(GameLifecycleEvent.FORFEIT);
         if (!GameResultStateRules.canForfeit(game.getGameStatus(), existing)) {
-            throw new InvalidScheduleInputException("Game " + gameId + " already has a confirmed result");
+            throw new InvalidGameStatusTransitionException(game.getGameStatus());
         }
 
         TeamInstance winner = teamInstanceRepository

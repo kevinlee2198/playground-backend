@@ -780,7 +780,7 @@ class LeagueScheduleServiceImplTest {
         }
 
         @Test
-        void confirmedResultRow_throwsInvalidScheduleInput_withoutWrites() {
+        void confirmedResultRow_throwsInvalidGameStatusTransition_withoutWrites() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.COMPLETE);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
@@ -790,7 +790,9 @@ class LeagueScheduleServiceImplTest {
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(confirmed));
 
             assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_TI_ID, principal()))
-                    .isInstanceOf(InvalidScheduleInputException.class);
+                    .isInstanceOfSatisfying(
+                            InvalidGameStatusTransitionException.class,
+                            e -> assertThat(e.getCurrentStatus()).isEqualTo(GameStatus.COMPLETE));
 
             verify(gameRepository, never()).save(any());
             verify(gameResultRepository, never()).save(any());

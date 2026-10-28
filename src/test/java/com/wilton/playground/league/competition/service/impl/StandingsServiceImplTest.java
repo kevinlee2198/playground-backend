@@ -133,10 +133,10 @@ class StandingsServiceImplTest {
             StandingsRawRow rowA = row(GAME_1, "FORFEITED", TI_A, TEAM_A, TI_A);
             StandingsRawRow rowB = row(GAME_1, "FORFEITED", TI_B, TEAM_B, TI_A);
             when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
-            when(gameOutcomeService.getGameWinners(Set.of())).thenReturn(Map.of());
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
 
+            verify(gameOutcomeService, never()).getGameWinners(anyCollection());
             assertThat(result).hasSize(2);
             StandingRow winnerRow = byTeam(result, TEAM_A);
             StandingRow loserRow = byTeam(result, TEAM_B);
@@ -188,10 +188,10 @@ class StandingsServiceImplTest {
             StandingsRawRow rowA = row(GAME_1, "FORFEITED", TI_A, TEAM_A, null);
             StandingsRawRow rowB = row(GAME_1, "FORFEITED", TI_B, TEAM_B, null);
             when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
-            when(gameOutcomeService.getGameWinners(Set.of())).thenReturn(Map.of());
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
 
+            verify(gameOutcomeService, never()).getGameWinners(anyCollection());
             assertThat(result).hasSize(2);
             assertThat(result).allSatisfy(r -> assertThat(r.gamesPlayed()).isZero());
         }

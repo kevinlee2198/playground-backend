@@ -21,9 +21,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 /**
  * N1 locking: every Game-row lifecycle writer takes the game row lock first, so two writers racing on one
  * league game serialise and neither commits a stale full-row view of the other's state. Each test holds the
- * row lock from a background transaction, starts both contenders, waits until the database reports them
- * blocked behind the holder, and only then releases, so both are queued on the lock before either runs. Which
- * writer then wins is up to Postgres, so each test asserts the invariants of both possible orders.
+ * row lock from a background transaction, and the gate queues {@code first} behind it before {@code second} is
+ * submitted, so Postgres grants the row in that order once the holder releases. Each order is a separate test
+ * and its outcome is asserted exactly.
  */
 class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
