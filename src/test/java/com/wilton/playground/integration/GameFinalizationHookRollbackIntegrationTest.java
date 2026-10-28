@@ -3,6 +3,8 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.service.GameFinalizationHook;
+import jakarta.persistence.EntityManager;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.AfterEach;
@@ -27,12 +29,25 @@ class GameFinalizationHookRollbackIntegrationTest extends AbstractIntegrationTes
 
         static final Set<Long> FAIL_FOR = ConcurrentHashMap.newKeySet();
 
+        /** Per game: whether the league hook's writes were already visible when this hook ran. */
+        static final Map<Long, Boolean> LEAGUE_HOOK_RAN_FIRST = new ConcurrentHashMap<>();
+
         @Bean
-        GameFinalizationHook failingHook() {
+        GameFinalizationHook failingHook(EntityManager entityManager, JdbcTemplate jdbcTemplate) {
             return (gameId, actorId) -> {
-                if (FAIL_FOR.contains(gameId)) {
-                    throw new IllegalStateException("hook failure");
+                if (!FAIL_FOR.contains(gameId)) {
+                    return;
                 }
+                // Same transaction as the unfinalize: observe what the league hook wrote before failing.
+                entityManager.flush();
+                Boolean confirmationCleared = jdbcTemplate.queryForObject(
+                        "select confirmed_at is null from game_result where id = ?", Boolean.class, gameId);
+                Long auditRows = jdbcTemplate.queryForObject(
+                        "select count(*) from game_result_audit where game_id = ? and action = 'UNFINALIZE'",
+                        Long.class,
+                        gameId);
+                LEAGUE_HOOK_RAN_FIRST.put(gameId, Boolean.TRUE.equals(confirmationCleared) && auditRows == 1L);
+                throw new IllegalStateException("hook failure");
             };
         }
     }
@@ -53,6 +68,7 @@ class GameFinalizationHookRollbackIntegrationTest extends AbstractIntegrationTes
     @AfterEach
     void clearFailures() {
         FailingHook.FAIL_FOR.clear();
+        FailingHook.LEAGUE_HOOK_RAN_FIRST.clear();
     }
 
     @Test
@@ -83,9 +99,15 @@ class GameFinalizationHookRollbackIntegrationTest extends AbstractIntegrationTes
                 .verify();
 
         Long id = Long.valueOf(gameId);
+        assertThat(FailingHook.LEAGUE_HOOK_RAN_FIRST.get(id))
+                .as("league hook ran before the failing hook")
+                .isTrue();
         assertThat(jdbcTemplate.queryForObject("select game_status from game where id = ?", String.class, id))
                 .isEqualTo("FINALIZED");
         assertThat(jdbcTemplate.queryForObject("select confirmed_at from game_result where id = ?", Object.class, id))
+                .isNotNull();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select confirmed_by_id from game_result where id = ?", Object.class, id))
                 .isNotNull();
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from game_result_audit where game_id = ? and action = 'UNFINALIZE'",
