@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.service;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 
 /**
@@ -31,11 +32,16 @@ public interface GameResultService {
     GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal);
 
     /**
-     * Confirms a previously reported result. Captains may not confirm their own report
-     * ({@code SelfConfirmBlockedException}); league admins bypass that rule. Already-confirmed
-     * results throw {@code GameResultAlreadyConfirmedException}.
+     * Confirms a previously reported result and moves the game to FINALIZED in the same transaction.
+     * Locks the game, then the result row, and re-checks state under both locks. A missing or unreadable
+     * game throws {@code GameNotFoundException}; the row checks run before the status check, so a second
+     * confirm of a now-FINALIZED game throws {@code GameResultAlreadyConfirmedException} (no row:
+     * {@code GameResultNotReportedException}). A game that is CANCELLED, FORFEITED or FINALIZED with an
+     * unconfirmed row throws {@code GameNotReportableException}. Captains may not confirm their own
+     * report ({@code SelfConfirmBlockedException}); league admins bypass that rule. Tied scores throw
+     * {@code ScoreNotEnteredException}.
      */
-    GameResult confirm(Long gameId, PlaygroundPrincipal principal);
+    ConfirmedGameResult confirm(Long gameId, PlaygroundPrincipal principal);
 
     /**
      * Hard-deletes the {@code GameResult} row, kicking the game back to "no result on record"

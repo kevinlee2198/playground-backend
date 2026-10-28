@@ -11,9 +11,12 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.service.GameResultService;
+import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
@@ -540,15 +543,22 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         stubResultConverter(GAME_ID);
+        Game finalized = new Game();
+        finalized.setId(GAME_ID);
+        finalized.setGameStatus(GameStatus.FINALIZED);
+        GameGraphQLDto finalizedDto = new GameGraphQLDto();
+        finalizedDto.setId(GAME_ID);
+        finalizedDto.setGameStatus(GameStatus.FINALIZED);
+        when(conversionService.convert(finalized, GameGraphQLDto.class)).thenReturn(finalizedDto);
         when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenReturn(buildGameResult(GAME_ID));
+                .thenReturn(new ConfirmedGameResult(buildGameResult(GAME_ID), finalized));
 
         graphQlTester
                 .document("""
                         mutation {
                           confirmGameResult(input: { gameId: "200" }) {
                             __typename
-                            ... on ConfirmGameResultResponse { result { id } }
+                            ... on ConfirmGameResultResponse { result { id } game { id gameStatus } }
                           }
                         }
                         """)
@@ -558,7 +568,65 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("ConfirmGameResultResponse")
                 .path("confirmGameResult.result.id")
                 .entity(String.class)
+                .isEqualTo("200")
+                .path("confirmGameResult.game.id")
+                .entity(String.class)
+                .isEqualTo("200")
+                .path("confirmGameResult.game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("FINALIZED");
+    }
+
+    @Test
+    void confirmGameResult_scoreNotEntered_mapsToScoreNotEnteredError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new ScoreNotEnteredException(GAME_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on ScoreNotEnteredError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("ScoreNotEnteredError")
+                .path("confirmGameResult.gameId")
+                .entity(String.class)
                 .isEqualTo("200");
+    }
+
+    @Test
+    void confirmGameResult_finalizedGame_returnsGameNotReportableError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new GameNotReportableException(GAME_ID, GameStatus.FINALIZED));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on GameNotReportableError { gameId gameStatus }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotReportableError")
+                .path("confirmGameResult.gameStatus")
+                .entity(String.class)
+                .isEqualTo("FINALIZED");
     }
 
     @Test

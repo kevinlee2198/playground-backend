@@ -14,12 +14,14 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.league.competition.domain.GameResult;
@@ -31,6 +33,7 @@ import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
@@ -55,6 +58,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -98,6 +103,9 @@ class GameResultServiceImplTest {
     private LeagueGameReadGate leagueGameReadGate;
 
     @Mock
+    private GameLifecycleService gameLifecycleService;
+
+    @Mock
     private LeaguePrincipalAttributes principalAttributes;
 
     @Mock
@@ -122,7 +130,8 @@ class GameResultServiceImplTest {
                 principalAttributes,
                 rateLimiter,
                 eventPublisher,
-                leagueGameReadGate);
+                leagueGameReadGate,
+                gameLifecycleService);
         // The gate's authorize-before-reveal behaviour is covered by LeagueRuleZeroIntegrationTest; here it
         // loads the stubbed game, or reports it missing.
         when(leagueGameReadGate.requireReadableLeagueGame(any(), any())).thenAnswer(inv -> {
@@ -193,7 +202,9 @@ class GameResultServiceImplTest {
     }
 
     private void stubLeagueGame() {
-        when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(leagueGame()));
+        Game game = leagueGame();
+        when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game));
+        when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(game));
         when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
         when(teamInstanceRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(twoTeamInstances());
     }
@@ -220,6 +231,20 @@ class GameResultServiceImplTest {
             assertThat(event.gameId()).isEqualTo(GAME_ID);
             assertThat(event.leagueId()).isEqualTo(LEAGUE_ID);
             assertThat(event.reportedById()).isEqualTo(USER_ID);
+        }
+
+        @Test
+        void forfeitedGame_throwsGameNotReportableWithoutWrite() {
+            stubLeagueGame();
+            gameRepository.findById(GAME_ID).orElseThrow().setGameStatus(GameStatus.FORFEITED);
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal()))
+                    .isInstanceOfSatisfying(GameNotReportableException.class, e -> {
+                        assertThat(e.getGameStatus()).isEqualTo(GameStatus.FORFEITED);
+                    });
+
+            verify(gameResultRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
@@ -491,30 +516,159 @@ class GameResultServiceImplTest {
     @Nested
     class Confirm {
 
-        @Test
-        void happyPath_savesConfirmedByAndPublishesEvent() {
-            stubLeagueGame();
+        private Game finalizedGame;
+
+        @BeforeEach
+        void stubWinnerAndFinalize() {
+            when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.of(TEAM_INSTANCE_1_ID));
+            finalizedGame = leagueGame();
+            finalizedGame.setGameStatus(GameStatus.FINALIZED);
+            when(gameLifecycleService.finalizeForConfirmedResult(GAME_ID)).thenReturn(finalizedGame);
+        }
+
+        private GameResult reportedBy(Long reporterId) {
             GameResult reported = new GameResult();
             reported.setId(GAME_ID);
-            reported.setReportedById(OTHER_USER_ID);
+            reported.setReportedById(reporterId);
             reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
-            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
+            return reported;
+        }
+
+        @Test
+        void happyPath_savesConfirmedByFinalizesAndPublishesEvent() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
 
             // Principal is not the reporter, and not an admin
             PlaygroundPrincipal confirmer = principalWithId(USER_ID);
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 
-            GameResult result = service.confirm(GAME_ID, confirmer);
+            ConfirmedGameResult confirmed = service.confirm(GAME_ID, confirmer);
 
-            assertThat(result.getConfirmedById()).isEqualTo(USER_ID);
-            assertThat(result.getConfirmedAt()).isNotNull();
+            assertThat(confirmed.result().getConfirmedById()).isEqualTo(USER_ID);
+            assertThat(confirmed.result().getConfirmedAt()).isNotNull();
+            assertThat(confirmed.game()).isSameAs(finalizedGame);
+            verify(gameLifecycleService).finalizeForConfirmedResult(GAME_ID);
 
             ArgumentCaptor<GameResultConfirmedEvent> captor = ArgumentCaptor.forClass(GameResultConfirmedEvent.class);
             verify(eventPublisher).publishEvent(captor.capture());
             assertThat(captor.getValue().gameId()).isEqualTo(GAME_ID);
             assertThat(captor.getValue().leagueId()).isEqualTo(LEAGUE_ID);
             assertThat(captor.getValue().confirmedById()).isEqualTo(USER_ID);
+        }
+
+        @Test
+        void locksGameBeforeResult_thenFinalizesAfterSave() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+
+            service.confirm(GAME_ID, principal());
+
+            InOrder order = inOrder(
+                    gameRepository, leagueGameReadGate, gameResultRepository, gameLifecycleService, eventPublisher);
+            order.verify(gameRepository).findWithLockById(GAME_ID);
+            order.verify(leagueGameReadGate).requireReadableLeagueGame(eq(GAME_ID), any());
+            order.verify(gameResultRepository).findWithLockById(GAME_ID);
+            order.verify(gameResultRepository).save(any(GameResult.class));
+            order.verify(gameLifecycleService).finalizeForConfirmedResult(GAME_ID);
+            order.verify(eventPublisher).publishEvent(any(GameResultConfirmedEvent.class));
+        }
+
+        @Test
+        void missingGame_throwsGameNotFound() {
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal())).isInstanceOf(GameNotFoundException.class);
+
+            verifyNoInteractions(leagueGameReadGate, gameLifecycleService);
+        }
+
+        @Test
+        void readDenied_throwsGameNotFound_beforeConfirmCheck() {
+            stubLeagueGame();
+            doThrow(new GameNotFoundException(GAME_ID))
+                    .when(leagueGameReadGate)
+                    .requireReadableLeagueGame(any(), any());
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal())).isInstanceOf(GameNotFoundException.class);
+
+            verify(permissionContext, never()).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CONFIRM));
+            verify(gameResultRepository, never()).findWithLockById(any());
+            verify(gameLifecycleService, never()).finalizeForConfirmedResult(any());
+        }
+
+        @Test
+        void confirmDenied_throwsInsufficientLeagueRole_beforeResultLock() {
+            stubLeagueGame();
+            doThrow(new AccessDeniedException("no"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.CONFIRM));
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(gameResultRepository, never()).findWithLockById(any());
+            verify(gameLifecycleService, never()).finalizeForConfirmedResult(any());
+        }
+
+        @Test
+        void tiedScores_throwsScoreNotEnteredWithoutWrite() {
+            stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
+            when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.empty());
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
+                    .isInstanceOf(ScoreNotEnteredException.class);
+
+            verify(gameResultRepository, never()).save(any());
+            verify(gameLifecycleService, never()).finalizeForConfirmedResult(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = GameStatus.class,
+                names = {"CANCELLED", "FORFEITED", "FINALIZED"})
+        void unreportableStatusWithUnconfirmedRow_throwsGameNotReportable(GameStatus status) {
+            stubLeagueGame();
+            gameRepository.findWithLockById(GAME_ID).orElseThrow().setGameStatus(status);
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
+                    .isInstanceOfSatisfying(GameNotReportableException.class, e -> {
+                        assertThat(e.getGameStatus()).isEqualTo(status);
+                    });
+
+            verify(gameResultRepository, never()).save(any());
+            verify(gameLifecycleService, never()).finalizeForConfirmedResult(any());
+        }
+
+        @Test
+        void secondConfirmOnFinalizedGame_throwsAlreadyConfirmed_notGameNotReportable() {
+            stubLeagueGame();
+            gameRepository.findWithLockById(GAME_ID).orElseThrow().setGameStatus(GameStatus.FINALIZED);
+            GameResult confirmed = reportedBy(OTHER_USER_ID);
+            confirmed.setConfirmedById(OTHER_USER_ID);
+            confirmed.setConfirmedAt(Instant.parse("2026-06-02T10:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(confirmed));
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
+                    .isInstanceOf(GameResultAlreadyConfirmedException.class);
+        }
+
+        @Test
+        void noRowOnFinalizedGame_throwsNotReported_notGameNotReportable() {
+            stubLeagueGame();
+            gameRepository.findWithLockById(GAME_ID).orElseThrow().setGameStatus(GameStatus.FINALIZED);
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
+                    .isInstanceOf(GameResultNotReportedException.class);
         }
 
         @Test
@@ -526,19 +680,6 @@ class GameResultServiceImplTest {
                     .isInstanceOf(GameResultNotReportedException.class);
 
             verify(gameResultRepository, never()).save(any());
-        }
-
-        @Test
-        void cancelledGame_throwsGameNotReportableWithoutWrite() {
-            Game cancelled = leagueGame();
-            cancelled.setGameStatus(GameStatus.CANCELLED);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(cancelled));
-
-            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
-                    .isInstanceOf(GameNotReportableException.class);
-
-            verify(gameResultRepository, never()).save(any());
-            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
@@ -592,7 +733,7 @@ class GameResultServiceImplTest {
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of(ORG_ID));
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 
-            GameResult result = service.confirm(GAME_ID, admin);
+            GameResult result = service.confirm(GAME_ID, admin).result();
 
             assertThat(result.getConfirmedById()).isEqualTo(USER_ID);
             verify(gameResultRepository).save(any());
@@ -612,7 +753,7 @@ class GameResultServiceImplTest {
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.ADMIN));
 
-            GameResult result = service.confirm(GAME_ID, admin);
+            GameResult result = service.confirm(GAME_ID, admin).result();
 
             assertThat(result.getConfirmedById()).isEqualTo(USER_ID);
             verify(gameResultRepository).save(any());

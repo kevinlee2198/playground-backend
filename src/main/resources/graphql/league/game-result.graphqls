@@ -100,7 +100,9 @@ extend type Mutation {
 
   """
   Confirms a previously reported result. Captains may not confirm their own
-  report (`SelfConfirmBlockedError`); league admins bypass that rule.
+  report (`SelfConfirmBlockedError`); league admins bypass that rule. The
+  winner is derived from the current scores, so tied scores return
+  `ScoreNotEnteredError`. Moves the game to FINALIZED.
   """
   confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
 
@@ -168,6 +170,8 @@ type ReportGameResultResponse {
 
 type ConfirmGameResultResponse {
   result: GameResult!
+  """The game, now FINALIZED, so callers can refresh status, outcome and viewerCan in one round trip."""
+  game: Game!
 }
 
 type DisputeGameResultResponse {
@@ -283,6 +287,7 @@ union ConfirmGameResultResult =
   | GameResultNotReportedError
   | GameResultAlreadyConfirmedError
   | SelfConfirmBlockedError
+  | ScoreNotEnteredError
   | GameNotReportableError
   | InsufficientLeagueRoleError
 

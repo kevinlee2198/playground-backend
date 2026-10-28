@@ -9,6 +9,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.league.competition.domain.GameResult;
@@ -20,6 +21,8 @@ import com.wilton.playground.league.competition.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.GameResultService;
+import com.wilton.playground.league.competition.service.GameResultStateRules;
+import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
@@ -65,6 +68,7 @@ public class GameResultServiceImpl implements GameResultService {
     private final LeagueRateLimiter rateLimiter;
     private final ApplicationEventPublisher eventPublisher;
     private final LeagueGameReadGate leagueGameReadGate;
+    private final GameLifecycleService gameLifecycleService;
 
     @Autowired
     public GameResultServiceImpl(
@@ -78,7 +82,8 @@ public class GameResultServiceImpl implements GameResultService {
             LeaguePrincipalAttributes principalAttributes,
             LeagueRateLimiter rateLimiter,
             ApplicationEventPublisher eventPublisher,
-            LeagueGameReadGate leagueGameReadGate) {
+            LeagueGameReadGate leagueGameReadGate,
+            GameLifecycleService gameLifecycleService) {
         this.gameRepository = gameRepository;
         this.gameResultRepository = gameResultRepository;
         this.teamInstanceRepository = teamInstanceRepository;
@@ -90,6 +95,7 @@ public class GameResultServiceImpl implements GameResultService {
         this.rateLimiter = rateLimiter;
         this.eventPublisher = eventPublisher;
         this.leagueGameReadGate = leagueGameReadGate;
+        this.gameLifecycleService = gameLifecycleService;
     }
 
     @Override
@@ -198,9 +204,10 @@ public class GameResultServiceImpl implements GameResultService {
 
     @Override
     @Transactional
-    public GameResult confirm(Long gameId, PlaygroundPrincipal principal) {
-        Game game = requireLeagueGame(gameId);
-        requireReportableStatus(game);
+    public ConfirmedGameResult confirm(Long gameId, PlaygroundPrincipal principal) {
+        // Lock order is game -> game_result -> team_instance; every check below re-runs under both locks.
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
         assertGameResultAllowed(
@@ -215,22 +222,32 @@ public class GameResultServiceImpl implements GameResultService {
         GameResult result = gameResultRepository
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new GameResultNotReportedException(gameId));
+        // Row checks come before the status check: once confirm finalizes the game, a second confirm must
+        // report AlreadyConfirmed rather than GameNotReportable.
         if (result.getConfirmedAt() != null) {
             throw new GameResultAlreadyConfirmedException(gameId);
         }
+        if (!GameResultStateRules.isReportableStatus(game.getGameStatus())) {
+            throw new GameNotReportableException(gameId, game.getGameStatus());
+        }
         if (Objects.equals(result.getReportedById(), principal.id()) && !isLeagueAdmin(principal, league)) {
             throw new SelfConfirmBlockedException(gameId, principal.id());
+        }
+        // Scores stay editable between report and confirm, so the winner is derived again now.
+        if (gameOutcomeService.getGameWinner(gameId).isEmpty()) {
+            throw new ScoreNotEnteredException(gameId);
         }
 
         Instant now = Instant.now();
         result.setConfirmedById(principal.id());
         result.setConfirmedAt(now);
         GameResult saved = gameResultRepository.save(result);
+        Game finalized = gameLifecycleService.finalizeForConfirmedResult(gameId);
 
         eventPublisher.publishEvent(
                 new GameResultConfirmedEvent(gameId, saved.getId(), league.getId(), principal.id()));
         log.debug("Confirmed result for game {} by user {}", gameId, principal.id());
-        return saved;
+        return new ConfirmedGameResult(saved, finalized);
     }
 
     @Override
@@ -271,9 +288,9 @@ public class GameResultServiceImpl implements GameResultService {
     }
 
     private static void requireReportableStatus(Game game) {
-        // CANCELLED is terminal — a cancelled game cannot accept report/confirm actions. FORFEITED
-        // is intentionally not listed: it already self-rejects via the confirmed-result guard.
-        if (game.getGameStatus() == GameStatus.CANCELLED) {
+        // CANCELLED and FORFEITED are terminal — neither accepts a report. FINALIZED is not rejected here:
+        // an owner-finalized game may still hold an unconfirmed report that is re-reported.
+        if (game.getGameStatus() == GameStatus.CANCELLED || game.getGameStatus() == GameStatus.FORFEITED) {
             throw new GameNotReportableException(game.getId(), game.getGameStatus());
         }
     }

@@ -3,6 +3,7 @@ package com.wilton.playground.league.competition.controller;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.DisputeGameResultInputGraphQLDto;
@@ -21,6 +22,7 @@ import com.wilton.playground.league.competition.controller.dto.error.SelfConfirm
 import com.wilton.playground.league.competition.controller.dto.error.TeamScoreError;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.service.GameResultService;
+import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
@@ -103,12 +105,15 @@ public class GameResultController {
     public Object confirmGameResult(
             @Argument ConfirmGameResultInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            GameResult result = gameResultService.confirm(input.gameId(), principal);
-            return new ConfirmGameResultResponseGraphQLDto(toResultDto(result));
+            ConfirmedGameResult confirmed = gameResultService.confirm(input.gameId(), principal);
+            return new ConfirmGameResultResponseGraphQLDto(
+                    toResultDto(confirmed.result()), conversionService.convert(confirmed.game(), GameGraphQLDto.class));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (GameNotReportableException e) {
             return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
+        } catch (ScoreNotEnteredException e) {
+            return new ScoreNotEnteredError(e.getMessage(), input.gameId());
         } catch (GameResultNotReportedException e) {
             return new GameResultNotReportedError(e.getMessage(), input.gameId());
         } catch (GameResultAlreadyConfirmedException e) {

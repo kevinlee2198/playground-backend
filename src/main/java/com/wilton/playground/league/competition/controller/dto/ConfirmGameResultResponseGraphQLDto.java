@@ -1,3 +1,5 @@
 package com.wilton.playground.league.competition.controller.dto;
 
-public record ConfirmGameResultResponseGraphQLDto(GameResultGraphQLDto result) {}
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+
+public record ConfirmGameResultResponseGraphQLDto(GameResultGraphQLDto result, GameGraphQLDto game) {}
