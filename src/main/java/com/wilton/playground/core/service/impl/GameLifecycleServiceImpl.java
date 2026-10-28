@@ -65,7 +65,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game startGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
         Game game = gameRepository
-                .findById(id)
+                .findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
         assertCanPerform(game, principal, PlaygroundResourceAction.START);
 
@@ -85,7 +85,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game endGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
         Game game = gameRepository
-                .findById(id)
+                .findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
         assertCanPerform(game, principal, PlaygroundResourceAction.END);
 
@@ -111,7 +111,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game finalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
         Game game = gameRepository
-                .findById(gameId)
+                .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         assertCanPerform(game, principal, PlaygroundResourceAction.UPDATE);
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.FINALIZE));
@@ -125,7 +125,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game unfinalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
         Game game = gameRepository
-                .findById(gameId)
+                .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         assertCanPerform(game, principal, PlaygroundResourceAction.UPDATE);
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.UNFINALIZE));

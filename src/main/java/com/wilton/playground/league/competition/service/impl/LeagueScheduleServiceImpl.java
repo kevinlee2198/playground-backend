@@ -233,7 +233,11 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Game forfeitGame(Long gameId, Long winnerTeamInstanceId, PlaygroundPrincipal principal) {
-        Game game = requireLeagueGame(gameId);
+        // Lock order is game -> game_result; state checks below run after the game row is held.
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        if (game.getLeagueId() == null) {
+            throw new InvalidScheduleInputException("Game " + gameId + " is not a league-scoped game");
+        }
         League league = leagueRepository
                 .findById(game.getLeagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
