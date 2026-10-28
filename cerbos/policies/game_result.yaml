@@ -68,3 +68,11 @@ resourcePolicy:
       derivedRoles:
         - team_captain_for_game
         - league_admin
+
+    # Voiding a CONFIRMED result is league-admin only; captains cannot undo a result they confirmed. The
+    # service layer enforces confirmed, non-forfeit and FINALIZED, audits the void and unfinalizes the game.
+    - actions:
+        - void
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin

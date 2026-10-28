@@ -56,4 +56,16 @@ public interface GameResultService {
      * rejects (an owner-FINALIZED game) throws {@code GameNotReportableException}.
      */
     Game dispute(Long gameId, String note, PlaygroundPrincipal principal);
+
+    /**
+     * Voids a CONFIRMED result (league admins only): writes a {@code VOID} audit row (actor, reason, winner,
+     * snapshot), deletes the {@code GameResult} row and unfinalizes the game back to COMPLETE so a fresh report
+     * can land. Locks the game, then the result row, and re-checks state under both locks. A missing or
+     * unreadable game throws {@code GameNotFoundException}; a caller who is not a league admin throws
+     * {@code InsufficientLeagueRoleException}. No row throws {@code GameResultNotReportedException}; an
+     * unconfirmed row throws {@code GameResultNotConfirmedException}; any other state
+     * {@link GameResultStateRules#canVoid} rejects (a forfeit, or a game that is not FINALIZED) throws
+     * {@code GameNotReportableException}.
+     */
+    Game voidResult(Long gameId, String reason, PlaygroundPrincipal principal);
 }

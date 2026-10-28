@@ -21,6 +21,7 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
+import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -30,6 +31,7 @@ import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
+import com.wilton.playground.league.exception.GameResultNotConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
@@ -309,6 +311,56 @@ public class GameResultServiceImpl implements GameResultService {
         gameEventPublisher.publishResultChanged(gameId);
         log.debug("Disputed result for game {} by user {}", gameId, principal.id());
         return game;
+    }
+
+    @Override
+    @Transactional
+    public Game voidResult(Long gameId, String reason, PlaygroundPrincipal principal) {
+        // Lock order is game -> game_result; every check below re-runs under both locks.
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
+        League league = requireLeague(game.getLeagueId());
+        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
+        PermissionResource resource = gameResultResource(gameId, league, teamInstances);
+        try {
+            permissionContext.assertAllowed(principal, resource, PlaygroundResourceAction.VOID);
+        } catch (AccessDeniedException e) {
+            throw new InsufficientLeagueRoleException(league.getId(), "LEAGUE_ADMIN");
+        }
+
+        GameResult result = gameResultRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new GameResultNotReportedException(gameId));
+        if (result.getConfirmedAt() == null) {
+            throw new GameResultNotConfirmedException(gameId);
+        }
+        if (!GameResultStateRules.canVoid(game.getGameStatus(), result)) {
+            throw new GameNotReportableException(gameId, game.getGameStatus());
+        }
+
+        Long winnerTeamInstanceId = gameOutcomeService.getGameWinner(gameId).orElse(null);
+        gameResultAuditRepository.save(GameResultAudit.of(
+                gameId,
+                GameResultAuditAction.VOID,
+                principal.id(),
+                reason,
+                winnerTeamInstanceId,
+                GameResultAudit.snapshotOf(result, winnerTeamInstanceId)));
+        gameResultRepository.delete(result);
+        // The row must be gone before unfinalize: the finalization hook then finds nothing to audit or clear,
+        // so a void leaves exactly one audit row (VOID).
+        gameResultRepository.flush();
+        Game unfinalized = gameLifecycleService.unfinalizeForVoidedResult(gameId, principal.id());
+
+        List<Long> sourceLeagueTeamIds = teamInstances.stream()
+                .map(TeamInstance::getSourceTeamId)
+                .filter(Objects::nonNull)
+                .toList();
+        // gameEvents gets its push from unfinalizeForVoidedResult (GameResultsUnfinalizedEvent), not from here.
+        eventPublisher.publishEvent(new GameResultVoidedEvent(
+                gameId, league.getId(), principal.id(), reason, winnerTeamInstanceId, sourceLeagueTeamIds));
+        log.debug("Voided result for game {} by user {}", gameId, principal.id());
+        return unfinalized;
     }
 
     private League requireLeague(Long leagueId) {

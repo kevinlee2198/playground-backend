@@ -13,8 +13,11 @@ import com.wilton.playground.league.competition.controller.dto.GameResultGraphQL
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultWithScoreInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.VoidGameResultInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.VoidGameResultResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.GameNotReportableError;
 import com.wilton.playground.league.competition.controller.dto.error.GameResultAlreadyConfirmedError;
+import com.wilton.playground.league.competition.controller.dto.error.GameResultNotConfirmedError;
 import com.wilton.playground.league.competition.controller.dto.error.GameResultNotReportedError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.ScoreNotEnteredError;
@@ -27,6 +30,7 @@ import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
+import com.wilton.playground.league.exception.GameResultNotConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.RateLimitException;
@@ -143,6 +147,27 @@ public class GameResultController {
             return new GameResultNotReportedError(e.getMessage(), input.gameId());
         } catch (GameResultAlreadyConfirmedException e) {
             return new GameResultAlreadyConfirmedError(e.getMessage(), input.gameId());
+        } catch (GameNotReportableException e) {
+            return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
+        } catch (InsufficientLeagueRoleException e) {
+            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+        }
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object voidGameResult(
+            @Argument @Valid VoidGameResultInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            Game game = gameResultService.voidResult(input.gameId(), input.reason(), principal);
+            return new VoidGameResultResponseGraphQLDto(conversionService.convert(game, GameGraphQLDto.class));
+        } catch (GameNotFoundException e) {
+            return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (GameResultNotReportedException e) {
+            return new GameResultNotReportedError(e.getMessage(), input.gameId());
+        } catch (GameResultNotConfirmedException e) {
+            return new GameResultNotConfirmedError(e.getMessage(), input.gameId());
         } catch (GameNotReportableException e) {
             return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
         } catch (InsufficientLeagueRoleException e) {

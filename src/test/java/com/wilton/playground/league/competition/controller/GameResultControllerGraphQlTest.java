@@ -20,6 +20,7 @@ import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
+import com.wilton.playground.league.exception.GameResultNotConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.RateLimitException;
@@ -984,5 +985,214 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("disputeGameResult.leagueId")
                 .entity(String.class)
                 .isEqualTo("100");
+    }
+
+    // =========================================================================
+    // voidGameResult
+    // =========================================================================
+
+    @Test
+    void voidGameResult_happyPath_returnsVoidGameResultResponse() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        Game game = new Game();
+        game.setId(GAME_ID);
+        GameGraphQLDto gameDto = new GameGraphQLDto();
+        gameDto.setId(GAME_ID);
+        gameDto.setGameStatus(GameStatus.COMPLETE);
+        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
+        when(gameResultService.voidResult(eq(GAME_ID), eq("Wrong scorer"), any(PlaygroundPrincipal.class)))
+                .thenReturn(game);
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          voidGameResult(input: { gameId: "200", reason: "Wrong scorer" }) {
+                            __typename
+                            ... on VoidGameResultResponse { game { id gameStatus } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("VoidGameResultResponse")
+                .path("voidGameResult.game.id")
+                .entity(String.class)
+                .isEqualTo("200")
+                .path("voidGameResult.game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("COMPLETE");
+    }
+
+    @Test
+    void voidGameResult_notConfirmed_returnsGameResultNotConfirmedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new GameResultNotConfirmedException(GAME_ID))
+                .when(gameResultService)
+                .voidResult(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          voidGameResult(input: { gameId: "200", reason: "r" }) {
+                            __typename
+                            ... on GameResultNotConfirmedError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameResultNotConfirmedError")
+                .path("voidGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void voidGameResult_notReported_returnsGameResultNotReportedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new GameResultNotReportedException(GAME_ID))
+                .when(gameResultService)
+                .voidResult(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          voidGameResult(input: { gameId: "200", reason: "r" }) {
+                            __typename
+                            ... on GameResultNotReportedError { gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameResultNotReportedError");
+    }
+
+    @Test
+    void voidGameResult_gameNotReportable_returnsGameNotReportableError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new GameNotReportableException(GAME_ID, GameStatus.FORFEITED))
+                .when(gameResultService)
+                .voidResult(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          voidGameResult(input: { gameId: "200", reason: "r" }) {
+                            __typename
+                            ... on GameNotReportableError { gameStatus }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("voidGameResult.gameStatus")
+                .entity(String.class)
+                .isEqualTo("FORFEITED");
+    }
+
+    @Test
+    void voidGameResult_gameNotFound_returnsGameNotFoundError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new GameNotFoundException(GAME_ID))
+                .when(gameResultService)
+                .voidResult(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          voidGameResult(input: { gameId: "200", reason: "r" }) {
+                            __typename
+                            ... on GameNotFoundError { gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotFoundError")
+                .path("voidGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo("200");
+    }
+
+    @Test
+    void voidGameResult_insufficientRole_returnsInsufficientLeagueRoleError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new InsufficientLeagueRoleException(LEAGUE_ID, "LEAGUE_ADMIN"))
+                .when(gameResultService)
+                .voidResult(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          voidGameResult(input: { gameId: "200", reason: "r" }) {
+                            __typename
+                            ... on InsufficientLeagueRoleError { leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("voidGameResult.leagueId")
+                .entity(String.class)
+                .isEqualTo("100");
+    }
+
+    @Test
+    void voidGameResult_blankReason_isTopLevelBadRequest() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          voidGameResult(input: { gameId: "200", reason: "  " }) { __typename }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
+                .verify()
+                .path("voidGameResult")
+                .pathDoesNotExist();
+        verifyNoInteractions(gameResultService);
+    }
+
+    @Test
+    void voidGameResult_reasonOver1000Chars_isTopLevelBadRequest() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          voidGameResult(input: { gameId: "200", reason: "%s" }) { __typename }
+                        }
+                        """.formatted("r".repeat(1001)))
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
+                .verify()
+                .path("voidGameResult")
+                .pathDoesNotExist();
+        verifyNoInteractions(gameResultService);
     }
 }

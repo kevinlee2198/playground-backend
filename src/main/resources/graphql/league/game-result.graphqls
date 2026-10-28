@@ -110,6 +110,11 @@ extend type Mutation {
   Reject an UNCONFIRMED report. Captains of either team or league admins. Clears the report so it can be re-reported; notifies the reporter and admins with the note (≤ 1000 characters).
   """
   disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
+
+  """
+  Void a CONFIRMED result. League admins only. Writes an audit row with the reason (required, ≤ 1000 characters), clears the result and returns the game from FINALIZED to COMPLETE so a fresh result can be reported. Forfeits cannot be voided.
+  """
+  voidGameResult(input: VoidGameResultInput!): VoidGameResultResult!
 }
 
 input ReportGameResultInput {
@@ -164,6 +169,12 @@ input DisputeGameResultInput {
   note: String
 }
 
+input VoidGameResultInput {
+  gameId: ID!
+  """Required. Between 1 and 1000 characters."""
+  reason: String!
+}
+
 type ReportGameResultResponse {
   result: GameResult!
 }
@@ -193,6 +204,19 @@ type ScoreNotEnteredError implements Error {
 The Game has no recorded result yet — `reportGameResult` must run first.
 """
 type GameResultNotReportedError implements Error {
+  message: String!
+  gameId: ID!
+}
+
+type VoidGameResultResponse {
+  """The game, back in COMPLETE with its result cleared, so callers can refresh status, outcome and viewerCan in one round trip."""
+  game: Game!
+}
+
+"""
+The Game's result has not been confirmed, so there is nothing to void. Dispute an unconfirmed report instead.
+"""
+type GameResultNotConfirmedError implements Error {
   message: String!
   gameId: ID!
 }
@@ -300,3 +324,11 @@ union DisputeGameResultResult =
   | GameNotReportableError
   | InsufficientLeagueRoleError
   | RateLimitError
+
+union VoidGameResultResult =
+    VoidGameResultResponse
+  | GameNotFoundError
+  | GameResultNotReportedError
+  | GameResultNotConfirmedError
+  | GameNotReportableError
+  | InsufficientLeagueRoleError

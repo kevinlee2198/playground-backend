@@ -2,16 +2,21 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import reactor.core.Disposable;
 
 /**
  * I11: disputing rejects an UNCONFIRMED report. Captains of either team and league admins may do it, it is audited,
- * and a confirmed, forfeited, cancelled or owner-finalized game cannot be disputed.
+ * and a confirmed, forfeited, cancelled or owner-finalized game cannot be disputed. Voiding is the league-admin
+ * counterpart for a CONFIRMED result: it audits, deletes the row and unfinalizes the game.
  */
 class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
@@ -274,8 +279,253 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
     }
 
     // -------------------------------------------------------------------------
+    // voidGameResult
+    // -------------------------------------------------------------------------
+
+    @Test
+    void leagueAdmin_voidsConfirmedResult_gameComplete_rowGone_auditVoidWithReason() {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain, gameId);
+        assertThat(gameStatus(gameId)).isEqualTo("FINALIZED");
+
+        voidResult(
+                        owner,
+                        gameId,
+                        "\"scorer mistake\"",
+                        "... on VoidGameResultResponse { game { id gameStatus outcome result { id } } }")
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("VoidGameResultResponse")
+                .path("voidGameResult.game.id")
+                .entity(String.class)
+                .isEqualTo(gameId)
+                .path("voidGameResult.game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("COMPLETE")
+                .path("voidGameResult.game.outcome")
+                .entity(String.class)
+                .isEqualTo("SCORE_ENTERED")
+                .path("voidGameResult.game.result")
+                .valueIsNull();
+
+        assertThat(gameStatus(gameId)).isEqualTo("COMPLETE");
+        assertThat(resultRows(gameId)).as("game_result rows after void").isZero();
+        // The row is gone before the unfinalize hook runs, so the hook adds no UNFINALIZE row.
+        assertThat(jdbcTemplate.queryForList(
+                        "select action, actor_id, reason, snapshot ->> 'confirmedById' as confirmed_by,"
+                                + " winner_team_instance_id from game_result_audit where game_id = ?",
+                        Long.valueOf(gameId)))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row).containsEntry("action", "VOID").containsEntry("reason", "scorer mistake");
+                    assertThat(row.get("actor_id")).isEqualTo(getCurrentUserId(owner));
+                    assertThat(row.get("confirmed_by")).isEqualTo(String.valueOf(awayId));
+                    assertThat(row.get("winner_team_instance_id")).isEqualTo(Long.valueOf(homeTi));
+                });
+
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 5, awayTi, 2);
+        assertThat(resultRows(gameId)).as("game_result rows after re-report").isOne();
+    }
+
+    @Test
+    void captain_void_getsInsufficientLeagueRoleError() {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain, gameId);
+
+        voidResult(awayCaptain, gameId, "\"nope\"", "... on InsufficientLeagueRoleError { leagueId }")
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientLeagueRoleError")
+                .path("voidGameResult.leagueId")
+                .entity(String.class)
+                .isEqualTo(leagueId);
+        assertThat(gameStatus(gameId)).isEqualTo("FINALIZED");
+        assertThat(resultRows(gameId)).isOne();
+        assertThat(auditRows(gameId)).isZero();
+    }
+
+    @Test
+    void unconfirmed_void_getsNotConfirmed() {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+
+        voidResult(owner, gameId, "\"too early\"", "... on GameResultNotConfirmedError { gameId }")
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameResultNotConfirmedError")
+                .path("voidGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo(gameId);
+        assertThat(resultRows(gameId)).isOne();
+        assertThat(auditRows(gameId)).isZero();
+    }
+
+    @Test
+    void noResult_void_getsNotReported() {
+        voidResult(owner, gameId, "\"nothing\"", "")
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameResultNotReportedError");
+        assertThat(auditRows(gameId)).isZero();
+    }
+
+    @Test
+    void forfeited_void_getsGameNotReportable() {
+        owner.document("""
+                        mutation { forfeitGame(input: { gameId: "%s", winnerTeamInstanceId: "%s" }) { __typename } }
+                        """.formatted(gameId, homeTi))
+                .execute()
+                .path("forfeitGame.__typename")
+                .entity(String.class)
+                .isEqualTo("ForfeitGameResponse");
+
+        voidResult(owner, gameId, "\"forfeit\"", "... on GameNotReportableError { gameStatus }")
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotReportableError")
+                .path("voidGameResult.gameStatus")
+                .entity(String.class)
+                .isEqualTo("FORFEITED");
+        assertThat(resultRows(gameId)).isOne();
+        assertThat(auditRows(gameId)).isZero();
+    }
+
+    @Test
+    void strangerOnUnlistedLeague_void_getsGameNotFoundError() {
+        String unlistedLeagueId =
+                fixtures.createLeague(fixtures.createOrganization("Hidden Void Org"), "Hidden", "UNLISTED");
+        String unlistedGameId = seedGame(unlistedLeagueId);
+        fixtures.reportWithScore(owner, unlistedGameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain, unlistedGameId);
+
+        voidResult(stranger, unlistedGameId, "\"peek\"", "... on GameNotFoundError { gameId }")
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotFoundError")
+                .path("voidGameResult.gameId")
+                .entity(String.class)
+                .isEqualTo(unlistedGameId);
+        assertThat(resultRows(unlistedGameId)).isOne();
+        assertThat(auditRows(unlistedGameId)).isZero();
+    }
+
+    @Test
+    void blankReason_isTopLevelBadRequest() {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain, gameId);
+
+        voidResult(owner, gameId, "\"   \"", "")
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
+                .verify()
+                .path("voidGameResult")
+                .pathDoesNotExist();
+        assertThat(resultRows(gameId)).isOne();
+        assertThat(gameStatus(gameId)).isEqualTo("FINALIZED");
+    }
+
+    @Test
+    void gameEventsSubscriber_seesCompleteAfterVoid() throws InterruptedException {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain, gameId);
+        BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
+        Disposable subscription = authenticatedWsTester("rd-away-captain")
+                .document("""
+                        subscription {
+                          gameEvents(gameId: %s) { __typename game { gameStatus } }
+                        }
+                        """.formatted(gameId))
+                .executeSubscription()
+                .toFlux()
+                .subscribe(pushes::add);
+        try {
+            Thread.sleep(500);
+
+            voidResult(owner, gameId, "\"scorer mistake\"", "")
+                    .path("voidGameResult.__typename")
+                    .entity(String.class)
+                    .isEqualTo("VoidGameResultResponse");
+
+            GraphQlTester.Response push = pushes.poll(10, TimeUnit.SECONDS);
+            assertThat(push).as("subscription push").isNotNull();
+            push.path("gameEvents.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GameResultsUnfinalizedEvent")
+                    .path("gameEvents.game.gameStatus")
+                    .entity(String.class)
+                    .isEqualTo("COMPLETE");
+            assertThat(pushes.poll(1, TimeUnit.SECONDS))
+                    .as("void pushes exactly one gameEvents event")
+                    .isNull();
+        } finally {
+            subscription.dispose();
+        }
+    }
+
+    @Test
+    void anonymous_void_isTopLevelUnauthorized() {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain, gameId);
+
+        // Over HTTP an anonymous caller surfaces top-level FORBIDDEN, not UNAUTHORIZED (see
+        // CoreCancelGameIntegrationTest).
+        voidResult(graphQlTester, gameId, "\"anon\"", "")
+                .errors()
+                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                .verify()
+                .path("voidGameResult")
+                .pathDoesNotExist();
+        assertThat(gameStatus(gameId)).isEqualTo("FINALIZED");
+        assertThat(resultRows(gameId)).isOne();
+    }
+
+    @Test
+    void deleteGame_afterVoid_succeeds() {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain, gameId);
+        voidResult(owner, gameId, "\"scorer mistake\"", "")
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("VoidGameResultResponse");
+
+        owner.document("""
+                        mutation { deleteGame(input: { id: %s }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("deleteGame.__typename")
+                .entity(String.class)
+                .isEqualTo("DeleteGameResponse");
+
+        assertThat(auditRows(gameId)).as("audit rows go with the game").isZero();
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private void confirm(HttpGraphQlTester captain, String forGameId) {
+        captain.document("""
+                        mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
+                        """.formatted(forGameId))
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("ConfirmGameResultResponse");
+    }
+
+    /** {@code reasonLiteral} is a GraphQL string literal. */
+    private GraphQlTester.Response voidResult(
+            GraphQlTester tester, String forGameId, String reasonLiteral, String selection) {
+        return tester.document("""
+                        mutation { voidGameResult(input: { gameId: "%s", reason: %s }) { __typename %s } }
+                        """.formatted(forGameId, reasonLiteral, selection))
+                .execute();
+    }
+
+    private String gameStatus(String forGameId) {
+        return jdbcTemplate.queryForObject(
+                "select game_status from game where id = ?", String.class, Long.valueOf(forGameId));
+    }
 
     /**
      * Two teams captained by homeCaptain and awayCaptain, and a scheduled game in {@code forLeagueId}; sets
