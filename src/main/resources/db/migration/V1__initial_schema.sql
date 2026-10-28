@@ -1646,18 +1646,35 @@ CREATE TABLE game_result (
     reported_at                     TIMESTAMPTZ NOT NULL,
     confirmed_by_id                 BIGINT REFERENCES playground_user(id),
     confirmed_at                    TIMESTAMPTZ,
-    disputed_by_id                  BIGINT REFERENCES playground_user(id),
-    disputed_at                     TIMESTAMPTZ,
-    dispute_note                    TEXT,
     forfeit_winner_team_instance_id BIGINT REFERENCES team_instance(id),
     created_date                    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by                      BIGINT,
-    last_modified_by                BIGINT,
-    CONSTRAINT game_result_not_both_confirmed_and_disputed
-        CHECK (NOT (confirmed_at IS NOT NULL AND disputed_at IS NOT NULL))
+    last_modified_by                BIGINT
 );
 CREATE INDEX game_result_confirmed_idx ON game_result(id) WHERE confirmed_at IS NOT NULL;
+
+-- 18a. game_result_audit: append-only history of dispute / void / unfinalize / score-edit actions.
+-- winner_team_instance_id is ON DELETE SET NULL so deleting a voided game (JPA removes its
+-- team_instance rows before the game row cascades these rows) does not fail; the snapshot keeps the id.
+CREATE SEQUENCE game_result_audit_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE TABLE game_result_audit (
+    id                      BIGINT PRIMARY KEY DEFAULT nextval('game_result_audit_seq'),
+    game_id                 BIGINT NOT NULL REFERENCES game(id) ON DELETE CASCADE,
+    action                  TEXT NOT NULL,
+    actor_id                BIGINT NOT NULL REFERENCES playground_user(id),
+    reason                  TEXT,
+    winner_team_instance_id BIGINT REFERENCES team_instance(id) ON DELETE SET NULL,
+    snapshot                JSONB NOT NULL,
+    created_date            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by              BIGINT,
+    last_modified_by        BIGINT,
+    CONSTRAINT game_result_audit_action_chk CHECK (action IN ('DISPUTE','VOID','UNFINALIZE','SCORE_EDIT')),
+    CONSTRAINT game_result_audit_reason_chk CHECK (action <> 'VOID' OR reason IS NOT NULL)
+);
+CREATE INDEX game_result_audit_game_idx ON game_result_audit (game_id, created_date);
+CREATE INDEX game_result_audit_winner_idx ON game_result_audit (winner_team_instance_id) WHERE winner_team_instance_id IS NOT NULL;
 
 -- 19. Quartz notification claims: a row is inserted in the same transaction that publishes the
 -- notification, so each notification is sent at most once.

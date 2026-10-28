@@ -47,15 +47,6 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
 
-    @Column(name = "disputed_by_id")
-    private Long disputedById;
-
-    @Column(name = "disputed_at")
-    private Instant disputedAt;
-
-    @Column(name = "dispute_note")
-    private String disputeNote;
-
     @Column(name = "forfeit_winner_team_instance_id")
     private Long forfeitWinnerTeamInstanceId;
 
@@ -109,30 +100,6 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
 
     public void setConfirmedAt(Instant confirmedAt) {
         this.confirmedAt = confirmedAt;
-    }
-
-    public Long getDisputedById() {
-        return disputedById;
-    }
-
-    public void setDisputedById(Long disputedById) {
-        this.disputedById = disputedById;
-    }
-
-    public Instant getDisputedAt() {
-        return disputedAt;
-    }
-
-    public void setDisputedAt(Instant disputedAt) {
-        this.disputedAt = disputedAt;
-    }
-
-    public String getDisputeNote() {
-        return disputeNote;
-    }
-
-    public void setDisputeNote(String disputeNote) {
-        this.disputeNote = disputeNote;
     }
 
     public Long getForfeitWinnerTeamInstanceId() {
