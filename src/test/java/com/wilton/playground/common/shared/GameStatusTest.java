@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class GameStatusTest {
 
@@ -62,5 +64,34 @@ class GameStatusTest {
         void inProgress_finish_transitionsToComplete() {
             assertThat(GameStatus.IN_PROGRESS.next(GameLifecycleEvent.FINISH)).isEqualTo(GameStatus.COMPLETE);
         }
+    }
+
+    @Nested
+    class ConfirmResult {
+        @ParameterizedTest
+        @EnumSource(
+                value = GameStatus.class,
+                names = {"SCHEDULED", "IN_PROGRESS", "COMPLETE"})
+        void confirmResult_finalizes(GameStatus from) {
+            assertThat(from.next(GameLifecycleEvent.CONFIRM_RESULT)).isEqualTo(GameStatus.FINALIZED);
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = GameStatus.class,
+                names = {"FINALIZED", "FORFEITED", "CANCELLED"})
+        void confirmResult_rejected(GameStatus from) {
+            assertThatThrownBy(() -> from.next(GameLifecycleEvent.CONFIRM_RESULT))
+                    .isInstanceOf(InvalidGameStatusTransitionException.class);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = GameStatus.class,
+            names = {"SCHEDULED", "IN_PROGRESS"})
+    void finalize_stillCompleteOnly(GameStatus from) {
+        assertThatThrownBy(() -> from.next(GameLifecycleEvent.FINALIZE))
+                .isInstanceOf(InvalidGameStatusTransitionException.class);
     }
 }
