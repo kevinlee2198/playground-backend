@@ -1,10 +1,10 @@
 package com.wilton.playground.league.competition.service.dto;
 
 /**
- * One row of {@code Season.standings}. Aggregated from confirmed {@code GameResult} rows + any
- * forfeited games. {@code winPct = wins / gamesPlayed} when {@code gamesPlayed > 0} else
- * {@code 0.0}. Tied {@code winPct} ties break on {@code teamId} ascending — clients that need
- * an alphabetical fallback sort by team name should do so client-side using the {@code team}
- * field on the GraphQL surface.
+ * One row of {@code Season.standings}. {@code teamName} is Java-only: it feeds the display
+ * tie-break and is not exposed on the GraphQL surface. {@code rank} is the standard competition
+ * rank (1,2,2,4). {@code winPct = wins / gamesPlayed}, or {@code null} when
+ * {@code gamesPlayed == 0}.
  */
-public record StandingRow(Long teamId, int wins, int losses, int draws, int gamesPlayed, double winPct) {}
+public record StandingRow(
+        Long teamId, String teamName, int rank, int wins, int losses, int gamesPlayed, Double winPct) {}

@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -188,6 +189,94 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .path("league.currentSeason.standings[?(@.team.name == 'Blues')].losses")
                 .entityList(Integer.class)
                 .containsExactly(1);
+    }
+
+    @Test
+    void ownerEditFlipsWinnerAfterConfirm_flipsStandings_tieRemovesGame() {
+        HttpGraphQlTester owner = authenticatedTester("standings-owner");
+        provisionUser(owner);
+        HttpGraphQlTester homeCaptain = authenticatedTester("standings-home");
+        provisionUser(homeCaptain);
+        HttpGraphQlTester awayCaptain = authenticatedTester("standings-away");
+        provisionUser(awayCaptain);
+        Long homeId = getCurrentUserId(homeCaptain);
+        Long awayId = getCurrentUserId(awayCaptain);
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(owner);
+
+        String orgId = fixtures.createOrganization("Standings Org");
+        String leagueId = fixtures.createLeague(orgId, "Standings League", "PUBLIC");
+        String seasonId = fixtures.createSeason(leagueId);
+        String redsId = fixtures.createTeam(seasonId, "Reds");
+        String bluesId = fixtures.createTeam(seasonId, "Blues");
+        fixtures.createTeam(seasonId, "Greens"); // never plays: must still be listed
+        fixtures.addMember(leagueId, homeCaptain, homeId);
+        fixtures.addMember(leagueId, awayCaptain, awayId);
+        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeId), homeId);
+        fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
+        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String redsTi = fixtures.teamInstanceId(gameId, "Reds");
+        String bluesTi = fixtures.teamInstanceId(gameId, "Blues");
+
+        fixtures.reportWithScore(homeCaptain, gameId, redsTi, 3, bluesTi, 1);
+        awayCaptain
+                .document("""
+                        mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("ConfirmGameResultResponse");
+
+        // Confirmed 3-1: Reds 1-0 (rank 1), Blues 0-1 (rank 2), idle Greens 0-0 (rank 3, null winPct).
+        assertThat(standings(owner, leagueId))
+                .containsExactly("Reds:1:1:0:1:1.0", "Blues:2:0:1:1:0.0", "Greens:3:0:0:0:null");
+
+        // The owner corrects Reds to 0 after confirmation: standings follow the current scores.
+        setBasketballScore(owner, redsTi, 0);
+        assertThat(standings(owner, leagueId))
+                .containsExactly("Blues:1:1:0:1:1.0", "Reds:2:0:1:1:0.0", "Greens:3:0:0:0:null");
+
+        // A corrected tie has no winner: the game drops out of standings.
+        setBasketballScore(owner, redsTi, 1);
+        assertThat(standings(owner, leagueId))
+                .containsExactly("Blues:1:0:0:0:null", "Greens:1:0:0:0:null", "Reds:1:0:0:0:null");
+    }
+
+    private List<String> standings(HttpGraphQlTester tester, String leagueId) {
+        return tester
+                .document("""
+                        query { league(idOrSlug: "%s") { currentSeason { standings {
+                          rank team { name } wins losses gamesPlayed winPct
+                        } } } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("league.currentSeason.standings")
+                .entityList(Map.class)
+                .get()
+                .stream()
+                .map(row -> "%s:%s:%s:%s:%s:%s"
+                        .formatted(
+                                ((Map<?, ?>) row.get("team")).get("name"),
+                                row.get("rank"),
+                                row.get("wins"),
+                                row.get("losses"),
+                                row.get("gamesPlayed"),
+                                row.get("winPct")))
+                .toList();
+    }
+
+    private void setBasketballScore(HttpGraphQlTester editor, String teamInstanceId, int score) {
+        editor.document("""
+                        mutation {
+                          updateGameParticipant(input: { teamInstance: {
+                            id: %s, metadata: { basketball: { score: %d } }
+                          }}) { __typename }
+                        }
+                        """.formatted(teamInstanceId, score))
+                .execute()
+                .path("updateGameParticipant.__typename")
+                .entity(String.class)
+                .isEqualTo("UpdateGameParticipantResponse");
     }
 
     @Test
