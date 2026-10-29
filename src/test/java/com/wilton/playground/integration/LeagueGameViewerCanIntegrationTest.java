@@ -1,13 +1,20 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * I2: the league flags of {@code Game.viewerCan}. Each flag is one memoised Cerbos batch ANDed with the same
@@ -26,6 +33,9 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
             boolean forfeit) {}
 
     private static final Flags NONE = new Flags(false, false, false, false, false, false);
+
+    @MockitoSpyBean
+    private LeaguePermissionContext permissionContext;
 
     private HttpGraphQlTester owner;
     private HttpGraphQlTester homeCaptain;
@@ -172,6 +182,31 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .path("reportGameResultWithScore.gameStatus")
                 .entity(String.class)
                 .isEqualTo("FINALIZED");
+    }
+
+    @Test
+    void allSixFlagsSelected_costOneCerbosBatch() {
+        Mockito.clearInvocations(permissionContext);
+
+        homeCaptain
+                .document("""
+                        query { game(id: "%s") { viewerCan {
+                          reportResult confirmResult disputeResult voidResult reschedule forfeit
+                        } } }
+                        """.formatted(gameId))
+                .execute()
+                .path("game.viewerCan.reportResult")
+                .entity(Boolean.class)
+                .isEqualTo(true);
+
+        // The league read check (readableLeagueIds) is its own memoised batch; the capability batch is the one that
+        // carries game_result resources.
+        verify(permissionContext, times(1))
+                .isAllowedMany(
+                        any(),
+                        argThat(requests -> requests.stream()
+                                .anyMatch(request -> "game_result"
+                                        .equals(request.getResource().getKind()))));
     }
 
     @Test

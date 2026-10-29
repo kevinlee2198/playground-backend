@@ -1140,6 +1140,24 @@ class GameResultServiceImplTest {
         }
 
         @Test
+        void finalizedWithUnconfirmedRow_throwsGameNotReportable() {
+            Game finalized = leagueGame();
+            finalized.setGameStatus(GameStatus.FINALIZED);
+            stubLeagueGame();
+            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(finalized));
+            GameResult unconfirmed = new GameResult();
+            unconfirmed.setId(GAME_ID);
+            unconfirmed.setReportedById(OTHER_USER_ID);
+            unconfirmed.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(unconfirmed));
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal()))
+                    .isInstanceOf(GameNotReportableException.class);
+
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
         void finalizedWithConfirmedRow_stillThrowsAlreadyConfirmed() {
             Game finalized = leagueGame();
             finalized.setGameStatus(GameStatus.FINALIZED);
@@ -1193,15 +1211,18 @@ class GameResultServiceImplTest {
                             .kind("league")
                             .id("league")
                             .build());
+            Map<Long, Optional<Long>> winners = new HashMap<>();
             for (Game game : games) {
                 when(permissionContext.gameResultResource(eq(game.getId()), any(), any()))
                         .thenReturn(PermissionResource.builder()
                                 .kind("game_result")
                                 .id(game.getId().toString())
                                 .build());
-                when(gameOutcomeService.getGameWinners(any()))
-                        .thenReturn(winnerDerivable ? Map.of(game.getId(), Optional.of(TEAM_INSTANCE_1_ID)) : Map.of());
+                if (winnerDerivable) {
+                    winners.put(game.getId(), Optional.of(TEAM_INSTANCE_1_ID));
+                }
             }
+            when(gameOutcomeService.getGameWinners(any())).thenReturn(winners);
             when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(inv -> {
                 Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed = new HashMap<>();
                 for (PermissionActionsOnResource request : inv.<List<PermissionActionsOnResource>>getArgument(1)) {

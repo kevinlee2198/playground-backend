@@ -55,6 +55,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import org.slf4j.Logger;
@@ -423,24 +425,49 @@ public class GameResultServiceImpl implements GameResultService {
             }
             return out;
         }
-        // Verdicts are memoised per principal, so the six GameViewerCan league fields cost one Cerbos batch.
-        // Concurrent callers may both compute the same miss; the verdict is deterministic, so the duplicate put is
-        // harmless.
-        ConcurrentMap<Long, LeagueGameCapabilities> memo =
+        // Single-flight per game id: the six GameViewerCan league fields can run concurrently, so the first caller to
+        // install a game's future computes it (all of its missing ids in one batch) and every other caller joins that
+        // future. Computing completes the futures before this thread waits on anyone else's, so no wait cycle exists.
+        ConcurrentMap<Long, CompletableFuture<LeagueGameCapabilities>> memo =
                 principal.getAttribute(LeaguePrincipalAttributes.ATTR_LEAGUE_GAME_CAPABILITIES, ConcurrentHashMap::new);
-        Set<Long> misses = new HashSet<>();
+        Map<Long, CompletableFuture<LeagueGameCapabilities>> owned = new HashMap<>();
+        Map<Long, CompletableFuture<LeagueGameCapabilities>> awaited = new HashMap<>();
         for (Long gameId : gameIds) {
-            LeagueGameCapabilities known = memo.get(gameId);
-            if (known == null) {
-                misses.add(gameId);
+            CompletableFuture<LeagueGameCapabilities> mine = new CompletableFuture<>();
+            CompletableFuture<LeagueGameCapabilities> existing = memo.putIfAbsent(gameId, mine);
+            if (existing == null) {
+                owned.put(gameId, mine);
             } else {
-                out.put(gameId, known);
+                awaited.put(gameId, existing);
             }
         }
-        if (!misses.isEmpty()) {
-            Map<Long, LeagueGameCapabilities> computed = computeLeagueGameCapabilities(misses, principal);
-            memo.putAll(computed);
-            out.putAll(computed);
+        if (!owned.isEmpty()) {
+            try {
+                Map<Long, LeagueGameCapabilities> computed = computeLeagueGameCapabilities(owned.keySet(), principal);
+                for (Map.Entry<Long, CompletableFuture<LeagueGameCapabilities>> entry : owned.entrySet()) {
+                    LeagueGameCapabilities capabilities =
+                            computed.getOrDefault(entry.getKey(), LeagueGameCapabilities.NONE);
+                    entry.getValue().complete(capabilities);
+                    out.put(entry.getKey(), capabilities);
+                }
+            } catch (RuntimeException e) {
+                // Release the waiters and drop the failed entries so a later lookup recomputes.
+                for (Map.Entry<Long, CompletableFuture<LeagueGameCapabilities>> entry : owned.entrySet()) {
+                    memo.remove(entry.getKey(), entry.getValue());
+                    entry.getValue().completeExceptionally(e);
+                }
+                throw e;
+            }
+        }
+        for (Map.Entry<Long, CompletableFuture<LeagueGameCapabilities>> entry : awaited.entrySet()) {
+            try {
+                out.put(entry.getKey(), entry.getValue().join());
+            } catch (CompletionException e) {
+                if (e.getCause() instanceof RuntimeException cause) {
+                    throw cause;
+                }
+                throw e;
+            }
         }
         return out;
     }

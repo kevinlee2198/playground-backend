@@ -76,11 +76,14 @@ public interface GameResultService {
     /**
      * The league capability flags of {@code Game.viewerCan} for each of {@code gameIds}, with one Cerbos batch for
      * everything not yet memoised on {@code principal}. A {@code null} principal, a game without a league and a game
-     * whose league the viewer cannot read are all {@link LeagueGameCapabilities#NONE}; an unknown id is omitted.
+     * whose league the viewer cannot read are all {@link LeagueGameCapabilities#NONE}, as is an unknown id. Concurrent
+     * callers for the same game share one computation (single-flight).
      * Each flag is the Cerbos verdict ANDed with the state rules the matching mutation enforces
      * ({@link GameResultStateRules}), so a true flag means the mutation does not fail on authorization or state.
-     * Two checks are not mirrored: the dispute rate limit, which cannot be read without consuming a token, and the
-     * {@code reportResult} flag stays false when an unconfirmed report exists even though a re-report is allowed.
+     * Three cases are not mirrored: the dispute rate limit, which cannot be read without consuming a token; the plain
+     * {@code report} mutation's {@code ScoreNotEnteredException} when no winner can be derived (the flag cannot tell
+     * whether scores will come with the report); and {@code reportResult} stays false when an unconfirmed report
+     * exists even though a re-report is allowed.
      */
     Map<Long, LeagueGameCapabilities> leagueGameCapabilities(Set<Long> gameIds, PlaygroundPrincipal principal);
 }
