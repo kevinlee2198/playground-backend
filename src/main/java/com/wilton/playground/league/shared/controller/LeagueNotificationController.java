@@ -36,7 +36,9 @@ import com.wilton.playground.notification.controller.dto.GameIssueReportedNotifi
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
@@ -448,6 +450,54 @@ public class LeagueNotificationController {
             List<GameResultConfirmedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return users(notifications, GameResultConfirmedNotificationGraphQLDto::getConfirmerId, principal);
+    }
+
+    @BatchMapping(typeName = "GameResultDisputedNotification", field = "game")
+    public Map<GameResultDisputedNotificationGraphQLDto, GameGraphQLDto> gameResultDisputedGame(
+            List<GameResultDisputedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(notifications, GameResultDisputedNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "GameResultDisputedNotification", field = "disputedBy")
+    public Map<GameResultDisputedNotificationGraphQLDto, UserGraphQLDto> gameResultDisputedBy(
+            List<GameResultDisputedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, GameResultDisputedNotificationGraphQLDto::getDisputedById, principal);
+    }
+
+    /**
+     * The dispute is delivered across a block, but its note is withheld: {@link BlockedUserContext} is
+     * bidirectional, so this covers a block in either direction between the viewer and the disputer.
+     */
+    @BatchMapping(typeName = "GameResultDisputedNotification", field = "note")
+    public Map<GameResultDisputedNotificationGraphQLDto, String> gameResultDisputedNote(
+            List<GameResultDisputedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        BlockedUserContext blocked = BlockedUserContext.orEmpty(blockedUserContext);
+        Map<GameResultDisputedNotificationGraphQLDto, String> result = new HashMap<>();
+        for (GameResultDisputedNotificationGraphQLDto notification : notifications) {
+            boolean withheld =
+                    notification.getDisputedById() != null && blocked.isBlocked(notification.getDisputedById());
+            result.put(notification, withheld ? null : notification.getNote());
+        }
+        return result;
+    }
+
+    @BatchMapping(typeName = "GameResultVoidedNotification", field = "game")
+    public Map<GameResultVoidedNotificationGraphQLDto, GameGraphQLDto> gameResultVoidedGame(
+            List<GameResultVoidedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return games(notifications, GameResultVoidedNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "GameResultVoidedNotification", field = "voidedBy")
+    public Map<GameResultVoidedNotificationGraphQLDto, UserGraphQLDto> gameResultVoidedBy(
+            List<GameResultVoidedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, GameResultVoidedNotificationGraphQLDto::getVoidedById, principal);
     }
 
     // --- helpers -------------------------------------------------------------------------------

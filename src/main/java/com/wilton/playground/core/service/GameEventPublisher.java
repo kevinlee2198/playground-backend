@@ -14,4 +14,11 @@ public interface GameEventPublisher {
      * changes that were actually persisted.
      */
     void publishAfterCommit(GameSubscriptionEvent event);
+
+    /**
+     * Tells open game pages that the league result of {@code gameId} changed without a status event of its
+     * own (report, re-report, dispute, forfeit). Publishes a {@code GameResultChangedEvent} through
+     * {@link #publishAfterCommit}.
+     */
+    void publishResultChanged(Long gameId);
 }

@@ -48,6 +48,8 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 ... on GameIssueReportedNotification { game { id } reporter { id } concernType note }
                 ... on GameResultReportedNotification { game { id } reporter { id } }
                 ... on GameResultConfirmedNotification { game { id } confirmedBy { id } }
+                ... on GameResultDisputedNotification { game { id } note }
+                ... on GameResultVoidedNotification { game { id } reason }
               } } }
             }
             """;
@@ -301,6 +303,86 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void notificationEventsSubscriber_receivesDisputedAndVoided_withResolvedTypename() throws InterruptedException {
+        // Subscribe before the captains get any notification, so no event is published before the subscription exists.
+        HttpGraphQlTester rick = provisionedTester("n-sub-rick");
+        HttpGraphQlTester morty = provisionedTester("n-sub-morty");
+        List<Map<String, Object>> reporterPushes = subscribeToResultNotifications("n-sub-rick");
+        List<Map<String, Object>> captainPushes = subscribeToResultNotifications("n-sub-morty");
+        DisputeScenario s = disputeScenario("n-sub", rick, morty);
+
+        reportWithScore(s.rick(), s.gameId());
+        dispute(s.morty(), s.gameId(), "wrong score");
+        Map<String, Object> disputed = awaitPush(reporterPushes, "GameResultDisputedNotification");
+        assertThat(disputed.get("note")).isEqualTo("wrong score");
+        assertThat(id(disputed, "disputedBy")).isEqualTo(String.valueOf(s.mortyId()));
+
+        reportWithScore(s.rick(), s.gameId());
+        confirm(s.morty(), s.gameId());
+        voidResult(s.admin(), s.gameId(), "bad data");
+        Map<String, Object> voided = awaitPush(captainPushes, "GameResultVoidedNotification");
+        assertThat(voided.get("reason")).isEqualTo("bad data");
+        assertThat(id(voided, "voidedBy")).isEqualTo(String.valueOf(s.adminId()));
+        assertThat(awaitPush(reporterPushes, "GameResultVoidedNotification").get("reason"))
+                .isEqualTo("bad data");
+    }
+
+    @Test
+    void dispute_reporterBlockedDisputer_notificationDelivered_noteNull() {
+        DisputeScenario s = disputeScenario("n-blk-a");
+        blockUser(s.rick(), s.mortyId());
+        reportWithScore(s.rick(), s.gameId());
+
+        dispute(s.morty(), s.gameId(), "wrong score");
+        awaitNoIncompletePublications();
+
+        Map<String, Object> disputed = single(notifications(s.rick()), "GameResultDisputedNotification");
+        assertThat(disputed.get("note")).isNull();
+    }
+
+    @Test
+    void dispute_disputerBlockedReporter_noteNull() {
+        DisputeScenario s = disputeScenario("n-blk-b");
+        blockUser(s.morty(), s.rickId());
+        reportWithScore(s.rick(), s.gameId());
+
+        dispute(s.morty(), s.gameId(), "wrong score");
+        awaitNoIncompletePublications();
+
+        Map<String, Object> disputed = single(notifications(s.rick()), "GameResultDisputedNotification");
+        assertThat(disputed.get("note")).isNull();
+    }
+
+    @Test
+    void dispute_noBlock_noteDelivered() {
+        DisputeScenario s = disputeScenario("n-blk-c");
+        reportWithScore(s.rick(), s.gameId());
+
+        dispute(s.morty(), s.gameId(), "wrong score");
+        awaitNoIncompletePublications();
+
+        Map<String, Object> disputed = single(notifications(s.rick()), "GameResultDisputedNotification");
+        assertThat(disputed.get("note")).isEqualTo("wrong score");
+    }
+
+    @Test
+    void dispute_adminRecipientNotBlocked_seesNote_whileBlockedReporterDoesNot() {
+        DisputeScenario s = disputeScenario("n-blk-d");
+        blockUser(s.rick(), s.mortyId());
+        reportWithScore(s.rick(), s.gameId());
+
+        dispute(s.morty(), s.gameId(), "wrong score");
+        awaitNoIncompletePublications();
+
+        assertThat(single(notifications(s.rick()), "GameResultDisputedNotification")
+                        .get("note"))
+                .isNull();
+        assertThat(single(notifications(s.admin()), "GameResultDisputedNotification")
+                        .get("note"))
+                .isEqualTo("wrong score");
+    }
+
+    @Test
     void adminReports_bothCaptainsNotified() {
         HttpGraphQlTester admin = provisionedTester("n-admin-report-admin");
         Long adminId = getCurrentUserId(admin);
@@ -444,6 +526,96 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(id(added, "group")).isEqualTo(groupId);
         assertThat(id(added, "addedBy")).isEqualTo(String.valueOf(adminId));
         assertThat(typenames(notifications(maya))).doesNotContain("RsvpWaitlistPromotedNotification");
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers — dispute / void
+    // -------------------------------------------------------------------------
+
+    private record DisputeScenario(
+            HttpGraphQlTester admin,
+            Long adminId,
+            HttpGraphQlTester rick,
+            Long rickId,
+            HttpGraphQlTester morty,
+            Long mortyId,
+            Long gameId) {}
+
+    /** A league with an admin and two captains, and one scheduled game between their teams. */
+    private DisputeScenario disputeScenario(String prefix) {
+        return disputeScenario(prefix, authenticatedTester(prefix + "-rick"), authenticatedTester(prefix + "-morty"));
+    }
+
+    /** As above, for captains the caller already holds (so it can subscribe before they get any notification). */
+    private DisputeScenario disputeScenario(String prefix, HttpGraphQlTester rick, HttpGraphQlTester morty) {
+        HttpGraphQlTester admin = provisionedTester(prefix + "-admin");
+        Long leagueId = createLeague(admin, prefix + " League");
+        Long seasonId = createSeason(admin, leagueId);
+        Long rickTeamId = provisionLeagueMemberAsCaptain(admin, rick, leagueId, seasonId, "Reds");
+        Long mortyTeamId = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
+        Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, mortyTeamId);
+        return new DisputeScenario(
+                admin, getCurrentUserId(admin), rick, getCurrentUserId(rick), morty, getCurrentUserId(morty), gameId);
+    }
+
+    private void dispute(HttpGraphQlTester tester, Long gameId, String note) {
+        tester.document("""
+                        mutation { disputeGameResult(input: { gameId: "%d", note: "%s" }) { __typename } }
+                        """.formatted(gameId, note))
+                .execute()
+                .path("disputeGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("DisputeGameResultResponse");
+    }
+
+    private void confirm(HttpGraphQlTester tester, Long gameId) {
+        tester.document("""
+                        mutation { confirmGameResult(input: { gameId: "%d" }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("ConfirmGameResultResponse");
+    }
+
+    private void voidResult(HttpGraphQlTester tester, Long gameId, String reason) {
+        tester.document("""
+                        mutation { voidGameResult(input: { gameId: "%d", reason: "%s" }) { __typename } }
+                        """.formatted(gameId, reason))
+                .execute()
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("VoidGameResultResponse");
+    }
+
+    private void blockUser(HttpGraphQlTester tester, Long userId) {
+        tester.document("""
+                        mutation { blockUser(input: { userId: %d }) { __typename } }
+                        """.formatted(userId))
+                .execute()
+                .path("blockUser.__typename")
+                .entity(String.class)
+                .isEqualTo("BlockUserResponse");
+    }
+
+    private List<Map<String, Object>> subscribeToResultNotifications(String keycloakSub) throws InterruptedException {
+        List<Map<String, Object>> pushes = new CopyOnWriteArrayList<>();
+        authenticatedWsTester(keycloakSub)
+                .document("""
+                        subscription { notificationEvents { notification {
+                          __typename
+                          ... on GameResultDisputedNotification { note disputedBy { id } }
+                          ... on GameResultVoidedNotification { reason voidedBy { id } }
+                        } } }
+                        """)
+                .executeSubscription()
+                .toFlux()
+                .map(response -> response.path("notificationEvents.notification")
+                        .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                        .get())
+                .subscribe(pushes::add);
+        Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
+        return pushes;
     }
 
     // -------------------------------------------------------------------------

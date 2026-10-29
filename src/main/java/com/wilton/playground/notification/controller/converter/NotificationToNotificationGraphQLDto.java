@@ -9,7 +9,9 @@ import com.wilton.playground.notification.controller.dto.GameIssueReportedNotifi
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
@@ -217,6 +219,22 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 setCommonFields(dto, source);
                 dto.setGameId(longOrNull(source, "gameId"));
                 dto.setConfirmerId(longOrNull(source, "confirmerId"));
+                yield dto;
+            }
+            case GAME_RESULT_DISPUTED -> {
+                GameResultDisputedNotificationGraphQLDto dto = new GameResultDisputedNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setGameId(longOrNull(source, "gameId"));
+                dto.setDisputedById(longOrNull(source, "disputedById"));
+                dto.setNote(stringOrNull(source, "note"));
+                yield dto;
+            }
+            case GAME_RESULT_VOIDED -> {
+                GameResultVoidedNotificationGraphQLDto dto = new GameResultVoidedNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setGameId(longOrNull(source, "gameId"));
+                dto.setVoidedById(longOrNull(source, "voidedById"));
+                dto.setReason(stringOrNull(source, "reason"));
                 yield dto;
             }
         };

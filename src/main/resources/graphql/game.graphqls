@@ -1218,6 +1218,12 @@ type GameResultsUnfinalizedEvent implements GameEvent {
   occurredAt: DateTime!
 }
 
+"""A league result was reported, re-reported, disputed or forfeited. Re-read Game.gameStatus, Game.result, Game.outcome and Game.viewerCan from `game` (a forfeit also moves gameStatus to FORFEITED)."""
+type GameResultChangedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+}
+
 """The game was cancelled."""
 type GameCancelledEvent implements GameEvent {
   game: Game!

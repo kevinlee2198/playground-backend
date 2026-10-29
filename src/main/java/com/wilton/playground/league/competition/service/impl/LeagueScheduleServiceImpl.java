@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -12,6 +13,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
@@ -33,6 +35,7 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.service.GameResultStateRules;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
@@ -86,7 +89,9 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final GameParticipantService gameParticipantService;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final LeaguePermissionContext permissionContext;
+    private final LeagueGameReadGate leagueGameReadGate;
     private final ApplicationEventPublisher eventPublisher;
+    private final GameEventPublisher gameEventPublisher;
 
     // Self-reference resolved lazily so the per-row tx via REQUIRES_NEW on
     // createScheduledGame is interception-aware when called from createScheduledGames.
@@ -106,7 +111,9 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             GameParticipantService gameParticipantService,
             PlaygroundUserRepository playgroundUserRepository,
             LeaguePermissionContext permissionContext,
+            LeagueGameReadGate leagueGameReadGate,
             ApplicationEventPublisher eventPublisher,
+            GameEventPublisher gameEventPublisher,
             @Lazy LeagueScheduleService self) {
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
@@ -120,7 +127,9 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.gameParticipantService = gameParticipantService;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionContext = permissionContext;
+        this.leagueGameReadGate = leagueGameReadGate;
         this.eventPublisher = eventPublisher;
+        this.gameEventPublisher = gameEventPublisher;
         this.self = self;
     }
 
@@ -211,15 +220,17 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Game rescheduleGame(Long gameId, Instant newStartDate, PlaygroundPrincipal principal) {
-        Game game = requireLeagueGame(gameId);
-        if (game.getGameStatus() != GameStatus.SCHEDULED) {
-            throw new InvalidScheduleInputException(
-                    "Only SCHEDULED games may be rescheduled (was " + game.getGameStatus() + ")");
-        }
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = leagueRepository
                 .findById(game.getLeagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
         assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
+
+        if (game.getGameStatus() != GameStatus.SCHEDULED) {
+            throw new InvalidScheduleInputException(
+                    "Only SCHEDULED games may be rescheduled (was " + game.getGameStatus() + ")");
+        }
 
         Instant oldStartDate = game.getStartDate();
         game.setStartDate(newStartDate);
@@ -233,11 +244,23 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Game forfeitGame(Long gameId, Long winnerTeamInstanceId, PlaygroundPrincipal principal) {
-        Game game = requireLeagueGame(gameId);
+        // Lock order is game -> game_result; every state check below runs after both rows are held.
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = leagueRepository
                 .findById(game.getLeagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
         assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
+
+        // Upsert: pessimistic-lock the row if it already exists (e.g. someone reported but didn't
+        // confirm) so the admin forfeit overwrites cleanly without a PK violation.
+        GameResult existing = gameResultRepository.findWithLockById(gameId).orElse(null);
+        // FSM enforces legal source states (SCHEDULED, IN_PROGRESS, COMPLETE → FORFEITED).
+        // FORFEITED, CANCELLED, FINALIZED reject.
+        GameStatus next = game.getGameStatus().next(GameLifecycleEvent.FORFEIT);
+        if (!GameResultStateRules.canForfeit(game.getGameStatus(), existing)) {
+            throw new InvalidGameStatusTransitionException(game.getGameStatus());
+        }
 
         TeamInstance winner = teamInstanceRepository
                 .findById(winnerTeamInstanceId)
@@ -247,20 +270,15 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                     "TeamInstance " + winnerTeamInstanceId + " does not belong to game " + gameId);
         }
 
-        // FSM enforces legal source states (SCHEDULED, IN_PROGRESS, COMPLETE → FORFEITED).
-        // FORFEITED, CANCELLED, FINALIZED reject.
-        GameStatus next = game.getGameStatus().next(GameLifecycleEvent.FORFEIT);
         game.setGameStatus(next);
         Game saved = gameRepository.save(game);
 
-        // Upsert: pessimistic-lock the row if it already exists (e.g. someone reported but didn't
-        // confirm) so the admin forfeit overwrites cleanly without a PK violation.
         Instant now = Instant.now();
-        GameResult result = gameResultRepository.findWithLockById(saved.getId()).orElseGet(() -> {
-            GameResult fresh = new GameResult();
-            fresh.setId(saved.getId());
-            return fresh;
-        });
+        GameResult result = existing;
+        if (result == null) {
+            result = new GameResult();
+            result.setId(saved.getId());
+        }
         result.setReportedById(principal.id());
         result.setReportedAt(now);
         result.setConfirmedById(principal.id());
@@ -270,6 +288,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
         eventPublisher.publishEvent(
                 new GameForfeitedEvent(saved.getId(), league.getId(), winnerTeamInstanceId, principal.id()));
+        gameEventPublisher.publishResultChanged(saved.getId());
         log.debug("Forfeited game {} with winner team_instance {}", saved.getId(), winnerTeamInstanceId);
         return saved;
     }
@@ -314,14 +333,6 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 sourceTeam.getId(),
                 newRoster.size());
         return saved;
-    }
-
-    private Game requireLeagueGame(Long gameId) {
-        Game game = gameRepository.findById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
-        if (game.getLeagueId() == null) {
-            throw new InvalidScheduleInputException("Game " + gameId + " is not a league-scoped game");
-        }
-        return game;
     }
 
     private LeagueTeam requireTeam(Long teamId, Season requestSeason, Long leagueId, Map<Long, Season> seasonCache) {

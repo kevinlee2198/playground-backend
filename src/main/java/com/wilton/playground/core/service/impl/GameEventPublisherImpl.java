@@ -1,7 +1,9 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.dto.event.GameResultChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +46,11 @@ public class GameEventPublisherImpl implements GameEventPublisher {
                 publish(event);
             }
         });
+    }
+
+    @Override
+    public void publishResultChanged(Long gameId) {
+        publishAfterCommit(new GameResultChangedEvent(gameId, Instant.now()));
     }
 
     private Sinks.Many<GameSubscriptionEvent> sink(Long gameId) {

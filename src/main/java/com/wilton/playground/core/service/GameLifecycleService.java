@@ -14,6 +14,22 @@ public interface GameLifecycleService {
     Game unfinalizeGameResults(Long gameId, PlaygroundPrincipal principal);
 
     /**
+     * Moves a game to FINALIZED because a league result was confirmed, and publishes {@code
+     * GameResultsFinalizedEvent} after commit. Call only after the league module has authorised {@code
+     * game_result:confirm}; no controller exposes this.
+     */
+    Game finalizeForConfirmedResult(Long gameId);
+
+    /**
+     * Runs the {@link GameFinalizationHook}s, then moves a FINALIZED game back to COMPLETE and publishes
+     * {@code GameResultsUnfinalizedEvent} after commit. Call only after the league module has authorised
+     * {@code game_result:void}; no controller exposes this.
+     *
+     * @param actorId the user voiding the result
+     */
+    Game unfinalizeForVoidedResult(Long gameId, Long actorId);
+
+    /**
      * Cancels a SCHEDULED game and publishes {@code GameCancelledEvent} once, after commit. Throws
      * {@code GameNotFoundException} when the game is missing or unreadable to the caller, {@code
      * InsufficientGameRoleException} when the caller may read but not cancel it, and {@code

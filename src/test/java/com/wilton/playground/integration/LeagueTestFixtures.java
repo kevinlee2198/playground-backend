@@ -30,13 +30,21 @@ final class LeagueTestFixtures {
 
     /** A BASKETBALL league (FIVE_ON_FIVE, 4 periods, America/New_York) with the given visibility. */
     String createLeague(String orgId, String name, String visibility) {
+        return createLeague(orgId, name, visibility, "BASKETBALL", "basketball: { format: FIVE_ON_FIVE, periods: 4 }");
+    }
+
+    /**
+     * A league of {@code sportType} with the given visibility; {@code gameDefaultsBranch} is the body of the
+     * {@code gameDefaults} one-of, e.g. {@code tennis: { format: DOUBLES, bestOf: 3 }}.
+     */
+    String createLeague(String orgId, String name, String visibility, String sportType, String gameDefaultsBranch) {
         return admin.document("""
                         mutation { createLeague(input: {
-                          organizationId: %s, name: "%s", sportType: BASKETBALL,
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
+                          organizationId: %s, name: "%s", sportType: %s,
+                          gameDefaults: { %s },
                           visibility: %s, timezone: "America/New_York"
                         }) { ... on CreateLeagueResponse { league { id } } } }
-                        """.formatted(orgId, name, visibility))
+                        """.formatted(orgId, name, sportType, gameDefaultsBranch, visibility))
                 .execute()
                 .path("createLeague.league.id")
                 .entity(String.class)

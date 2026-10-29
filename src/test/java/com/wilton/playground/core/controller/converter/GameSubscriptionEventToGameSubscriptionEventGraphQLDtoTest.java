@@ -7,6 +7,7 @@ import com.wilton.playground.core.controller.dto.event.GameCancelledEventGraphQL
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantRemovedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameResultChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameResultsFinalizedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameResultsUnfinalizedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
@@ -18,6 +19,7 @@ import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
@@ -55,6 +57,15 @@ class GameSubscriptionEventToGameSubscriptionEventGraphQLDtoTest {
     void convertsGameResultsUnfinalizedEvent() {
         var event = new GameResultsUnfinalizedEvent(1L, Instant.now());
         assertThat(converter.convert(event)).isInstanceOf(GameResultsUnfinalizedEventGraphQLDto.class);
+    }
+
+    @Test
+    void convertsGameResultChangedEvent() {
+        var occurredAt = Instant.now();
+        var result = converter.convert(new GameResultChangedEvent(1L, occurredAt));
+        assertThat(result).isInstanceOf(GameResultChangedEventGraphQLDto.class);
+        assertThat(result.gameId()).isEqualTo(1L);
+        assertThat(result.occurredAt()).isEqualTo(occurredAt);
     }
 
     @Test

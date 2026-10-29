@@ -1,12 +1,14 @@
-package com.wilton.playground.common.shared;
+package com.wilton.playground.league.competition.domain;
 
 /**
  * Coarse state of a Game's result, used by clients to drive UI states such as
  * "needs score entered", "awaiting opponent confirmation", or "final".
  *
  * <p>Derived per request from {@code Game.gameStatus} and the optional {@code GameResult} row;
- * never persisted. Once a {@code GameResult} row exists, that row is the source of truth for
- * the outcome — post-confirm score edits do not roll the state back.
+ * never persisted. {@link #CONFIRMED} means the result row is confirmed and the game is
+ * FINALIZED. Managers may still edit scores; the winner is always derived from current scores
+ * ({@code GameResult.winnerTeamInstance}). Unfinalizing returns the outcome to
+ * {@link #REPORTED_AWAITING_CONFIRM}.
  */
 public enum GameOutcome {
     /** No GameResult row and no derivable winner from currently-entered scores. */
@@ -19,9 +21,12 @@ public enum GameOutcome {
     SCORE_ENTERED,
     /** GameResult row exists with confirmedAt = null. */
     REPORTED_AWAITING_CONFIRM,
-    /** GameResult is confirmed with a derivable winner (or admin forfeit). */
-    CONFIRMED_WIN,
-    /** Game.gameStatus = FORFEITED — winner carried by GameResult.forfeitWinnerTeamInstanceId. */
+    /**
+     * Result confirmed; {@code Game.gameStatus} is FINALIZED. {@code GameResult.winnerTeamInstance}
+     * may be null if a manager has since edited the scores to a tie.
+     */
+    CONFIRMED,
+    /** Game.gameStatus = FORFEITED — the winner is {@code GameResult.winnerTeamInstance}. */
     FORFEITED,
     /** Game.gameStatus = CANCELLED — terminal; the game cannot be reported, confirmed, or won. */
     CANCELLED

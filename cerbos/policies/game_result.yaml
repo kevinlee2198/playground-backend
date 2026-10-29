@@ -58,13 +58,21 @@ resourcePolicy:
         - league_admin
         - team_captain_for_game
 
-    # Disputing hard-deletes the GameResult row and is rate-limited 1/24h per (gameId, userId)
-    # by LeagueRateLimiter. Open to any league member or captain — re-report is the recovery
-    # path.
+    # Disputing rejects an unconfirmed report so it can be re-reported. Restricted to captains of
+    # either team and league admins; plain league members cannot dispute. The service layer
+    # enforces unconfirmed-only, writes the audit row and applies the 1/24h rate limit per
+    # (gameId, userId) via LeagueRateLimiter.
     - actions:
         - dispute
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_member
-        - league_admin
         - team_captain_for_game
+        - league_admin
+
+    # Voiding a CONFIRMED result is league-admin only; captains cannot undo a result they confirmed. The
+    # service layer enforces confirmed, non-forfeit and FINALIZED, audits the void and unfinalizes the game.
+    - actions:
+        - void
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin

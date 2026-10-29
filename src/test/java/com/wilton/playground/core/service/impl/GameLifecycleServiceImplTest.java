@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,11 +35,14 @@ import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameFinalizationHook;
 import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
+import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +75,12 @@ class GameLifecycleServiceImplTest {
     @Mock
     private GameService gameService;
 
+    @Mock
+    private GameFinalizationHook hookA;
+
+    @Mock
+    private GameFinalizationHook hookB;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -80,16 +90,188 @@ class GameLifecycleServiceImplTest {
                 gameOwnershipResolver,
                 gameEventPublisher,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
-                gameService);
+                gameService,
+                List.of(hookA, hookB));
+    }
+
+    @Nested
+    class FinalizeForConfirmedResult {
+
+        @Test
+        void finalizeForConfirmedResult_movesScheduledToFinalized_withoutCerbos() {
+            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Game result = lifecycleService.finalizeForConfirmedResult(1L);
+
+            assertThat(result.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
+            verifyNoInteractions(permissionService);
+            verify(gameEventPublisher)
+                    .publishAfterCommit(argThat(e -> e instanceof GameResultsFinalizedEvent f
+                            && f.gameId().equals(1L)));
+            verifyNoMoreInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void finalizeForConfirmedResult_locksGameFirst() {
+            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            lifecycleService.finalizeForConfirmedResult(1L);
+
+            InOrder order = inOrder(gameRepository);
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(gameRepository).save(game);
+            verify(gameRepository, never()).findById(any());
+        }
+
+        @Test
+        void finalizeForConfirmedResult_missingGame_throwsResourceNotFound() {
+            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> lifecycleService.finalizeForConfirmedResult(999L))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void finalizeForConfirmedResult_alreadyFinalized_throwsAndDoesNotPublish() {
+            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+
+            assertThatThrownBy(() -> lifecycleService.finalizeForConfirmedResult(1L))
+                    .isInstanceOf(InvalidGameStatusTransitionException.class);
+            verify(gameRepository, never()).save(any());
+            verifyNoInteractions(gameEventPublisher);
+        }
+    }
+
+    @Nested
+    class UnfinalizeForVoidedResult {
+
+        @Test
+        void unfinalizeForVoidedResult_runsHooksThenUnfinalizes_withoutCerbos() {
+            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Game result = lifecycleService.unfinalizeForVoidedResult(1L, 9L);
+
+            InOrder o = inOrder(gameRepository, hookA, hookB);
+            o.verify(gameRepository).findWithLockById(1L);
+            o.verify(hookA).beforeUnfinalize(1L, 9L);
+            o.verify(hookB).beforeUnfinalize(1L, 9L);
+            o.verify(gameRepository).save(game);
+            assertThat(result.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
+            verifyNoInteractions(permissionService);
+            verify(gameEventPublisher)
+                    .publishAfterCommit(argThat(e -> e instanceof GameResultsUnfinalizedEvent u
+                            && u.gameId().equals(1L)));
+            verifyNoMoreInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void unfinalizeForVoidedResult_missingGame_throwsResourceNotFound() {
+            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> lifecycleService.unfinalizeForVoidedResult(999L, 9L))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            verifyNoInteractions(hookA, hookB, gameEventPublisher);
+        }
+    }
+
+    @Nested
+    class FinalizationHooks {
+
+        @Test
+        void unfinalizeGameResults_invokesHooksWithPrincipalId() {
+            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            PlaygroundPrincipal owner = TestConstants.principal(1L);
+
+            lifecycleService.unfinalizeGameResults(1L, owner);
+
+            verify(hookA).beforeUnfinalize(1L, owner.id());
+            verify(hookB).beforeUnfinalize(1L, owner.id());
+        }
+
+        @Test
+        void unfinalizeGameResults_denied_doesNotInvokeHooks() {
+            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(3L)));
+
+            verifyNoInteractions(hookA, hookB);
+        }
+
+        @Test
+        void unfinalizeGameResults_hookThrows_propagatesAndDoesNotSaveOrPublish() {
+            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            doThrow(new IllegalStateException("boom")).when(hookA).beforeUnfinalize(any(), any());
+
+            assertThatThrownBy(() -> lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L)))
+                    .isInstanceOf(IllegalStateException.class);
+
+            verify(gameRepository, never()).save(any());
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void noHooks_unfinalizeStillWorks() {
+            GameLifecycleService withoutHooks = new GameLifecycleServiceImpl(
+                    gameRepository,
+                    permissionService,
+                    gameOwnershipResolver,
+                    gameEventPublisher,
+                    new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
+                    gameService,
+                    List.of());
+            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Game result = withoutHooks.unfinalizeGameResults(1L, TestConstants.principal(1L));
+
+            assertThat(result.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
+        }
     }
 
     @Nested
     class StartGame {
 
         @Test
+        void startGame_loadsWithLock() {
+            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.START);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            lifecycleService.startGame(1L, Instant.now(), TestConstants.principal(1L));
+
+            verify(gameRepository).findWithLockById(1L);
+            verify(gameRepository, never()).findById(any());
+        }
+
+        @Test
         void transitionsToInProgress() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.START);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -104,7 +286,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void authorizationCheck_passesGameOwnershipEnricher() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
@@ -122,7 +304,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionDenied(PlaygroundResourceAction.START);
 
@@ -133,7 +315,7 @@ class GameLifecycleServiceImplTest {
 
         @Test
         void notFound_throwsResourceNotFound() {
-            when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -143,7 +325,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void invalidStateTransition_throwsInvalidGameStatusTransition() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.START);
 
@@ -157,10 +339,25 @@ class GameLifecycleServiceImplTest {
     class EndGame {
 
         @Test
+        void endGame_loadsWithLock() {
+            Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
+            game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.END);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            lifecycleService.endGame(1L, Instant.parse("2025-06-01T14:00:00Z"), TestConstants.principal(1L));
+
+            verify(gameRepository).findWithLockById(1L);
+            verify(gameRepository, never()).findById(any());
+        }
+
+        @Test
         void transitionsToComplete() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
             game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.END);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -176,7 +373,7 @@ class GameLifecycleServiceImplTest {
         void authorizationCheck_passesGameOwnershipEnricher() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
             game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
 
             ArgumentCaptor<PermissionActionsOnResource> captor =
@@ -194,7 +391,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionDenied(PlaygroundResourceAction.END);
 
@@ -205,7 +402,7 @@ class GameLifecycleServiceImplTest {
 
         @Test
         void notFound_throwsResourceNotFound() {
-            when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -216,7 +413,7 @@ class GameLifecycleServiceImplTest {
         void endDateBeforeStartDate_throwsIllegalArgument() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
             game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.END);
 
@@ -230,7 +427,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void invalidStateTransition_throwsInvalidGameStatusTransition() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.END);
 
@@ -244,9 +441,23 @@ class GameLifecycleServiceImplTest {
     class FinalizeGameResults {
 
         @Test
+        void finalizeGameResults_loadsWithLock() {
+            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L));
+
+            verify(gameRepository).findWithLockById(1L);
+            verify(gameRepository, never()).findById(any());
+        }
+
+        @Test
         void organizer_canFinalizeResults() {
             Game game = createGame(1L, 1L, GameStatus.COMPLETE);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -259,7 +470,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void nonOrganizer_cannotFinalizeResults() {
             Game game = createGame(1L, 1L, GameStatus.COMPLETE);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
@@ -270,7 +481,7 @@ class GameLifecycleServiceImplTest {
 
         @Test
         void gameNotFound_throwsResourceNotFound() {
-            when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -282,9 +493,23 @@ class GameLifecycleServiceImplTest {
     class UnfinalizeGameResults {
 
         @Test
+        void unfinalizeGameResults_loadsWithLock() {
+            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L));
+
+            verify(gameRepository).findWithLockById(1L);
+            verify(gameRepository, never()).findById(any());
+        }
+
+        @Test
         void organizer_canUnfinalizeResults() {
             Game game = createGame(1L, 1L, GameStatus.FINALIZED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -297,7 +522,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void nonOrganizer_cannotUnfinalizeResults() {
             Game game = createGame(1L, 1L, GameStatus.FINALIZED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
@@ -308,7 +533,7 @@ class GameLifecycleServiceImplTest {
 
         @Test
         void gameNotFound_throwsResourceNotFound() {
-            when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,

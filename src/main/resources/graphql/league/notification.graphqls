@@ -256,3 +256,26 @@ type GameResultConfirmedNotification implements Notification & Node {
   game: Game
   confirmedBy: User!
 }
+
+"""A captain or league admin rejected a result you reported, or one in a league you administer."""
+type GameResultDisputedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+  disputedBy: User!
+  """The disputer's note (at most 1000 characters). Null when none was given, or when you and the disputer have blocked each other in either direction."""
+  note: String
+}
+
+"""A league admin voided a confirmed result for a game your team played."""
+type GameResultVoidedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+  voidedBy: User!
+  reason: String!
+}

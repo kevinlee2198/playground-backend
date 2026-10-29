@@ -18,6 +18,7 @@ import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameFinalizationHook;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameService;
@@ -27,6 +28,7 @@ import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import java.time.Instant;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +46,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     private final GameEventPublisher gameEventPublisher;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameService gameService;
+    private final List<GameFinalizationHook> finalizationHooks;
 
     @Autowired
     public GameLifecycleServiceImpl(
@@ -52,20 +55,22 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
             GameOwnershipResolver gameOwnershipResolver,
             GameEventPublisher gameEventPublisher,
             GamePermissionPrincipals gamePermissionPrincipals,
-            GameService gameService) {
+            GameService gameService,
+            List<GameFinalizationHook> finalizationHooks) {
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameService = gameService;
+        this.finalizationHooks = finalizationHooks;
     }
 
     @Override
     @Transactional
     public Game startGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
         Game game = gameRepository
-                .findById(id)
+                .findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
         assertCanPerform(game, principal, PlaygroundResourceAction.START);
 
@@ -85,7 +90,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game endGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
         Game game = gameRepository
-                .findById(id)
+                .findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
         assertCanPerform(game, principal, PlaygroundResourceAction.END);
 
@@ -111,7 +116,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game finalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
         Game game = gameRepository
-                .findById(gameId)
+                .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         assertCanPerform(game, principal, PlaygroundResourceAction.UPDATE);
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.FINALIZE));
@@ -125,9 +130,37 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game unfinalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
         Game game = gameRepository
-                .findById(gameId)
+                .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         assertCanPerform(game, principal, PlaygroundResourceAction.UPDATE);
+        return unfinalize(game, principal.id());
+    }
+
+    @Override
+    @Transactional
+    public Game finalizeForConfirmedResult(Long gameId) {
+        Game game = gameRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CONFIRM_RESULT));
+        Game saved = gameRepository.save(game);
+        gameEventPublisher.publishAfterCommit(new GameResultsFinalizedEvent(gameId, Instant.now()));
+        log.info("Game {} results finalized by confirmed result", saved.getId());
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public Game unfinalizeForVoidedResult(Long gameId, Long actorId) {
+        Game game = gameRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        return unfinalize(game, actorId);
+    }
+
+    private Game unfinalize(Game game, Long actorId) {
+        Long gameId = game.getId();
+        finalizationHooks.forEach(hook -> hook.beforeUnfinalize(gameId, actorId));
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.UNFINALIZE));
         Game saved = gameRepository.save(game);
         gameEventPublisher.publishAfterCommit(new GameResultsUnfinalizedEvent(gameId, Instant.now()));

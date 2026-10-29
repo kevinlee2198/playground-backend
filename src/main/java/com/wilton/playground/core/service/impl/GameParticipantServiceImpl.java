@@ -13,6 +13,7 @@ import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.IndividualParticipant;
@@ -29,8 +30,10 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameScoreEditHook;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
@@ -46,6 +49,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -83,6 +87,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final GameInviteeResolver gameInviteeResolver;
     private final GuestParticipantRepository guestParticipantRepository;
     private final GamePermissionPrincipals gamePermissionPrincipals;
+    private final GameOutcomeService gameOutcomeService;
+    private final List<GameScoreEditHook> gameScoreEditHooks;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -98,7 +104,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameEventPublisher gameEventPublisher,
             GameInviteeResolver gameInviteeResolver,
             GuestParticipantRepository guestParticipantRepository,
-            GamePermissionPrincipals gamePermissionPrincipals) {
+            GamePermissionPrincipals gamePermissionPrincipals,
+            GameOutcomeService gameOutcomeService,
+            List<GameScoreEditHook> gameScoreEditHooks) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -112,6 +120,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.gameInviteeResolver = gameInviteeResolver;
         this.guestParticipantRepository = guestParticipantRepository;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
+        this.gameOutcomeService = gameOutcomeService;
+        this.gameScoreEditHooks = gameScoreEditHooks;
     }
 
     @Override
@@ -374,10 +384,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         if (!request.getMetadata().isOmitted()) {
             validateStatEntryModeForScoreUpdate(game, ownership, principal);
         }
+        boolean auditScoreEdit = !request.getMetadata().isOmitted() && isFinalizedLeagueGame(game);
+        Map<Long, Integer> scoresBefore = auditScoreEdit ? gameOutcomeService.getTeamScores(game.getId()) : null;
         callIfNotOmitted(request.getMetadata(), metadataInput -> {
             participantMetadataService.updateTeamMetadata(
                     teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
         });
+        if (auditScoreEdit) {
+            runScoreEditHooks(game.getId(), principal.id(), scoresBefore);
+        }
         TeamInstance saved = teamInstanceRepository.save(teamInstance);
         Long savedGameId = saved.getGame().getId();
         Long savedTeamInstanceId = saved.getId();
@@ -420,6 +435,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Map<Long, TeamInstance> teamInstanceMap =
                 teamInstances.stream().collect(Collectors.toMap(TeamInstance::getId, Function.identity()));
 
+        // Scores of each audited game as they stood before its first edit in this batch.
+        Map<Long, Map<Long, Integer>> scoresBeforeByAuditedGameId = new LinkedHashMap<>();
         for (UpdateTeamInstanceRequest request : requests) {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
             if (teamInstance != null) {
@@ -428,6 +445,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     var ownership = authCtx.ownershipByGameId()
                             .get(teamInstance.getGame().getId());
                     validateStatEntryModeForScoreUpdate(teamInstance.getGame(), ownership, principal);
+                    if (isFinalizedLeagueGame(teamInstance.getGame())) {
+                        scoresBeforeByAuditedGameId.computeIfAbsent(
+                                teamInstance.getGame().getId(), gameOutcomeService::getTeamScores);
+                    }
                 }
                 callIfNotOmitted(request.getMetadata(), metadataInput -> {
                     participantMetadataService.updateTeamMetadata(
@@ -445,7 +466,25 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             }
         }
 
+        scoresBeforeByAuditedGameId.forEach(
+                (auditedGameId, scoresBefore) -> runScoreEditHooks(auditedGameId, principal.id(), scoresBefore));
+
         return teamInstanceRepository.saveAll(teamInstanceMap.values());
+    }
+
+    private static boolean isFinalizedLeagueGame(Game game) {
+        return game.getGameStatus() == GameStatus.FINALIZED && game.getLeagueId() != null;
+    }
+
+    /** Re-reads the scores (the query auto-flushes the pending metadata write) and notifies the hooks if they changed. */
+    private void runScoreEditHooks(Long gameId, Long actorId, Map<Long, Integer> scoresBefore) {
+        Map<Long, Integer> scoresAfter = gameOutcomeService.getTeamScores(gameId);
+        if (scoresBefore.equals(scoresAfter)) {
+            return;
+        }
+        for (GameScoreEditHook hook : gameScoreEditHooks) {
+            hook.afterTeamScoreEdit(gameId, actorId, scoresBefore, scoresAfter);
+        }
     }
 
     private TeamInstance createTeamInstanceFromRequest(CreateTeamInstanceRequest request, Game game) {

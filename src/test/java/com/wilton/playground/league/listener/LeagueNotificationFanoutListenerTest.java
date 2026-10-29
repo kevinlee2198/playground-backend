@@ -17,7 +17,9 @@ import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
+import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
+import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
@@ -383,6 +385,49 @@ class LeagueNotificationFanoutListenerTest {
 
             Map<String, Object> tokens = Map.of("gameId", GAME_ID, "confirmerId", 1L);
             assertPublished(NotificationTemplate.GAME_RESULT_CONFIRMED, Map.of(2L, tokens, 3L, tokens));
+        }
+
+        @Test
+        void onDisputed_notifiesReporterAndLeagueAdmins_minusActor() {
+            when(recipients.leagueAdmins(LEAGUE_ID)).thenReturn(Set.of(1L, 9L));
+
+            listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 8L, 7L, "wrong score"));
+
+            Map<String, Object> tokens = Map.of("gameId", GAME_ID, "disputedById", 8L, "note", "wrong score");
+            assertPublished(NotificationTemplate.GAME_RESULT_DISPUTED, Map.of(7L, tokens, 1L, tokens, 9L, tokens));
+        }
+
+        @Test
+        void onDisputed_actorIsAdmin_isExcludedAndReporterIsDeduped() {
+            when(recipients.leagueAdmins(LEAGUE_ID)).thenReturn(Set.of(7L, 9L));
+
+            listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 9L, 7L, "wrong score"));
+
+            assertPublished(
+                    NotificationTemplate.GAME_RESULT_DISPUTED,
+                    Map.of(7L, Map.of("gameId", GAME_ID, "disputedById", 9L, "note", "wrong score")));
+        }
+
+        @Test
+        void onDisputed_withoutNote_omitsNoteToken() {
+            when(recipients.leagueAdmins(LEAGUE_ID)).thenReturn(Set.of());
+
+            listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 8L, 7L, null));
+
+            assertPublished(
+                    NotificationTemplate.GAME_RESULT_DISPUTED,
+                    Map.of(7L, Map.of("gameId", GAME_ID, "disputedById", 8L)));
+        }
+
+        @Test
+        void onVoided_notifiesBothCaptains_minusActor() {
+            when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(7L, 8L));
+
+            listener.on(new GameResultVoidedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data", 100L, List.of(1L, 2L)));
+
+            assertPublished(
+                    NotificationTemplate.GAME_RESULT_VOIDED,
+                    Map.of(7L, Map.of("gameId", GAME_ID, "voidedById", 8L, "reason", "bad data")));
         }
     }
 

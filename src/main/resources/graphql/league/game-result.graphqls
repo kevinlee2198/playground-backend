@@ -12,17 +12,14 @@ type GameResult implements Node {
   reportedAt: DateTime!
   confirmedBy: User
   confirmedAt: DateTime
-  """
-  When non-null, the team awarded the win via admin forfeit. Score-based
-  winners are derived at standings time and not stored on this row — only
-  forfeits carry an explicit winner.
-  """
-  forfeitWinnerTeamInstance: TeamInstance
+  """The winning team: the forfeit winner for forfeits, otherwise derived from current team scores.
+  Null when the current scores are tied (a manager edited a FINALIZED game to a tie); such games are excluded from standings."""
+  winnerTeamInstance: TeamInstance
 }
 
 extend type Game {
   """
-  Reported or confirmed result, or null when none is recorded or the viewer cannot read the league (C4).
+  Reported or confirmed result, or null when none is recorded or the viewer cannot read the league (C4). Disputes and voids clear it.
   """
   result: GameResult
   """
@@ -52,9 +49,11 @@ extend type Game {
 
 """
 Coarse state of a Game's result, used by clients to drive UI states such as
-"needs score entered", "awaiting opponent confirmation", or "final". Once a
-GameResult row exists, that row is the source of truth — post-confirm score
-edits do not roll the state back.
+"needs score entered", "awaiting opponent confirmation", or "final".
+CONFIRMED means the result row is confirmed and the game is FINALIZED. Managers
+may still edit scores; the winner is always derived from current scores
+(GameResult.winnerTeamInstance). Unfinalizing returns the outcome to
+REPORTED_AWAITING_CONFIRM.
 """
 enum GameOutcome {
   """No GameResult row and no derivable winner from currently-entered scores."""
@@ -67,9 +66,11 @@ enum GameOutcome {
   SCORE_ENTERED
   """GameResult row exists with confirmedAt = null."""
   REPORTED_AWAITING_CONFIRM
-  """GameResult is confirmed; winner derivable from the row at confirm time."""
-  CONFIRMED_WIN
-  """Game.gameStatus = FORFEITED — winner carried by GameResult.forfeitWinnerTeamInstanceId."""
+  """
+  Result confirmed; Game.gameStatus is FINALIZED. GameResult.winnerTeamInstance may be null if a manager has since edited the scores to a tie.
+  """
+  CONFIRMED
+  """Game.gameStatus = FORFEITED — the winner is GameResult.winnerTeamInstance."""
   FORFEITED
   """Game.gameStatus = CANCELLED — terminal; the game cannot be reported, confirmed, or won."""
   CANCELLED
@@ -99,15 +100,19 @@ extend type Mutation {
 
   """
   Confirms a previously reported result. Captains may not confirm their own
-  report (`SelfConfirmBlockedError`); league admins bypass that rule.
+  report (`SelfConfirmBlockedError`); league admins bypass that rule. The
+  winner is derived from the current scores, so tied scores return
+  `ScoreNotEnteredError`. Moves the game to FINALIZED.
   """
   confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
 
   """
-  Hard-deletes the GameResult row, returning the Game to "no result" so a
-  fresh report can land. Rate-limited 1 / 24h per (gameId, viewerUserId).
+  Reject an UNCONFIRMED report. Captains of either team or league admins. Clears the report so it can be re-reported; notifies the reporter and admins with the note (≤ 1000 characters).
   """
   disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
+
+  """League admin only. Voids a CONFIRMED, non-forfeit result: audit row, clears the result, moves the game FINALIZED → COMPLETE (scores become editable again), notifies both captains."""
+  voidGameResult(input: VoidGameResultInput!): VoidGameResultResult!
 }
 
 input ReportGameResultInput {
@@ -158,7 +163,14 @@ input ConfirmGameResultInput {
 
 input DisputeGameResultInput {
   gameId: ID!
+  """Optional. At most 1000 characters."""
   note: String
+}
+
+input VoidGameResultInput {
+  gameId: ID!
+  """Required, 1-1000 characters. Shown to both captains."""
+  reason: String!
 }
 
 type ReportGameResultResponse {
@@ -167,10 +179,13 @@ type ReportGameResultResponse {
 
 type ConfirmGameResultResponse {
   result: GameResult!
+  """The game, now FINALIZED, so callers can refresh status, outcome and viewerCan in one round trip."""
+  game: Game!
 }
 
 type DisputeGameResultResponse {
-  gameId: ID!
+  """The game, with its result cleared, so callers can refresh status, outcome and viewerCan in one round trip."""
+  game: Game!
 }
 
 """
@@ -191,8 +206,21 @@ type GameResultNotReportedError implements Error {
   gameId: ID!
 }
 
+type VoidGameResultResponse {
+  """The game, back in COMPLETE with its result cleared, so callers can refresh status, outcome and viewerCan in one round trip."""
+  game: Game!
+}
+
 """
-The Game's result has already been confirmed. To re-report, dispute first.
+The Game's result has not been confirmed, so there is nothing to void. Dispute an unconfirmed report instead.
+"""
+type GameResultNotConfirmedError implements Error {
+  message: String!
+  gameId: ID!
+}
+
+"""
+The Game's result has already been confirmed, so it can no longer be reported over or disputed.
 """
 type GameResultAlreadyConfirmedError implements Error {
   message: String!
@@ -282,6 +310,7 @@ union ConfirmGameResultResult =
   | GameResultNotReportedError
   | GameResultAlreadyConfirmedError
   | SelfConfirmBlockedError
+  | ScoreNotEnteredError
   | GameNotReportableError
   | InsufficientLeagueRoleError
 
@@ -289,5 +318,15 @@ union DisputeGameResultResult =
     DisputeGameResultResponse
   | GameNotFoundError
   | GameResultNotReportedError
+  | GameResultAlreadyConfirmedError
+  | GameNotReportableError
   | InsufficientLeagueRoleError
   | RateLimitError
+
+union VoidGameResultResult =
+    VoidGameResultResponse
+  | GameNotFoundError
+  | GameResultNotReportedError
+  | GameResultNotConfirmedError
+  | GameNotReportableError
+  | InsufficientLeagueRoleError

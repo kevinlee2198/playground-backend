@@ -1,7 +1,9 @@
 package com.wilton.playground.league.competition.service;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 
 /**
@@ -31,16 +33,39 @@ public interface GameResultService {
     GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal);
 
     /**
-     * Confirms a previously reported result. Captains may not confirm their own report
-     * ({@code SelfConfirmBlockedException}); league admins bypass that rule. Already-confirmed
-     * results throw {@code GameResultAlreadyConfirmedException}.
+     * Confirms a previously reported result and moves the game to FINALIZED in the same transaction.
+     * Locks the game, then the result row, and re-checks state under both locks. A missing or unreadable
+     * game throws {@code GameNotFoundException}; the row checks run before the status check, so a second
+     * confirm of a now-FINALIZED game throws {@code GameResultAlreadyConfirmedException} (no row:
+     * {@code GameResultNotReportedException}). A game that is CANCELLED, FORFEITED or FINALIZED with an
+     * unconfirmed row throws {@code GameNotReportableException}. Captains may not confirm their own
+     * report ({@code SelfConfirmBlockedException}); league admins bypass that rule. Tied scores throw
+     * {@code ScoreNotEnteredException}.
      */
-    GameResult confirm(Long gameId, PlaygroundPrincipal principal);
+    ConfirmedGameResult confirm(Long gameId, PlaygroundPrincipal principal);
 
     /**
-     * Hard-deletes the {@code GameResult} row, kicking the game back to "no result on record"
-     * so a fresh report can land. Rate-limited 1 / 24h per {@code (gameId, userId)} via
-     * {@code LeagueRateLimiter}.
+     * Rejects an unconfirmed report: writes a {@code DISPUTE} audit row (actor, note, snapshot), deletes the
+     * {@code GameResult} row so a fresh report can land, and returns the game. Locks the game, then the result
+     * row, and re-checks state under both locks. A missing or unreadable game throws
+     * {@code GameNotFoundException}; a caller who is neither a captain of a team in the game nor a league admin
+     * throws {@code InsufficientLeagueRoleException}. Rate-limited 1 / 24h per {@code (gameId, userId)} via
+     * {@code LeagueRateLimiter}. No row throws {@code GameResultNotReportedException}; a CANCELLED or FORFEITED
+     * game throws {@code GameNotReportableException}; a confirmed row throws
+     * {@code GameResultAlreadyConfirmedException}; any other state {@link GameResultStateRules#canDispute}
+     * rejects (an owner-FINALIZED game) throws {@code GameNotReportableException}.
      */
-    void dispute(Long gameId, String note, PlaygroundPrincipal principal);
+    Game dispute(Long gameId, String note, PlaygroundPrincipal principal);
+
+    /**
+     * Voids a CONFIRMED result (league admins only): writes a {@code VOID} audit row (actor, reason, winner,
+     * snapshot), deletes the {@code GameResult} row and unfinalizes the game back to COMPLETE so a fresh report
+     * can land. Locks the game, then the result row, and re-checks state under both locks. A missing or
+     * unreadable game throws {@code GameNotFoundException}; a caller who is not a league admin throws
+     * {@code InsufficientLeagueRoleException}. No row throws {@code GameResultNotReportedException}; an
+     * unconfirmed row throws {@code GameResultNotConfirmedException}; any other state
+     * {@link GameResultStateRules#canVoid} rejects (a forfeit, or a game that is not FINALIZED) throws
+     * {@code GameNotReportableException}.
+     */
+    Game voidResult(Long gameId, String reason, PlaygroundPrincipal principal);
 }

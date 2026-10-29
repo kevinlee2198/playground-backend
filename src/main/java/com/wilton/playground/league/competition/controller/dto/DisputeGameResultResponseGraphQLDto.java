@@ -1,3 +1,5 @@
 package com.wilton.playground.league.competition.controller.dto;
 
-public record DisputeGameResultResponseGraphQLDto(Long gameId) {}
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+
+public record DisputeGameResultResponseGraphQLDto(GameGraphQLDto game) {}

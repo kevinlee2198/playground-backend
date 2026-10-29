@@ -7,6 +7,7 @@ public sealed interface GameSubscriptionEvent
                 GameEndedEvent,
                 GameResultsFinalizedEvent,
                 GameResultsUnfinalizedEvent,
+                GameResultChangedEvent,
                 GameCancelledEvent,
                 GameScoreUpdatedEvent,
                 GameParticipantAddedEvent,
