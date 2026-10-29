@@ -13,6 +13,7 @@ import dev.cerbos.sdk.builders.Principal;
 import dev.cerbos.sdk.builders.Resource;
 import dev.cerbos.sdk.builders.ResourceAction;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -27,6 +28,9 @@ import org.springframework.util.StringUtils;
 @Service
 public class PermissionServiceImpl implements PermissionService {
     private static final Logger log = LoggerFactory.getLogger(PermissionServiceImpl.class);
+
+    // Cerbos rejects a CheckResources request above server.requestLimits.maxResourcesPerRequest (default 50).
+    static final int MAX_RESOURCES_PER_CERBOS_REQUEST = 50;
 
     private final CerbosBlockingClient cerbosBlockingClient;
 
@@ -75,6 +79,18 @@ public class PermissionServiceImpl implements PermissionService {
 
         Principal principal = initPrincipal(permissionPrincipal);
 
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> merged = new HashMap<>();
+        for (int from = 0; from < actionsOnResources.size(); from += MAX_RESOURCES_PER_CERBOS_REQUEST) {
+            int to = Math.min(from + MAX_RESOURCES_PER_CERBOS_REQUEST, actionsOnResources.size());
+            merged.putAll(checkChunk(permissionPrincipal, principal, actionsOnResources.subList(from, to)));
+        }
+        return merged;
+    }
+
+    private Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> checkChunk(
+            PermissionPrincipal permissionPrincipal,
+            Principal principal,
+            List<PermissionActionsOnResource> actionsOnResources) {
         CheckResourcesRequestBuilder requestBuilder = cerbosBlockingClient.batch(principal);
         ResourceAction[] resourceResourceActions = actionsOnResources.stream()
                 .map(this::convertActionOnResourceToResourceAction)

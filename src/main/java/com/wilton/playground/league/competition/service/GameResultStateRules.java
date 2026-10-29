@@ -38,6 +38,11 @@ public final class GameResultStateRules {
         return isReportableStatus(status) && (row == null || row.getConfirmedAt() == null);
     }
 
+    /** Only a SCHEDULED game can move to a new start date. */
+    public static boolean canReschedule(GameStatus status) {
+        return status == GameStatus.SCHEDULED;
+    }
+
     public static boolean canReport(GameStatus status, @Nullable GameResult row) {
         return isReportableStatus(status) && row == null;
     }

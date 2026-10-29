@@ -45,6 +45,12 @@ public interface LeaguePrincipalAttributes {
      */
     String ATTR_DEPARTED_VISIBLE_LEAGUES = "league.departedVisibleLeagues";
 
+    /**
+     * {@code ConcurrentMap<Long, CompletableFuture<LeagueGameCapabilities>>} of game id to the single-flight league
+     * capability flags behind {@code Game.viewerCan}.
+     */
+    String ATTR_LEAGUE_GAME_CAPABILITIES = "league.gameCapabilities";
+
     /** Organization IDs where the user is an active (non-departed) admin. */
     Set<Long> loadOrgAdminIds(Long userId);
 

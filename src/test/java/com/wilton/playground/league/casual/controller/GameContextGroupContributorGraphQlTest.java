@@ -17,6 +17,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
+import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
@@ -71,6 +72,9 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameLifecycleService gameLifecycleService;
+
+    @MockitoBean
+    private GameCapabilityService gameCapabilityService;
 
     @MockitoBean
     private GameMetadataService gameMetadataService;

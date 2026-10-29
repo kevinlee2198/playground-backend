@@ -354,6 +354,47 @@ type ViewerFollowingUsers {
   nodes: [User!]!
 }
 
+"""
+What the viewer may do to a game right now. Every flag is false for an anonymous viewer. A true flag means the matching mutation will not be refused on permission or game-status grounds.
+"""
+type GameViewerCan {
+  """game:update AND gameStatus not CANCELLED/FORFEITED."""
+  update: Boolean!
+  """game:delete AND gameStatus not CANCELLED/FORFEITED."""
+  delete: Boolean!
+  """game:start AND gameStatus = SCHEDULED."""
+  start: Boolean!
+  """game:end AND gameStatus = IN_PROGRESS."""
+  end: Boolean!
+  """game:cancel AND gameStatus = SCHEDULED."""
+  cancel: Boolean!
+  """game:update AND gameStatus = COMPLETE."""
+  finalizeResults: Boolean!
+  """game:update AND gameStatus = FINALIZED. On a league game with a confirmed result, unfinalizing reopens confirmation."""
+  unfinalizeResults: Boolean!
+  """game:add_editor (owner only)."""
+  manageEditors: Boolean!
+  """game:send_invitation AND the game accepts invitations (not COMPLETE, FINALIZED, CANCELLED or FORFEITED)."""
+  invite: Boolean!
+  """May enter or edit stats for ANY player (per-sport *_stats:create without a target: owner, editor, group admin or league admin in any state, or a participant in OPEN mode while not FINALIZED). False on CANCELLED/FORFEITED."""
+  enterStats: Boolean!
+  """May enter or edit the viewer's OWN stats row (per-sport *_stats:create targeting the viewer, viewer is a participant: SELF_REPORT or OPEN mode while not FINALIZED). False on CANCELLED/FORFEITED. A row for user U is editable iff enterStats || (enterOwnStats && U is the viewer)."""
+  enterOwnStats: Boolean!
+  """individual_participant:create / team_instance:add_user for the viewer themself; not FINALIZED, CANCELLED or FORFEITED; false when already a participant, and on team games false unless some team still has room."""
+  join: Boolean!
+  """team_instance:create for others (owner, editor, group/league admin) AND gameStatus not CANCELLED/FORFEITED."""
+  addParticipants: Boolean!
+  """game_media:create AND gameStatus is IN_PROGRESS or COMPLETE."""
+  addMedia: Boolean!
+  """game_media delete for any item (owner/editor). Per-item delete is still moderateMedia || addedBy == viewer."""
+  moderateMedia: Boolean!
+}
+
+extend type Game {
+  """What the viewer may do to this game. Gate UI on these flags instead of re-deriving permissions."""
+  viewerCan: GameViewerCan!
+}
+
 type GameEdge implements Edge {
   cursor: String!
   node: Game!

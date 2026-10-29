@@ -2,9 +2,8 @@ package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameViewerCanGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -18,9 +17,10 @@ import com.wilton.playground.league.competition.domain.LeagueGameRole;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.competition.service.dto.LeagueGameCapabilities;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
-import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.ArrayList;
@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -49,7 +50,7 @@ public class GameResultSchemaContributor {
     private final LeagueService leagueService;
     private final TeamInstanceRepository teamInstanceRepository;
     private final GameOutcomeService gameOutcomeService;
-    private final LeaguePermissionContext permissionContext;
+    private final GameResultService gameResultService;
     private final LeaguePrincipalAttributes principalAttributes;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
@@ -61,7 +62,7 @@ public class GameResultSchemaContributor {
             LeagueService leagueService,
             TeamInstanceRepository teamInstanceRepository,
             GameOutcomeService gameOutcomeService,
-            LeaguePermissionContext permissionContext,
+            GameResultService gameResultService,
             LeaguePrincipalAttributes principalAttributes,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService) {
@@ -70,7 +71,7 @@ public class GameResultSchemaContributor {
         this.leagueService = leagueService;
         this.teamInstanceRepository = teamInstanceRepository;
         this.gameOutcomeService = gameOutcomeService;
-        this.permissionContext = permissionContext;
+        this.gameResultService = gameResultService;
         this.principalAttributes = principalAttributes;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
@@ -217,52 +218,73 @@ public class GameResultSchemaContributor {
         return out;
     }
 
-    @BatchMapping(typeName = "Game", field = "viewerCanReportResult")
-    public Map<GameGraphQLDto, Boolean> viewerCanReportResult(
-            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return checkAction(games, principal, PlaygroundResourceAction.REPORT);
+    @BatchMapping(typeName = "GameViewerCan", field = "reportResult")
+    public Map<GameViewerCanGraphQLDto, Boolean> reportResult(
+            List<GameViewerCanGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return leagueFlag(sources, principal, LeagueGameCapabilities::reportResult);
     }
 
-    @BatchMapping(typeName = "Game", field = "viewerCanConfirmResult")
-    public Map<GameGraphQLDto, Boolean> viewerCanConfirmResult(
-            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return checkAction(games, principal, PlaygroundResourceAction.CONFIRM);
+    @BatchMapping(typeName = "GameViewerCan", field = "confirmResult")
+    public Map<GameViewerCanGraphQLDto, Boolean> confirmResult(
+            List<GameViewerCanGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return leagueFlag(sources, principal, LeagueGameCapabilities::confirmResult);
+    }
+
+    @BatchMapping(typeName = "GameViewerCan", field = "disputeResult")
+    public Map<GameViewerCanGraphQLDto, Boolean> disputeResult(
+            List<GameViewerCanGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return leagueFlag(sources, principal, LeagueGameCapabilities::disputeResult);
+    }
+
+    @BatchMapping(typeName = "GameViewerCan", field = "voidResult")
+    public Map<GameViewerCanGraphQLDto, Boolean> voidResult(
+            List<GameViewerCanGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return leagueFlag(sources, principal, LeagueGameCapabilities::voidResult);
+    }
+
+    @BatchMapping(typeName = "GameViewerCan", field = "reschedule")
+    public Map<GameViewerCanGraphQLDto, Boolean> reschedule(
+            List<GameViewerCanGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return leagueFlag(sources, principal, LeagueGameCapabilities::reschedule);
+    }
+
+    @BatchMapping(typeName = "GameViewerCan", field = "forfeit")
+    public Map<GameViewerCanGraphQLDto, Boolean> forfeit(
+            List<GameViewerCanGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return leagueFlag(sources, principal, LeagueGameCapabilities::forfeit);
     }
 
     /**
-     * Per-game Cerbos check. Bulk-loads Leagues and TeamInstances in two queries, then loops
-     * over games to call Cerbos once per game. Future optimisation: batch the Cerbos call once
-     * the SDK exposes a multi-resource form here.
+     * One league flag for each source. The six flags share one memoised Cerbos batch inside {@code
+     * GameResultService.leagueGameCapabilities}; sources without a league, or whose game the viewer cannot read, never reach it. No DataLoader is
+     * registered: a loader caches for the whole execution, so a {@code gameEvents} subscription would keep the
+     * first push's flags.
      */
-    private Map<GameGraphQLDto, Boolean> checkAction(
-            List<GameGraphQLDto> games, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
-        Map<GameGraphQLDto, Boolean> out = new HashMap<>();
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
-            for (GameGraphQLDto game : games) {
-                out.put(game, false);
+    private Map<GameViewerCanGraphQLDto, Boolean> leagueFlag(
+            List<GameViewerCanGraphQLDto> sources,
+            PlaygroundPrincipal principal,
+            Predicate<LeagueGameCapabilities> flag) {
+        Set<Long> leagueGameIds = new HashSet<>();
+        for (GameViewerCanGraphQLDto source : sources) {
+            if (hasLeagueFlags(source)) {
+                leagueGameIds.add(source.getGameId());
             }
-            return out;
         }
-
-        LeagueGameContext ctx = loadLeagueGameContext(games);
-        Map<Long, League> leaguesById = ctx.leaguesById();
-        Map<Long, List<Long>> sourceTeamIdsByGameId = ctx.sourceTeamIdsByGameId();
-
-        for (GameGraphQLDto game : games) {
-            if (game.getLeagueId() == null) {
-                out.put(game, false);
-                continue;
-            }
-            League league = leaguesById.get(game.getLeagueId());
-            if (league == null) {
-                out.put(game, false);
-                continue;
-            }
-            PermissionResource resource = permissionContext.gameResultResource(
-                    game.getId(), league, sourceTeamIdsByGameId.getOrDefault(game.getId(), List.of()));
-            out.put(game, permissionContext.isAllowed(principal, resource, action));
+        Map<Long, LeagueGameCapabilities> capabilities =
+                leagueGameIds.isEmpty() ? Map.of() : gameResultService.leagueGameCapabilities(leagueGameIds, principal);
+        Map<GameViewerCanGraphQLDto, Boolean> out = new HashMap<>();
+        for (GameViewerCanGraphQLDto source : sources) {
+            out.put(
+                    source,
+                    hasLeagueFlags(source)
+                            && flag.test(capabilities.getOrDefault(source.getGameId(), LeagueGameCapabilities.NONE)));
         }
         return out;
+    }
+
+    /** A league flag needs a league game the viewer can read ({@code game:read} is the core service's verdict). */
+    private static boolean hasLeagueFlags(GameViewerCanGraphQLDto source) {
+        return source.getLeagueId() != null && source.isReadable();
     }
 
     @BatchMapping(typeName = "GameResult", field = "reportedBy")
@@ -322,8 +344,8 @@ public class GameResultSchemaContributor {
     }
 
     /**
-     * Bulk-loaded league context shared by {@code viewerLeagueRole} and {@code checkAction}. Internal
-     * only: {@code leaguesById} is not read-gated, so callers never return its leagues to the client.
+     * Bulk-loaded league context for {@code viewerLeagueRole}. Internal only: {@code leaguesById} is not
+     * read-gated, so callers never return its leagues to the client.
      */
     private record LeagueGameContext(
             Set<Long> leagueGameIds, Map<Long, League> leaguesById, Map<Long, List<Long>> sourceTeamIdsByGameId) {}

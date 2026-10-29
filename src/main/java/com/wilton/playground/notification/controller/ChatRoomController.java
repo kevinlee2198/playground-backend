@@ -12,6 +12,7 @@ import com.wilton.playground.notification.controller.dto.AddChatRoomMemberRespon
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
+import com.wilton.playground.notification.controller.dto.ChatRoomViewerCanGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateGroupChatInputGraphQLDto;
@@ -39,17 +40,15 @@ import com.wilton.playground.notification.exception.DirectMessageNotAllowedExcep
 import com.wilton.playground.notification.exception.InvalidRoleTransitionException;
 import com.wilton.playground.notification.exception.ManagedChatRoomException;
 import com.wilton.playground.notification.exception.OwnerCannotLeaveException;
-import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatRoomService;
+import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
-import com.wilton.playground.user.service.FollowService;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -78,19 +77,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ChatRoomController {
     private final ChatRoomService chatRoomService;
     private final ConversionService conversionService;
-    private final FollowService followService;
-    private final ChatRoomMemberRepository chatRoomMemberRepository;
 
     @Autowired
-    public ChatRoomController(
-            ChatRoomService chatRoomService,
-            ConversionService conversionService,
-            FollowService followService,
-            ChatRoomMemberRepository chatRoomMemberRepository) {
+    public ChatRoomController(ChatRoomService chatRoomService, ConversionService conversionService) {
         this.chatRoomService = chatRoomService;
         this.conversionService = conversionService;
-        this.followService = followService;
-        this.chatRoomMemberRepository = chatRoomMemberRepository;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -339,52 +330,36 @@ public class ChatRoomController {
     @BatchMapping(typeName = "DirectMessageChatRoom", field = "canMessage")
     public Map<DirectMessageChatRoomGraphQLDto, Boolean> canMessage(
             List<DirectMessageChatRoomGraphQLDto> chatRooms, @ContextValue PlaygroundPrincipal principal) {
-        // Phase 1: Resolve the "other user" for each DM room
-        Map<DirectMessageChatRoomGraphQLDto, Long> roomToOtherUser = new HashMap<>();
-        Set<Long> roomIdsNeedingMembers = new HashSet<>();
-
-        for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
-            Set<Long> memberIds = room.getMemberUserIds();
-            if (memberIds != null && !memberIds.isEmpty()) {
-                Long otherUserId = memberIds.stream()
-                        .filter(id -> !id.equals(principal.id()))
-                        .findFirst()
-                        .orElse(null);
-                roomToOtherUser.put(room, otherUserId);
-            } else {
-                roomIdsNeedingMembers.add(room.getId());
-            }
-        }
-
-        // Phase 2: Batch-load members for rooms that didn't have them populated
-        if (!roomIdsNeedingMembers.isEmpty()) {
-            Map<Long, List<ChatRoomMember>> membersByRoom =
-                    chatRoomMemberRepository.findByChatRoomIdIn(roomIdsNeedingMembers).stream()
-                            .collect(Collectors.groupingBy(m -> m.getChatRoom().getId()));
-            for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
-                if (roomIdsNeedingMembers.contains(room.getId())) {
-                    Long otherUserId = membersByRoom.getOrDefault(room.getId(), List.of()).stream()
-                            .map(m -> m.getUser().getId())
-                            .filter(id -> !id.equals(principal.id()))
-                            .findFirst()
-                            .orElse(null);
-                    roomToOtherUser.put(room, otherUserId);
-                }
-            }
-        }
-
-        // Phase 3: Batch-check mutual follow status
-        Set<Long> otherUserIds =
-                roomToOtherUser.values().stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> viewerFollows = followService.filterFollowing(principal.id(), otherUserIds);
-        Set<Long> followViewer = followService.filterFollowers(principal.id(), otherUserIds);
-
+        Map<Long, ChatRoomCapabilities> capabilities = chatRoomService.capabilitiesFor(
+                chatRooms.stream().map(DirectMessageChatRoomGraphQLDto::getId).toList(), principal);
         Map<DirectMessageChatRoomGraphQLDto, Boolean> result = new HashMap<>();
         for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
-            Long otherUserId = roomToOtherUser.get(room);
-            boolean canMsg =
-                    otherUserId != null && viewerFollows.contains(otherUserId) && followViewer.contains(otherUserId);
-            result.put(room, canMsg);
+            result.put(
+                    room,
+                    capabilities
+                            .getOrDefault(room.getId(), ChatRoomCapabilities.NONE)
+                            .sendMessage());
+        }
+        return result;
+    }
+
+    @BatchMapping(typeName = "ChatRoom", field = "viewerCan")
+    public Map<ChatRoomGraphQLDto, ChatRoomViewerCanGraphQLDto> viewerCan(
+            List<ChatRoomGraphQLDto> chatRooms, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Map<Long, ChatRoomCapabilities> capabilities = chatRoomService.capabilitiesFor(
+                chatRooms.stream().map(ChatRoomGraphQLDto::getId).toList(), principal);
+        Map<ChatRoomGraphQLDto, ChatRoomViewerCanGraphQLDto> result = new HashMap<>();
+        for (ChatRoomGraphQLDto room : chatRooms) {
+            ChatRoomCapabilities c = capabilities.getOrDefault(room.getId(), ChatRoomCapabilities.NONE);
+            result.put(
+                    room,
+                    new ChatRoomViewerCanGraphQLDto(
+                            c.sendMessage(),
+                            c.addMember(),
+                            c.removeMember(),
+                            c.rename(),
+                            c.leave(),
+                            c.updateMemberRole()));
         }
         return result;
     }

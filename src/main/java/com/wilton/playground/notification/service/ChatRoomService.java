@@ -10,9 +10,11 @@ import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
+import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -27,6 +29,15 @@ public interface ChatRoomService {
      * anonymous user, or empty ids, yields an empty map without querying.
      */
     Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId);
+
+    /**
+     * What {@code principal} may do in each of the given rooms, keyed by room id; every requested id is
+     * present. One room load, one member load, one mutual-follow batch for DMs and one Cerbos batch for
+     * all rooms. A {@code null} (anonymous) principal, a non-member, or an unknown id yields
+     * {@link ChatRoomCapabilities#NONE}. Direct-message, league and casual-group rooms never grant
+     * management flags.
+     */
+    Map<Long, ChatRoomCapabilities> capabilitiesFor(Collection<Long> chatRoomIds, PlaygroundPrincipal principal);
 
     Window<ChatRoom> getChatRooms(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 

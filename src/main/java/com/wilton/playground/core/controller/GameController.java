@@ -22,6 +22,7 @@ import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameViewerCanGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsInputGraphQLDto;
@@ -50,10 +51,12 @@ import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
 import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
+import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.GameCapabilities;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
@@ -91,6 +94,7 @@ public class GameController {
     private final GameService gameService;
     private final GameLifecycleService gameLifecycleService;
     private final GameMetadataService gameMetadataService;
+    private final GameCapabilityService gameCapabilityService;
     private final FollowingActivityFeedService followingActivityFeedService;
     private final ConversionService conversionService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
@@ -100,12 +104,14 @@ public class GameController {
             GameService gameService,
             GameLifecycleService gameLifecycleService,
             GameMetadataService gameMetadataService,
+            GameCapabilityService gameCapabilityService,
             FollowingActivityFeedService followingActivityFeedService,
             ConversionService conversionService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameService = gameService;
         this.gameLifecycleService = gameLifecycleService;
         this.gameMetadataService = gameMetadataService;
+        this.gameCapabilityService = gameCapabilityService;
         this.followingActivityFeedService = followingActivityFeedService;
         this.conversionService = conversionService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
@@ -240,6 +246,21 @@ public class GameController {
                         result.put(game, metadata != null ? convertGameMetadata(metadata) : null);
                     }
                 });
+        return result;
+    }
+
+    @BatchMapping(typeName = "Game", field = "viewerCan")
+    public Map<GameGraphQLDto, GameViewerCanGraphQLDto> viewerCan(
+            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        List<Long> gameIds = games.stream().map(GameGraphQLDto::getId).toList();
+        Map<Long, GameCapabilities> capabilities = gameCapabilityService.capabilitiesFor(gameIds, principal);
+        Map<GameGraphQLDto, GameViewerCanGraphQLDto> result = new HashMap<>();
+        for (GameGraphQLDto game : games) {
+            GameCapabilities gameCapabilities = capabilities.get(game.getId());
+            if (gameCapabilities != null) {
+                result.put(game, conversionService.convert(gameCapabilities, GameViewerCanGraphQLDto.class));
+            }
+        }
         return result;
     }
 
