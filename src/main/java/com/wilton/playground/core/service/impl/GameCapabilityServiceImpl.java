@@ -124,7 +124,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
         }
 
         Map<Long, List<TeamInstance>> teamsByGame = new HashMap<>();
-        for (TeamInstance team : teamInstanceRepository.findByGame_IdIn(
+        for (TeamInstance team : teamInstanceRepository.findWithRosterByGame_IdIn(
                 games.stream().map(Game::getId).toList())) {
             teamsByGame
                     .computeIfAbsent(team.getGame().getId(), _ -> new ArrayList<>())

@@ -93,6 +93,8 @@ class GameCapabilityServiceImplTest {
 
     private final List<PermissionActionsOnResource> captured = new ArrayList<>();
 
+    private final Map<Long, Game> gamesById = new HashMap<>();
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -116,6 +118,16 @@ class GameCapabilityServiceImplTest {
         when(gameOwnershipResolver.resolve(anyLong())).thenReturn(new GameOwnership(OWNER_ID, List.of()));
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong())).thenReturn(Set.of(OWNER_ID));
         when(gameInviteeResolver.resolve(anyLong())).thenReturn(new GameInvitees(List.of(), List.of()));
+        when(gameRepository.findAllById(any())).thenAnswer(invocation -> {
+            Iterable<Long> ids = invocation.getArgument(0);
+            List<Game> found = new ArrayList<>();
+            for (Long requested : ids) {
+                if (gamesById.containsKey(requested)) {
+                    found.add(gamesById.get(requested));
+                }
+            }
+            return found;
+        });
         stubParticipation(ParticipationType.TEAM);
         stubTeamRosterSizes(0);
         when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
@@ -128,7 +140,9 @@ class GameCapabilityServiceImplTest {
                         for (PlaygroundResourceAction action : request.getResourceActions()) {
                             byAction.put(
                                     action,
-                                    !denied.contains(request.getResource().getKind() + ":" + action));
+                                    !denied.contains(request.getResource().getKind() + ":" + action)
+                                            && !denied.contains(
+                                                    request.getResource().getId() + ":" + action));
                         }
                         result.put(request.getResource(), byAction);
                     }
@@ -164,7 +178,7 @@ class GameCapabilityServiceImplTest {
             team.setRoster(roster);
             teams.add(team);
         }
-        when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(teams);
+        when(teamInstanceRepository.findWithRosterByGame_IdIn(any())).thenReturn(teams);
     }
 
     private Game game(long id, GameStatus status) {
@@ -172,16 +186,7 @@ class GameCapabilityServiceImplTest {
         game.setId(id);
         game.setSportType(SportType.BASKETBALL);
         game.setGameStatus(status);
-        when(gameRepository.findAllById(any())).thenAnswer(invocation -> {
-            Iterable<Long> ids = invocation.getArgument(0);
-            List<Game> found = new ArrayList<>();
-            for (Long requested : ids) {
-                if (requested.equals(id)) {
-                    found.add(game);
-                }
-            }
-            return found;
-        });
+        gamesById.put(id, game);
         return game;
     }
 
@@ -211,11 +216,40 @@ class GameCapabilityServiceImplTest {
 
     @Test
     void singleHasPermissionCallForManyGames() {
-        game(GAME_ID, GameStatus.SCHEDULED);
+        game(1L, GameStatus.SCHEDULED);
+        game(2L, GameStatus.IN_PROGRESS);
+        game(3L, GameStatus.COMPLETE);
 
-        service.capabilitiesFor(List.of(GAME_ID), viewer);
+        Map<Long, GameCapabilities> result = service.capabilitiesFor(List.of(1L, 2L, 3L), viewer);
 
         verify(permissionService, times(1)).hasPermission(any(PermissionPrincipal.class), anyList());
+        assertThat(result).containsOnlyKeys(1L, 2L, 3L);
+    }
+
+    @Test
+    void manyGames_resultsMapToTheirOwnGame_andResourceIdsAreUnique() {
+        game(1L, GameStatus.SCHEDULED);
+        game(2L, GameStatus.SCHEDULED);
+        game(3L, GameStatus.SCHEDULED);
+        // Only game 2 may start; only game 3 may update.
+        denied.add("game:1:START");
+        denied.add("game:3:START");
+        denied.add("game:1:UPDATE");
+        denied.add("game:2:UPDATE");
+
+        Map<Long, GameCapabilities> result = service.capabilitiesFor(List.of(1L, 2L, 3L), viewer);
+
+        assertThat(result.get(1L).start()).isFalse();
+        assertThat(result.get(2L).start()).isTrue();
+        assertThat(result.get(3L).start()).isFalse();
+        assertThat(result.get(1L).update()).isFalse();
+        assertThat(result.get(2L).update()).isFalse();
+        assertThat(result.get(3L).update()).isTrue();
+        assertThat(captured.stream()
+                        .map(r -> r.getResource().getKind() + "/"
+                                + r.getResource().getId())
+                        .toList())
+                .doesNotHaveDuplicates();
     }
 
     @Test
@@ -390,7 +424,7 @@ class GameCapabilityServiceImplTest {
     @Test
     void join_teamGame_falseWithoutAnyTeamInstance() {
         game(GAME_ID, GameStatus.SCHEDULED);
-        when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
+        when(teamInstanceRepository.findWithRosterByGame_IdIn(any())).thenReturn(List.of());
 
         assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
                         .get(GAME_ID)

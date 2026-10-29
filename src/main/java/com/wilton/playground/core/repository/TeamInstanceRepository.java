@@ -118,6 +118,10 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
      */
     List<TeamInstance> findByGame_IdIn(Collection<Long> gameIds);
 
+    /** Like {@link #findByGame_IdIn}, with each roster fetched in the same query. */
+    @EntityGraph(attributePaths = "roster")
+    List<TeamInstance> findWithRosterByGame_IdIn(Collection<Long> gameIds);
+
     /**
      * Returns the subset of {@code gameIds} where the given user is a roster member of any
      * {@code TeamInstance} in that game. Used by the {@code Game.viewerLeagueRole} batch resolver
