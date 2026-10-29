@@ -269,8 +269,8 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             }
         }
         for (ChatRoom room : rooms.values()) {
-            if (room.getReadOnlyAt() != null) {
-                ChatRoomCapabilities c = result.get(room.getId());
+            ChatRoomCapabilities c = result.get(room.getId());
+            if (room.getReadOnlyAt() != null && c.sendMessage()) {
                 result.put(
                         room.getId(),
                         new ChatRoomCapabilities(

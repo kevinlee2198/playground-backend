@@ -22,6 +22,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
+import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
@@ -34,6 +35,7 @@ import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest
 import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.api.v1.engine.Engine;
@@ -177,6 +179,57 @@ class ChatMessageServiceImplTest {
 
             assertEquals(1L, thrown.getChatRoomId());
             verify(chatMessageRepository, never()).save(any());
+        }
+
+        @Test
+        void sendChatMessage_dmNonMember_isDeniedBeforeTheFollowCheck() {
+            DirectMessageChatRoom chatRoom = createDirectMessageChatRoom(1L);
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
+            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(createMember(10L, 10L, ChatRoomRole.MEMBER)), p -> ScrollPosition.offset()));
+            stubPermissionDenied(PlaygroundResourceAction.SEND);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(99L)));
+
+            verify(followService, never()).areMutualFollows(any(), any());
+        }
+
+        @Test
+        void sendChatMessage_dmMemberWithoutMutualFollow_throwsMutualFollowRequired() {
+            DirectMessageChatRoom chatRoom = createDirectMessageChatRoom(1L);
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
+            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(
+                                    createMember(10L, 10L, ChatRoomRole.MEMBER),
+                                    createMember(30L, 30L, ChatRoomRole.MEMBER)),
+                            p -> ScrollPosition.offset()));
+            stubPermissionAlwaysAllowed();
+            when(followService.areMutualFollows(30L, 10L)).thenReturn(false);
+
+            assertThrows(
+                    MutualFollowRequiredException.class,
+                    () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(30L)));
+
+            verify(chatMessageRepository, never()).save(any());
+        }
+
+        private DirectMessageChatRoom createDirectMessageChatRoom(Long id) {
+            DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
+            chatRoom.setId(id);
+            return chatRoom;
+        }
+
+        private SendTextChatMessageRequest textRequest(Long chatRoomId) {
+            SendTextChatMessageRequest request = new SendTextChatMessageRequest();
+            request.setChatRoomId(chatRoomId);
+            request.setMessage("Hello!");
+            return request;
         }
 
         @Test

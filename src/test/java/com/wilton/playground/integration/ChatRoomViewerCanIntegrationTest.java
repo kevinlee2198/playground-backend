@@ -282,28 +282,8 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createLeague(HttpGraphQlTester admin, String name) {
-        String orgId = admin.document("""
-                        mutation { createOrganization(input: { name: "%s Org" }) {
-                          ... on CreateOrganizationResponse { organization { id } }
-                        } }
-                        """.formatted(name))
-                .execute()
-                .path("createOrganization.organization.id")
-                .entity(String.class)
-                .get();
-        return admin.document("""
-                        mutation { createLeague(input: {
-                          organizationId: %s, name: "%s",
-                          sportType: BASKETBALL, visibility: PUBLIC, timezone: "America/New_York",
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) {
-                          ... on CreateLeagueResponse { league { id } }
-                        } }
-                        """.formatted(orgId, name))
-                .execute()
-                .path("createLeague.league.id")
-                .entity(String.class)
-                .get();
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        return fixtures.createLeague(fixtures.createOrganization(name + " Org"), name, "PUBLIC");
     }
 
     private String sendMessage(HttpGraphQlTester tester, String roomId) {

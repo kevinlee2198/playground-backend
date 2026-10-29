@@ -22,11 +22,11 @@ import org.springframework.stereotype.Component;
 
 /**
  * Mirrors league / group membership onto the aggregate's chat room, and marks the room read-only
- * when the league or group is archived. The event only says which users
- * were touched; each one's chat row is set from their <em>current</em> membership (active → synced
- * with the mapped role, departed → removed), so async deliveries that land out of order still
- * converge on the final state. Role mapping: {@code ADMIN → ADMIN}, {@code MEMBER → MEMBER};
- * league-owned rooms never use {@link ChatRoomRole#OWNER}.
+ * when the league or group is archived. The event only says which users were touched; each one's
+ * chat row is set from their <em>current</em> membership (active → synced with the mapped role,
+ * departed → removed), so async deliveries that land out of order still converge on the final
+ * state. Role mapping: {@code ADMIN → ADMIN}, {@code MEMBER → MEMBER}; league-owned rooms never
+ * use {@link ChatRoomRole#OWNER}.
  */
 @Component
 public class LeagueChatRoomSyncListener {
