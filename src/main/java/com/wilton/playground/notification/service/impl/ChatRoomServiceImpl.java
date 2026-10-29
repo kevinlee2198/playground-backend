@@ -14,7 +14,9 @@ import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.notification.domain.CasualGroupChatRoom;
@@ -35,6 +37,7 @@ import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.repository.DirectMessageChatRoomRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatRoomService;
+import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
@@ -48,8 +51,13 @@ import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -78,6 +86,10 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     private final PermissionService permissionService;
 
     private static final String CHAT_ROOM_RESOURCE_NAME = "chat-room";
+
+    /** League / casual-group (and DM) members can send but never manage: membership is owned elsewhere. */
+    private static final ChatRoomCapabilities SEND_ONLY =
+            new ChatRoomCapabilities(true, false, false, false, false, false);
 
     private static final Map<String, AttributeMapping<ChatRoom>> CHAT_ROOM_ATTR_MAP = Map.of(
             "request.resource.attr.chat_room_member_ids",
@@ -152,6 +164,109 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         Map<Long, ChatRoom> result = new HashMap<>();
         for (ChatRoomMember member : chatRoomMemberRepository.findByChatRoomIdInAndUserId(chatRoomIds, userId)) {
             result.put(member.getChatRoom().getId(), member.getChatRoom());
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, ChatRoomCapabilities> capabilitiesFor(
+            Collection<Long> chatRoomIds, PlaygroundPrincipal principal) {
+        Set<Long> ids = new LinkedHashSet<>(chatRoomIds);
+        Map<Long, ChatRoomCapabilities> result = new HashMap<>();
+        for (Long id : ids) {
+            result.put(id, ChatRoomCapabilities.NONE);
+        }
+        if (principal == null || ids.isEmpty()) {
+            return result;
+        }
+        Long viewerId = principal.id();
+
+        // Rooms load first so the concrete subtype is in the session before any member's lazy chatRoom
+        // reference could shadow it with a proxy (the instanceof checks below depend on the subtype).
+        Map<Long, ChatRoom> rooms = new HashMap<>();
+        for (ChatRoom room : chatRoomRepository.findAllById(ids)) {
+            rooms.put(room.getId(), room);
+        }
+        Map<Long, List<ChatRoomMember>> membersByRoom = new HashMap<>();
+        for (ChatRoomMember member : chatRoomMemberRepository.findByChatRoomIdIn(ids)) {
+            membersByRoom
+                    .computeIfAbsent(member.getChatRoom().getId(), _ -> new ArrayList<>())
+                    .add(member);
+        }
+
+        Map<Long, Long> otherUserByDmRoom = new HashMap<>();
+        Map<Long, ChatRoomRole> viewerRoleByManageableRoom = new HashMap<>();
+        Map<Long, PermissionResource> resourceByManageableRoom = new HashMap<>();
+        List<PermissionActionsOnResource> requests = new ArrayList<>();
+        for (ChatRoom room : rooms.values()) {
+            List<ChatRoomMember> members = membersByRoom.getOrDefault(room.getId(), List.of());
+            ChatRoomRole viewerRole = null;
+            Long otherUserId = null;
+            for (ChatRoomMember member : members) {
+                Long memberUserId = member.getUser().getId();
+                if (memberUserId.equals(viewerId)) {
+                    viewerRole = member.getRole();
+                } else if (otherUserId == null) {
+                    otherUserId = memberUserId;
+                }
+            }
+            if (viewerRole == null) {
+                continue;
+            }
+            if (room instanceof DirectMessageChatRoom) {
+                if (otherUserId != null) {
+                    otherUserByDmRoom.put(room.getId(), otherUserId);
+                }
+            } else if (isAggregateChatRoom(room)) {
+                result.put(room.getId(), SEND_ONLY);
+            } else {
+                PermissionResource resource = PermissionResource.builder()
+                        .kind(CHAT_ROOM_RESOURCE_NAME)
+                        .id(room.getId().toString())
+                        .attributes(ResourceAttributeEnrichers.chatRoomMemberList(
+                                        members, m -> m.getUser().getId(), ChatRoomMember::getRole)
+                                .enrich())
+                        .build();
+                viewerRoleByManageableRoom.put(room.getId(), viewerRole);
+                resourceByManageableRoom.put(room.getId(), resource);
+                requests.add(new PermissionActionsOnResource(
+                        resource,
+                        PlaygroundResourceAction.ADD,
+                        PlaygroundResourceAction.REMOVE,
+                        PlaygroundResourceAction.UPDATE,
+                        PlaygroundResourceAction.LEAVE,
+                        PlaygroundResourceAction.PROMOTE));
+            }
+        }
+
+        if (!otherUserByDmRoom.isEmpty()) {
+            Set<Long> otherUserIds = new HashSet<>(otherUserByDmRoom.values());
+            Set<Long> viewerFollows = followService.filterFollowing(viewerId, otherUserIds);
+            Set<Long> followsViewer = followService.filterFollowers(viewerId, otherUserIds);
+            for (Map.Entry<Long, Long> dm : otherUserByDmRoom.entrySet()) {
+                if (viewerFollows.contains(dm.getValue()) && followsViewer.contains(dm.getValue())) {
+                    result.put(dm.getKey(), SEND_ONLY);
+                }
+            }
+        }
+
+        if (!requests.isEmpty()) {
+            Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed = permissionService.hasPermission(
+                    SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal), requests);
+            for (Map.Entry<Long, PermissionResource> entry : resourceByManageableRoom.entrySet()) {
+                Map<PlaygroundResourceAction, Boolean> byAction = allowed.getOrDefault(entry.getValue(), Map.of());
+                boolean isOwner = viewerRoleByManageableRoom.get(entry.getKey()) == ChatRoomRole.OWNER;
+                result.put(
+                        entry.getKey(),
+                        new ChatRoomCapabilities(
+                                true,
+                                Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.ADD)),
+                                Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.REMOVE)),
+                                Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.UPDATE)),
+                                Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.LEAVE)) && !isOwner,
+                                Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.PROMOTE))));
+            }
         }
         return result;
     }
@@ -321,9 +436,13 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         return chatRoom;
     }
 
+    private static boolean isAggregateChatRoom(ChatRoom chatRoom) {
+        return chatRoom instanceof LeagueChatRoom || chatRoom instanceof CasualGroupChatRoom;
+    }
+
     /** League / casual-group rooms mirror their aggregate's membership; users cannot change it by hand. */
     private void requireNotAggregate(ChatRoom chatRoom) {
-        if (chatRoom instanceof LeagueChatRoom || chatRoom instanceof CasualGroupChatRoom) {
+        if (isAggregateChatRoom(chatRoom)) {
             throw new ManagedChatRoomException(
                     "Members of this chat room are managed automatically and cannot be changed manually");
         }

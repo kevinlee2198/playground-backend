@@ -142,10 +142,29 @@ type ChatRoomMemberConnection implements Connection {
     pageInfo: PageInfo!
 }
 
+type ChatRoomViewerCan {
+    """Viewer is a member. DMs also require the mutual follow."""
+    sendMessage: Boolean!
+    """chat_room add-member check. Always false for league- and group-managed rooms (N6)."""
+    addMember: Boolean!
+    """chat_room remove-member check. Always false for managed rooms (N6)."""
+    removeMember: Boolean!
+    """chat_room rename check. Always false for managed rooms (N6)."""
+    rename: Boolean!
+    """Member of a non-DM room. Always false for managed rooms (N6)."""
+    leave: Boolean!
+    """Change a member's role or transfer ownership. Always false for managed rooms (N6)."""
+    updateMemberRole: Boolean!
+}
+
 interface ChatRoom implements Node {
     id: ID!
     createdDate: DateTime!
     lastModifiedDate: DateTime!
+    """
+    What the authenticated viewer may do in this room.
+    """
+    viewerCan: ChatRoomViewerCan!
     """
     Members of the room
     """
@@ -172,11 +191,12 @@ type DirectMessageChatRoom implements ChatRoom & Node {
     id: ID!
     createdDate: DateTime!
     lastModifiedDate: DateTime!
+    viewerCan: ChatRoomViewerCan!
     """
     Whether the authenticated viewer can send messages in this DM.
     False when the mutual follow relationship is broken.
     """
-    canMessage: Boolean!
+    canMessage: Boolean! @deprecated(reason: "Use viewerCan.sendMessage")
     members(
         first: Int
         after: String
@@ -200,6 +220,7 @@ type GroupChatRoom implements ChatRoom & Node {
     name: String!
     createdDate: DateTime!
     lastModifiedDate: DateTime!
+    viewerCan: ChatRoomViewerCan!
     members(
         first: Int
         after: String

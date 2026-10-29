@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
@@ -19,9 +20,11 @@ import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.exception.ManagedChatRoomException;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatRoomService;
+import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.user.service.FollowService;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -80,6 +83,79 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("chatRoom.id")
                 .entity(String.class)
                 .isEqualTo("1");
+    }
+
+    // =========================================================================
+    // ChatRoom.viewerCan / DirectMessageChatRoom.canMessage
+    // =========================================================================
+
+    @Test
+    void chatRoom_viewerCan_mapsServiceCapabilities() {
+        setAuthentication(TestConstants.principal(1L));
+        GroupChatRoom chatRoom = new GroupChatRoom();
+        chatRoom.setId(3L);
+        GroupChatRoomGraphQLDto dto = new GroupChatRoomGraphQLDto();
+        dto.setId(3L);
+        when(chatRoomService.getChatRoomStrict(eq(3L), any())).thenReturn(chatRoom);
+        when(conversionService.convert(any(ChatRoom.class), eq(ChatRoomGraphQLDto.class)))
+                .thenReturn(dto);
+        when(chatRoomService.capabilitiesFor(any(), any()))
+                .thenReturn(Map.of(3L, new ChatRoomCapabilities(true, true, false, true, false, true)));
+
+        graphQlTester
+                .document("""
+                        query {
+                          chatRoom(id: 3) {
+                            viewerCan { sendMessage addMember removeMember rename leave updateMemberRole }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("chatRoom.viewerCan.sendMessage")
+                .entity(Boolean.class)
+                .isEqualTo(true)
+                .path("chatRoom.viewerCan.addMember")
+                .entity(Boolean.class)
+                .isEqualTo(true)
+                .path("chatRoom.viewerCan.removeMember")
+                .entity(Boolean.class)
+                .isEqualTo(false)
+                .path("chatRoom.viewerCan.rename")
+                .entity(Boolean.class)
+                .isEqualTo(true)
+                .path("chatRoom.viewerCan.leave")
+                .entity(Boolean.class)
+                .isEqualTo(false)
+                .path("chatRoom.viewerCan.updateMemberRole")
+                .entity(Boolean.class)
+                .isEqualTo(true);
+    }
+
+    @Test
+    void directMessage_canMessage_delegatesToSendMessageCapability() {
+        setAuthentication(TestConstants.principal(1L));
+        DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
+        chatRoom.setId(4L);
+        DirectMessageChatRoomGraphQLDto dto = new DirectMessageChatRoomGraphQLDto();
+        dto.setId(4L);
+        when(chatRoomService.getChatRoomStrict(eq(4L), any())).thenReturn(chatRoom);
+        when(conversionService.convert(any(ChatRoom.class), eq(ChatRoomGraphQLDto.class)))
+                .thenReturn(dto);
+        when(chatRoomService.capabilitiesFor(any(), any()))
+                .thenReturn(Map.of(4L, new ChatRoomCapabilities(true, false, false, false, false, false)));
+
+        graphQlTester
+                .document("""
+                        query {
+                          chatRoom(id: 4) {
+                            ... on DirectMessageChatRoom { canMessage }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("chatRoom.canMessage")
+                .entity(Boolean.class)
+                .isEqualTo(true);
     }
 
     // =========================================================================
