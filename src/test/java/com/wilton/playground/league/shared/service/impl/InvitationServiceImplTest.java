@@ -37,6 +37,8 @@ import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.InviteLink;
+import com.wilton.playground.league.shared.domain.InviteTokenKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
@@ -667,6 +669,68 @@ class InvitationServiceImplTest {
             assertThat(preview.get().ownerName()).isEqualTo("Test League");
             assertThat(preview.get().memberCount()).isEqualTo(3);
             assertThat(preview.get().status()).isEqualTo(InvitationStatus.SENT);
+            assertThat(preview.get().kind()).isEqualTo(InviteTokenKind.INVITATION);
+        }
+
+        private void stubLink(InviteLink link) {
+            when(invitationRepository.findByTokenAndStatus("lnk", InvitationStatus.SENT))
+                    .thenReturn(Optional.empty());
+            when(inviteLinkRepository.findByToken("lnk")).thenReturn(Optional.of(link));
+        }
+
+        private InviteLink link() {
+            InviteLink link = new InviteLink();
+            link.setOwnerType(OwnerType.LEAGUE);
+            link.setOwnerId(10L);
+            link.setCreatedById(5L);
+            link.setToken("lnk");
+            return link;
+        }
+
+        @Test
+        void exhaustedLink_returnsEmpty() {
+            InviteLink link = link();
+            link.setUsesRemaining(0);
+            stubLink(link);
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        @Test
+        void revokedLink_returnsEmpty() {
+            InviteLink link = link();
+            link.setRevokedAt(Instant.now());
+            stubLink(link);
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        @Test
+        void expiredLink_returnsEmpty() {
+            InviteLink link = link();
+            link.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
+            stubLink(link);
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        @Test
+        void activeLink_returnsInviteLinkPreviewWithSentStatus() {
+            InviteLink link = link();
+            link.setUsesRemaining(2);
+            stubLink(link);
+            League league = new League();
+            league.setName("Test League");
+            league.setVisibility(LeagueVisibility.PUBLIC);
+            when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
+            when(leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(10L))
+                    .thenReturn(3L);
+
+            var preview = service.resolveInvite("lnk").orElseThrow();
+
+            assertThat(preview.kind()).isEqualTo(InviteTokenKind.INVITE_LINK);
+            assertThat(preview.status()).isEqualTo(InvitationStatus.SENT);
+            assertThat(preview.usesRemaining()).isEqualTo(2);
         }
 
         @Test
