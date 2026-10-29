@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -840,6 +842,41 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                     .path("revokeInviteLink.__typename")
                     .entity(String.class)
                     .isEqualTo("InviteLinkNotFoundError");
+        }
+
+        @Test
+        void redeemLeagueLink_firstTime_createsPlayerWithRedeemersDisplayName() {
+            insertLeagueInviteLink(unlistedLeagueId, "league-player-token");
+            HttpGraphQlTester redeemer = authenticatedTester("link-redeemer");
+            provisionUser(redeemer);
+            Long redeemerId = getCurrentUserId(redeemer);
+            String displayName = redeemer.document("query { me { displayName } }")
+                    .execute()
+                    .path("me.displayName")
+                    .entity(String.class)
+                    .get();
+
+            redeemer.document("""
+                            mutation {
+                              redeemInviteLink(input: { token: "league-player-token" }) { __typename }
+                            }
+                            """)
+                    .execute()
+                    .path("redeemInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("RedeemInviteLinkResponse");
+
+            String playerDisplayName = runInSession(conn -> {
+                try (var stmt = conn.prepareStatement(
+                        "SELECT display_name FROM league_player WHERE league_id = ? AND user_id = ?")) {
+                    stmt.setLong(1, unlistedLeagueId);
+                    stmt.setLong(2, redeemerId);
+                    try (var rs = stmt.executeQuery()) {
+                        return rs.next() ? rs.getString(1) : null;
+                    }
+                }
+            });
+            assertThat(playerDisplayName).isEqualTo(displayName);
         }
 
         private Long insertLeagueInviteLink(Long ownerLeagueId, String token) {

@@ -48,9 +48,10 @@ enum GroupMembershipStatus {
 
 """
 A casual pickup group. Tracks its own membership, player pool, recurring
-game series, and a dedicated chat room. Member-only: every field of this
-type is reachable only through `group(idOrSlug)` / `myGroups`, which resolve
-exclusively for active members.
+game series, and a dedicated chat room. Member-only: the group read check
+passes only for active members, and every field that returns a Group (or
+an `Owner` that is one) either runs that check, returning null when it
+fails, or hangs off a parent that already passed it.
 """
 type Group implements Owner & Node {
   id: ID!

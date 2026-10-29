@@ -284,11 +284,10 @@ public class InvitationServiceImpl implements InvitationService {
                     principal.id(),
                     toLeagueRole(invitation.getRole()),
                     invitation.getInvitedById());
-            String displayName = playgroundUserService
-                    .getUser(principal.id(), principal)
-                    .map(u -> u.getDisplayName())
-                    .orElse(null);
-            leaguePlayerFacade.createOrReactivate(invitation.getOwnerId(), principal.id(), displayName);
+            leaguePlayerFacade.createOrReactivate(
+                    invitation.getOwnerId(),
+                    principal.id(),
+                    JoiningPlayerDisplayName.of(playgroundUserService, principal));
         } else {
             groupMembershipFacade.createOrReactivate(
                     invitation.getOwnerId(),

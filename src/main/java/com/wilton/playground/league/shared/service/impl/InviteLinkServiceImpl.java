@@ -31,7 +31,6 @@ import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -210,15 +209,12 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         redemption.setRedeemedAt(Instant.now());
         inviteLinkRedemptionRepository.save(redemption);
 
-        // Fire off the aggregate-side membership + player creation (no-op in PR 4).
+        // Create the membership (and, for a league, the redeemer's LeaguePlayer) in the owning aggregate.
         if (link.getOwnerType() == OwnerType.LEAGUE) {
             leagueMembershipFacade.createOrReactivate(
                     link.getOwnerId(), principal.id(), toLeagueRole(link.getRole()), link.getCreatedById());
-            String displayName = playgroundUserService
-                    .getUser(principal.id(), principal)
-                    .map(PlaygroundUser::getDisplayName)
-                    .orElse(null);
-            leaguePlayerFacade.createOrReactivate(link.getOwnerId(), principal.id(), displayName);
+            leaguePlayerFacade.createOrReactivate(
+                    link.getOwnerId(), principal.id(), JoiningPlayerDisplayName.of(playgroundUserService, principal));
         } else {
             groupMembershipFacade.createOrReactivate(
                     link.getOwnerId(), principal.id(), toGroupRole(link.getRole()), link.getCreatedById());

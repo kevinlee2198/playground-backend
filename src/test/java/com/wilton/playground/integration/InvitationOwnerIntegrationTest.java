@@ -95,6 +95,22 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester invitee = provisioned("owner-unlisted-invitee");
         String invitationId = sendInvitation(admin, "leagueId", leagueId, getCurrentUserId(invitee));
 
+        assertOwnerNullBeforeAccept_thenOwnerAfter(invitee, invitationId, "League", leagueId);
+    }
+
+    @Test
+    void group_inviteeSeesNullOwnerBeforeAccept_andGroupAfter() {
+        HttpGraphQlTester admin = provisioned("owner-group-deny-admin");
+        String groupId = createGroup(admin, "Hidden Group");
+        HttpGraphQlTester invitee = provisioned("owner-group-deny-invitee");
+        String invitationId = sendInvitation(admin, "groupId", groupId, getCurrentUserId(invitee));
+
+        assertOwnerNullBeforeAccept_thenOwnerAfter(invitee, invitationId, "Group", groupId);
+    }
+
+    /** The invitee's notification shows the invitation with a null owner; the accept response shows the owner. */
+    private void assertOwnerNullBeforeAccept_thenOwnerAfter(
+            HttpGraphQlTester invitee, String invitationId, String typename, String ownerId) {
         awaitNotificationCount(invitee, 1);
         invitee.document("""
                         query { notifications(first: 10) { edges { node {
@@ -116,10 +132,10 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("acceptInvitation.invitation.owner.__typename")
                 .entity(String.class)
-                .isEqualTo("League")
+                .isEqualTo(typename)
                 .path("acceptInvitation.invitation.owner.id")
                 .entity(String.class)
-                .isEqualTo(leagueId);
+                .isEqualTo(ownerId);
     }
 
     @Test
