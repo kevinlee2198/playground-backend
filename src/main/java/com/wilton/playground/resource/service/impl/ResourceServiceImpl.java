@@ -193,37 +193,6 @@ public class ResourceServiceImpl implements ResourceService {
     }
 
     @Override
-    @Transactional
-    public ResourceMetadata confirmAndLinkResource(Long resourceId, Long ownerEntityId, PlaygroundPrincipal principal) {
-        ResourceMetadata resourceMetadata = resourceMetadataRepository
-                .findByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
-                .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
-
-        SecurityUtil.canUserPerformActionStrict(
-                permissionService,
-                principal,
-                RESOURCE_NAME,
-                resourceMetadata,
-                PlaygroundResourceAction.CONFIRM,
-                resourceOwnerEnricher(resourceMetadata));
-
-        if (resourceMetadata.getStorageType() == ResourceStorageType.REMOTE) {
-            if (!s3StorageClient.objectExists(resourceMetadata.getKey())) {
-                throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
-            }
-        } else {
-            Path filePath = Path.of(storageProperties.getLocal().getPath(), resourceMetadata.getKey());
-            if (!Files.exists(filePath)) {
-                throw new ResourceNotFoundException(RESOURCE_NAME, "key", resourceMetadata.getKey());
-            }
-        }
-
-        resourceMetadata.setResourceStatus(ResourceStatus.PERMANENT);
-        resourceMetadata.setOwnerEntityId(ownerEntityId);
-        return resourceMetadataRepository.save(resourceMetadata);
-    }
-
-    @Override
     @Transactional(readOnly = true)
     public Window<ResourceMetadata> getResourcesByOwner(
             ResourceOwnerType ownerType, Long ownerEntityId, Scrollable scrollable) {

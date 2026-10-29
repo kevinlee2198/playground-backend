@@ -144,20 +144,6 @@ public interface ResourceService {
             ResourceOwnerType ownerType, Collection<Long> ownerEntityIds, Scrollable scrollable);
 
     /**
-     * Confirm a resource and update its owner entity ID in a single operation.
-     *
-     * <p>Used by the chat message flow: the resource is initially created with
-     * {@code ownerEntityId = chatRoomId}. When the message is sent, this method
-     * confirms the resource and links it to the new message ID.
-     *
-     * @param resourceId    the ID of the resource metadata created in phase 1
-     * @param ownerEntityId the new owner entity ID (e.g., the saved message ID)
-     * @param principal     the authenticated user confirming the upload
-     * @return the updated resource metadata
-     */
-    ResourceMetadata confirmAndLinkResource(Long resourceId, Long ownerEntityId, PlaygroundPrincipal principal);
-
-    /**
      * Delete REQUESTED resources whose {@code createdDate} is before the given threshold.
      *
      * <p>Called by the stale-resource cleanup job. Deletes both metadata and backing files.

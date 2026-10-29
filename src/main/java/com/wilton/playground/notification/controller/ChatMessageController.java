@@ -27,6 +27,7 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
+import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceOwnerType;
 import com.wilton.playground.resource.service.ResourceService;
@@ -166,6 +167,9 @@ public class ChatMessageController {
             return new SendChatMessageResponseGraphQLDto(
                     conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
+            if (ResourceService.RESOURCE_NAME.equals(e.getResourceName())) {
+                return new ResourceNotFoundError(e.getMessage());
+            }
             return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (MutualFollowRequiredException e) {
             return new MutualFollowRequiredError(e.getMessage());

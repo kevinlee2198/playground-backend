@@ -1,18 +1,23 @@
 package com.wilton.playground.notification.service.impl;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -24,6 +29,7 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
+import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
@@ -31,8 +37,11 @@ import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
+import com.wilton.playground.notification.service.dto.SendMediaChatMessageRequest;
 import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
+import com.wilton.playground.resource.domain.ResourceMetadata;
+import com.wilton.playground.resource.domain.ResourceOwnerType;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
@@ -50,6 +59,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.Limit;
@@ -229,6 +239,71 @@ class ChatMessageServiceImplTest {
             assertThrows(
                     AccessDeniedException.class,
                     () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(99L)));
+        }
+
+        @Nested
+        class SendMediaMessage {
+
+            private static final Long ROOM_ID = 1L;
+            private static final Long SENDER_ID = 30L;
+            private static final Long RESOURCE_ID = 99L;
+            private static final Long MESSAGE_ID = 100L;
+
+            private final PlaygroundPrincipal principal = TestConstants.principal(SENDER_ID);
+            private GroupChatRoom chatRoom;
+
+            @BeforeEach
+            void stubMemberOfRoom() {
+                chatRoom = createGroupChatRoom(ROOM_ID);
+                when(chatRoomRepository.findById(ROOM_ID)).thenReturn(Optional.of(chatRoom));
+                when(chatRoomMemberRepository.findByChatRoomId(eq(ROOM_ID), any(), any(), any()))
+                        .thenReturn(Window.from(
+                                List.of(createMember(SENDER_ID, SENDER_ID, ChatRoomRole.MEMBER)),
+                                p -> ScrollPosition.offset()));
+                stubPermissionAlwaysAllowed();
+                when(chatRoomRepository.getReferenceById(ROOM_ID)).thenReturn(chatRoom);
+                when(playgroundUserRepository.getReferenceById(SENDER_ID)).thenReturn(createUser(SENDER_ID));
+            }
+
+            @Test
+            void locksResourceForThisRoom_beforeSavingMessage_thenLinksToMessage() {
+                ResourceMetadata pending = new ResourceMetadata();
+                when(resourceService.lockPendingUpload(RESOURCE_ID, ResourceOwnerType.CHAT_MESSAGE, ROOM_ID, principal))
+                        .thenReturn(pending);
+                MediaChatMessage savedMessage = new MediaChatMessage();
+                savedMessage.setId(MESSAGE_ID);
+                savedMessage.setRoom(chatRoom);
+                when(chatMessageRepository.save(any(MediaChatMessage.class))).thenReturn(savedMessage);
+
+                ChatMessage result = chatMessageService.sendChatMessage(mediaRequest(), principal);
+
+                assertThat(result).isSameAs(savedMessage);
+                InOrder inOrder = inOrder(resourceService, chatMessageRepository);
+                inOrder.verify(resourceService)
+                        .lockPendingUpload(RESOURCE_ID, ResourceOwnerType.CHAT_MESSAGE, ROOM_ID, principal);
+                inOrder.verify(chatMessageRepository).save(any(MediaChatMessage.class));
+                inOrder.verify(resourceService).verifyAndPromote(pending, MESSAGE_ID);
+            }
+
+            @Test
+            void resourceNotFound_neverSavesMessage() {
+                when(resourceService.lockPendingUpload(RESOURCE_ID, ResourceOwnerType.CHAT_MESSAGE, ROOM_ID, principal))
+                        .thenThrow(new ResourceNotFoundException(ResourceService.RESOURCE_NAME, "id", RESOURCE_ID));
+
+                assertThatThrownBy(() -> chatMessageService.sendChatMessage(mediaRequest(), principal))
+                        .isInstanceOf(ResourceNotFoundException.class);
+
+                verify(chatMessageRepository, never()).save(any());
+                verify(resourceService, never()).verifyAndPromote(any(), any());
+            }
+
+            private SendMediaChatMessageRequest mediaRequest() {
+                SendMediaChatMessageRequest request = new SendMediaChatMessageRequest();
+                request.setChatRoomId(ROOM_ID);
+                request.setResourceId(RESOURCE_ID);
+                request.setCaption("A photo");
+                return request;
+            }
         }
 
         private DirectMessageChatRoom createDirectMessageChatRoom(Long id) {
