@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * I5: {@code League/Group.invitations} and {@code inviteLinks} are owner-admin listings gated by one {@code list}
@@ -20,6 +22,9 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
             } } pageInfo { hasNextPage } }
             inviteLinks%s { edges { node { id owner { __typename id } createdBy { id } } } pageInfo { hasNextPage } }
             """;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private HttpGraphQlTester provisioned(String keycloakSub) {
         HttpGraphQlTester tester = authenticatedTester(keycloakSub);
@@ -178,6 +183,29 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
 
         invitationIds(admin, leagueId, "").containsExactly(ids.get(1));
         invitationIds(admin, leagueId, "(status: REVOKED)").containsExactly(ids.getFirst());
+        assertThat(invitationIds(admin, leagueId, "(status: null)").get()).containsExactlyInAnyOrderElementsOf(ids);
+    }
+
+    @Test
+    void sentListing_excludesOverdueRows_untilSwept() {
+        HttpGraphQlTester admin = provisioned("listing-overdue-admin");
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        String leagueId = fixtures.createLeague(fixtures.createOrganization("Overdue Org"), "Overdue League", "PUBLIC");
+        List<String> ids = sendInvitations(
+                admin,
+                "leagueId",
+                leagueId,
+                getCurrentUserId(provisioned("listing-overdue-a")),
+                getCurrentUserId(provisioned("listing-overdue-b")));
+        String overdue = ids.getFirst();
+        jdbcTemplate.update(
+                "UPDATE invitation SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = ?", Long.valueOf(overdue));
+
+        invitationIds(admin, leagueId, "").containsExactly(ids.get(1));
+        listings(admin, "league", leagueId, "(status: null)", "")
+                .path("league.invitations.edges[?(@.node.id == '%s')].node.status".formatted(overdue))
+                .entityList(String.class)
+                .containsExactly("EXPIRED");
         assertThat(invitationIds(admin, leagueId, "(status: null)").get()).containsExactlyInAnyOrderElementsOf(ids);
     }
 

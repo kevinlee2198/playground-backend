@@ -221,7 +221,8 @@ public class LeaguePermissionContext {
 
     /**
      * The owner-level {@code list} check behind {@code League/Group.invitations} and {@code inviteLinks}: one
-     * {@code resourceKind} resource with no id and only the owner attributes, checked in a single {@link
+     * {@code resourceKind} resource whose id is the owner id (no single row; as {@link
+     * #leagueMembershipOwnerResource}) carrying only the owner attributes, checked in a single {@link
      * #isAllowedMany} call. A null or anonymous principal is denied without calling Cerbos. Not logged — a denied
      * listing is an advisory read that returns an empty connection.
      */
@@ -236,6 +237,7 @@ public class LeaguePermissionContext {
         }
         PermissionResource resource = PermissionResource.builder()
                 .kind(resourceKind)
+                .id(ownerId.toString())
                 .attributes(ownerAttributes(ownerType, ownerId, organizationId))
                 .build();
         Map<PlaygroundResourceAction, Boolean> verdict = isAllowedMany(
