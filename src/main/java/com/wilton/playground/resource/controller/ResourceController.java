@@ -21,6 +21,7 @@ import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import jakarta.validation.Valid;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -57,7 +58,8 @@ public class ResourceController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object requestUpload(
-            @Argument RequestUploadInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid RequestUploadInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             UploadContextInputGraphQLDto context = input.context();
 
