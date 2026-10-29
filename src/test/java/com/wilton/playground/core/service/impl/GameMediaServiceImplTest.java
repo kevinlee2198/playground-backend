@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -43,6 +44,7 @@ import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.resource.domain.ResourceMetadata;
+import com.wilton.playground.resource.domain.ResourceOwnerType;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -55,6 +57,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -508,17 +511,25 @@ class GameMediaServiceImplTest {
     }
 
     @Nested
-    class CreateGameMediaForUpload {
+    class ConfirmUploadedMedia {
 
-        @Test
-        void imageMimeType_createsImageMedia() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+        private final PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            ResourceMetadata resource = new ResourceMetadata();
-            resource.setId(10L);
-            resource.setMimeType("image/jpeg");
-            resource.setKey("game-media/1/photo.jpg");
+        /** Stubs a locked GAME upload for game 1 and a successful promote + save. */
+        private ResourceMetadata stubPendingUpload(GameStatus gameStatus, String mimeType, String key) {
+            ResourceMetadata pending = new ResourceMetadata();
+            pending.setId(10L);
+            pending.setOwnerType(ResourceOwnerType.GAME);
+            pending.setOwnerEntityId(1L);
+            pending.setMimeType(mimeType);
+            pending.setKey(key);
+            when(resourceService.lockPendingUpload(10L, ResourceOwnerType.GAME, null, principal))
+                    .thenReturn(pending);
+            when(resourceService.verifyAndPromote(pending, null)).thenReturn(pending);
+
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L, gameStatus)));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
             PlaygroundUser userRef = new PlaygroundUser();
             userRef.setId(1L);
@@ -528,9 +539,75 @@ class GameMediaServiceImplTest {
                 gm.setId(100L);
                 return gm;
             });
+            return pending;
+        }
 
-            GameMedia result = service.createGameMediaForUpload(resource, 1L, TestConstants.principal(1L));
+        @Test
+        void locksAsGameUpload() {
+            stubPendingUpload(GameStatus.IN_PROGRESS, "image/jpeg", "game-media/1/photo.jpg");
 
+            service.confirmUploadedMedia(10L, principal);
+
+            verify(resourceService).lockPendingUpload(10L, ResourceOwnerType.GAME, null, principal);
+        }
+
+        @Test
+        void order_lock_read_authz_status_promote_save() {
+            ResourceMetadata pending = stubPendingUpload(GameStatus.IN_PROGRESS, "image/jpeg", "game-media/1/p.jpg");
+
+            service.confirmUploadedMedia(10L, principal);
+
+            InOrder inOrder = inOrder(resourceService, gameService, permissionService, gameMediaRepository);
+            inOrder.verify(resourceService).lockPendingUpload(10L, ResourceOwnerType.GAME, null, principal);
+            inOrder.verify(gameService).isReadable(any(Game.class), eq(principal));
+            inOrder.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            inOrder.verify(resourceService).verifyAndPromote(pending, null);
+            inOrder.verify(gameMediaRepository).save(any(GameMedia.class));
+        }
+
+        @Test
+        void unreadableGame_throwsGameNotFound_neverPromotes() {
+            stubPendingUpload(GameStatus.IN_PROGRESS, "image/jpeg", "game-media/1/photo.jpg");
+            when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("game");
+            verifyNoInteractions(permissionService);
+            verify(resourceService, never()).verifyAndPromote(any(), any());
+            verify(gameMediaRepository, never()).save(any());
+        }
+
+        @Test
+        void createDenied_throwsAccessDenied_neverPromotes() {
+            stubPendingUpload(GameStatus.IN_PROGRESS, "image/jpeg", "game-media/1/photo.jpg");
+            stubPermissionDenied(PlaygroundResourceAction.CREATE);
+
+            assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(resourceService, never()).verifyAndPromote(any(), any());
+            verify(gameMediaRepository, never()).save(any());
+        }
+
+        @Test
+        void scheduledGame_throwsGameNotInProgress_neverPromotes() {
+            stubPendingUpload(GameStatus.SCHEDULED, "image/jpeg", "game-media/1/photo.jpg");
+
+            assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
+                    .isInstanceOf(GameNotInProgressException.class);
+            verify(resourceService, never()).verifyAndPromote(any(), any());
+            verify(gameMediaRepository, never()).save(any());
+        }
+
+        @Test
+        void finalizedGame_createsImageMedia() {
+            stubPendingUpload(GameStatus.FINALIZED, "image/jpeg", "game-media/1/photo.jpg");
+
+            GameMedia result = service.confirmUploadedMedia(10L, principal);
+
+            assertThat(result.getGame().getId()).isEqualTo(1L);
             assertThat(result.getType()).isEqualTo(MediaType.IMAGE);
             assertThat(result.getSource()).isEqualTo(MediaSource.UPLOAD);
             assertThat(result.getUrl()).isEqualTo("game-media/1/photo.jpg");
@@ -538,24 +615,9 @@ class GameMediaServiceImplTest {
 
         @Test
         void videoMimeType_createsVideoMedia() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubPendingUpload(GameStatus.IN_PROGRESS, "video/mp4", "game-media/1/clip.mp4");
 
-            ResourceMetadata resource = new ResourceMetadata();
-            resource.setId(10L);
-            resource.setMimeType("video/mp4");
-            resource.setKey("game-media/1/clip.mp4");
-
-            PlaygroundUser userRef = new PlaygroundUser();
-            userRef.setId(1L);
-            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
-            when(gameMediaRepository.save(any(GameMedia.class))).thenAnswer(inv -> {
-                GameMedia gm = inv.getArgument(0);
-                gm.setId(101L);
-                return gm;
-            });
-
-            GameMedia result = service.createGameMediaForUpload(resource, 1L, TestConstants.principal(1L));
+            GameMedia result = service.confirmUploadedMedia(10L, principal);
 
             assertThat(result.getType()).isEqualTo(MediaType.VIDEO);
             assertThat(result.getSource()).isEqualTo(MediaSource.UPLOAD);
@@ -563,24 +625,9 @@ class GameMediaServiceImplTest {
 
         @Test
         void resourceFkIsSet() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubPendingUpload(GameStatus.IN_PROGRESS, "image/png", "game-media/1/img.png");
 
-            ResourceMetadata resource = new ResourceMetadata();
-            resource.setId(10L);
-            resource.setMimeType("image/png");
-            resource.setKey("game-media/1/img.png");
-
-            PlaygroundUser userRef = new PlaygroundUser();
-            userRef.setId(1L);
-            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
-            when(gameMediaRepository.save(any(GameMedia.class))).thenAnswer(inv -> {
-                GameMedia gm = inv.getArgument(0);
-                gm.setId(102L);
-                return gm;
-            });
-
-            GameMedia result = service.createGameMediaForUpload(resource, 1L, TestConstants.principal(1L));
+            GameMedia result = service.confirmUploadedMedia(10L, principal);
 
             assertThat(result.getResource().getId()).isEqualTo(10L);
         }

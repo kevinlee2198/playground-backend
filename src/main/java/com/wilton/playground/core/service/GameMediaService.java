@@ -8,7 +8,6 @@ import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.service.dto.StartLivestreamRequest;
 import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import com.wilton.playground.resource.domain.ResourceMetadata;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
@@ -27,7 +26,13 @@ public interface GameMediaService {
 
     GameMedia addGameMediaLink(UrlResolutionResult resolution, Long gameId, PlaygroundPrincipal principal);
 
-    GameMedia createGameMediaForUpload(ResourceMetadata resource, Long gameId, PlaygroundPrincipal principal);
+    /**
+     * Confirm a pending game-media upload and create its {@link GameMedia}, in one transaction. Order (C2): lock the
+     * REQUESTED GAME upload, {@code game:read} (absent and unreadable games are the same not-found), {@code
+     * game_media:create} (access denied), game status in {@link #MEDIA_ADD_STATUSES}, object exists, then promote
+     * and insert. Any failure rolls back, so the upload stays REQUESTED and the same id can be confirmed later.
+     */
+    GameMedia confirmUploadedMedia(Long resourceId, PlaygroundPrincipal principal);
 
     void deleteGameMedia(Long id, PlaygroundPrincipal principal);
 

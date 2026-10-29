@@ -39,7 +39,6 @@ import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.core.service.exception.UrlResolutionException;
 import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
-import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -65,7 +64,6 @@ import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -288,16 +286,13 @@ public class GameMediaController {
         }
     }
 
-    @Transactional
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object confirmGameMediaUpload(
             @Argument ConfirmGameMediaUploadInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            ResourceMetadata resourceMetadata = resourceService.confirmUpload(input.resourceId(), principal);
-            Long gameId = resourceMetadata.getOwnerEntityId();
-            GameMedia gameMedia = gameMediaService.createGameMediaForUpload(resourceMetadata, gameId, principal);
+            GameMedia gameMedia = gameMediaService.confirmUploadedMedia(input.resourceId(), principal);
             return new ConfirmGameMediaUploadResponseGraphQLDto(
                     conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
@@ -305,6 +300,8 @@ public class GameMediaController {
                 return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
             return new ResourceNotFoundError(e.getMessage());
+        } catch (GameNotInProgressException e) {
+            return new GameNotInProgressError(e.getMessage());
         }
     }
 

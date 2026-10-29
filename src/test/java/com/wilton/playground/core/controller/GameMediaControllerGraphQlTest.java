@@ -44,6 +44,7 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({GameMediaController.class, GameController.class})
@@ -1205,6 +1206,120 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("addGameMediaLink.gameMedia.__typename")
                     .entity(String.class)
                     .isEqualTo("LinkMedia");
+        }
+    }
+
+    // =========================================================================
+    // Mutation: confirmGameMediaUpload
+    // =========================================================================
+
+    @Nested
+    class ConfirmGameMediaUpload {
+
+        private static final String CONFIRM = """
+                mutation {
+                  confirmGameMediaUpload(input: { resourceId: "%s" }) {
+                    __typename
+                    ... on ConfirmGameMediaUploadResponse { gameMedia { __typename id } }
+                    ... on GameNotFoundError { message gameId }
+                    ... on Error { message }
+                  }
+                }
+                """;
+
+        @Test
+        void success_returnsResponse() {
+            PlaygroundPrincipal principal = TestConstants.principal(40L);
+            setAuthentication(principal);
+
+            GameMedia gameMedia = buildGameMedia(400L, MediaType.IMAGE);
+            GameMediaGraphQLDto dto = buildGameMediaDto(400L, MediaType.IMAGE, MediaSource.UPLOAD);
+            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal))).thenReturn(gameMedia);
+            when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
+                    .thenReturn(dto);
+
+            graphQlTester
+                    .document(CONFIRM.formatted("10"))
+                    .execute()
+                    .path("confirmGameMediaUpload.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ConfirmGameMediaUploadResponse")
+                    .path("confirmGameMediaUpload.gameMedia.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ImageMedia")
+                    .path("confirmGameMediaUpload.gameMedia.id")
+                    .entity(String.class)
+                    .isEqualTo("400");
+        }
+
+        @Test
+        void resourceMissing_returnsResourceNotFoundError() {
+            PlaygroundPrincipal principal = TestConstants.principal(41L);
+            setAuthentication(principal);
+
+            when(gameMediaService.confirmUploadedMedia(eq(99L), eq(principal)))
+                    .thenThrow(new ResourceNotFoundException("resource_metadata", "id", 99L));
+
+            graphQlTester
+                    .document(CONFIRM.formatted("99"))
+                    .execute()
+                    .path("confirmGameMediaUpload.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ResourceNotFoundError");
+        }
+
+        @Test
+        void gameMissing_returnsGameNotFoundError_withGameId() {
+            PlaygroundPrincipal principal = TestConstants.principal(42L);
+            setAuthentication(principal);
+
+            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal)))
+                    .thenThrow(new ResourceNotFoundException("game", "id", 5L));
+
+            graphQlTester
+                    .document(CONFIRM.formatted("10"))
+                    .execute()
+                    .path("confirmGameMediaUpload.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GameNotFoundError")
+                    .path("confirmGameMediaUpload.gameId")
+                    .entity(String.class)
+                    .isEqualTo("5");
+        }
+
+        @Test
+        void notInProgress_returnsGameNotInProgressError() {
+            PlaygroundPrincipal principal = TestConstants.principal(43L);
+            setAuthentication(principal);
+
+            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal)))
+                    .thenThrow(new GameNotInProgressException("Current status: SCHEDULED"));
+
+            graphQlTester
+                    .document(CONFIRM.formatted("10"))
+                    .execute()
+                    .path("confirmGameMediaUpload.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GameNotInProgressError")
+                    .path("confirmGameMediaUpload.message")
+                    .entity(String.class)
+                    .isEqualTo("Current status: SCHEDULED");
+        }
+
+        @Test
+        void accessDenied_isTopLevelForbidden() {
+            PlaygroundPrincipal principal = TestConstants.principal(44L);
+            setAuthentication(principal);
+
+            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal)))
+                    .thenThrow(new AccessDeniedException("User cannot CREATE on game_media"));
+
+            graphQlTester
+                    .document(CONFIRM.formatted("10"))
+                    .execute()
+                    .errors()
+                    .expect(error -> error.getErrorType() != null
+                            && "FORBIDDEN".equals(error.getErrorType().toString()));
         }
     }
 
