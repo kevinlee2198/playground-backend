@@ -47,6 +47,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ResourceServiceImpl implements ResourceService {
@@ -187,9 +189,41 @@ public class ResourceServiceImpl implements ResourceService {
                 PlaygroundResourceAction.DELETE,
                 resourceOwnerEnricher(resourceMetadata));
 
-        deleteBackingFile(resourceMetadata);
         resourceMetadataRepository.delete(resourceMetadata);
+        deleteBackingFileAfterCommit(resourceMetadata);
         log.debug("Resource {} deleted", resourceId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteForOwningModule(Long resourceId) {
+        ResourceMetadata resourceMetadata = resourceMetadataRepository
+                .findById(resourceId)
+                .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+
+        resourceMetadataRepository.delete(resourceMetadata);
+        deleteBackingFileAfterCommit(resourceMetadata);
+        log.debug("Resource {} deleted by owning module", resourceId);
+    }
+
+    /** Deletes the stored object once the row delete has committed; a failure leaves an orphan and is only logged. */
+    private void deleteBackingFileAfterCommit(ResourceMetadata resource) {
+        Long id = resource.getId();
+        ResourceStorageType storageType = resource.getStorageType();
+        String key = resource.getKey();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    deleteBackingFile(storageType, key);
+                } catch (RuntimeException e) {
+                    log.warn(
+                            "orphaned_object resourceId={} reason={}",
+                            id,
+                            e.getClass().getSimpleName());
+                }
+            }
+        });
     }
 
     @Override
@@ -299,10 +333,10 @@ public class ResourceServiceImpl implements ResourceService {
         }
     }
 
-    private void deleteBackingFile(ResourceMetadata resource) {
-        switch (resource.getStorageType()) {
-            case REMOTE -> s3StorageClient.deleteObject(resource.getKey());
-            case LOCAL -> deleteLocalFile(resource.getKey());
+    private void deleteBackingFile(ResourceStorageType storageType, String key) {
+        switch (storageType) {
+            case REMOTE -> s3StorageClient.deleteObject(key);
+            case LOCAL -> deleteLocalFile(key);
         }
     }
 

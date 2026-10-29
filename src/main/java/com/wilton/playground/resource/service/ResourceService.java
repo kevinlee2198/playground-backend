@@ -122,6 +122,18 @@ public interface ResourceService {
     void deleteResource(Long resourceId, PlaygroundPrincipal principal);
 
     /**
+     * Delete a resource's metadata now and its backing file after the surrounding transaction commits.
+     *
+     * <p><b>No Cerbos check is performed here.</b> The caller must already have authorized the delete
+     * through its own resource (e.g. {@code game_media:delete}); only the owning module's delete path
+     * may call this. Must run inside the caller's transaction.
+     *
+     * @param resourceId the ID of the resource to delete
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the resource does not exist
+     */
+    void deleteForOwningModule(Long resourceId);
+
+    /**
      * Return PERMANENT resources belonging to the given owner with pagination.
      *
      * @param ownerType     the type of owner (USER, GAME, CHAT_MESSAGE)

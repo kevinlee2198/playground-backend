@@ -1,6 +1,10 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -8,7 +12,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
@@ -169,6 +175,34 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameMediaRows(gameId)).isEqualTo(1);
     }
 
+    /** S2: the game owner may delete media a participant uploaded; the object goes after commit. */
+    @Test
+    void ownerDeletesParticipantsUploadedMedia_rowAndObjectRemoved() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+        assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
+        String key = fixtures.key(resourceId);
+
+        assertThat(deleteGameMedia(owner, gameMediaId(gameId))).isEqualTo("DeleteGameMediaResponse");
+
+        assertThat(gameMediaRows(gameId)).isZero();
+        assertThat(resourceRows(resourceId)).isZero();
+        verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
+    }
+
+    @Test
+    void deleteGameMedia_s3DeleteFails_stillReturnsResponse() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+        assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
+        when(s3Client.deleteObject(any(DeleteObjectRequest.class))).thenThrow(SdkClientException.create("down"));
+
+        assertThat(deleteGameMedia(owner, gameMediaId(gameId))).isEqualTo("DeleteGameMediaResponse");
+
+        assertThat(gameMediaRows(gameId)).isZero();
+        assertThat(resourceRows(resourceId)).isZero();
+    }
+
     // -------------------------------------------------------------------------
     // Helpers (game helpers mirror GameViewerCanIntegrationTest)
     // -------------------------------------------------------------------------
@@ -179,6 +213,21 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     private String requestGameUpload(HttpGraphQlTester tester, String gameId) {
         return fixtures.requestUpload(tester, "gameMedia: { gameId: %s }".formatted(gameId), MIME);
+    }
+
+    private String deleteGameMedia(HttpGraphQlTester tester, String gameMediaId) {
+        return fixtures.typename(tester, "deleteGameMedia", "id: " + gameMediaId);
+    }
+
+    private String gameMediaId(String gameId) {
+        return String.valueOf(jdbcTemplate.queryForObject(
+                "select id from game_media where game_id = ?", Long.class, Long.valueOf(gameId)));
+    }
+
+    private int resourceRows(String resourceId) {
+        Integer count = jdbcTemplate.queryForObject(
+                "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(resourceId));
+        return count == null ? 0 : count;
     }
 
     private int gameMediaRows(String gameId) {

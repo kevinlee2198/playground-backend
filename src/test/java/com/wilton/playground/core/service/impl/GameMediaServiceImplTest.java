@@ -656,7 +656,7 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void uploadSource_deletesResourceAndGameMedia() {
+        void uploadSource_deletesGameMediaThenResourceViaOwningModule() {
             ResourceMetadata resource = new ResourceMetadata();
             resource.setId(20L);
 
@@ -669,8 +669,10 @@ class GameMediaServiceImplTest {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
             service.deleteGameMedia(10L, principal);
 
-            verify(resourceService).deleteResource(eq(20L), eq(principal));
-            verify(gameMediaRepository).delete(gameMedia);
+            InOrder inOrder = inOrder(gameMediaRepository, resourceService);
+            inOrder.verify(gameMediaRepository).delete(gameMedia);
+            inOrder.verify(resourceService).deleteForOwningModule(20L);
+            verify(resourceService, never()).deleteResource(any(), any());
         }
 
         @Test

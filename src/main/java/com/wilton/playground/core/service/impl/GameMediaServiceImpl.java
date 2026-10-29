@@ -186,7 +186,8 @@ public class GameMediaServiceImpl implements GameMediaService {
         gameMediaRepository.delete(gameMedia);
 
         if (shouldDeleteResource) {
-            resourceService.deleteResource(resource.getId(), principal);
+            // Authorized above by game_media:delete; the resource has no separate owner check here.
+            resourceService.deleteForOwningModule(resource.getId());
         }
     }
 
