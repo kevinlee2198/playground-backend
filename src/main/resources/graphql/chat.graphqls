@@ -192,11 +192,6 @@ type DirectMessageChatRoom implements ChatRoom & Node {
     createdDate: DateTime!
     lastModifiedDate: DateTime!
     viewerCan: ChatRoomViewerCan!
-    """
-    Whether the authenticated viewer can send messages in this DM.
-    False when the mutual follow relationship is broken.
-    """
-    canMessage: Boolean! @deprecated(reason: "Use viewerCan.sendMessage")
     members(
         first: Int
         after: String
