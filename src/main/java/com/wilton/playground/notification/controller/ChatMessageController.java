@@ -18,8 +18,10 @@ import com.wilton.playground.notification.controller.dto.UpdateChatMessageRespon
 import com.wilton.playground.notification.controller.dto.UserChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.error.ChatMessageNotFoundError;
 import com.wilton.playground.notification.controller.dto.error.ChatRoomNotFoundError;
+import com.wilton.playground.notification.controller.dto.error.ChatRoomReadOnlyError;
 import com.wilton.playground.notification.controller.dto.error.MessageNotEditableError;
 import com.wilton.playground.notification.domain.ChatMessage;
+import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
 import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
@@ -167,6 +169,8 @@ public class ChatMessageController {
             return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (MutualFollowRequiredException e) {
             return new MutualFollowRequiredError(e.getMessage());
+        } catch (ChatRoomReadOnlyException e) {
+            return new ChatRoomReadOnlyError(e.getMessage(), e.getChatRoomId());
         }
     }
 

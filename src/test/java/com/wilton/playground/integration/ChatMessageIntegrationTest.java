@@ -1,5 +1,9 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -127,6 +131,88 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                     .path("sendChatMessage.chatMessage.replyTo.id")
                     .entity(String.class)
                     .isEqualTo(messageId);
+        }
+    }
+
+    @Nested
+    class SendMessageToReadOnlyRoom {
+
+        @Test
+        void sendChatMessage_readOnlyRoom_returnsChatRoomReadOnlyError() {
+            HttpGraphQlTester admin = authenticatedTester(USER1_SUB + "-readonly");
+            provisionUser(admin);
+            String leagueId = createLeague(admin, "Read Only League");
+            String chatRoomId = admin.document("query { chatRooms(first: 5) { edges { node { id } } } }")
+                    .execute()
+                    .path("chatRooms.edges[0].node.id")
+                    .entity(String.class)
+                    .get();
+            assertThat(sendTypename(admin, chatRoomId)).isEqualTo("SendChatMessageResponse");
+
+            admin.document("""
+                            mutation { archiveLeague(leagueId: "%s") { __typename } }
+                            """.formatted(leagueId))
+                    .execute()
+                    .path("archiveLeague.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ArchiveLeagueResponse");
+
+            // The archive listener runs after commit; the send is rejected once the room is read-only.
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(5))
+                    .pollInterval(Duration.ofMillis(100))
+                    .untilAsserted(
+                            () -> assertThat(sendTypename(admin, chatRoomId)).isEqualTo("ChatRoomReadOnlyError"));
+            admin.document("""
+                            mutation {
+                              sendChatMessage(input: { textMessage: { chatRoomId: %s, content: "late" } }) {
+                                ... on ChatRoomReadOnlyError { message chatRoomId }
+                              }
+                            }
+                            """.formatted(chatRoomId))
+                    .execute()
+                    .path("sendChatMessage.chatRoomId")
+                    .entity(String.class)
+                    .isEqualTo(chatRoomId);
+        }
+
+        private String sendTypename(HttpGraphQlTester tester, String chatRoomId) {
+            return tester.document("""
+                            mutation {
+                              sendChatMessage(input: { textMessage: { chatRoomId: %s, content: "hello" } }) {
+                                __typename
+                              }
+                            }
+                            """.formatted(chatRoomId))
+                    .execute()
+                    .path("sendChatMessage.__typename")
+                    .entity(String.class)
+                    .get();
+        }
+
+        private String createLeague(HttpGraphQlTester admin, String name) {
+            String orgId = admin.document("""
+                            mutation { createOrganization(input: { name: "%s Org" }) {
+                              ... on CreateOrganizationResponse { organization { id } }
+                            } }
+                            """.formatted(name))
+                    .execute()
+                    .path("createOrganization.organization.id")
+                    .entity(String.class)
+                    .get();
+            return admin.document("""
+                            mutation { createLeague(input: {
+                              organizationId: %s, name: "%s",
+                              sportType: BASKETBALL, visibility: PUBLIC, timezone: "America/New_York",
+                              gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                            }) {
+                              ... on CreateLeagueResponse { league { id } }
+                            } }
+                            """.formatted(orgId, name))
+                    .execute()
+                    .path("createLeague.league.id")
+                    .entity(String.class)
+                    .get();
         }
     }
 

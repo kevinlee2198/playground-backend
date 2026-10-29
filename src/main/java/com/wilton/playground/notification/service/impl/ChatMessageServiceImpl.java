@@ -23,6 +23,7 @@ import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.domain.UserChatMessage;
+import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
 import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
@@ -205,7 +206,20 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 .findById(request.getChatRoomId())
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", request.getChatRoomId()));
 
-        // DM mutual-follow gate: block sending if mutual follow is broken (before Cerbos check)
+        // Membership first, so a non-member never learns whether the room is read-only.
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                CHAT_MESSAGE_RESOURCE_NAME,
+                chatRoom,
+                PlaygroundResourceAction.SEND,
+                chatRoomEnricher(chatRoom.getId()));
+
+        if (chatRoom.getReadOnlyAt() != null) {
+            throw new ChatRoomReadOnlyException(chatRoom.getId());
+        }
+
+        // DM mutual-follow gate: block sending if the mutual follow is broken
         if (chatRoom instanceof DirectMessageChatRoom) {
             var s = Scrollable.unbounded();
             Long otherUserId =
@@ -222,14 +236,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 throw new MutualFollowRequiredException("You can no longer send messages to this person");
             }
         }
-
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                CHAT_MESSAGE_RESOURCE_NAME,
-                chatRoom,
-                PlaygroundResourceAction.SEND,
-                chatRoomEnricher(chatRoom.getId()));
 
         ChatMessage chatMessageToSave = convertSendMessageRequestToChatMessage(request, principal);
         ChatMessage savedMessage = chatMessageRepository.save(chatMessageToSave);

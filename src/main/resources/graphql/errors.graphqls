@@ -103,6 +103,11 @@ type ChatRoomNotFoundError implements Error {
   chatRoomId: ID!
 }
 
+type ChatRoomReadOnlyError implements Error {
+  message: String!
+  chatRoomId: ID!
+}
+
 type ChatMessageNotFoundError implements Error {
   message: String!
 }

@@ -268,6 +268,15 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                                 Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.PROMOTE))));
             }
         }
+        for (ChatRoom room : rooms.values()) {
+            if (room.getReadOnlyAt() != null) {
+                ChatRoomCapabilities c = result.get(room.getId());
+                result.put(
+                        room.getId(),
+                        new ChatRoomCapabilities(
+                                false, c.addMember(), c.removeMember(), c.rename(), c.leave(), c.updateMemberRole()));
+            }
+        }
         return result;
     }
 

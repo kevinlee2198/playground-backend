@@ -1,5 +1,6 @@
 package com.wilton.playground.notification.service.impl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -23,6 +24,7 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.TextChatMessage;
+import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
@@ -36,6 +38,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -151,6 +154,49 @@ class ChatMessageServiceImplTest {
                     () -> chatMessageService.sendChatMessage(request, TestConstants.principal(99L)));
 
             verify(chatMessageRepository, never()).save(any());
+        }
+
+        @Test
+        void sendChatMessage_readOnly_throwsBeforeSave() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            chatRoom.markReadOnly(Instant.now());
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
+            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(createMember(30L, 30L, ChatRoomRole.MEMBER)), p -> ScrollPosition.offset()));
+            stubPermissionAlwaysAllowed();
+
+            SendTextChatMessageRequest request = new SendTextChatMessageRequest();
+            request.setChatRoomId(1L);
+            request.setMessage("Hello!");
+
+            ChatRoomReadOnlyException thrown = assertThrows(
+                    ChatRoomReadOnlyException.class,
+                    () -> chatMessageService.sendChatMessage(request, TestConstants.principal(30L)));
+
+            assertEquals(1L, thrown.getChatRoomId());
+            verify(chatMessageRepository, never()).save(any());
+        }
+
+        @Test
+        void sendChatMessage_readOnlyAndNotAMember_isDeniedRatherThanRevealingReadOnly() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            chatRoom.markReadOnly(Instant.now());
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
+            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(createMember(10L, 10L, ChatRoomRole.OWNER)), p -> ScrollPosition.offset()));
+            stubPermissionDenied(PlaygroundResourceAction.SEND);
+
+            SendTextChatMessageRequest request = new SendTextChatMessageRequest();
+            request.setChatRoomId(1L);
+            request.setMessage("Hello!");
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> chatMessageService.sendChatMessage(request, TestConstants.principal(99L)));
         }
     }
 
