@@ -8,6 +8,7 @@ import com.wilton.playground.league.casual.controller.dto.error.InsufficientGrou
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
+import com.wilton.playground.league.exception.EmailInvitationsUnavailableException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
@@ -26,6 +27,7 @@ import com.wilton.playground.league.shared.controller.dto.ResendInvitationRespon
 import com.wilton.playground.league.shared.controller.dto.RevokeInvitationResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.SendInvitationsInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.SendInvitationsResponseGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.error.EmailInvitationsUnavailableError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationAlreadyRespondedError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationBatchCapExceededError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationExpiredError;
@@ -66,6 +68,9 @@ import org.springframework.stereotype.Controller;
 
 @Controller
 public class InvitationController {
+
+    private static final String EMAIL_INVITATIONS_UNAVAILABLE_MESSAGE =
+            "Email invitations are not available yet. Invite existing users by id or share an invite link.";
 
     private final InvitationService invitationService;
     private final ConversionService conversionService;
@@ -171,6 +176,8 @@ public class InvitationController {
             return new SendInvitationsResponseGraphQLDto(dtos, result.skippedDuplicateKeys());
         } catch (InvitationBatchCapExceededException e) {
             return new InvitationBatchCapExceededError(e.getMessage(), e.getSubmittedCount(), e.getMaxCount());
+        } catch (EmailInvitationsUnavailableException e) {
+            return new EmailInvitationsUnavailableError(EMAIL_INVITATIONS_UNAVAILABLE_MESSAGE);
         } catch (InvitationOwnerNotFoundException e) {
             return new InvitationOwnerNotFoundError(e.getMessage(), e.getOwnerType(), e.getOwnerId());
         } catch (InsufficientLeagueRoleException e) {

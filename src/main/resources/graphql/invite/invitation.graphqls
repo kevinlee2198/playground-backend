@@ -240,9 +240,9 @@ input InvitationRecipientInput @oneOf {
   """Database id of an existing `PlaygroundUser`."""
   userId: ID
   """
-  Email address. Server validates RFC 5322 shape and lowercases. If the
-  email matches an existing user's account email on accept, the match
-  is recorded in `Invitation.acceptedBy`.
+  Email address. Rejected until email delivery ships: `sendInvitations`
+  returns `EmailInvitationsUnavailableError` for the whole batch when any
+  recipient sets this field. Invite existing users by `userId` instead.
   """
   email: String
 }
@@ -260,6 +260,8 @@ input OwnerRefInput @oneOf {
 Batch invitation send. Server-side caps:
 - `recipients` length ≤ 200 per call (requirements §3.16); over-cap
   requests return `InvitationBatchCapExceededError`.
+- Email recipients are not supported yet: any email recipient rejects the
+  whole batch with `EmailInvitationsUnavailableError` and nothing is sent.
 - Per-caller rate limit (Bucket4j) on `(ownerId, invitedByUserId)`;
   exceeding returns `RateLimitError` with `retryAfterSeconds`.
 
@@ -443,6 +445,11 @@ type InvitationRecipientMismatchError implements Error & AuthorizationError {
   message: String!
 }
 
+"""Email invitations are not available yet. Invite existing users by id or share an invite link."""
+type EmailInvitationsUnavailableError implements Error {
+  message: String!
+}
+
 """
 The batch exceeded the 200-recipient cap for `sendInvitations`.
 """
@@ -493,6 +500,7 @@ union SendInvitationsResult =
   | InsufficientLeagueRoleError
   | InsufficientGroupRoleError
   | InvitationBatchCapExceededError
+  | EmailInvitationsUnavailableError
   | RateLimitError
 
 union ResendInvitationResult =

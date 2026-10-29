@@ -60,10 +60,10 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
     // =========================================================================
 
     @Test
-    void sendByEmail_acceptedByToken_transitionsToAccepted() {
-        HttpGraphQlTester admin = authenticatedTester(adminUserId);
-
-        String token = sendInvitationByEmailAndReturnToken(admin, leagueId, "stranger@example.com");
+    void emailInvitation_acceptedByToken_transitionsToAccepted() {
+        // sendInvitations rejects email recipients (I5), so the row is inserted directly.
+        String token = "email-accept-token";
+        insertInvitation(null, "stranger@example.com", token);
 
         // Stranger registers (provisions PlaygroundUser via JWT converter) with the invited email,
         // verified, and accepts via token.
@@ -163,6 +163,34 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("InsufficientLeagueRoleError");
     }
 
+    @Test
+    void sendInvitations_emailOnly_returnsEmailInvitationsUnavailableError_andNoRow() {
+        HttpGraphQlTester admin = authenticatedTester(adminUserId);
+        long before = countInvitations();
+
+        admin.document("""
+                        mutation {
+                          sendInvitations(input: {
+                            owner: { leagueId: %d },
+                            recipients: [{ email: "x@example.com" }]
+                          }) {
+                            __typename
+                            ... on EmailInvitationsUnavailableError { message }
+                          }
+                        }
+                        """.formatted(leagueId))
+                .execute()
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("EmailInvitationsUnavailableError")
+                .path("sendInvitations.message")
+                .entity(String.class)
+                .isEqualTo(
+                        "Email invitations are not available yet. Invite existing users by id or share an invite link.");
+
+        assertThat(countInvitations()).isEqualTo(before);
+    }
+
     // =========================================================================
     // Scenario 4: token mismatch / unknown token → InvitationNotFoundError
     // =========================================================================
@@ -192,14 +220,17 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
     @Test
     void duplicateRecipientsWithinBatch_areCollapsed() {
         HttpGraphQlTester admin = authenticatedTester(adminUserId);
+        HttpGraphQlTester invitee = authenticatedTester("dup-invitee");
+        provisionUser(invitee);
+        Long inviteeInternalId = getCurrentUserId(invitee);
 
         admin.document("""
                         mutation {
                           sendInvitations(input: {
                             owner: { leagueId: %d },
                             recipients: [
-                              { email: "dup@example.com" },
-                              { email: "DUP@example.com" }
+                              { userId: %d },
+                              { userId: %d }
                             ]
                           }) {
                             ... on SendInvitationsResponse {
@@ -208,7 +239,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """.formatted(leagueId))
+                        """.formatted(leagueId, inviteeInternalId, inviteeInternalId))
                 .execute()
                 .path("sendInvitations.invitations")
                 .entityList(Object.class)
@@ -983,8 +1014,8 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         @Test
         void resolveInvite_invitationToken_kindInvitation() {
             insertLeagueMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
-            HttpGraphQlTester admin = authenticatedTester(adminUserId);
-            String token = sendInvitationByEmailAndReturnToken(admin, leagueId, "kind-invitee@example.com");
+            String token = "kind-invitee-token";
+            insertInvitation(null, "kind-invitee@example.com", token);
 
             graphQlTester
                     .document(RESOLVE_KIND.formatted(token))
@@ -1078,31 +1109,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
             provisionUser(tester);
             return getCurrentUserId(tester);
         }
-    }
-
-    // -------------------------------------------------------------------------
-    // Helpers — GraphQL
-    // -------------------------------------------------------------------------
-
-    private String sendInvitationByEmailAndReturnToken(HttpGraphQlTester admin, Long leagueId, String email) {
-        String invitationId = admin.document("""
-                        mutation {
-                          sendInvitations(input: {
-                            owner: { leagueId: %d },
-                            recipients: [{ email: "%s" }]
-                          }) {
-                            ... on SendInvitationsResponse {
-                              invitations { id }
-                            }
-                          }
-                        }
-                        """.formatted(leagueId, email))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-
-        return loadInvitationToken(Long.parseLong(invitationId));
     }
 
     // -------------------------------------------------------------------------
@@ -1259,14 +1265,12 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
-    private String loadInvitationToken(Long invitationId) {
+    private long countInvitations() {
         return runInSession(conn -> {
-            try (var stmt = conn.prepareStatement("SELECT token FROM invitation WHERE id = ?")) {
-                stmt.setLong(1, invitationId);
-                try (var rs = stmt.executeQuery()) {
-                    rs.next();
-                    return rs.getString(1);
-                }
+            try (var stmt = conn.prepareStatement("SELECT count(*) FROM invitation");
+                    var rs = stmt.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
             }
         });
     }

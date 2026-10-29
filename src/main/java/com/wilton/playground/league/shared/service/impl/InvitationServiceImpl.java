@@ -15,6 +15,7 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.exception.EmailInvitationsUnavailableException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
@@ -157,6 +158,10 @@ public class InvitationServiceImpl implements InvitationService {
         }
         if (recipients.size() > MAX_BATCH_RECIPIENTS) {
             throw new InvitationBatchCapExceededException(recipients.size(), MAX_BATCH_RECIPIENTS);
+        }
+        // Email delivery is not available yet: reject the whole batch before the rate limit and any write.
+        if (recipients.stream().anyMatch(recipient -> recipient.email() != null)) {
+            throw new EmailInvitationsUnavailableException();
         }
 
         // Dedupe within batch: preserve first-occurrence order, collapse repeats by (user|email).
