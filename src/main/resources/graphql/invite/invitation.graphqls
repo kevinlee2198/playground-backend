@@ -51,8 +51,9 @@ accepted by a user whose account email matches but whose user id was
 unknown at send time.
 
 Viewer permissions:
-- Aggregate Admins of `ownerId` can read all fields.
-- The `invitee` (if set) can read their own invitation.
+- Admins of the `owner` aggregate can read all fields.
+- The `invitee` (if set) can read their own invitation; its `owner` stays
+  null until they can read the aggregate (e.g. after accepting).
 - Token-gated reads (see `resolveInvite` query) return an `InvitePreview`
   rather than this full type.
 """
@@ -60,8 +61,8 @@ type Invitation implements Node {
   id: ID!
   """Which aggregate kind this invitation targets (`LEAGUE` or `GROUP`)."""
   ownerType: OwnerType!
-  """ID of the owning `League` or `Group` (resolve against `ownerType`)."""
-  ownerId: ID!
+  """The League or Group this belongs to. Null when the viewer cannot read the owner."""
+  owner: Owner
   """
   Invited email address. Null when the invitation is direct-add against a
   known user (in which case `invitee` is populated).
@@ -173,8 +174,8 @@ type InviteLink implements Node {
   id: ID!
   """Which aggregate kind this link targets."""
   ownerType: OwnerType!
-  """ID of the owning `League` or `Group`."""
-  ownerId: ID!
+  """The League or Group this belongs to. Null when the viewer cannot read the owner."""
+  owner: Owner
   """User who created the link."""
   createdBy: User!
   """

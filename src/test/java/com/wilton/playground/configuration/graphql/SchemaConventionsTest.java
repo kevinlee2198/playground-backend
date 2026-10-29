@@ -73,6 +73,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             Map.entry("LeagueMemberRemovedNotification.league", "GATED"),
             Map.entry("GroupMemberAddedNotification.group", "GATED"),
             Map.entry("GroupMemberRemovedNotification.group", "GATED"),
+            Map.entry("Invitation.owner", "GATED"),
+            Map.entry("InviteLink.owner", "GATED"),
             Map.entry("Season.league", "PARENT_GATED"),
             Map.entry("LeaguePlayer.league", "PARENT_GATED"),
             Map.entry("GameSeries.group", "PARENT_GATED"),
@@ -105,7 +107,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "GameMedia");
 
     /** Interfaces (besides every union) resolved by the name-based default type resolver. */
-    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error", "AuthorizationError");
+    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error", "AuthorizationError", "Owner");
 
     /** Object/input types allowed to end in {@code Result}; the suffix is otherwise reserved for result unions. */
     static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult", "SendGameInvitationItemResult");
@@ -189,6 +191,48 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .as("A League/Group/Owner-typed field was added or removed: classify it in"
                             + " LEAGUE_GROUP_OWNER_FIELDS (and gate its resolver if it is GATED)")
                     .containsExactlyInAnyOrderElementsOf(LEAGUE_GROUP_OWNER_FIELDS.keySet());
+        }
+    }
+
+    @Nested
+    class OwnerInterface {
+
+        @Test
+        void ownerIsImplementedExactlyByLeagueAndGroup() {
+            GraphQLSchema schema = graphQlSource.schema();
+            assertThat(schema.getType("Owner")).isInstanceOf(GraphQLInterfaceType.class);
+            List<String> implementations =
+                    schema.getImplementations((GraphQLInterfaceType) schema.getType("Owner")).stream()
+                            .map(GraphQLObjectType::getName)
+                            .toList();
+            assertThat(implementations).containsExactlyInAnyOrder("League", "Group");
+        }
+
+        @Test
+        void invitationAndInviteLinkExposeOwnerInsteadOfOwnerId() {
+            GraphQLSchema schema = graphQlSource.schema();
+            for (String typeName : List.of("Invitation", "InviteLink")) {
+                GraphQLObjectType type = schema.getObjectType(typeName);
+                assertThat(type.getFieldDefinition("ownerId"))
+                        .as(typeName + ".ownerId")
+                        .isNull();
+                assertThat(GraphQLTypeUtil.simplePrint(
+                                type.getFieldDefinition("owner").getType()))
+                        .as(typeName + ".owner")
+                        .isEqualTo("Owner");
+            }
+        }
+
+        @Test
+        void noInvitationTypeExposesAToken() {
+            GraphQLSchema schema = graphQlSource.schema();
+            for (String typeName : List.of("Invitation", "InviteLink", "InvitePreview")) {
+                assertThat(schema.getObjectType(typeName).getFieldDefinition("token"))
+                        .as(typeName + ".token")
+                        .isNull();
+            }
+            assertThat(schema.getObjectType("InviteLink").getFieldDefinition("tokenPreview"))
+                    .isNotNull();
         }
     }
 
@@ -410,6 +454,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     class TypeResolution {
 
         private final Map<String, Class<?>> classesBySchemaTypeName = scanMainClasses();
+
+        @Test
+        void everyDefaultResolvedInterfaceExists() {
+            GraphQLSchema schema = graphQlSource.schema();
+            for (String name : DEFAULT_RESOLVED_INTERFACES) {
+                assertThat(schema.getType(name)).as(name).isInstanceOf(GraphQLInterfaceType.class);
+            }
+        }
 
         @Test
         void everyDefaultResolvedAbstractTypeResolvesEachMember() {

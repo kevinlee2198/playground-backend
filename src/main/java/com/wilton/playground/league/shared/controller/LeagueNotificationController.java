@@ -80,7 +80,8 @@ import org.springframework.web.bind.annotation.RestController;
  *       aggregate (members, rosters, standings), so they are Cerbos-filtered too: a removed member
  *       gets null. {@code leagueName} / {@code groupName} stay unfiltered, so the notification still
  *       says which league or group it is about.
- *   <li>{@code invitation} / {@code inviteLink} are read unfiltered: they carry only the owner's id.
+ *   <li>{@code invitation} / {@code inviteLink} are read unfiltered: they reach the owner only through their
+ *       read-gated {@code owner} field ({@code InvitationFieldController}).
  *   <li>{@code series} and the live {@code occurrence} link of #12 / #13 are member-only: a series
  *       exposes its member-only group and occurrences (whose resolvers reject non-members), and an
  *       occurrence carries every member's RSVP. Former members and non-member roster players get

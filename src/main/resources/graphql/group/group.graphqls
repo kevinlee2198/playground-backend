@@ -52,7 +52,7 @@ game series, and a dedicated chat room. Member-only: every field of this
 type is reachable only through `group(idOrSlug)` / `myGroups`, which resolve
 exclusively for active members.
 """
-type Group implements Node {
+type Group implements Owner & Node {
   id: ID!
   """Globally unique across all Groups. Immutable post-create."""
   slug: String!
