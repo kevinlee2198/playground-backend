@@ -1,5 +1,6 @@
 package com.wilton.playground.resource.service.impl;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,6 +10,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -32,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import software.amazon.awssdk.core.exception.SdkClientException;
@@ -43,7 +49,7 @@ import software.amazon.awssdk.core.exception.SdkClientException;
 class ResourceServiceImplDeleteTest {
 
     private static final Long RESOURCE_ID = 10L;
-    private static final String KEY = "k";
+    private static final String KEY = "uploads/secret-storage-key.png";
 
     @Mock
     private ResourceMetadataRepository resourceMetadataRepository;
@@ -123,8 +129,24 @@ class ResourceServiceImplDeleteTest {
         doThrow(SdkClientException.create("down")).when(s3StorageClient).deleteObject(KEY);
         service.deleteResource(RESOURCE_ID, principal);
 
-        assertThatCode(() -> synchronizations().forEach(TransactionSynchronization::afterCommit))
-                .doesNotThrowAnyException();
+        Logger logger = (Logger) LoggerFactory.getLogger(ResourceServiceImpl.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThatCode(() -> synchronizations().forEach(TransactionSynchronization::afterCommit))
+                    .doesNotThrowAnyException();
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).hasSize(1);
+        ILoggingEvent event = appender.list.getFirst();
+        assertThat(event.getLevel()).isEqualTo(Level.WARN);
+        assertThat(event.getFormattedMessage())
+                .contains("orphaned_object")
+                .contains("resourceId=" + RESOURCE_ID)
+                .doesNotContain(KEY);
     }
 
     @Test

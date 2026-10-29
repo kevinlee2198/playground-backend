@@ -92,6 +92,37 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
+    /** Ruling U1-R1 / O2: confirming another user's upload stays a top-level FORBIDDEN in U1. */
+    @Test
+    void nonUploader_confirmsOthersGameUpload_forbidden_noRow_staysRequested() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+
+        stranger.document("mutation { confirmGameMediaUpload(input: { resourceId: %s }) { __typename } }"
+                        .formatted(resourceId))
+                .execute()
+                .errors()
+                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                .verify();
+
+        assertThat(gameMediaRows(gameId)).isZero();
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+    }
+
+    @Test
+    void owner_confirmsOnCompleteGame_succeeds() {
+        String gameId = createBasketballGame(owner, "PUBLIC");
+        startGame(owner, gameId);
+        assertTypename(owner, "endGame(input: { id: %s })".formatted(gameId), "EndGameResponse");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select game_status from game where id = ?", String.class, Long.valueOf(gameId)))
+                .isEqualTo("COMPLETE");
+        String resourceId = requestGameUpload(owner, gameId);
+
+        assertThat(confirm(owner, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
+        assertThat(gameMediaRows(gameId)).isEqualTo(1);
+    }
+
     @Test
     void stranger_privateGame_returnsGameNotFoundError() {
         String gameId = createBasketballGame(owner, "PRIVATE");

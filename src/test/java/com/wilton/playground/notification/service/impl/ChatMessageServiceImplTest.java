@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
@@ -283,6 +284,17 @@ class ChatMessageServiceImplTest {
                         .lockPendingUpload(RESOURCE_ID, ResourceOwnerType.CHAT_MESSAGE, ROOM_ID, principal);
                 inOrder.verify(chatMessageRepository).save(any(MediaChatMessage.class));
                 inOrder.verify(resourceService).verifyAndPromote(pending, MESSAGE_ID);
+            }
+
+            @Test
+            void readOnlyRoom_throwsBeforeTouchingResource() {
+                chatRoom.setReadOnlyAt(Instant.now());
+
+                assertThatThrownBy(() -> chatMessageService.sendChatMessage(mediaRequest(), principal))
+                        .isInstanceOf(ChatRoomReadOnlyException.class);
+
+                verifyNoInteractions(resourceService);
+                verify(chatMessageRepository, never()).save(any());
             }
 
             @Test

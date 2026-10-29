@@ -116,6 +116,27 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void resourceNotFoundError_messageCarriesResourceId_notRoomId() {
+        String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
+
+        String message = sender.document("""
+                        mutation {
+                          sendChatMessage(input: { mediaMessage: { chatRoomId: %s, resourceId: %s } }) {
+                            ... on ResourceNotFoundError { message }
+                          }
+                        }
+                        """.formatted(roomB, resourceId))
+                .execute()
+                .errors()
+                .verify()
+                .path("sendChatMessage.message")
+                .entity(String.class)
+                .get();
+
+        assertThat(message).isEqualTo("resource_metadata not found with id : '%s'".formatted(resourceId));
+    }
+
+    @Test
     void gameMediaResource_viaSendChatMessage_returnsResourceNotFoundError() {
         String gameId = createTennisSinglesGameAndGetId(sender);
         String resourceId = fixtures.requestUpload(sender, "gameMedia: { gameId: %s }".formatted(gameId), MIME);

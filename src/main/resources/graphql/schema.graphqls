@@ -703,7 +703,7 @@ type Mutation {
   """
   Confirm a game media upload. Creates the GameMedia record.
   Phase 2 of the upload flow for game media specifically.
-  Requires read access to the game and game_media:create (top-level FORBIDDEN otherwise). The game must be IN_PROGRESS, COMPLETE or FINALIZED (GameNotInProgressError). A resourceId not requested for game media returns ResourceNotFoundError.
+  An unreadable or missing game returns GameNotFoundError; lacking game_media:create, or confirming another user's upload, is top-level FORBIDDEN. The game must be IN_PROGRESS, COMPLETE or FINALIZED (GameNotInProgressError). A resourceId not requested for game media returns ResourceNotFoundError.
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """

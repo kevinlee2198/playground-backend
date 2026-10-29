@@ -60,6 +60,18 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void otherUsersPendingProfilePicture_confirm_returnsResourceNotFoundError_rowStaysRequested() {
+        HttpGraphQlTester uploader = authenticatedTester("rc-uploader");
+        HttpGraphQlTester other = authenticatedTester("rc-other");
+        provisionUser(other);
+        String resourceId = fixtures.requestUpload(uploader, PROFILE_PICTURE, MIME);
+
+        assertThat(fixtures.typename(other, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+    }
+
+    @Test
     void gameMediaResource_onConfirmUpload_returnsResourceNotFoundError_rowStaysRequested() {
         HttpGraphQlTester owner = authenticatedTester("rc-game");
         String gameId = createTennisSinglesGameAndGetId(owner);
@@ -121,6 +133,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         fixtures.typename(user, "confirmUpload", "resourceId: " + newer);
 
         assertThat(currentProfilePictureId(user)).isEqualTo(newer);
+        assertThat(userProfilePictureId(user, getCurrentUserId(user))).isEqualTo(newer);
     }
 
     @Test
@@ -147,6 +160,14 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         return user.document("query { me { profilePicture { id } } }")
                 .execute()
                 .path("me.profilePicture.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private static String userProfilePictureId(HttpGraphQlTester viewer, Long userId) {
+        return viewer.document("query { user(input: { id: %d }) { profilePicture { id } } }".formatted(userId))
+                .execute()
+                .path("user.profilePicture.id")
                 .entity(String.class)
                 .get();
     }
