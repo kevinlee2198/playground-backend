@@ -26,6 +26,7 @@ import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.InviteTokenKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
@@ -381,7 +382,7 @@ public class InvitationServiceImpl implements InvitationService {
                     inv.getOwnerType(),
                     inv.getOwnerId(),
                     inv.getInvitedById(),
-                    inv.getStatus(),
+                    InviteTokenKind.INVITATION,
                     inv.getExpiresAt(),
                     null);
         }
@@ -394,17 +395,14 @@ public class InvitationServiceImpl implements InvitationService {
             if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
                 return Optional.empty();
             }
-            InvitationStatus synthesized;
             if (link.getUsesRemaining() != null && link.getUsesRemaining() <= 0) {
-                synthesized = InvitationStatus.EXPIRED;
-            } else {
-                synthesized = InvitationStatus.SENT;
+                return Optional.empty();
             }
             return buildPreview(
                     link.getOwnerType(),
                     link.getOwnerId(),
                     link.getCreatedById(),
-                    synthesized,
+                    InviteTokenKind.INVITE_LINK,
                     link.getExpiresAt(),
                     link.getUsesRemaining());
         });
@@ -418,7 +416,7 @@ public class InvitationServiceImpl implements InvitationService {
             OwnerType ownerType,
             Long ownerId,
             Long invitedByUserId,
-            InvitationStatus status,
+            InviteTokenKind kind,
             Instant expiresAt,
             Integer usesRemaining) {
         if (ownerType == OwnerType.LEAGUE) {
@@ -440,7 +438,8 @@ public class InvitationServiceImpl implements InvitationService {
                         memberCount,
                         invitedByUserId,
                         adminUserIds,
-                        status,
+                        kind,
+                        InvitationStatus.SENT,
                         expiresAt,
                         usesRemaining);
             });
@@ -460,7 +459,8 @@ public class InvitationServiceImpl implements InvitationService {
                     coarsenMemberCount(count),
                     invitedByUserId,
                     adminUserIds,
-                    status,
+                    kind,
+                    InvitationStatus.SENT,
                     expiresAt,
                     usesRemaining);
         });

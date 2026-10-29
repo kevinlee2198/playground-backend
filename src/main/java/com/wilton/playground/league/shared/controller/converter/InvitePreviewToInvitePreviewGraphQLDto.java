@@ -16,6 +16,7 @@ public class InvitePreviewToInvitePreviewGraphQLDto implements Converter<InviteP
                 source.memberCount(),
                 source.invitedByUserId(),
                 source.displayAdminUserIds(),
+                source.kind(),
                 source.status(),
                 source.expiresAt(),
                 source.usesRemaining());

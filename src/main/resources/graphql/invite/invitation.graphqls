@@ -110,6 +110,14 @@ type InvitationConnection implements Connection {
   pageInfo: PageInfo!
 }
 
+"""Which kind of token `resolveInvite` resolved."""
+enum InviteTokenKind {
+  """A targeted `Invitation`; acted on by `acceptInvitation`."""
+  INVITATION
+  """A shareable `InviteLink`; acted on by `redeemInviteLink`."""
+  INVITE_LINK
+}
+
 """
 Token-resolved preview of an `Invitation` or `InviteLink`, returned by the
 public `resolveInvite(token)` query. Exposes only the fields a
@@ -144,11 +152,11 @@ type InvitePreview {
   """
   displayAdmins: [User!]!
   """
-  Status used to render the preview:
-  - For `Invitation`: the underlying `InvitationStatus`.
-  - For `InviteLink`: synthesized — `SENT` when active, `EXPIRED` when
-    past `expiresAt` or `usesRemaining = 0`, `REVOKED` when revoked.
+  Which mutation acts on this token: `acceptInvitation` (`INVITATION`) or
+  `redeemInviteLink` (`INVITE_LINK`).
   """
+  kind: InviteTokenKind!
+  """Always SENT: resolveInvite returns null for every non-actionable token."""
   status: InvitationStatus!
   """
   When the underlying token expires. Null for links without an expiry.

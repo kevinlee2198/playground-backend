@@ -981,6 +981,84 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void resolveInvite_invitationToken_kindInvitation() {
+            insertLeagueMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
+            HttpGraphQlTester admin = authenticatedTester(adminUserId);
+            String token = sendInvitationByEmailAndReturnToken(admin, leagueId, "kind-invitee@example.com");
+
+            graphQlTester
+                    .document(RESOLVE_KIND.formatted(token))
+                    .execute()
+                    .path("resolveInvite.kind")
+                    .entity(String.class)
+                    .isEqualTo("INVITATION")
+                    .path("resolveInvite.status")
+                    .entity(String.class)
+                    .isEqualTo("SENT");
+        }
+
+        @Test
+        void resolveInvite_linkToken_kindInviteLink() {
+            String token = createLeagueLink(leagueId, ", maxUses: 3");
+
+            graphQlTester
+                    .document(RESOLVE_KIND.formatted(token))
+                    .execute()
+                    .path("resolveInvite.kind")
+                    .entity(String.class)
+                    .isEqualTo("INVITE_LINK")
+                    .path("resolveInvite.status")
+                    .entity(String.class)
+                    .isEqualTo("SENT");
+        }
+
+        @Test
+        void resolveInvite_exhaustedLink_isNull() {
+            Long unlistedLeagueId = insertLeague(organizationId, adminUserInternalId, "exhausted-league", "UNLISTED");
+            String token = createLeagueLink(unlistedLeagueId, ", maxUses: 1");
+            HttpGraphQlTester redeemer = authenticatedTester("exhaust-redeemer");
+            provisionUser(redeemer);
+            redeemer.document("""
+                            mutation {
+                              redeemInviteLink(input: { token: "%s" }) { __typename }
+                            }
+                            """.formatted(token))
+                    .execute()
+                    .path("redeemInviteLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("RedeemInviteLinkResponse");
+
+            graphQlTester
+                    .document(RESOLVE_KIND.formatted(token))
+                    .execute()
+                    .errors()
+                    .verify()
+                    .path("resolveInvite")
+                    .valueIsNull();
+        }
+
+        private static final String RESOLVE_KIND = """
+                query {
+                  resolveInvite(token: "%s") { kind status }
+                }
+                """;
+
+        private String createLeagueLink(Long ownerLeagueId, String extraArgs) {
+            return authenticatedTester(adminUserId)
+                    .document("""
+                            mutation {
+                              createInviteLink(input: { owner: { leagueId: %d }%s }) {
+                                ... on CreateInviteLinkResponse { token }
+                              }
+                            }
+                            """.formatted(ownerLeagueId, extraArgs))
+                    .execute()
+                    .path("createInviteLink.token")
+                    .entity(String.class)
+                    .get();
+        }
+
+        @Test
         void anonymousCaller_getsPreviewWithoutErrors() {
             insertLeagueMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
             insertInvitation(null, "someone@example.com", "pv-anon-token");
