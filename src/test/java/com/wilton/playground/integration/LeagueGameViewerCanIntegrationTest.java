@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -185,6 +186,46 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void privateLeagueGame_memberOffBothRosters_allFlagsFalse_andReportReturnsGameNotFound() {
+        String privateLeagueId =
+                fixtures.createLeague(fixtures.createOrganization("Private Game Org"), "Private Game League", "PUBLIC");
+        String privateSeasonId = fixtures.createSeason(privateLeagueId);
+        String privateGameId = seedGame(privateLeagueId, privateSeasonId, "PRIVATE");
+        HttpGraphQlTester plainMember = provisionedTester("vc-plain-member");
+        fixtures.addMember(privateLeagueId, plainMember, getCurrentUserId(plainMember));
+
+        // The member reaches the PRIVATE game through Season.games, which does not filter by game:read.
+        plainMember
+                .document(seasonGamesQuery(privateLeagueId))
+                .execute()
+                .path("league.seasons.edges[0].node.games.edges[0].node.viewerCan")
+                .entity(Map.class)
+                .isEqualTo(Map.of(
+                        "reportResult", false,
+                        "confirmResult", false,
+                        "disputeResult", false,
+                        "voidResult", false,
+                        "reschedule", false,
+                        "forfeit", false));
+        plainMember
+                .document("""
+                        mutation { reportGameResult(input: { gameId: "%s" }) { __typename } }
+                        """.formatted(privateGameId))
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotFoundError");
+
+        // A rostered captain reads the same game and keeps the flag.
+        homeCaptain
+                .document(seasonGamesQuery(privateLeagueId))
+                .execute()
+                .path("league.seasons.edges[0].node.games.edges[0].node.viewerCan.reportResult")
+                .entity(Boolean.class)
+                .isEqualTo(true);
+    }
+
+    @Test
     void allSixFlagsSelected_costOneCerbosBatch() {
         Mockito.clearInvocations(permissionContext);
 
@@ -333,6 +374,14 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 flag(response, "forfeit"));
     }
 
+    private static String seasonGamesQuery(String forLeagueId) {
+        return """
+                query { league(idOrSlug: "%s") { seasons(first: 1) { edges { node { games(first: 5) { edges { node {
+                  viewerCan { reportResult confirmResult disputeResult voidResult reschedule forfeit }
+                } } } } } } } }
+                """.formatted(forLeagueId);
+    }
+
     private static boolean flag(GraphQlTester.Response response, String field) {
         return response.path("game.viewerCan." + field).entity(Boolean.class).get();
     }
@@ -374,6 +423,10 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
      * sets {@code homeTi} / {@code awayTi} to that game's team instances.
      */
     private String seedGame(String forLeagueId, String forSeasonId) {
+        return seedGame(forLeagueId, forSeasonId, "PUBLIC");
+    }
+
+    private String seedGame(String forLeagueId, String forSeasonId, String visibility) {
         Long homeId = getCurrentUserId(homeCaptain);
         Long awayId = getCurrentUserId(awayCaptain);
         String redsId = fixtures.createTeam(forSeasonId, "Reds");
@@ -382,7 +435,7 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(forLeagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(forLeagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(forLeagueId, awayId), awayId);
-        String seeded = fixtures.scheduleGame(forLeagueId, forSeasonId, redsId, bluesId, "PUBLIC");
+        String seeded = fixtures.scheduleGame(forLeagueId, forSeasonId, redsId, bluesId, visibility);
         homeTi = fixtures.teamInstanceId(seeded, "Reds");
         awayTi = fixtures.teamInstanceId(seeded, "Blues");
         return seeded;

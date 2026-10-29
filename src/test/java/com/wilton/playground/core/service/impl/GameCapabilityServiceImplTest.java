@@ -300,6 +300,30 @@ class GameCapabilityServiceImplTest {
     }
 
     @Test
+    void readDenied_allFlagsFalse_notReadable_andReadIsInTheBatch() {
+        Game game = game(GAME_ID, GameStatus.SCHEDULED);
+        denied.add("game:READ");
+
+        GameCapabilities caps =
+                service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
+
+        // Every other check is allowed by the stub, so only the read gate can clear the flags.
+        assertThat(caps).isEqualTo(GameCapabilities.none(game));
+        assertThat(caps.readable()).isFalse();
+        assertThat(requestsOfKind("game").get(0).getResourceActions()).contains(PlaygroundResourceAction.READ);
+    }
+
+    @Test
+    void readAllowed_isReadable() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+
+        assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                        .get(GAME_ID)
+                        .readable())
+                .isTrue();
+    }
+
+    @Test
     void enterStats_usesStatResourceWithoutTarget_enterOwnStats_usesViewerTarget() {
         game(GAME_ID, GameStatus.IN_PROGRESS);
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
@@ -371,6 +395,7 @@ class GameCapabilityServiceImplTest {
         assertThat(caps.update()).isTrue();
         assertThat(requestsOfKind("game").get(0).getResourceActions())
                 .containsExactlyInAnyOrder(
+                        PlaygroundResourceAction.READ,
                         PlaygroundResourceAction.UPDATE,
                         PlaygroundResourceAction.DELETE,
                         PlaygroundResourceAction.START,

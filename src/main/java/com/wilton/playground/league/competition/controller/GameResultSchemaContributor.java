@@ -256,7 +256,7 @@ public class GameResultSchemaContributor {
 
     /**
      * One league flag for each source. The six flags share one memoised Cerbos batch inside {@code
-     * GameResultService.leagueGameCapabilities}; sources without a league never reach it. No DataLoader is
+     * GameResultService.leagueGameCapabilities}; sources without a league, or whose game the viewer cannot read, never reach it. No DataLoader is
      * registered: a loader caches for the whole execution, so a {@code gameEvents} subscription would keep the
      * first push's flags.
      */
@@ -266,7 +266,7 @@ public class GameResultSchemaContributor {
             Predicate<LeagueGameCapabilities> flag) {
         Set<Long> leagueGameIds = new HashSet<>();
         for (GameViewerCanGraphQLDto source : sources) {
-            if (source.getLeagueId() != null) {
+            if (hasLeagueFlags(source)) {
                 leagueGameIds.add(source.getGameId());
             }
         }
@@ -276,10 +276,15 @@ public class GameResultSchemaContributor {
         for (GameViewerCanGraphQLDto source : sources) {
             out.put(
                     source,
-                    source.getLeagueId() != null
+                    hasLeagueFlags(source)
                             && flag.test(capabilities.getOrDefault(source.getGameId(), LeagueGameCapabilities.NONE)));
         }
         return out;
+    }
+
+    /** A league flag needs a league game the viewer can read ({@code game:read} is the core service's verdict). */
+    private static boolean hasLeagueFlags(GameViewerCanGraphQLDto source) {
+        return source.getLeagueId() != null && source.isReadable();
     }
 
     @BatchMapping(typeName = "GameResult", field = "reportedBy")

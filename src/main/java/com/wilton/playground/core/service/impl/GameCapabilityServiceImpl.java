@@ -176,6 +176,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                                 participantUserIds,
                                 invitees.pendingInviteeIds(),
                                 invitees.acceptedInviteeIds())),
+                PlaygroundResourceAction.READ,
                 PlaygroundResourceAction.UPDATE,
                 PlaygroundResourceAction.DELETE,
                 PlaygroundResourceAction.START,
@@ -300,6 +301,10 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
             GameChecks c, Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed) {
         Game game = c.game();
         GameStatus status = game.getGameStatus();
+        if (!can(allowed, c.gameResource(), PlaygroundResourceAction.READ)) {
+            // The same game:read check every mutation path starts with: a game the viewer cannot read grants nothing.
+            return GameCapabilities.none(game);
+        }
         boolean terminal = TERMINAL_STATUSES.contains(status);
 
         boolean update = can(allowed, c.gameResource(), PlaygroundResourceAction.UPDATE) && !terminal;
@@ -312,6 +317,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                 game.getLeagueId(),
                 game.getGroupId(),
                 status,
+                true,
                 update,
                 can(allowed, c.gameResource(), PlaygroundResourceAction.DELETE) && !terminal,
                 can(allowed, c.gameResource(), PlaygroundResourceAction.START) && status == GameStatus.SCHEDULED,

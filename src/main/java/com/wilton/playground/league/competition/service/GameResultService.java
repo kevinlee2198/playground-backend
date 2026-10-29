@@ -77,7 +77,8 @@ public interface GameResultService {
      * The league capability flags of {@code Game.viewerCan} for each of {@code gameIds}, with one Cerbos batch for
      * everything not yet memoised on {@code principal}. A {@code null} principal, a game without a league and a game
      * whose league the viewer cannot read are all {@link LeagueGameCapabilities#NONE}, as is an unknown id. Concurrent
-     * callers for the same game share one computation (single-flight).
+     * callers for the same game share one computation (single-flight). The {@code game:read} half of the mutations'
+     * read gate is the caller's: the Game.viewerCan resolver passes only games the viewer can read.
      * Each flag is the Cerbos verdict ANDed with the state rules the matching mutation enforces
      * ({@link GameResultStateRules}), so a true flag means the mutation does not fail on authorization or state.
      * Three cases are not mirrored: the dispute rate limit, which cannot be read without consuming a token; the plain

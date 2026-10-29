@@ -13,6 +13,7 @@ public class GameCapabilitiesToGameViewerCanGraphQLDto implements Converter<Game
         destination.setLeagueId(source.leagueId());
         destination.setGroupId(source.groupId());
         destination.setGameStatus(source.gameStatus());
+        destination.setReadable(source.readable());
         destination.setUpdate(source.update());
         destination.setDelete(source.delete());
         destination.setStart(source.start());

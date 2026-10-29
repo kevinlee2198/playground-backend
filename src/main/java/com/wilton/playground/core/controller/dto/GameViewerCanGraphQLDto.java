@@ -5,14 +5,15 @@ import com.wilton.playground.common.shared.GameStatus;
 /**
  * Identity equality on purpose: the batch loader keys results by {@link GameGraphQLDto} and a value-equal cached
  * instance would serve stale capabilities on later {@code gameEvents} pushes. {@code gameId}, {@code leagueId},
- * {@code groupId} and {@code gameStatus} are Java-only carriers for the league capability flags and are not in
- * the schema.
+ * {@code groupId}, {@code gameStatus} and {@code readable} are Java-only carriers for the league capability flags
+ * and are not in the schema.
  */
 public class GameViewerCanGraphQLDto {
     private Long gameId;
     private Long leagueId;
     private Long groupId;
     private GameStatus gameStatus;
+    private boolean readable;
     private boolean update;
     private boolean delete;
     private boolean start;
@@ -59,6 +60,14 @@ public class GameViewerCanGraphQLDto {
 
     public void setGameStatus(GameStatus gameStatus) {
         this.gameStatus = gameStatus;
+    }
+
+    public boolean isReadable() {
+        return readable;
+    }
+
+    public void setReadable(boolean readable) {
+        this.readable = readable;
     }
 
     public boolean isUpdate() {

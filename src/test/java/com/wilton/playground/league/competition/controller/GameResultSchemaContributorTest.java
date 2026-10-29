@@ -504,6 +504,7 @@ class GameResultSchemaContributorTest {
             GameViewerCanGraphQLDto dto = new GameViewerCanGraphQLDto();
             dto.setGameId(gameId);
             dto.setLeagueId(leagueId);
+            dto.setReadable(true);
             return dto;
         }
 
@@ -530,6 +531,16 @@ class GameResultSchemaContributorTest {
             Map<GameViewerCanGraphQLDto, Boolean> result = contributor.reportResult(List.of(casual), principal());
 
             assertThat(result).containsEntry(casual, false);
+            verifyNoInteractions(gameResultService);
+        }
+
+        @Test
+        void unreadableLeagueGame_isFalse_andNeverReachesTheService() {
+            GameViewerCanGraphQLDto unreadable = source(GAME_ID, LEAGUE_ID);
+            unreadable.setReadable(false);
+
+            assertThat(contributor.reportResult(List.of(unreadable), principal()))
+                    .containsEntry(unreadable, false);
             verifyNoInteractions(gameResultService);
         }
 
