@@ -424,6 +424,14 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         log.debug("Synced member {} removed from chat room {}", userId, chatRoomId);
     }
 
+    @Override
+    @Transactional
+    public void markReadOnly(Long chatRoomId) {
+        ChatRoom chatRoom = requireAggregateChatRoom(chatRoomId);
+        chatRoom.markReadOnly(Instant.now());
+        log.debug("Chat room {} marked read-only", chatRoomId);
+    }
+
     /** Sync is only defined for rooms that mirror a league / casual-group membership. */
     private ChatRoom requireAggregateChatRoom(Long chatRoomId) {
         ChatRoom chatRoom = chatRoomRepository

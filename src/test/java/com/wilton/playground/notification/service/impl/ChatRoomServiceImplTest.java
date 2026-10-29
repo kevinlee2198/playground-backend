@@ -52,6 +52,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -122,6 +123,30 @@ class ChatRoomServiceImplTest {
                 followService,
                 chatEventPublisher,
                 permissionService);
+    }
+
+    @Nested
+    class MarkReadOnly {
+
+        @Test
+        void setsReadOnlyAt_andKeepsTheFirstTimestampOnRepeat() {
+            LeagueChatRoom room = new LeagueChatRoom();
+            when(chatRoomRepository.findById(5L)).thenReturn(Optional.of(room));
+
+            chatRoomService.markReadOnly(5L);
+            Instant first = room.getReadOnlyAt();
+            chatRoomService.markReadOnly(5L);
+
+            assertNotNull(first);
+            assertEquals(first, room.getReadOnlyAt());
+        }
+
+        @Test
+        void directMessageRoom_isRejected() {
+            when(chatRoomRepository.findById(6L)).thenReturn(Optional.of(new DirectMessageChatRoom()));
+
+            assertThrows(IllegalArgumentException.class, () -> chatRoomService.markReadOnly(6L));
+        }
     }
 
     // -------------------------------------------------------------------------

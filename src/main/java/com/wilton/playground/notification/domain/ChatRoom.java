@@ -14,6 +14,7 @@ import jakarta.persistence.InheritanceType;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -30,6 +31,9 @@ public abstract class ChatRoom extends AbstractAuditingEntity<Long> {
 
     @Column(name = "name")
     private String name;
+
+    @Column(name = "read_only_at")
+    private Instant readOnlyAt;
 
     @OneToMany(mappedBy = "chatRoom", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<ChatRoomMember> members = new HashSet<>();
@@ -51,6 +55,17 @@ public abstract class ChatRoom extends AbstractAuditingEntity<Long> {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public Instant getReadOnlyAt() {
+        return readOnlyAt;
+    }
+
+    /** Marks the room read-only at {@code at}; a room already read-only keeps its first timestamp. */
+    public void markReadOnly(Instant at) {
+        if (readOnlyAt == null) {
+            readOnlyAt = at;
+        }
     }
 
     public Set<ChatRoomMember> getMembers() {

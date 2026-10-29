@@ -215,6 +215,7 @@ CREATE TABLE chat_room
     id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_room_seq'),
     name               TEXT,
     room_type          TEXT    NOT NULL   DEFAULT 'GROUP',
+    read_only_at       TIMESTAMPTZ,
     created_by         BIGINT,
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
