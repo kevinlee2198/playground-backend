@@ -37,6 +37,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -230,6 +231,12 @@ public class SeasonServiceImpl implements SeasonService {
     @Transactional(readOnly = true)
     public Season requireById(Long seasonId) {
         return seasonRepository.findById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Season> findInLeague(Long seasonId, Long leagueId) {
+        return seasonRepository.findByIdAndLeagueId(seasonId, leagueId);
     }
 
     @Override

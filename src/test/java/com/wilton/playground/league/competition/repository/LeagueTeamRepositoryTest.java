@@ -107,6 +107,50 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
+    @Nested
+    class FindInLeague {
+
+        @Test
+        void returnsTeamFromAnySeasonOfTheLeague() {
+            Long newerSeasonId = insertSeason(leagueId, "Season 2");
+            Long teamId = insertLeagueTeam(seasonId, "Hawks", CAPTAIN_ID, null);
+            insertLeagueTeam(newerSeasonId, "Owls", CAPTAIN_ID, null);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(leagueTeamRepository.findInLeague(teamId, leagueId))
+                    .hasValueSatisfying(team -> assertThat(team.getId()).isEqualTo(teamId));
+        }
+
+        @Test
+        void returnsArchivedTeam() {
+            Long teamId = insertLeagueTeam(seasonId, "Hawks", CAPTAIN_ID, Instant.parse("2026-04-01T00:00:00Z"));
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(leagueTeamRepository.findInLeague(teamId, leagueId))
+                    .hasValueSatisfying(team -> assertThat(team.getId()).isEqualTo(teamId));
+        }
+
+        @Test
+        void returnsEmptyForTeamInAnotherLeague() {
+            Long orgId = insertOrganization(CREATOR_ID, "team-org-4");
+            Long otherLeagueId =
+                    insertLeague(orgId, CREATOR_ID, insertChatRoom("team-test-room-4"), "team-test-league-4");
+            Long otherSeasonId = insertSeason(otherLeagueId, "Other Season");
+            Long teamId = insertLeagueTeam(otherSeasonId, "Eagles", CAPTAIN_ID, null);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(leagueTeamRepository.findInLeague(teamId, leagueId)).isEmpty();
+        }
+
+        @Test
+        void returnsEmptyForUnknownId() {
+            assertThat(leagueTeamRepository.findInLeague(-1L, leagueId)).isEmpty();
+        }
+    }
+
     private void insertUser(Long id, String username) {
         entityManager
                 .createNativeQuery(

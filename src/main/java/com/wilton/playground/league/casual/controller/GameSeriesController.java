@@ -202,6 +202,14 @@ public class GameSeriesController {
                 .map(this::toDto);
     }
 
+    @SchemaMapping(typeName = "Group", field = "series")
+    public GameSeriesGraphQLDto groupSeries(GroupGraphQLDto source, @Argument Long id) {
+        return gameSeriesService
+                .findInGroup(id, source.getId())
+                .map(this::toDto)
+                .orElse(null);
+    }
+
     @SchemaMapping(typeName = "GameSeries", field = "gameDefaults")
     public Object gameDefaults(GameSeriesGraphQLDto source) {
         return GameDefaultsToGameMetadataResponse.toResponse(gameMetadataResponseFactory, source.getGameDefaults());

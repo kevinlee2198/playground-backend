@@ -216,6 +216,14 @@ public class LeagueTeamController {
                 .map(this::toTeamDto);
     }
 
+    @SchemaMapping(typeName = "League", field = "team")
+    public LeagueTeamGraphQLDto leagueTeam(LeagueGraphQLDto source, @Argument Long id) {
+        return leagueTeamService
+                .findInLeague(id, source.getId())
+                .map(this::toTeamDto)
+                .orElse(null);
+    }
+
     @SchemaMapping(typeName = "LeagueTeam", field = "roster")
     public Window<LeagueTeamRosterGraphQLDto> leagueTeamRoster(
             LeagueTeamGraphQLDto source,

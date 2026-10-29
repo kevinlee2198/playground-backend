@@ -76,6 +76,8 @@ extend type League {
   query is not useful.
   """
   teams(seasonId: ID!, first: Int, after: String, last: Int, before: String): LeagueTeamConnection!
+  """Team in any season of THIS league. Null otherwise."""
+  team(id: ID!): LeagueTeam
 }
 
 # ============================================================================

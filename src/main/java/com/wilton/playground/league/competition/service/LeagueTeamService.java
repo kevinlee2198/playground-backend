@@ -11,6 +11,7 @@ import com.wilton.playground.league.competition.service.dto.DeleteLeagueTeamResu
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueTeamRequest;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Window;
 
 public interface LeagueTeamService {
@@ -26,6 +27,12 @@ public interface LeagueTeamService {
     CopyTeamsResult copyTeamsFromPreviousSeason(CopyTeamsRequest request, PlaygroundPrincipal principal);
 
     LeagueTeam requireById(Long teamId);
+
+    /**
+     * {@code League.team(id)}: a team (archived included) in any season of the league; no Cerbos call, the
+     * parent league's read gate is inherited.
+     */
+    Optional<LeagueTeam> findInLeague(Long teamId, Long leagueId);
 
     Window<LeagueTeam> findBySeason(Long seasonId, Scrollable scrollable);
 

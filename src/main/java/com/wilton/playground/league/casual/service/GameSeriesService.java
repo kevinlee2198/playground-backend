@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.data.domain.Window;
 
 /**
@@ -63,6 +64,9 @@ public interface GameSeriesService {
      * truncate a daily rule over windows longer than about 98 days.
      */
     List<GameSeriesOccurrence> expandAllSeriesInWindow(Long groupId, String timezone, Instant from, Instant to);
+
+    /** {@code Group.series(id)}: no Cerbos call, the parent group's read gate is inherited. */
+    Optional<GameSeries> findInGroup(Long seriesId, Long groupId);
 
     /** Principal-free, for the scheduled jobs: ids of every {@code ACTIVE} series. */
     List<Long> findActiveSeriesIds();

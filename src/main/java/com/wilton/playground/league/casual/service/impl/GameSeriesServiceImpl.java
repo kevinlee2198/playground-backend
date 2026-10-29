@@ -45,6 +45,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -216,6 +217,12 @@ public class GameSeriesServiceImpl implements GameSeriesService {
                         groupId, scrollable.position(), scrollable.limit(), scrollable.sort())
                 : gameSeriesRepository.findByGroupIdAndStatus(
                         groupId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<GameSeries> findInGroup(Long seriesId, Long groupId) {
+        return gameSeriesRepository.findByIdAndGroupId(seriesId, groupId);
     }
 
     @Override
