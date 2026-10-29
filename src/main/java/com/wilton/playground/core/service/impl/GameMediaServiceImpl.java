@@ -25,6 +25,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
 import com.wilton.playground.core.service.UrlResolutionService;
@@ -50,6 +51,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -74,6 +76,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     private final PermissionService permissionService;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final GameOwnershipResolver gameOwnershipResolver;
+    private final GameService gameService;
 
     @Autowired
     public GameMediaServiceImpl(
@@ -86,7 +89,8 @@ public class GameMediaServiceImpl implements GameMediaService {
             ResourceService resourceService,
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            GameOwnershipResolver gameOwnershipResolver) {
+            GameOwnershipResolver gameOwnershipResolver,
+            GameService gameService) {
         this.gameMediaRepository = gameMediaRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -97,13 +101,14 @@ public class GameMediaServiceImpl implements GameMediaService {
         this.permissionService = permissionService;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.gameOwnershipResolver = gameOwnershipResolver;
+        this.gameService = gameService;
     }
 
     @Override
     public UrlResolutionResult resolveUrl(String rawUrl, Long gameId, PlaygroundPrincipal principal) {
-        Game game = findGameOrThrow(gameId);
-        validateGameStatusForMedia(game);
+        Game game = requireReadableGame(gameId, principal);
         authorizeCreateAction(game, principal);
+        validateGameStatusForMedia(game);
         resolveUrlRateLimiter.checkRateLimit(principal.id());
 
         UrlResolutionResult result = urlResolutionService.resolve(rawUrl);
@@ -116,9 +121,9 @@ public class GameMediaServiceImpl implements GameMediaService {
     @Override
     @Transactional
     public GameMedia addGameMediaLink(UrlResolutionResult resolution, Long gameId, PlaygroundPrincipal principal) {
-        Game game = findGameOrThrow(gameId);
-        validateGameStatusForMedia(game);
+        Game game = requireReadableGame(gameId, principal);
         authorizeCreateAction(game, principal);
+        validateGameStatusForMedia(game);
         linkSubmissionRateLimiter.checkRateLimit(principal.id(), gameId);
 
         checkForDuplicateUrl(resolution.resolvedUrl(), gameId);
@@ -347,12 +352,34 @@ public class GameMediaServiceImpl implements GameMediaService {
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_ENTITY_NAME, "id", gameId));
     }
 
+    /** Absent and unreadable games are indistinguishable to the caller (C2). */
+    private Game requireReadableGame(Long gameId, PlaygroundPrincipal principal) {
+        Game game = findGameOrThrow(gameId);
+        if (!gameService.isReadable(game, principal)) {
+            logDenied(principal, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
+            throw new ResourceNotFoundException(GAME_ENTITY_NAME, "id", gameId);
+        }
+        return game;
+    }
+
     private void validateGameStatusForMedia(Game game) {
         GameStatus status = game.getGameStatus();
-        if (status != GameStatus.IN_PROGRESS && status != GameStatus.COMPLETE) {
+        if (!MEDIA_ADD_STATUSES.contains(status)) {
             throw new GameNotInProgressException(
-                    "Media can only be added to games that are in progress or complete. Current status: " + status);
+                    "Media can only be added to games that are in progress, complete or finalized. Current status: "
+                            + status);
         }
+    }
+
+    private static void logDenied(
+            PlaygroundPrincipal principal, Long gameId, PlaygroundResourceAction action, String outcome) {
+        log.warn(
+                "authz_denied principalId={} kind={} id={} action={} outcome={}",
+                principal.id(),
+                GAME_ENTITY_NAME,
+                gameId,
+                action,
+                outcome);
     }
 
     private void validateGameStatusForLivestream(Game game) {
@@ -367,14 +394,17 @@ public class GameMediaServiceImpl implements GameMediaService {
         Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
         var ownership = gameOwnershipResolver.resolve(game.getId());
 
-        canUserPerformActionStrict(
+        if (!SecurityUtil.canUserPerformAction(
                 permissionService,
                 principal,
                 GAME_MEDIA_ENTITY_NAME,
                 null,
                 PlaygroundResourceAction.CREATE,
                 ResourceAttributeEnrichers.gameContext(
-                        ownership.ownerId(), ownership.editorIds(), List.copyOf(participantUserIds)));
+                        ownership.ownerId(), ownership.editorIds(), List.copyOf(participantUserIds)))) {
+            logDenied(principal, game.getId(), PlaygroundResourceAction.CREATE, "FORBIDDEN");
+            throw new AccessDeniedException("User cannot CREATE on " + GAME_MEDIA_ENTITY_NAME);
+        }
     }
 
     private void checkForDuplicateUrl(String url, Long gameId) {

@@ -280,7 +280,8 @@ class GameCapabilityServiceImplTest {
         assertThat(caps.addParticipants()).isEqualTo(!terminal);
         assertThat(caps.invite()).isEqualTo(!terminal && s != GameStatus.COMPLETE && s != GameStatus.FINALIZED);
         assertThat(caps.enterStats()).isEqualTo(!terminal);
-        assertThat(caps.addMedia()).isEqualTo(s == GameStatus.IN_PROGRESS || s == GameStatus.COMPLETE);
+        assertThat(caps.addMedia())
+                .isEqualTo(s == GameStatus.IN_PROGRESS || s == GameStatus.COMPLETE || s == GameStatus.FINALIZED);
         assertThat(caps.manageEditors()).isTrue();
         assertThat(caps.moderateMedia()).isTrue();
     }

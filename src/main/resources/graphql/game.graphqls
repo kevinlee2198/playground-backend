@@ -384,7 +384,7 @@ type GameViewerCan {
   join: Boolean!
   """team_instance:create for others (owner, editor, group/league admin) AND gameStatus not CANCELLED/FORFEITED."""
   addParticipants: Boolean!
-  """game_media:create AND gameStatus is IN_PROGRESS or COMPLETE."""
+  """game_media:create AND gameStatus is IN_PROGRESS, COMPLETE or FINALIZED."""
   addMedia: Boolean!
   """game_media delete for any item (owner/editor). Per-item delete is still moderateMedia || addedBy == viewer."""
   moderateMedia: Boolean!

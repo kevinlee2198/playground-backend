@@ -101,7 +101,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void addMedia_onlyWhileInProgressOrComplete_inviteClosesOnceComplete() {
+    void addMedia_whileInProgressCompleteOrFinalized_inviteClosesOnceComplete() {
         String gameId = createBasketballGame(owner, "PUBLIC", "OPEN");
         assertThat(viewerCan(owner, gameId).get("addMedia")).isFalse();
         assertThat(viewerCan(owner, gameId).get("invite")).isTrue();
@@ -116,7 +116,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
         assertTypename(
                 owner, "finalizeGameResults(input: { id: %s })".formatted(gameId), "FinalizeGameResultsResponse");
-        assertThat(viewerCan(owner, gameId).get("addMedia")).isFalse();
+        assertThat(viewerCan(owner, gameId).get("addMedia")).isTrue();
         assertThat(viewerCan(owner, gameId).get("invite")).isFalse();
     }
 
@@ -377,6 +377,30 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 player,
                 "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL),
                 "AddGameMediaLinkResponse");
+    }
+
+    @Test
+    void parity_addMedia_onFinalizedGame() {
+        String gameId = createBasketballGame(owner, "PUBLIC", "OPEN");
+        startEndFinalize(owner, gameId);
+        assertThat(viewerCan(owner, gameId).get("addMedia")).isTrue();
+
+        assertTypename(
+                owner,
+                "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL),
+                "AddGameMediaLinkResponse");
+    }
+
+    @Test
+    void parity_addMedia_onCancelledGame() {
+        String gameId = createBasketballGame(owner, "PUBLIC", "OPEN");
+        cancelGame(owner, gameId);
+        assertThat(viewerCan(owner, gameId).get("addMedia")).isFalse();
+
+        assertTypename(
+                owner,
+                "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL),
+                "GameNotInProgressError");
     }
 
     @Test

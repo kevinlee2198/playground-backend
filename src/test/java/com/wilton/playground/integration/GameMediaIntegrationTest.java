@@ -586,6 +586,76 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void stranger_onScheduledPublicGame_getsForbidden() {
+            HttpGraphQlTester owner = authenticatedTester(USER_ID + "-owner-sch");
+            HttpGraphQlTester stranger = authenticatedTester(USER_ID + "-stranger-sch");
+            provisionUser(stranger);
+
+            String gameId = createBasketballGameAndGetId(owner);
+            // Game stays SCHEDULED: authz must run before the status check (C2 order)
+
+            stranger.document("""
+                            mutation {
+                              addGameMediaLink(input: { gameId: %s, url: "%s" }) {
+                                __typename
+                              }
+                            }
+                            """.formatted(gameId, YOUTUBE_URL))
+                    .execute()
+                    .errors()
+                    .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                    .verify();
+        }
+
+        @Test
+        void stranger_onPrivateGame_getsGameNotFoundError() {
+            HttpGraphQlTester owner = authenticatedTester(USER_ID + "-owner-priv");
+            HttpGraphQlTester stranger = authenticatedTester(USER_ID + "-stranger-priv");
+            provisionUser(stranger);
+
+            String gameId = owner.document("""
+                            mutation {
+                              createGame(input: { basketball: {
+                                startDate: "2026-04-01T18:00:00Z",
+                                metadata: { format: FIVE_ON_FIVE },
+                                visibility: PRIVATE
+                              }}) {
+                                ... on CreateGameResponse { game { id } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("createGame.game.id")
+                    .entity(String.class)
+                    .get();
+            startGame(owner, gameId);
+
+            stranger.document("""
+                            query {
+                              resolveUrl(input: { url: "%s", gameId: %s }) {
+                                __typename
+                              }
+                            }
+                            """.formatted(YOUTUBE_URL, gameId))
+                    .execute()
+                    .path("resolveUrl.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GameNotFoundError");
+
+            stranger.document("""
+                            mutation {
+                              addGameMediaLink(input: { gameId: %s, url: "%s" }) {
+                                __typename
+                              }
+                            }
+                            """.formatted(gameId, YOUTUBE_URL))
+                    .execute()
+                    .path("addGameMediaLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GameNotFoundError");
+        }
+
+        @Test
         void nonParticipant_cannotResolveUrl() {
             HttpGraphQlTester owner = authenticatedTester(USER_ID + "-owner-ru");
             HttpGraphQlTester stranger = authenticatedTester(USER_ID + "-stranger-ru");
@@ -732,6 +802,39 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketballGameAndGetId(tester);
             startGame(tester, gameId);
             endGame(tester, gameId);
+
+            tester.document("""
+                            mutation {
+                              addGameMediaLink(input: { gameId: %s, url: "%s" }) {
+                                __typename
+                                ... on AddGameMediaLinkResponse {
+                                  gameMedia { id }
+                                }
+                              }
+                            }
+                            """.formatted(gameId, YOUTUBE_URL))
+                    .execute()
+                    .path("addGameMediaLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("AddGameMediaLinkResponse");
+        }
+
+        @Test
+        void addGameMediaLink_onFinalizedGame_succeeds() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-finalized");
+
+            String gameId = createBasketballGameAndGetId(tester);
+            startGame(tester, gameId);
+            endGame(tester, gameId);
+            tester.document("""
+                            mutation {
+                              finalizeGameResults(input: { id: %s }) { __typename }
+                            }
+                            """.formatted(gameId))
+                    .execute()
+                    .path("finalizeGameResults.__typename")
+                    .entity(String.class)
+                    .isEqualTo("FinalizeGameResultsResponse");
 
             tester.document("""
                             mutation {

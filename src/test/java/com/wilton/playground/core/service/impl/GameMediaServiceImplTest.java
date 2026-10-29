@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -31,6 +32,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
 import com.wilton.playground.core.service.UrlResolutionService;
@@ -99,6 +101,9 @@ class GameMediaServiceImplTest {
     private GameOwnershipResolver gameOwnershipResolver;
 
     @Mock
+    private GameService gameService;
+
+    @Mock
     private BlockedUserContext blockedUserContext;
 
     @Mock
@@ -107,6 +112,8 @@ class GameMediaServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
+                .thenReturn(true);
         service = new GameMediaServiceImpl(
                 gameMediaRepository,
                 gameRepository,
@@ -117,7 +124,8 @@ class GameMediaServiceImplTest {
                 resourceService,
                 permissionService,
                 gameParticipantUserIdResolver,
-                gameOwnershipResolver);
+                gameOwnershipResolver,
+                gameService);
     }
 
     @Nested
@@ -135,9 +143,61 @@ class GameMediaServiceImplTest {
         void gameNotInProgressOrComplete_throwsGameNotInProgressException() {
             Game game = createGame(1L, GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
             assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
                     .isInstanceOf(GameNotInProgressException.class);
+        }
+
+        @Test
+        void unreadableGame_throwsGameNotFound_beforeAuthz() {
+            Game game = createGame(1L, GameStatus.SCHEDULED);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("game");
+            verifyNoInteractions(gameParticipantUserIdResolver, permissionService);
+        }
+
+        @Test
+        void createDenied_onScheduledGame_throwsAccessDenied_notGameNotInProgress() {
+            Game game = createGame(1L, GameStatus.SCHEDULED);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionDenied(PlaygroundResourceAction.CREATE);
+
+            assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
+                    .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void cancelledGame_throwsGameNotInProgress() {
+            Game game = createGame(1L, GameStatus.CANCELLED);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+
+            assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
+                    .isInstanceOf(GameNotInProgressException.class);
+        }
+
+        @Test
+        void finalizedGame_isAccepted() {
+            Game game = createGame(1L, GameStatus.FINALIZED);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+            UrlResolutionResult resolved = new UrlResolutionResult(
+                    MediaType.LINK, MediaSource.CUSTOM_URL, "https://example.com", null, null, null, null, null, null);
+            when(urlResolutionService.resolve("https://example.com")).thenReturn(resolved);
+
+            UrlResolutionResult result = service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L));
+
+            assertThat(result.resolvedUrl()).isEqualTo("https://example.com");
         }
 
         @Test
@@ -267,9 +327,64 @@ class GameMediaServiceImplTest {
         void gameNotInProgressOrComplete_throwsGameNotInProgressException() {
             Game game = createGame(1L, GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
             assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
                     .isInstanceOf(GameNotInProgressException.class);
+        }
+
+        @Test
+        void unreadableGame_throwsGameNotFound_beforeAuthz() {
+            Game game = createGame(1L, GameStatus.SCHEDULED);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("game");
+            verifyNoInteractions(gameParticipantUserIdResolver, permissionService);
+        }
+
+        @Test
+        void createDenied_onScheduledGame_throwsAccessDenied_notGameNotInProgress() {
+            Game game = createGame(1L, GameStatus.SCHEDULED);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionDenied(PlaygroundResourceAction.CREATE);
+
+            assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
+                    .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void cancelledGame_throwsGameNotInProgress() {
+            Game game = createGame(1L, GameStatus.CANCELLED);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+
+            assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
+                    .isInstanceOf(GameNotInProgressException.class);
+        }
+
+        @Test
+        void finalizedGame_isAccepted() {
+            Game game = createGame(1L, GameStatus.FINALIZED);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+            when(gameMediaRepository.findByUrlAndGame_Id("https://example.com", 1L))
+                    .thenReturn(Optional.empty());
+            PlaygroundUser userRef = new PlaygroundUser();
+            userRef.setId(1L);
+            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
+            when(gameMediaRepository.save(any(GameMedia.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            GameMedia result = service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L));
+
+            assertThat(result.getGame()).isSameAs(game);
         }
 
         @Test
