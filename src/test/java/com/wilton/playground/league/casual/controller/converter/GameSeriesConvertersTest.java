@@ -20,7 +20,6 @@ import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -42,7 +41,7 @@ class GameSeriesConvertersTest {
                             "Tuesday Run",
                             new WeeklyRecurrenceInputGraphQLDto(
                                     2,
-                                    List.of(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
+                                    Set.of(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
                                     new RecurrenceEndInputGraphQLDto(null, 10)),
                             Instant.parse("2026-04-21T23:00:00Z"),
                             90,
@@ -111,7 +110,7 @@ class GameSeriesConvertersTest {
         @Test
         void suppliedRecurrence_isConverted() {
             UpdateGameSeriesRequest request = convert(ArgumentValue.ofNullable(new WeeklyRecurrenceInputGraphQLDto(
-                    1, List.of(DayOfWeek.MONDAY), new RecurrenceEndInputGraphQLDto(LocalDate.of(2026, 12, 31), null))));
+                    1, Set.of(DayOfWeek.MONDAY), new RecurrenceEndInputGraphQLDto(LocalDate.of(2026, 12, 31), null))));
 
             assertThat(request.recurrence().value())
                     .isEqualTo(new WeeklyRecurrence(1, Set.of(DayOfWeek.MONDAY), LocalDate.of(2026, 12, 31), null));

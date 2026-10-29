@@ -245,7 +245,11 @@ public class GameSeriesController {
         return result;
     }
 
-    /** Parsed in the group's timezone, so {@code untilDate} and the default {@code byDay} are local. */
+    /**
+     * Parsed in the group's timezone, so {@code untilDate} and the default {@code byDay} are local. One
+     * stored rule failing {@code parse()} (or a missing group) fails the whole batch; unreachable,
+     * because rules are validated when written and series never outlive their group.
+     */
     @BatchMapping(typeName = "GameSeries", field = "recurrence")
     public Map<GameSeriesGraphQLDto, WeeklyRecurrenceGraphQLDto> recurrence(List<GameSeriesGraphQLDto> sources) {
         Set<Long> groupIds =

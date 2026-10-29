@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -662,6 +664,10 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void create_dtstartLocalDayDiffersFromUtcDay_usesGroupTimezone() {
         LocalDate untilDate = today.plusDays(30);
+        // Stored UNTIL is 23:59:59 New York on untilDate, written in UTC.
+        String storedUntil = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                .withZone(ZoneOffset.UTC)
+                .format(ZonedDateTime.of(untilDate, LocalTime.of(23, 59, 59), NEW_YORK));
 
         createWithRecurrence(
                         "{ end: { untilDate: \"%s\" } }".formatted(untilDate), dtstartAt(today, LocalTime.of(21, 0)))
@@ -670,7 +676,10 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly(today.getDayOfWeek().name())
                 .path("createGameSeries.series.recurrence.untilDate")
                 .entity(String.class)
-                .isEqualTo(untilDate.toString());
+                .isEqualTo(untilDate.toString())
+                .path("createGameSeries.series.rrule")
+                .entity(String.class)
+                .isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=" + storedUntil);
     }
 
     @Test

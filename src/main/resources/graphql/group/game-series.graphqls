@@ -168,7 +168,10 @@ input UpdateGameSeriesInput {
   `RecurrenceInvalidError(field: INTERVAL_WEEKS, code: "REQUIRED")`.
   """
   recurrence: WeeklyRecurrenceInput
-  """Re-checks the (new or stored) end date against the 5-year cap; violations report `field: DTSTART`."""
+  """
+  When `recurrence` is omitted, the stored end date is re-checked against the
+  new dtstart; violations report `field: DTSTART` (TOO_FAR or BEFORE_DTSTART).
+  """
   dtstart: DateTime
   durationMinutes: Int
   locationName: String
@@ -229,7 +232,10 @@ type GameSeriesNotFoundError implements Error {
   seriesId: ID!
 }
 
-"""The recurrence input field a `RecurrenceInvalidError` points at."""
+"""
+The input a `RecurrenceInvalidError` points at: a `WeeklyRecurrenceInput`
+field, or `DTSTART` when only the series' dtstart changed.
+"""
 enum RecurrenceField {
   INTERVAL_WEEKS
   BY_DAY
