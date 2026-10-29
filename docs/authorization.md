@@ -404,13 +404,13 @@ Livestreams are a special type of game media (`LivestreamMedia`). When a livestr
 | Role changes   | Not allowed                                                            | Owner only                                                            |
 | Blocking       | Creating a DM with a blocked user is **rejected**                      | Blocking does not affect existing group chat membership               |
 | Mutual follows | Required for creation and sending messages                             | Required for adding new members                                       |
-| Messaging      | Requires mutual follow — `canMessage` field indicates current status   | No mutual follow check for sending messages                           |
+| Messaging      | Requires mutual follow — `viewerCan.sendMessage` reflects current status | No mutual follow check for sending messages                         |
 
 ### Frontend Fields for Chat
 
 | Field                              | Type       | Description                                                                                                                                                                                                  |
 | ---------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DirectMessageChatRoom.canMessage` | `Boolean!` | Whether the viewer can send messages in this DM. Reflects the current mutual follow status between the two participants. When `false`, the frontend should disable the message input and show an explanation. |
+| `ChatRoom.viewerCan.sendMessage`   | `Boolean!` | Whether the viewer can send messages in this room. For a DM it also reflects the current mutual follow status between the two participants. When `false`, the frontend should disable the message input and show an explanation. |
 
 ---
 
