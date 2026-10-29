@@ -202,6 +202,11 @@ public class GameSeriesController {
                 .map(this::toDto);
     }
 
+    /**
+     * Deliberately skips Cerbos: a {@code GroupGraphQLDto} only reaches a caller who passed the group's member-only
+     * read gate (group.yaml and game_series.yaml read rules are identical). Any new path that exposes a
+     * GroupGraphQLDto to non-members must stay gated, or this field leaks series.
+     */
     @SchemaMapping(typeName = "Group", field = "series")
     public GameSeriesGraphQLDto groupSeries(GroupGraphQLDto source, @Argument Long id) {
         return gameSeriesService

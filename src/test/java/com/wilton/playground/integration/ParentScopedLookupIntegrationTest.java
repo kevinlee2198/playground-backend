@@ -139,6 +139,17 @@ class ParentScopedLookupIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void group_stranger_cannotReachSeries() {
+        String groupId = createGroup("Private Hoops");
+        String seriesId = createSeries(groupId);
+
+        stranger.document(groupSeriesQuery(groupId, seriesId))
+                .execute()
+                .path("group")
+                .valueIsNull();
+    }
+
+    @Test
     void groupSeries_unknownId_isNull() {
         String groupId = createGroup("Series Hoops");
 

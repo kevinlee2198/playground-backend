@@ -77,14 +77,14 @@ type SeasonEdge implements Edge {
   node: Season!
 }
 
-extend type League {
-  """Season of THIS league. Null if unknown or in another league."""
-  season(id: ID!): Season
-}
-
 type SeasonConnection implements Connection {
   edges: [SeasonEdge!]!
   pageInfo: PageInfo!
+}
+
+extend type League {
+  """Season of THIS league. Null if unknown or in another league."""
+  season(id: ID!): Season
 }
 
 # ============================================================================
