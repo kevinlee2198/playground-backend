@@ -1,13 +1,23 @@
 package com.wilton.playground.league.casual.rrule;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.league.exception.RRuleInvalidException;
+import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RruleValidatorTest {
 
@@ -152,6 +162,125 @@ class RruleValidatorTest {
             assertThatThrownBy(() -> validator.validate(rrule, DTSTART))
                     .isInstanceOf(RRuleInvalidException.class)
                     .hasMessageContaining(expectedReason);
+        }
+    }
+
+    @Nested
+    class Parse {
+
+        @Test
+        void untilBeyondFiveYears_parsesWithoutBound() {
+            RruleSubset subset = validator.parse("FREQ=WEEKLY;UNTIL=20400101T000000Z");
+
+            assertThat(subset.until()).isEqualTo(Instant.parse("2040-01-01T00:00:00Z"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"FREQ=DAILY", "FREQ=WEEKLY;WKST=MO", "FREQ=WEEKLY;INTERVAL=3", "not an rrule"})
+        void ruleOutsideSubset_stillRejected(String rrule) {
+            assertThatThrownBy(() -> validator.parse(rrule)).isInstanceOf(RRuleInvalidException.class);
+        }
+    }
+
+    @Nested
+    class Structured {
+
+        private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
+
+        /** Wednesday 2025-01-08 10:00 in New York. */
+        private static final LocalDate DTSTART_LOCAL_DATE = LocalDate.of(2025, 1, 8);
+
+        @Test
+        void intervalThree_outOfRange_onIntervalWeeks() {
+            assertThatStructuredFails(
+                    new RruleSubset(3, Set.of(), null, null),
+                    RecurrenceField.UNTIL_DATE,
+                    RecurrenceField.INTERVAL_WEEKS,
+                    RecurrenceInvalidException.OUT_OF_RANGE);
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {0, 261})
+        void countZero_and_count261_outOfRange_onCount(int count) {
+            assertThatStructuredFails(
+                    new RruleSubset(1, Set.of(), null, count),
+                    RecurrenceField.UNTIL_DATE,
+                    RecurrenceField.COUNT,
+                    RecurrenceInvalidException.OUT_OF_RANGE);
+        }
+
+        @Test
+        void count260_accepted() {
+            assertThatCode(() -> validator.validate(
+                            new RruleSubset(2, Set.of(DayOfWeek.MONDAY), null, 260),
+                            DTSTART,
+                            NEW_YORK,
+                            RecurrenceField.UNTIL_DATE))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = RecurrenceField.class,
+                names = {"UNTIL_DATE", "DTSTART"})
+        void untilFiveYearsOneDayOut_tooFar_onGivenField(RecurrenceField untilField) {
+            assertThatStructuredFails(
+                    untilRule(DTSTART_LOCAL_DATE.plusYears(5).plusDays(1)),
+                    untilField,
+                    untilField,
+                    RecurrenceInvalidException.TOO_FAR);
+        }
+
+        @Test
+        void untilExactlyFiveYearsAfterDtstartLocalDate_accepted() {
+            // End of 2030-01-08 in New York is after the instant dtstart + 5 years: the cap is on local dates.
+            assertThatCode(() -> validator.validate(
+                            untilRule(DTSTART_LOCAL_DATE.plusYears(5)), DTSTART, NEW_YORK, RecurrenceField.UNTIL_DATE))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = RecurrenceField.class,
+                names = {"UNTIL_DATE", "DTSTART"})
+        void untilBeforeDtstart_rejected(RecurrenceField untilField) {
+            assertThatStructuredFails(
+                    untilRule(DTSTART_LOCAL_DATE.minusDays(1)),
+                    untilField,
+                    untilField,
+                    RecurrenceInvalidException.BEFORE_DTSTART);
+        }
+
+        @Test
+        void untilOnDtstartDay_accepted() {
+            assertThatCode(() -> validator.validate(
+                            untilRule(DTSTART_LOCAL_DATE), DTSTART, NEW_YORK, RecurrenceField.UNTIL_DATE))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void untilOnDtstartLocalDay_acceptedWhenDtstartUtcDateIsLater() {
+            // 21:00 on 2025-01-08 in New York is 02:00 on 2025-01-09 UTC.
+            Instant lateDtstart = Instant.parse("2025-01-09T02:00:00Z");
+
+            assertThatCode(() -> validator.validate(
+                            untilRule(DTSTART_LOCAL_DATE), lateDtstart, NEW_YORK, RecurrenceField.UNTIL_DATE))
+                    .doesNotThrowAnyException();
+        }
+
+        private static RruleSubset untilRule(LocalDate untilDate) {
+            Instant until = ZonedDateTime.of(untilDate, LocalTime.of(23, 59, 59), NEW_YORK)
+                    .toInstant();
+            return new RruleSubset(1, Set.of(), until, null);
+        }
+
+        private void assertThatStructuredFails(
+                RruleSubset rule, RecurrenceField untilField, RecurrenceField expectedField, String expectedCode) {
+            assertThatThrownBy(() -> validator.validate(rule, DTSTART, NEW_YORK, untilField))
+                    .isInstanceOfSatisfying(RecurrenceInvalidException.class, e -> {
+                        assertThat(e.getField()).isEqualTo(expectedField);
+                        assertThat(e.getCode()).isEqualTo(expectedCode);
+                    });
         }
     }
 }

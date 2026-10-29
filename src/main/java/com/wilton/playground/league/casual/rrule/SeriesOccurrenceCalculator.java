@@ -32,7 +32,7 @@ public class SeriesOccurrenceCalculator {
 
     /** Occurrence dates within {@code [from, to]}, ascending, capped per {@link WeeklyRruleExpander}. */
     public List<LocalDate> occurrenceDates(GameSeries series, String timezone, LocalDate from, LocalDate to) {
-        RruleSubset rule = rruleValidator.validate(series.getRrule(), series.getDtstart());
+        RruleSubset rule = rruleValidator.parse(series.getRrule());
         return expander.expand(rule, anchor(series, timezone), from, to);
     }
 

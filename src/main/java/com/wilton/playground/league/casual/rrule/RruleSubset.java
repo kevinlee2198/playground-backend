@@ -2,7 +2,11 @@ package com.wilton.playground.league.casual.rrule;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Set;
+import java.util.StringJoiner;
+import java.util.TreeSet;
 
 /**
  * Parsed form of the narrow RFC 5545 RRULE subset supported for casual game series (PR 9 spec
@@ -17,7 +21,33 @@ import java.util.Set;
  */
 public record RruleSubset(int interval, Set<DayOfWeek> byDays, Instant until, Integer count) {
 
+    /** RFC 5545 UTC date-time form used for {@code UNTIL}. */
+    static final DateTimeFormatter UNTIL_FORMAT = DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'");
+
     public RruleSubset {
         byDays = Set.copyOf(byDays);
+    }
+
+    /**
+     * Renders the rule as RRULE text that {@link RruleValidator#parse} reads back to an equal
+     * subset: {@code INTERVAL} always, {@code BYDAY} in Monday-first order, then {@code UNTIL} /
+     * {@code COUNT} when set.
+     */
+    public String toRrule() {
+        StringBuilder rrule = new StringBuilder("FREQ=WEEKLY;INTERVAL=").append(interval);
+        if (!byDays.isEmpty()) {
+            StringJoiner days = new StringJoiner(",", ";BYDAY=", "");
+            for (DayOfWeek day : new TreeSet<>(byDays)) {
+                days.add(day.name().substring(0, 2));
+            }
+            rrule.append(days);
+        }
+        if (until != null) {
+            rrule.append(";UNTIL=").append(UNTIL_FORMAT.format(until.atOffset(ZoneOffset.UTC)));
+        }
+        if (count != null) {
+            rrule.append(";COUNT=").append(count);
+        }
+        return rrule.toString();
     }
 }
