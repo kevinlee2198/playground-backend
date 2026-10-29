@@ -1,0 +1,419 @@
+package com.wilton.playground.core.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.ParticipationType;
+import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameInviteeResolver;
+import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
+import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
+import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.dto.GameCapabilities;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+
+class GameCapabilityServiceImplTest {
+
+    private static final Long VIEWER_ID = 7L;
+    private static final Long OWNER_ID = 1L;
+    private static final Long GAME_ID = 100L;
+
+    @Mock
+    private GameRepository gameRepository;
+
+    @Mock
+    private GameOwnershipResolver gameOwnershipResolver;
+
+    @Mock
+    private GameParticipantUserIdResolver gameParticipantUserIdResolver;
+
+    @Mock
+    private GameInviteeResolver gameInviteeResolver;
+
+    @Mock
+    private GameMetadataService gameMetadataService;
+
+    @Mock
+    private GamePermissionPrincipals gamePermissionPrincipals;
+
+    @Mock
+    private PermissionService permissionService;
+
+    private GameCapabilityServiceImpl service;
+    private PlaygroundPrincipal viewer;
+
+    /** Entries of the form {@code "<kind>:<ACTION>"} that the stubbed Cerbos denies. */
+    private final Set<String> denied = new HashSet<>();
+
+    private final List<PermissionActionsOnResource> captured = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        service = new GameCapabilityServiceImpl(
+                gameRepository,
+                gameOwnershipResolver,
+                gameParticipantUserIdResolver,
+                gameInviteeResolver,
+                gameMetadataService,
+                gamePermissionPrincipals,
+                permissionService);
+        viewer = TestConstants.principal(VIEWER_ID);
+
+        when(gamePermissionPrincipals.build(any(PlaygroundPrincipal.class)))
+                .thenReturn(PermissionPrincipal.builder()
+                        .id(VIEWER_ID.toString())
+                        .roles(Set.of("user"))
+                        .attributes(Map.of())
+                        .build());
+        when(gameOwnershipResolver.resolve(anyLong())).thenReturn(new GameOwnership(OWNER_ID, List.of()));
+        when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong())).thenReturn(Set.of(OWNER_ID));
+        when(gameInviteeResolver.resolve(anyLong())).thenReturn(new GameInvitees(List.of(), List.of()));
+        stubParticipation(ParticipationType.TEAM);
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
+                .thenAnswer(invocation -> {
+                    List<PermissionActionsOnResource> requests = invocation.getArgument(1);
+                    captured.addAll(requests);
+                    Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> result = new HashMap<>();
+                    for (PermissionActionsOnResource request : requests) {
+                        Map<PlaygroundResourceAction, Boolean> byAction = new HashMap<>();
+                        for (PlaygroundResourceAction action : request.getResourceActions()) {
+                            byAction.put(
+                                    action,
+                                    !denied.contains(request.getResource().getKind() + ":" + action));
+                        }
+                        result.put(request.getResource(), byAction);
+                    }
+                    return result;
+                });
+    }
+
+    private void stubParticipation(ParticipationType type) {
+        BasketballGameMetadata metadata = mock(BasketballGameMetadata.class);
+        when(metadata.getParticipationType()).thenReturn(type);
+        when(gameMetadataService.getGameMetadata(any(Game.class))).thenReturn(metadata);
+    }
+
+    private Game game(long id, GameStatus status) {
+        Game game = new Game();
+        game.setId(id);
+        game.setSportType(SportType.BASKETBALL);
+        game.setGameStatus(status);
+        when(gameRepository.findAllById(any())).thenAnswer(invocation -> {
+            Iterable<Long> ids = invocation.getArgument(0);
+            List<Game> found = new ArrayList<>();
+            for (Long requested : ids) {
+                if (requested.equals(id)) {
+                    found.add(game);
+                }
+            }
+            return found;
+        });
+        return game;
+    }
+
+    private List<PermissionActionsOnResource> requestsOfKind(String kind) {
+        return captured.stream()
+                .filter(r -> r.getResource().getKind().equals(kind))
+                .toList();
+    }
+
+    private static String stringAttribute(PermissionResource resource, String name) {
+        PermissionAttribute attribute = resource.getAttributes().get(name);
+        return attribute == null
+                ? null
+                : attribute.getAttributeValue().toValue().getStringValue();
+    }
+
+    @Test
+    void anonymous_allFalse_noCerbosCall() {
+        Game game = game(GAME_ID, GameStatus.SCHEDULED);
+
+        Map<Long, GameCapabilities> result = service.capabilitiesFor(List.of(GAME_ID, 999L), null);
+
+        assertThat(result).containsOnlyKeys(GAME_ID);
+        assertThat(result.get(GAME_ID)).isEqualTo(GameCapabilities.none(game));
+        verifyNoInteractions(permissionService);
+    }
+
+    @Test
+    void singleHasPermissionCallForManyGames() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+
+        service.capabilitiesFor(List.of(GAME_ID), viewer);
+
+        verify(permissionService, times(1)).hasPermission(any(PermissionPrincipal.class), anyList());
+    }
+
+    @Test
+    void unknownGameIdsAreOmitted() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+
+        assertThat(service.capabilitiesFor(List.of(GAME_ID, 999L), viewer)).containsOnlyKeys(GAME_ID);
+    }
+
+    @ParameterizedTest
+    @EnumSource(GameStatus.class)
+    void stateGuards(GameStatus s) {
+        game(GAME_ID, s);
+        boolean terminal = s == GameStatus.CANCELLED || s == GameStatus.FORFEITED;
+
+        GameCapabilities caps =
+                service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
+
+        assertThat(caps.gameStatus()).isEqualTo(s);
+        assertThat(caps.start()).isEqualTo(s == GameStatus.SCHEDULED);
+        assertThat(caps.end()).isEqualTo(s == GameStatus.IN_PROGRESS);
+        assertThat(caps.cancel()).isEqualTo(s == GameStatus.SCHEDULED);
+        assertThat(caps.finalizeResults()).isEqualTo(s == GameStatus.COMPLETE);
+        assertThat(caps.unfinalizeResults()).isEqualTo(s == GameStatus.FINALIZED);
+        assertThat(caps.join()).isEqualTo(!terminal && s != GameStatus.FINALIZED);
+        assertThat(caps.update()).isEqualTo(!terminal);
+        assertThat(caps.delete()).isEqualTo(!terminal);
+        assertThat(caps.addParticipants()).isEqualTo(!terminal);
+        assertThat(caps.invite()).isEqualTo(!terminal);
+        assertThat(caps.enterStats()).isEqualTo(!terminal);
+        assertThat(caps.addMedia()).isEqualTo(!terminal);
+        assertThat(caps.manageEditors()).isTrue();
+        assertThat(caps.moderateMedia()).isTrue();
+    }
+
+    @Test
+    void cerbosDenial_clearsTheFlag() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+        denied.add("game:UPDATE");
+        denied.add("game:START");
+
+        GameCapabilities caps =
+                service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
+
+        assertThat(caps.update()).isFalse();
+        assertThat(caps.start()).isFalse();
+        assertThat(caps.cancel()).isTrue();
+    }
+
+    @Test
+    void enterStats_usesStatResourceWithoutTarget_enterOwnStats_usesViewerTarget() {
+        game(GAME_ID, GameStatus.IN_PROGRESS);
+        when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
+                .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
+
+        service.capabilitiesFor(List.of(GAME_ID), viewer);
+
+        List<PermissionActionsOnResource> statRequests = requestsOfKind("basketball-stats");
+        assertThat(statRequests).hasSize(2);
+        assertThat(statRequests)
+                .allSatisfy(r -> assertThat(r.getResourceActions()).containsExactly(PlaygroundResourceAction.CREATE));
+        assertThat(statRequests.stream().map(r -> r.getResource().getId()).distinct())
+                .hasSize(2);
+        List<String> targets = statRequests.stream()
+                .map(r -> stringAttribute(r.getResource(), "target_user_id"))
+                .toList();
+        assertThat(targets).containsExactlyInAnyOrder(null, VIEWER_ID.toString());
+    }
+
+    @Test
+    void enterStats_and_enterOwnStats_followTheirOwnStatRequest() {
+        game(GAME_ID, GameStatus.IN_PROGRESS);
+        when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
+                .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
+        // Deny only the "any player" request: the one without target_user_id.
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
+                .thenAnswer(invocation -> {
+                    List<PermissionActionsOnResource> requests = invocation.getArgument(1);
+                    Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> result = new HashMap<>();
+                    for (PermissionActionsOnResource request : requests) {
+                        boolean anyPlayerStat = request.getResource().getKind().equals("basketball-stats")
+                                && stringAttribute(request.getResource(), "target_user_id") == null;
+                        Map<PlaygroundResourceAction, Boolean> byAction = new HashMap<>();
+                        for (PlaygroundResourceAction action : request.getResourceActions()) {
+                            byAction.put(action, !anyPlayerStat);
+                        }
+                        result.put(request.getResource(), byAction);
+                    }
+                    return result;
+                });
+
+        GameCapabilities caps =
+                service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
+
+        assertThat(caps.enterStats()).isFalse();
+        assertThat(caps.enterOwnStats()).isTrue();
+    }
+
+    @Test
+    void enterOwnStats_falseForNonParticipant_evenIfCerbosAllows() {
+        game(GAME_ID, GameStatus.IN_PROGRESS);
+
+        GameCapabilities caps =
+                service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
+
+        assertThat(caps.enterStats()).isTrue();
+        assertThat(caps.enterOwnStats()).isFalse();
+    }
+
+    @Test
+    void manageEditors_usesAddEditorAction() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+        denied.add("game:ADD_EDITOR");
+
+        GameCapabilities caps =
+                service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
+
+        assertThat(caps.manageEditors()).isFalse();
+        assertThat(caps.update()).isTrue();
+        assertThat(requestsOfKind("game").get(0).getResourceActions())
+                .containsExactlyInAnyOrder(
+                        PlaygroundResourceAction.UPDATE,
+                        PlaygroundResourceAction.DELETE,
+                        PlaygroundResourceAction.START,
+                        PlaygroundResourceAction.END,
+                        PlaygroundResourceAction.CANCEL,
+                        PlaygroundResourceAction.ADD_EDITOR,
+                        PlaygroundResourceAction.SEND_INVITATION);
+    }
+
+    @Test
+    void join_teamGame_usesTeamInstanceAddUserWithEmptyRoster() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+        denied.add("team-instance:ADD_USER");
+
+        GameCapabilities caps =
+                service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
+
+        assertThat(caps.join()).isFalse();
+        assertThat(caps.addParticipants()).isTrue();
+        assertThat(requestsOfKind("individual-participant")).isEmpty();
+        PermissionResource teamInstance = requestsOfKind("team-instance").get(0).getResource();
+        assertThat(teamInstance.getAttributes().get("team_member_ids")).isNotNull();
+        assertThat(teamInstance
+                        .getAttributes()
+                        .get("team_member_ids")
+                        .getAttributeValue()
+                        .toValue()
+                        .getListValue()
+                        .getValuesCount())
+                .isZero();
+    }
+
+    @Test
+    void join_individualGame_usesIndividualParticipantCreateForViewer() {
+        stubParticipation(ParticipationType.INDIVIDUAL);
+        game(GAME_ID, GameStatus.SCHEDULED);
+        denied.add("individual-participant:CREATE");
+
+        GameCapabilities caps =
+                service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
+
+        assertThat(caps.join()).isFalse();
+        assertThat(caps.addParticipants()).isTrue();
+        PermissionResource individual =
+                requestsOfKind("individual-participant").get(0).getResource();
+        assertThat(stringAttribute(individual, "participant_user_id")).isEqualTo(VIEWER_ID.toString());
+        assertThat(requestsOfKind("team-instance").get(0).getResourceActions())
+                .containsExactly(PlaygroundResourceAction.CREATE);
+    }
+
+    @Test
+    void join_falseWhenViewerAlreadyParticipates() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+        when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
+                .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
+
+        assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                        .get(GAME_ID)
+                        .join())
+                .isFalse();
+    }
+
+    @Test
+    void mediaRequestCarriesNoCreator() {
+        game(GAME_ID, GameStatus.IN_PROGRESS);
+
+        service.capabilitiesFor(List.of(GAME_ID), viewer);
+
+        PermissionActionsOnResource media = requestsOfKind("game_media").get(0);
+        assertThat(media.getResourceActions())
+                .containsExactlyInAnyOrder(PlaygroundResourceAction.CREATE, PlaygroundResourceAction.DELETE);
+        assertThat(media.getResource().getAttributes()).doesNotContainKey("game_media_creator_id");
+    }
+
+    @Test
+    void everyResourceInTheBatchHasADistinctId() {
+        game(GAME_ID, GameStatus.IN_PROGRESS);
+
+        service.capabilitiesFor(List.of(GAME_ID), viewer);
+
+        List<String> keys = captured.stream()
+                .map(r -> r.getResource().getKind() + "/" + r.getResource().getId())
+                .toList();
+        assertThat(keys).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void everySportWithStatsHasStatResource() {
+        Set<SportType> expected = EnumSet.allOf(SportType.class);
+        // SOFTBALL and SWIM have no stat policies or metadata yet.
+        expected.remove(SportType.SOFTBALL);
+        expected.remove(SportType.SWIM);
+
+        assertThat(GameCapabilityServiceImpl.STAT_RESOURCE_BY_SPORT.keySet())
+                .containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    @Test
+    void statResourceNamesExistInCerbosPolicies() throws IOException {
+        Pattern resource = Pattern.compile("^\\s*resource:\\s*\"([^\"]+)\"", Pattern.MULTILINE);
+        Set<String> policyResources = new HashSet<>();
+        try (Stream<Path> files = Files.list(Path.of("cerbos/policies"))) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".yaml")).toList()) {
+                Matcher matcher = resource.matcher(Files.readString(file));
+                while (matcher.find()) {
+                    policyResources.add(matcher.group(1));
+                }
+            }
+        }
+
+        assertThat(policyResources).containsAll(GameCapabilityServiceImpl.STAT_RESOURCE_BY_SPORT.values());
+    }
+}
