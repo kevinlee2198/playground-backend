@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -65,7 +66,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -1246,6 +1251,64 @@ class GameResultServiceImplTest {
             }
 
             verify(permissionContext, times(1)).isAllowedMany(any(), anyList());
+        }
+
+        /**
+         * The owner's first Cerbos batch parks a concurrent waiter on the owner's future, then fails with {@code
+         * failure}. Asserts the waiter is released with that same throwable, the failed memo entry is gone and the
+         * next lookup recomputes.
+         */
+        private void assertFailureReleasesWaiterAndAllowsRecompute(Throwable failure) throws InterruptedException {
+            PlaygroundPrincipal viewer = principal();
+            List<Game> games = List.of(gameIn(GAME_ID, GameStatus.SCHEDULED));
+            stubBatch(games, List.of(), false);
+            AtomicReference<Throwable> waiterFailure = new AtomicReference<>();
+            AtomicReference<Thread> waiter = new AtomicReference<>();
+            when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(inv -> {
+                Thread thread = new Thread(() -> {
+                    try {
+                        service.leagueGameCapabilities(Set.of(GAME_ID), viewer);
+                    } catch (Throwable e) {
+                        waiterFailure.set(e);
+                    }
+                });
+                waiter.set(thread);
+                thread.start();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (thread.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
+                    Thread.sleep(5);
+                }
+                throw failure;
+            });
+
+            assertThatThrownBy(() -> service.leagueGameCapabilities(Set.of(GAME_ID), viewer))
+                    .isSameAs(failure);
+
+            waiter.get().join(10_000);
+            assertThat(waiter.get().isAlive()).as("waiter released").isFalse();
+            assertThat(waiterFailure.get()).isSameAs(failure);
+            ConcurrentMap<Long, CompletableFuture<LeagueGameCapabilities>> memo = viewer.getAttribute(
+                    LeaguePrincipalAttributes.ATTR_LEAGUE_GAME_CAPABILITIES, ConcurrentHashMap::new);
+            assertThat(memo).isEmpty();
+
+            // The waiter shared the owner's failure instead of asking Cerbos itself.
+            verify(permissionContext, times(1)).isAllowedMany(any(), anyList());
+
+            // Re-stubbing would call the failing answer, so drop it first; the retry then sees a healthy Cerbos.
+            reset(permissionContext);
+            stubBatch(games, List.of(), false);
+            assertThat(service.leagueGameCapabilities(Set.of(GAME_ID), viewer)).containsKey(GAME_ID);
+            verify(permissionContext, times(1)).isAllowedMany(any(), anyList());
+        }
+
+        @Test
+        void runtimeFailure_releasesWaiter_dropsMemoEntry_andNextCallRecomputes() throws InterruptedException {
+            assertFailureReleasesWaiterAndAllowsRecompute(new IllegalStateException("cerbos down"));
+        }
+
+        @Test
+        void errorFailure_releasesWaiter_dropsMemoEntry_andNextCallRecomputes() throws InterruptedException {
+            assertFailureReleasesWaiterAndAllowsRecompute(new LinkageError("broken class"));
         }
 
         @Test

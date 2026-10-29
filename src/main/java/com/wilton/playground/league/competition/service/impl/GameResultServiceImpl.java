@@ -450,8 +450,9 @@ public class GameResultServiceImpl implements GameResultService {
                     entry.getValue().complete(capabilities);
                     out.put(entry.getKey(), capabilities);
                 }
-            } catch (RuntimeException e) {
-                // Release the waiters and drop the failed entries so a later lookup recomputes.
+            } catch (Throwable e) {
+                // Release the waiters and drop the failed entries so a later lookup recomputes. Throwable, not just
+                // RuntimeException: an Error would otherwise leave every waiter blocked in join().
                 for (Map.Entry<Long, CompletableFuture<LeagueGameCapabilities>> entry : owned.entrySet()) {
                     memo.remove(entry.getKey(), entry.getValue());
                     entry.getValue().completeExceptionally(e);
@@ -464,6 +465,9 @@ public class GameResultServiceImpl implements GameResultService {
                 out.put(entry.getKey(), entry.getValue().join());
             } catch (CompletionException e) {
                 if (e.getCause() instanceof RuntimeException cause) {
+                    throw cause;
+                }
+                if (e.getCause() instanceof Error cause) {
                     throw cause;
                 }
                 throw e;
