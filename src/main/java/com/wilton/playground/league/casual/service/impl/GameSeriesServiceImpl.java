@@ -13,8 +13,12 @@ import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.casual.rrule.RecurrenceField;
+import com.wilton.playground.league.casual.rrule.RruleSubset;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
+import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
+import com.wilton.playground.league.casual.rrule.WeeklyRecurrences;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.casual.service.StandingRsvpService;
@@ -29,6 +33,7 @@ import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.RRuleInvalidException;
+import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
@@ -54,6 +59,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -265,7 +271,9 @@ public class GameSeriesServiceImpl implements GameSeriesService {
                 () -> new GroupNotFoundException(group.getId()));
         requireActive(group);
 
-        rruleValidator.validate(request.rrule(), request.dtstart());
+        ZoneId zone = ZoneId.of(group.getTimezone());
+        RruleSubset rule = WeeklyRecurrences.toSubset(request.recurrence(), zone);
+        rruleValidator.validate(rule, request.dtstart(), zone, RecurrenceField.UNTIL_DATE);
         GameDefaults.requireMatching(request.sportType(), request.gameDefaults());
         requirePositive("durationMinutes", request.durationMinutes());
         if (request.maxParticipants() != null) {
@@ -275,7 +283,7 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         GameSeries series = new GameSeries();
         series.setGroupId(group.getId());
         series.setName(request.name());
-        series.setRrule(request.rrule());
+        series.setRrule(rule.toRrule());
         series.setDtstart(request.dtstart());
         series.setDurationMinutes(request.durationMinutes());
         series.setLocationName(request.locationName());
@@ -293,7 +301,8 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     @Transactional
     public GameSeries updateGameSeries(UpdateGameSeriesRequest request, PlaygroundPrincipal principal) {
         GameSeries series = seriesAccess.lockAsAdmin(request.seriesId(), PlaygroundResourceAction.UPDATE, principal);
-        requireActive(requireGroup(series.getGroupId()));
+        Group group = requireGroup(series.getGroupId());
+        requireActive(group);
         if (series.getStatus() == GameSeriesStatus.ENDED) {
             throw new GameSeriesEndedException(series.getId());
         }
@@ -301,12 +310,20 @@ public class GameSeriesServiceImpl implements GameSeriesService {
             throw new StaleWriteException("GameSeries", series.getId());
         }
 
-        if (request.rrule() != null || request.dtstart() != null) {
-            // UNTIL is bounded relative to DTSTART, so either change re-validates the pair.
-            String rrule = Objects.requireNonNullElse(request.rrule(), series.getRrule());
+        ArgumentValue<WeeklyRecurrence> recurrence = request.recurrence();
+        if (recurrence.isEmpty()) {
+            throw new RecurrenceInvalidException(RecurrenceField.INTERVAL_WEEKS, RecurrenceInvalidException.REQUIRED);
+        }
+        if (recurrence.isPresent() || request.dtstart() != null) {
+            // The end is bounded relative to dtstart's local date, so either change re-validates the pair.
+            ZoneId zone = ZoneId.of(group.getTimezone());
             Instant dtstart = Objects.requireNonNullElse(request.dtstart(), series.getDtstart());
-            rruleValidator.validate(rrule, dtstart);
-            series.setRrule(rrule);
+            RruleSubset rule = recurrence.isPresent()
+                    ? WeeklyRecurrences.toSubset(recurrence.value(), zone)
+                    : rruleValidator.parse(series.getRrule());
+            rruleValidator.validate(
+                    rule, dtstart, zone, recurrence.isPresent() ? RecurrenceField.UNTIL_DATE : RecurrenceField.DTSTART);
+            series.setRrule(rule.toRrule());
             series.setDtstart(dtstart);
         }
         if (request.gameDefaults() != null) {

@@ -16,13 +16,13 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Parses and validates the RRULE subset supported for game series (PR 9 spec §2.2). Everything
- * outside the subset is rejected with {@link RRuleInvalidException}: only {@code FREQ=WEEKLY};
- * {@code INTERVAL} ∈ {1, 2}; {@code BYDAY} limited to plain two-letter weekdays (no ordinals);
- * {@code UNTIL} xor {@code COUNT} xor neither; {@code UNTIL} in the RFC 5545 UTC form
- * ({@code yyyyMMdd'T'HHmmss'Z'}) and at most 5 years after DTSTART; {@code COUNT} ≤ 260.
- * {@link #parse} skips the 5-year bound (stored rules); the structured {@link #validate(RruleSubset,
- * Instant, ZoneId, RecurrenceField)} applies the caps with {@link RecurrenceInvalidException}.
+ * Parses and validates the RRULE subset supported for game series (PR 9 spec §2.2). {@link #parse}
+ * rejects everything outside the subset of stored rules with {@link RRuleInvalidException}: only
+ * {@code FREQ=WEEKLY}; {@code INTERVAL} ∈ {1, 2}; {@code BYDAY} limited to plain two-letter
+ * weekdays (no ordinals); {@code UNTIL} xor {@code COUNT} xor neither; {@code UNTIL} in the RFC
+ * 5545 UTC form ({@code yyyyMMdd'T'HHmmss'Z'}); {@code COUNT} ≤ 260. The structured {@link
+ * #validate(RruleSubset, Instant, ZoneId, RecurrenceField)} applies the caps on writes, including
+ * the 5-year end bound, with {@link RecurrenceInvalidException}.
  */
 @Component
 public class RruleValidator {
@@ -39,20 +39,6 @@ public class RruleValidator {
             "FR", DayOfWeek.FRIDAY,
             "SA", DayOfWeek.SATURDAY,
             "SU", DayOfWeek.SUNDAY);
-
-    /**
-     * Parses {@code rrule} into the supported subset, throwing {@link RRuleInvalidException} with
-     * the offending detail on any violation. {@code dtstart} bounds {@code UNTIL}.
-     */
-    public RruleSubset validate(String rrule, Instant dtstart) {
-        RruleSubset rule = parse(rrule);
-        Instant bound =
-                dtstart.atZone(ZoneOffset.UTC).plusYears(MAX_UNTIL_YEARS).toInstant();
-        if (rule.until() != null && rule.until().isAfter(bound)) {
-            throw new RRuleInvalidException(rrule, "UNTIL must be within " + MAX_UNTIL_YEARS + " years of DTSTART");
-        }
-        return rule;
-    }
 
     /**
      * Checks a structured recurrence against the series caps (design I7), throwing {@link

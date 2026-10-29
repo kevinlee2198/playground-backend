@@ -27,8 +27,10 @@ import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.casual.rrule.RecurrenceField;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
+import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.rrule.WeeklyRruleExpander;
 import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.casual.service.StandingRsvpService;
@@ -44,11 +46,12 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
-import com.wilton.playground.league.exception.RRuleInvalidException;
+import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -66,6 +69,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -75,6 +79,9 @@ class GameSeriesServiceImplTest {
     private static final Long GROUP_ID = 99L;
     private static final Long SERIES_ID = 300L;
     private static final Instant DTSTART = Instant.parse("2026-04-21T23:00:00Z");
+    /** DTSTART's date in the group's New York timezone. */
+    private static final LocalDate DTSTART_LOCAL_DATE = LocalDate.of(2026, 4, 21);
+
     private static final GameDefaults BASKETBALL_DEFAULTS =
             new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4);
 
@@ -189,18 +196,29 @@ class GameSeriesServiceImplTest {
                 new ConcurrentHashMap<>());
     }
 
-    private static CreateGameSeriesRequest createRequest(String rrule, SportType sport, GameDefaults defaults) {
+    private static final WeeklyRecurrence WEEKLY = new WeeklyRecurrence(1, Set.of(), null, null);
+
+    private static CreateGameSeriesRequest createRequest(
+            WeeklyRecurrence recurrence, SportType sport, GameDefaults defaults) {
         return new CreateGameSeriesRequest(
-                GROUP_ID, "Tuesday Run", rrule, DTSTART, 90, "Rec Center", null, sport, defaults, 12);
+                GROUP_ID, "Tuesday Run", recurrence, DTSTART, 90, "Rec Center", null, sport, defaults, 12);
     }
 
     private static CreateGameSeriesRequest validCreateRequest() {
-        return createRequest("FREQ=WEEKLY;BYDAY=TU", SportType.BASKETBALL, BASKETBALL_DEFAULTS);
+        return createRequest(
+                new WeeklyRecurrence(1, Set.of(DayOfWeek.TUESDAY), null, null),
+                SportType.BASKETBALL,
+                BASKETBALL_DEFAULTS);
     }
 
     private static UpdateGameSeriesRequest updateRequest(Long expectedVersion) {
         return new UpdateGameSeriesRequest(
-                SERIES_ID, expectedVersion, "Renamed", null, null, null, null, null, null, null);
+                SERIES_ID, expectedVersion, "Renamed", ArgumentValue.omitted(), null, null, null, null, null, null);
+    }
+
+    private static UpdateGameSeriesRequest recurrenceUpdate(
+            ArgumentValue<WeeklyRecurrence> recurrence, Instant dtstart) {
+        return new UpdateGameSeriesRequest(SERIES_ID, null, null, recurrence, dtstart, null, null, null, null, null);
     }
 
     @Nested
@@ -212,7 +230,7 @@ class GameSeriesServiceImplTest {
 
             assertThat(result.getId()).isEqualTo(SERIES_ID);
             assertThat(result.getGroupId()).isEqualTo(GROUP_ID);
-            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;BYDAY=TU");
+            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;BYDAY=TU");
             assertThat(result.getDtstart()).isEqualTo(DTSTART);
             assertThat(result.getDurationMinutes()).isEqualTo(90);
             assertThat(result.getLocationName()).isEqualTo("Rec Center");
@@ -285,17 +303,36 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void invalidRrule_throwsRRuleInvalid() {
+        void invalidRecurrence_throwsRecurrenceInvalid() {
             assertThatThrownBy(() -> service.createGameSeries(
-                            createRequest("FREQ=DAILY", SportType.BASKETBALL, BASKETBALL_DEFAULTS), principal()))
-                    .isInstanceOf(RRuleInvalidException.class);
+                            createRequest(
+                                    new WeeklyRecurrence(3, Set.of(), null, null),
+                                    SportType.BASKETBALL,
+                                    BASKETBALL_DEFAULTS),
+                            principal()))
+                    .isInstanceOf(RecurrenceInvalidException.class)
+                    .extracting("field")
+                    .isEqualTo(RecurrenceField.INTERVAL_WEEKS);
             verify(gameSeriesRepository, never()).save(any());
+        }
+
+        /** 2026-04-21T23:00Z is 19:00 in New York: the end bounds use the group's local dates. */
+        @Test
+        void untilDateExactlyFiveYearsAfterLocalDtstart_isStoredAtLocalEndOfDay() {
+            GameSeries result = service.createGameSeries(
+                    createRequest(
+                            new WeeklyRecurrence(1, Set.of(), LocalDate.of(2031, 4, 21), null),
+                            SportType.BASKETBALL,
+                            BASKETBALL_DEFAULTS),
+                    principal());
+
+            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310422T035959Z");
         }
 
         @Test
         void missingDefaults_throwsGameDefaultsRequired() {
-            assertThatThrownBy(() -> service.createGameSeries(
-                            createRequest("FREQ=WEEKLY", SportType.BASKETBALL, null), principal()))
+            assertThatThrownBy(() ->
+                            service.createGameSeries(createRequest(WEEKLY, SportType.BASKETBALL, null), principal()))
                     .isInstanceOf(GameDefaultsRequiredException.class);
         }
 
@@ -303,7 +340,7 @@ class GameSeriesServiceImplTest {
         void mismatchedDefaults_throwsGameDefaultsSportMismatch() {
             assertThatThrownBy(() -> service.createGameSeries(
                             createRequest(
-                                    "FREQ=WEEKLY",
+                                    WEEKLY,
                                     SportType.BASKETBALL,
                                     new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true)),
                             principal()))
@@ -313,16 +350,7 @@ class GameSeriesServiceImplTest {
         @Test
         void nonPositiveDuration_throwsIllegalArgument() {
             CreateGameSeriesRequest request = new CreateGameSeriesRequest(
-                    GROUP_ID,
-                    null,
-                    "FREQ=WEEKLY",
-                    DTSTART,
-                    0,
-                    null,
-                    null,
-                    SportType.BASKETBALL,
-                    BASKETBALL_DEFAULTS,
-                    null);
+                    GROUP_ID, null, WEEKLY, DTSTART, 0, null, null, SportType.BASKETBALL, BASKETBALL_DEFAULTS, null);
 
             assertThatThrownBy(() -> service.createGameSeries(request, principal()))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -331,16 +359,7 @@ class GameSeriesServiceImplTest {
         @Test
         void nonPositiveMaxParticipants_throwsIllegalArgument() {
             CreateGameSeriesRequest request = new CreateGameSeriesRequest(
-                    GROUP_ID,
-                    null,
-                    "FREQ=WEEKLY",
-                    DTSTART,
-                    60,
-                    null,
-                    null,
-                    SportType.BASKETBALL,
-                    BASKETBALL_DEFAULTS,
-                    0);
+                    GROUP_ID, null, WEEKLY, DTSTART, 60, null, null, SportType.BASKETBALL, BASKETBALL_DEFAULTS, 0);
 
             assertThatThrownBy(() -> service.createGameSeries(request, principal()))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -450,7 +469,8 @@ class GameSeriesServiceImplTest {
             stubSeries(existing);
 
             service.updateGameSeries(
-                    new UpdateGameSeriesRequest(SERIES_ID, null, null, null, null, null, null, null, null, 6),
+                    new UpdateGameSeriesRequest(
+                            SERIES_ID, null, null, ArgumentValue.omitted(), null, null, null, null, null, 6),
                     principal());
 
             InOrder order = inOrder(gameSeriesRepository, occurrenceRsvpService);
@@ -465,7 +485,8 @@ class GameSeriesServiceImplTest {
             stubSeries(existing);
 
             service.updateGameSeries(
-                    new UpdateGameSeriesRequest(SERIES_ID, null, null, null, null, null, null, null, null, 3),
+                    new UpdateGameSeriesRequest(
+                            SERIES_ID, null, null, ArgumentValue.omitted(), null, null, null, null, null, 3),
                     principal());
             service.updateGameSeries(updateRequest(null), principal());
 
@@ -473,26 +494,73 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void changedRrule_isRevalidated() {
-            stubSeries(series());
-            UpdateGameSeriesRequest request = new UpdateGameSeriesRequest(
-                    SERIES_ID, null, null, "FREQ=WEEKLY;INTERVAL=3", null, null, null, null, null, null);
+        void suppliedRecurrence_isValidatedOnUntilDate_andReplacesTheRule() {
+            GameSeries existing = series();
+            stubSeries(existing);
 
-            assertThatThrownBy(() -> service.updateGameSeries(request, principal()))
-                    .isInstanceOf(RRuleInvalidException.class);
+            assertThatThrownBy(() -> service.updateGameSeries(
+                            recurrenceUpdate(
+                                    ArgumentValue.ofNullable(
+                                            new WeeklyRecurrence(1, Set.of(), DTSTART_LOCAL_DATE.minusDays(1), null)),
+                                    null),
+                            principal()))
+                    .isInstanceOf(RecurrenceInvalidException.class)
+                    .extracting("field", "code")
+                    .containsExactly(RecurrenceField.UNTIL_DATE, RecurrenceInvalidException.BEFORE_DTSTART);
+
+            GameSeries result = service.updateGameSeries(
+                    recurrenceUpdate(ArgumentValue.ofNullable(new WeeklyRecurrence(2, Set.of(), null, 4)), null),
+                    principal());
+            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=2;COUNT=4");
         }
 
         @Test
-        void changedDtstart_revalidatesExistingRruleAgainstNewAnchor() {
+        void nullRecurrence_throwsRequired_afterLifecycleChecks_withoutWriting() {
+            stubSeries(series());
+
+            assertThatThrownBy(() -> service.updateGameSeries(
+                            recurrenceUpdate(ArgumentValue.ofNullable(null), null), principal()))
+                    .isInstanceOf(RecurrenceInvalidException.class)
+                    .extracting("field", "code")
+                    .containsExactly(RecurrenceField.INTERVAL_WEEKS, RecurrenceInvalidException.REQUIRED);
+            verify(gameSeriesRepository, never()).save(any());
+
+            GameSeries ended = series();
+            ended.setStatus(GameSeriesStatus.ENDED);
+            stubSeries(ended);
+            assertThatThrownBy(() -> service.updateGameSeries(
+                            recurrenceUpdate(ArgumentValue.ofNullable(null), null), principal()))
+                    .isInstanceOf(GameSeriesEndedException.class);
+        }
+
+        @Test
+        void changedDtstart_revalidatesStoredRuleAgainstNewAnchor_onDtstart() {
             GameSeries existing = series();
             existing.setRrule("FREQ=WEEKLY;UNTIL=20300101T000000Z");
             stubSeries(existing);
-            // UNTIL is within 5y of the original anchor but not of a 2020 anchor.
-            UpdateGameSeriesRequest request = new UpdateGameSeriesRequest(
-                    SERIES_ID, null, null, null, Instant.parse("2020-01-07T23:00:00Z"), null, null, null, null, null);
+            // The end is within 5y of the original anchor but not of a 2020 anchor.
 
-            assertThatThrownBy(() -> service.updateGameSeries(request, principal()))
-                    .isInstanceOf(RRuleInvalidException.class);
+            assertThatThrownBy(() -> service.updateGameSeries(
+                            recurrenceUpdate(ArgumentValue.omitted(), Instant.parse("2020-01-07T23:00:00Z")),
+                            principal()))
+                    .isInstanceOf(RecurrenceInvalidException.class)
+                    .extracting("field", "code")
+                    .containsExactly(RecurrenceField.DTSTART, RecurrenceInvalidException.TOO_FAR);
+        }
+
+        /** Stored UNTIL is 23:59:59 local on the 5-year day — later than the instant dtstart + 5y. */
+        @Test
+        void changedDtstart_storedRuleOnFiveYearBoundary_isAccepted() {
+            GameSeries existing = series();
+            existing.setRrule("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310422T035959Z");
+            stubSeries(existing);
+            Instant laterSameDay = Instant.parse("2026-04-22T01:00:00Z"); // 21:00 New York, 2026-04-21
+
+            GameSeries result =
+                    service.updateGameSeries(recurrenceUpdate(ArgumentValue.omitted(), laterSameDay), principal());
+
+            assertThat(result.getDtstart()).isEqualTo(laterSameDay);
+            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310422T035959Z");
         }
 
         @Test
@@ -502,7 +570,7 @@ class GameSeriesServiceImplTest {
                     SERIES_ID,
                     null,
                     null,
-                    null,
+                    ArgumentValue.omitted(),
                     null,
                     null,
                     null,

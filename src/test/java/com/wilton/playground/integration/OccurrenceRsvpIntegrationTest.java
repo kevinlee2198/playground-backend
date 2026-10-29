@@ -379,7 +379,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
         return admin.document("""
                         mutation {
                           createGameSeries(input: {
-                            groupId: %s, rrule: "FREQ=WEEKLY", dtstart: "%s", durationMinutes: 60,
+                            groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
                             sportType: %s, gameDefaults: { %s }%s
                           }) {
                             __typename

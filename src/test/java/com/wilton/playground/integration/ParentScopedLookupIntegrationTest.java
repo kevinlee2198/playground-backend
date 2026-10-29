@@ -199,7 +199,7 @@ class ParentScopedLookupIntegrationTest extends AbstractIntegrationTest {
         return admin.document("""
                         mutation {
                           createGameSeries(input: {
-                            groupId: %s, name: "Weekly Run", rrule: "FREQ=WEEKLY", dtstart: "%s",
+                            groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
                             durationMinutes: 90, sportType: BASKETBALL, locationName: "Rec Center",
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                           }) {

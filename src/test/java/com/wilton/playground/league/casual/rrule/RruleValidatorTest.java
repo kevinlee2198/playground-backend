@@ -30,7 +30,7 @@ class RruleValidatorTest {
 
         @Test
         void minimalWeeklyRuleDefaultsIntervalAndByDays() {
-            RruleSubset subset = validator.validate("FREQ=WEEKLY", DTSTART);
+            RruleSubset subset = validator.parse("FREQ=WEEKLY");
 
             assertThat(subset.interval()).isEqualTo(1);
             assertThat(subset.byDays()).isEmpty();
@@ -40,7 +40,7 @@ class RruleValidatorTest {
 
         @Test
         void parsesIntervalByDayAndCount() {
-            RruleSubset subset = validator.validate("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;COUNT=10", DTSTART);
+            RruleSubset subset = validator.parse("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;COUNT=10");
 
             assertThat(subset.interval()).isEqualTo(2);
             assertThat(subset.byDays()).containsExactlyInAnyOrder(DayOfWeek.MONDAY, DayOfWeek.FRIDAY);
@@ -50,21 +50,14 @@ class RruleValidatorTest {
 
         @Test
         void parsesUntilAsUtcInstant() {
-            RruleSubset subset = validator.validate("FREQ=WEEKLY;UNTIL=20250630T120000Z", DTSTART);
+            RruleSubset subset = validator.parse("FREQ=WEEKLY;UNTIL=20250630T120000Z");
 
             assertThat(subset.until()).isEqualTo(Instant.parse("2025-06-30T12:00:00Z"));
         }
 
         @Test
-        void untilExactlyFiveYearsAfterDtstartIsAccepted() {
-            RruleSubset subset = validator.validate("FREQ=WEEKLY;UNTIL=20300108T150000Z", DTSTART);
-
-            assertThat(subset.until()).isEqualTo(Instant.parse("2030-01-08T15:00:00Z"));
-        }
-
-        @Test
         void countAtUpperBoundIsAccepted() {
-            RruleSubset subset = validator.validate("FREQ=WEEKLY;COUNT=260", DTSTART);
+            RruleSubset subset = validator.parse("FREQ=WEEKLY;COUNT=260");
 
             assertThat(subset.count()).isEqualTo(260);
         }
@@ -92,11 +85,6 @@ class RruleValidatorTest {
         void rejectsUntilTogetherWithCount() {
             assertThatValidationFails(
                     "FREQ=WEEKLY;UNTIL=20250630T120000Z;COUNT=5", "UNTIL and COUNT are mutually exclusive");
-        }
-
-        @Test
-        void rejectsUntilBeyondFiveYears() {
-            assertThatValidationFails("FREQ=WEEKLY;UNTIL=20300108T150001Z", "within 5 years");
         }
 
         @Test
@@ -146,20 +134,20 @@ class RruleValidatorTest {
 
         @Test
         void rejectsBlankRule() {
-            assertThatThrownBy(() -> validator.validate("  ", DTSTART))
+            assertThatThrownBy(() -> validator.parse("  "))
                     .isInstanceOf(RRuleInvalidException.class)
                     .hasMessageContaining("must not be blank");
         }
 
         @Test
         void rejectsNullRule() {
-            assertThatThrownBy(() -> validator.validate(null, DTSTART))
+            assertThatThrownBy(() -> validator.parse(null))
                     .isInstanceOf(RRuleInvalidException.class)
                     .hasMessageContaining("must not be blank");
         }
 
         private void assertThatValidationFails(String rrule, String expectedReason) {
-            assertThatThrownBy(() -> validator.validate(rrule, DTSTART))
+            assertThatThrownBy(() -> validator.parse(rrule))
                     .isInstanceOf(RRuleInvalidException.class)
                     .hasMessageContaining(expectedReason);
         }

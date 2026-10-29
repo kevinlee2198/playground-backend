@@ -9,6 +9,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 /**
@@ -81,7 +82,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         var response = tester.document("""
                         mutation {
                           createGameSeries(input: {
-                            groupId: %s, name: "Weekly Run", rrule: "FREQ=WEEKLY", dtstart: "%s",
+                            groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
                             durationMinutes: 90, sportType: BASKETBALL, locationName: "Rec Center",
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                           }) {
@@ -349,7 +350,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         String seriesId = admin.document("""
                         mutation {
                           createGameSeries(input: {
-                            groupId: %s, rrule: "FREQ=WEEKLY", dtstart: "%s", durationMinutes: 60,
+                            groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
                             sportType: TENNIS, gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
                           }) { ... on CreateGameSeriesResponse { series { id } } }
                         }
@@ -547,6 +548,276 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .path("updateGameSeries.__typename")
                 .entity(String.class)
                 .isEqualTo("GroupArchivedError");
+    }
+
+    // ---------------------------------------------------------------------
+    // Structured weekly recurrence (I7)
+    // ---------------------------------------------------------------------
+
+    private static final String SERIES_FIELDS = "id rrule recurrence { intervalWeeks byDay untilDate count }";
+
+    private static String dtstartAt(LocalDate date) {
+        return dtstartAt(date, LocalTime.of(18, 0));
+    }
+
+    private static String dtstartAt(LocalDate date, LocalTime time) {
+        return ZonedDateTime.of(date, time, NEW_YORK).toInstant().toString();
+    }
+
+    private GraphQlTester.Response createWithRecurrence(String recurrence, LocalDate dtstartDate) {
+        return createWithRecurrence(recurrence, dtstartAt(dtstartDate));
+    }
+
+    private GraphQlTester.Response createWithRecurrence(String recurrence, String dtstart) {
+        return admin.document("""
+                        mutation {
+                          createGameSeries(input: {
+                            groupId: %s, recurrence: %s, dtstart: "%s", durationMinutes: 60, sportType: BASKETBALL,
+                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                          }) {
+                            __typename
+                            ... on CreateGameSeriesResponse { series { %s } }
+                            ... on RecurrenceInvalidError { message field code }
+                          }
+                        }
+                        """.formatted(groupId, recurrence, dtstart, SERIES_FIELDS))
+                .execute();
+    }
+
+    private String createSeriesId(String recurrence, LocalDate dtstartDate) {
+        return createWithRecurrence(recurrence, dtstartDate)
+                .path("createGameSeries.series.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private GraphQlTester.Response updateSeries(String seriesId, String fields) {
+        return admin.document("""
+                        mutation {
+                          updateGameSeries(input: { seriesId: %s, %s }) {
+                            __typename
+                            ... on UpdateGameSeriesResponse { series { %s } }
+                            ... on RecurrenceInvalidError { message field code }
+                          }
+                        }
+                        """.formatted(seriesId, fields, SERIES_FIELDS)).execute();
+    }
+
+    private String storedRrule(String seriesId) {
+        return admin.document("""
+                        query { group(idOrSlug: "%s") { series(id: %s) { rrule } } }
+                        """.formatted(groupId, seriesId))
+                .execute()
+                .path("group.series.rrule")
+                .entity(String.class)
+                .get();
+    }
+
+    @Test
+    void create_structuredRecurrence_roundTrips() {
+        LocalDate dtstartDate = today.minusWeeks(2);
+        LocalDate untilDate = dtstartDate.plusDays(60);
+
+        createWithRecurrence(
+                        "{ intervalWeeks: 2, byDay: [WEDNESDAY, MONDAY], end: { untilDate: \"%s\" } }"
+                                .formatted(untilDate),
+                        dtstartDate)
+                .path("createGameSeries.series.recurrence.intervalWeeks")
+                .entity(Integer.class)
+                .isEqualTo(2)
+                .path("createGameSeries.series.recurrence.byDay")
+                .entityList(String.class)
+                .containsExactly("MONDAY", "WEDNESDAY")
+                .path("createGameSeries.series.recurrence.untilDate")
+                .entity(String.class)
+                .isEqualTo(untilDate.toString())
+                .path("createGameSeries.series.recurrence.count")
+                .valueIsNull()
+                .path("createGameSeries.series.rrule")
+                .entity(String.class)
+                .satisfies(rrule -> assertThat(rrule).startsWith("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL="));
+    }
+
+    @Test
+    void create_emptyRecurrence_defaultsToWeeklyOnDtstartDay() {
+        LocalDate dtstartDate = today.minusWeeks(2);
+
+        createWithRecurrence("{}", dtstartDate)
+                .path("createGameSeries.series.recurrence.intervalWeeks")
+                .entity(Integer.class)
+                .isEqualTo(1)
+                .path("createGameSeries.series.recurrence.byDay")
+                .entityList(String.class)
+                .containsExactly(dtstartDate.getDayOfWeek().name())
+                .path("createGameSeries.series.recurrence.untilDate")
+                .valueIsNull()
+                .path("createGameSeries.series.recurrence.count")
+                .valueIsNull()
+                .path("createGameSeries.series.rrule")
+                .entity(String.class)
+                .isEqualTo("FREQ=WEEKLY;INTERVAL=1");
+    }
+
+    /** 21:00 New York is the next day in UTC: byDay and untilDate must follow the group's zone. */
+    @Test
+    void create_dtstartLocalDayDiffersFromUtcDay_usesGroupTimezone() {
+        LocalDate untilDate = today.plusDays(30);
+
+        createWithRecurrence(
+                        "{ end: { untilDate: \"%s\" } }".formatted(untilDate), dtstartAt(today, LocalTime.of(21, 0)))
+                .path("createGameSeries.series.recurrence.byDay")
+                .entityList(String.class)
+                .containsExactly(today.getDayOfWeek().name())
+                .path("createGameSeries.series.recurrence.untilDate")
+                .entity(String.class)
+                .isEqualTo(untilDate.toString());
+    }
+
+    @Test
+    void create_countOutOfRange_returnsRecurrenceInvalidError() {
+        createWithRecurrence("{ end: { count: 261 } }", today)
+                .path("createGameSeries.__typename")
+                .entity(String.class)
+                .isEqualTo("RecurrenceInvalidError")
+                .path("createGameSeries.field")
+                .entity(String.class)
+                .isEqualTo("COUNT")
+                .path("createGameSeries.code")
+                .entity(String.class)
+                .isEqualTo("OUT_OF_RANGE")
+                .path("createGameSeries.message")
+                .entity(String.class)
+                .isEqualTo("Occurrence count must be between 1 and 260.");
+    }
+
+    @Test
+    void create_intervalThree_returnsRecurrenceInvalidError() {
+        createWithRecurrence("{ intervalWeeks: 3 }", today)
+                .path("createGameSeries.__typename")
+                .entity(String.class)
+                .isEqualTo("RecurrenceInvalidError")
+                .path("createGameSeries.field")
+                .entity(String.class)
+                .isEqualTo("INTERVAL_WEEKS")
+                .path("createGameSeries.code")
+                .entity(String.class)
+                .isEqualTo("OUT_OF_RANGE");
+    }
+
+    @Test
+    void create_oneOfBothEnds_isValidationError() {
+        createWithRecurrence("{ end: { untilDate: \"%s\", count: 3 } }".formatted(today.plusDays(30)), today)
+                .errors()
+                .satisfy(errors -> assertThat(errors).isNotEmpty())
+                .path("createGameSeries")
+                .pathDoesNotExist();
+        assertThat(admin.document("""
+                                query { group(idOrSlug: "%s") { gameSeries(first: 10) { edges { node { id } } } } }
+                                """.formatted(groupId))
+                        .execute()
+                        .path("group.gameSeries.edges")
+                        .entityList(Object.class)
+                        .get())
+                .isEmpty();
+    }
+
+    @Test
+    void update_nullRecurrence_returnsRequired() {
+        String seriesId = createSeriesId("{}", today);
+
+        updateSeries(seriesId, "recurrence: null")
+                .path("updateGameSeries.__typename")
+                .entity(String.class)
+                .isEqualTo("RecurrenceInvalidError")
+                .path("updateGameSeries.field")
+                .entity(String.class)
+                .isEqualTo("INTERVAL_WEEKS")
+                .path("updateGameSeries.code")
+                .entity(String.class)
+                .isEqualTo("REQUIRED")
+                .path("updateGameSeries.message")
+                .entity(String.class)
+                .isEqualTo("A recurrence is required.");
+        assertThat(storedRrule(seriesId)).isEqualTo("FREQ=WEEKLY;INTERVAL=1");
+    }
+
+    @Test
+    void update_omittedRecurrence_leavesRuleUnchanged() {
+        String seriesId = createSeriesId("{ end: { count: 5 } }", today);
+
+        updateSeries(seriesId, "name: \"Renamed\"")
+                .path("updateGameSeries.series.recurrence.count")
+                .entity(Integer.class)
+                .isEqualTo(5)
+                .path("updateGameSeries.series.rrule")
+                .entity(String.class)
+                .isEqualTo("FREQ=WEEKLY;INTERVAL=1;COUNT=5");
+    }
+
+    @Test
+    void update_suppliedRecurrence_replacesWholeRule() {
+        String seriesId = createSeriesId("{ byDay: [MONDAY], end: { count: 5 } }", today);
+
+        updateSeries(seriesId, "recurrence: { intervalWeeks: 1 }")
+                .path("updateGameSeries.series.recurrence.count")
+                .valueIsNull()
+                .path("updateGameSeries.series.recurrence.byDay")
+                .entityList(String.class)
+                .containsExactly(today.getDayOfWeek().name())
+                .path("updateGameSeries.series.rrule")
+                .entity(String.class)
+                .isEqualTo("FREQ=WEEKLY;INTERVAL=1");
+    }
+
+    @Test
+    void update_dtstartOnly_pastFiveYears_returnsDtstartTooFar() {
+        LocalDate untilDate = today.plusYears(5).minusMonths(1);
+        String seriesId = createSeriesId("{ end: { untilDate: \"%s\" } }".formatted(untilDate), today);
+        String rruleBefore = storedRrule(seriesId);
+
+        updateSeries(seriesId, "dtstart: \"%s\"".formatted(dtstartAt(today.minusMonths(2))))
+                .path("updateGameSeries.__typename")
+                .entity(String.class)
+                .isEqualTo("RecurrenceInvalidError")
+                .path("updateGameSeries.field")
+                .entity(String.class)
+                .isEqualTo("DTSTART")
+                .path("updateGameSeries.code")
+                .entity(String.class)
+                .isEqualTo("TOO_FAR")
+                .path("updateGameSeries.message")
+                .entity(String.class)
+                .isEqualTo("This start date puts the end date more than 5 years out.");
+        assertThat(storedRrule(seriesId)).isEqualTo(rruleBefore);
+    }
+
+    /**
+     * A series ending exactly 5 years after dtstart's local date stores UNTIL at 23:59:59 local,
+     * later than the instant dtstart + 5y: a dtstart-only update must re-check it by local date.
+     */
+    @Test
+    void update_dtstartOnly_onFiveYearBoundary_succeeds_andPastTheEnd_returnsDtstartBeforeDtstart() {
+        LocalDate untilDate = today.plusYears(5);
+        String seriesId = createSeriesId("{ end: { untilDate: \"%s\" } }".formatted(untilDate), today);
+
+        updateSeries(seriesId, "dtstart: \"%s\"".formatted(dtstartAt(today, LocalTime.of(20, 0))))
+                .path("updateGameSeries.__typename")
+                .entity(String.class)
+                .isEqualTo("UpdateGameSeriesResponse")
+                .path("updateGameSeries.series.recurrence.untilDate")
+                .entity(String.class)
+                .isEqualTo(untilDate.toString());
+
+        updateSeries(seriesId, "dtstart: \"%s\"".formatted(dtstartAt(untilDate.plusDays(1))))
+                .path("updateGameSeries.field")
+                .entity(String.class)
+                .isEqualTo("DTSTART")
+                .path("updateGameSeries.code")
+                .entity(String.class)
+                .isEqualTo("BEFORE_DTSTART")
+                .path("updateGameSeries.message")
+                .entity(String.class)
+                .isEqualTo("This start date is after the series end date.");
     }
 
     private void materializeExpecting(HttpGraphQlTester tester, String seriesId, String expectedTypename) {

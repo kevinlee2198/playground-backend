@@ -15,20 +15,18 @@ enum GameSeriesStatus {
   ENDED
 }
 
-"""
-A recurring casual game. Only sports with `gameDefaults` support can back a
-series — SOFTBALL and SWIM series are impossible (see
-`GameDefaultsRequiredError.supportedSports`).
-"""
+"""A recurring casual game."""
 type GameSeries implements Node {
   id: ID!
   name: String
   """
-  Weekly RRULE subset: `FREQ=WEEKLY` only, `INTERVAL` 1 or 2, optional
-  `BYDAY`, and at most one of `UNTIL` (UTC form, within 5 years) / `COUNT`
-  (≤ 260). `INTERVAL=2` week parity anchors on `dtstart`.
+  Output-only RRULE text derived from `recurrence` (`FREQ=WEEKLY;INTERVAL=n`
+  with optional `BYDAY` and at most one of `UNTIL` (UTC) / `COUNT`), for
+  iCalendar consumers. Writes go through `recurrence`.
   """
   rrule: String!
+  """byDay lists the effective days (dtstart's weekday when the rule names none)."""
+  recurrence: WeeklyRecurrence!
   """
   First occurrence. Its wall-clock time in the group's timezone is kept for
   every occurrence, across DST transitions.
@@ -55,6 +53,28 @@ type GameSeries implements Node {
   after `to`.
   """
   upcomingOccurrences(from: Date!, to: Date!): [GameSeriesOccurrence!]!
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+"""A series' weekly rule. At most one of `untilDate` / `count` is set; neither means open-ended."""
+type WeeklyRecurrence {
+  """1 or 2. Week parity for 2 anchors on dtstart."""
+  intervalWeeks: Int!
+  """Never empty; Monday first."""
+  byDay: [DayOfWeek!]!
+  """Last day of the series, a group-timezone local date. Null when open-ended or count-bounded."""
+  untilDate: Date
+  """Total number of occurrences. Null when open-ended or until-bounded."""
+  count: Int
 }
 
 """
@@ -107,10 +127,25 @@ extend type Group {
 # Input types
 # ============================================================================
 
+"""How a series ends. Omit the whole input for an open-ended series."""
+input RecurrenceEndInput @oneOf {
+  untilDate: Date
+  count: Int
+}
+
+input WeeklyRecurrenceInput {
+  """1 or 2. Week parity for 2 anchors on dtstart."""
+  intervalWeeks: Int! = 1
+  """Empty or omitted = dtstart's weekday."""
+  byDay: [DayOfWeek!]
+  """Omitted = open-ended. untilDate is a group-timezone local date ≤ 5 years out; count ≤ 260."""
+  end: RecurrenceEndInput
+}
+
 input CreateGameSeriesInput {
   groupId: ID!
   name: String
-  rrule: String!
+  recurrence: WeeklyRecurrenceInput!
   dtstart: DateTime!
   durationMinutes: Int!
   locationName: String
@@ -126,7 +161,14 @@ input UpdateGameSeriesInput {
   seriesId: ID!
   expectedVersion: Long
   name: String
-  rrule: String
+  """
+  Omitted = unchanged. Supplied = replaces the whole rule: an omitted `byDay`
+  means dtstart's weekday and an omitted `end` means open-ended, not
+  "unchanged". `null` is rejected with
+  `RecurrenceInvalidError(field: INTERVAL_WEEKS, code: "REQUIRED")`.
+  """
+  recurrence: WeeklyRecurrenceInput
+  """Re-checks the (new or stored) end date against the 5-year cap; violations report `field: DTSTART`."""
   dtstart: DateTime
   durationMinutes: Int
   locationName: String
@@ -187,10 +229,24 @@ type GameSeriesNotFoundError implements Error {
   seriesId: ID!
 }
 
-type RRuleInvalidError implements Error {
+"""The recurrence input field a `RecurrenceInvalidError` points at."""
+enum RecurrenceField {
+  INTERVAL_WEEKS
+  BY_DAY
+  UNTIL_DATE
+  COUNT
+  DTSTART
+}
+
+"""
+The recurrence breaks a series cap. `code` is one of `REQUIRED`,
+`OUT_OF_RANGE`, `TOO_FAR` (more than 5 years after dtstart's local date) or
+`BEFORE_DTSTART`.
+"""
+type RecurrenceInvalidError implements Error {
   message: String!
-  rrule: String!
-  reason: String!
+  field: RecurrenceField!
+  code: String!
 }
 
 type GameSeriesEndedError implements Error {
@@ -238,7 +294,7 @@ union CreateGameSeriesResult =
   | GroupNotFoundError
   | InsufficientGroupRoleError
   | GroupArchivedError
-  | RRuleInvalidError
+  | RecurrenceInvalidError
   | GameDefaultsRequiredError
   | GameDefaultsSportMismatchError
 
@@ -248,7 +304,7 @@ union UpdateGameSeriesResult =
   | InsufficientGroupRoleError
   | GroupArchivedError
   | GameSeriesEndedError
-  | RRuleInvalidError
+  | RecurrenceInvalidError
   | GameDefaultsSportMismatchError
   | StaleWriteError
 

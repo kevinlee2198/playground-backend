@@ -240,7 +240,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         String seriesId = maya.document("""
                         mutation {
                           createGameSeries(input: {
-                            groupId: %s, name: "Weekly Singles", rrule: "FREQ=WEEKLY", dtstart: "%s",
+                            groupId: %s, name: "Weekly Singles", recurrence: {}, dtstart: "%s",
                             durationMinutes: 90, sportType: TENNIS,
                             gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
                           }) {
