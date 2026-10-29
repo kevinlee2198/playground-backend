@@ -227,7 +227,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
         assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
 
-        if (game.getGameStatus() != GameStatus.SCHEDULED) {
+        if (!GameResultStateRules.canReschedule(game.getGameStatus())) {
             throw new InvalidScheduleInputException(
                     "Only SCHEDULED games may be rescheduled (was " + game.getGameStatus() + ")");
         }

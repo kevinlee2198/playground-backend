@@ -4,7 +4,10 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
+import com.wilton.playground.league.competition.service.dto.LeagueGameCapabilities;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Two-step report → confirm flow for league game results, plus dispute. Forfeit is handled
@@ -18,7 +21,8 @@ public interface GameResultService {
      * {@code GameOutcomeService} — when no winner can be determined,
      * {@code ScoreNotEnteredException} is thrown. Idempotent re-report (replacing the prior
      * unconfirmed report) is allowed; once confirmed, re-report throws
-     * {@code GameResultAlreadyConfirmedException}.
+     * {@code GameResultAlreadyConfirmedException}. A CANCELLED, FORFEITED or owner-FINALIZED game with no confirmed
+     * row throws {@code GameNotReportableException}.
      */
     GameResult report(Long gameId, PlaygroundPrincipal principal);
 
@@ -68,4 +72,15 @@ public interface GameResultService {
      * {@code GameNotReportableException}.
      */
     Game voidResult(Long gameId, String reason, PlaygroundPrincipal principal);
+
+    /**
+     * The league capability flags of {@code Game.viewerCan} for each of {@code gameIds}, with one Cerbos batch for
+     * everything not yet memoised on {@code principal}. A {@code null} principal, a game without a league and a game
+     * whose league the viewer cannot read are all {@link LeagueGameCapabilities#NONE}; an unknown id is omitted.
+     * Each flag is the Cerbos verdict ANDed with the state rules the matching mutation enforces
+     * ({@link GameResultStateRules}), so a true flag means the mutation does not fail on authorization or state.
+     * Two checks are not mirrored: the dispute rate limit, which cannot be read without consuming a token, and the
+     * {@code reportResult} flag stays false when an unconfirmed report exists even though a re-report is allowed.
+     */
+    Map<Long, LeagueGameCapabilities> leagueGameCapabilities(Set<Long> gameIds, PlaygroundPrincipal principal);
 }

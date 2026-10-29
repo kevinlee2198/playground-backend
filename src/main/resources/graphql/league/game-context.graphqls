@@ -6,10 +6,10 @@
 #
 # `Game.group` / `Game.sourceSeries` / `Game.sourceOccurrence` are
 # contributed by the casual track in `group/game-context.graphqls`.
-# `Game.result`, `Game.viewerCanReportResult`, and
-# `Game.viewerCanConfirmResult` are defined in `league/game-result.graphqls`
-# and also resolved by `GameResultSchemaContributor`. `Game.viewerGameRole`
-# (core, `game.graphqls`) is the separate per-game management role.
+# `Game.result` and the league flags of `Game.viewerCan` (`extend type
+# GameViewerCan`) are defined in `league/game-result.graphqls` and also
+# resolved by `GameResultSchemaContributor`. `Game.viewerGameRole` (core,
+# `game.graphqls`) is the separate per-game management role.
 # ============================================================================
 
 """

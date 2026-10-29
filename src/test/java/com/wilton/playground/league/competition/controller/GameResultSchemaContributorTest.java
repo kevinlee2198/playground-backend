@@ -3,17 +3,17 @@ package com.wilton.playground.league.competition.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameViewerCanGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -28,9 +28,10 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.competition.service.dto.LeagueGameCapabilities;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
-import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -71,7 +72,7 @@ class GameResultSchemaContributorTest {
     private GameOutcomeService gameOutcomeService;
 
     @Mock
-    private LeaguePermissionContext permissionContext;
+    private GameResultService gameResultService;
 
     @Mock
     private LeaguePrincipalAttributes principalAttributes;
@@ -93,7 +94,7 @@ class GameResultSchemaContributorTest {
                 leagueService,
                 teamInstanceRepository,
                 gameOutcomeService,
-                permissionContext,
+                gameResultService,
                 principalAttributes,
                 playgroundUserService,
                 conversionService);
@@ -495,108 +496,58 @@ class GameResultSchemaContributorTest {
     }
 
     @Nested
-    class ViewerCanReportResult {
+    class LeagueViewerCanFlags {
 
-        @Test
-        void anonymous_returnsFalse() {
-            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
+        private static final Long CASUAL_GAME_ID = 101L;
 
-            Map<GameGraphQLDto, Boolean> result =
-                    contributor.viewerCanReportResult(List.of(game), anonymousPrincipal());
-
-            assertThat(result).containsEntry(game, false);
+        private GameViewerCanGraphQLDto source(Long gameId, Long leagueId) {
+            GameViewerCanGraphQLDto dto = new GameViewerCanGraphQLDto();
+            dto.setGameId(gameId);
+            dto.setLeagueId(leagueId);
+            return dto;
         }
 
         @Test
-        void nullPrincipal_returnsFalse() {
-            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
+        void sixFlags_mapEachCapabilityToItsField() {
+            GameViewerCanGraphQLDto leagueGame = source(GAME_ID, LEAGUE_ID);
+            PlaygroundPrincipal viewer = principal();
+            when(gameResultService.leagueGameCapabilities(Set.of(GAME_ID), viewer))
+                    .thenReturn(Map.of(GAME_ID, new LeagueGameCapabilities(true, false, true, false, true, false)));
 
-            Map<GameGraphQLDto, Boolean> result = contributor.viewerCanReportResult(List.of(game), null);
-
-            assertThat(result).containsEntry(game, false);
+            assertThat(contributor.reportResult(List.of(leagueGame), viewer)).containsEntry(leagueGame, true);
+            assertThat(contributor.confirmResult(List.of(leagueGame), viewer)).containsEntry(leagueGame, false);
+            assertThat(contributor.disputeResult(List.of(leagueGame), viewer)).containsEntry(leagueGame, true);
+            assertThat(contributor.voidResult(List.of(leagueGame), viewer)).containsEntry(leagueGame, false);
+            assertThat(contributor.reschedule(List.of(leagueGame), viewer)).containsEntry(leagueGame, true);
+            assertThat(contributor.forfeit(List.of(leagueGame), viewer)).containsEntry(leagueGame, false);
+            verify(gameResultService, times(6)).leagueGameCapabilities(Set.of(GAME_ID), viewer);
         }
 
         @Test
-        void nonLeagueGame_returnsFalse() {
-            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, null);
+        void casualGame_isFalse_andNeverReachesTheService() {
+            GameViewerCanGraphQLDto casual = source(CASUAL_GAME_ID, null);
 
-            Map<GameGraphQLDto, Boolean> result = contributor.viewerCanReportResult(List.of(game), principal());
+            Map<GameViewerCanGraphQLDto, Boolean> result = contributor.reportResult(List.of(casual), principal());
 
-            assertThat(result).containsEntry(game, false);
+            assertThat(result).containsEntry(casual, false);
+            verifyNoInteractions(gameResultService);
         }
 
         @Test
-        void leagueGame_delegatesResourceToPermissionContext_andReturnsCerbosVerdict() {
-            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
-            League l = league(LEAGUE_ID, ORG_ID);
-            // Resource construction now lives in LeaguePermissionContext.gameResultResource (covered by
-            // LeaguePermissionContextTest); here we only verify the contributor delegates and forwards
-            // the resulting resource into the Cerbos check.
-            PermissionResource resource = PermissionResource.builder()
-                    .kind("game_result")
-                    .id(GAME_ID.toString())
-                    .build();
+        void missingCapabilityEntry_isFalse() {
+            GameViewerCanGraphQLDto leagueGame = source(GAME_ID, LEAGUE_ID);
+            when(gameResultService.leagueGameCapabilities(any(), any())).thenReturn(Map.of());
 
-            when(leagueRepository.findAllById(any())).thenReturn(List.of(l));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
-            when(permissionContext.gameResultResource(eq(GAME_ID), any(), any()))
-                    .thenReturn(resource);
-            when(permissionContext.isAllowed(any(), eq(resource), eq(PlaygroundResourceAction.REPORT)))
-                    .thenReturn(true);
-
-            Map<GameGraphQLDto, Boolean> result = contributor.viewerCanReportResult(List.of(game), principal());
-
-            assertThat(result).containsEntry(game, true);
-            verify(permissionContext).isAllowed(any(), eq(resource), eq(PlaygroundResourceAction.REPORT));
+            assertThat(contributor.forfeit(List.of(leagueGame), principal())).containsEntry(leagueGame, false);
         }
 
         @Test
-        void cerbosReturnsFalse_returnsFalse() {
-            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
-            when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
-            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.REPORT)))
-                    .thenReturn(false);
+        void anonymous_passesNullPrincipalThrough() {
+            GameViewerCanGraphQLDto leagueGame = source(GAME_ID, LEAGUE_ID);
+            when(gameResultService.leagueGameCapabilities(Set.of(GAME_ID), null))
+                    .thenReturn(Map.of(GAME_ID, LeagueGameCapabilities.NONE));
 
-            Map<GameGraphQLDto, Boolean> result = contributor.viewerCanReportResult(List.of(game), principal());
-
-            assertThat(result).containsEntry(game, false);
-        }
-    }
-
-    @Nested
-    class ViewerCanConfirmResult {
-
-        @Test
-        void anonymous_returnsFalse() {
-            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
-
-            Map<GameGraphQLDto, Boolean> result =
-                    contributor.viewerCanConfirmResult(List.of(game), anonymousPrincipal());
-
-            assertThat(result).containsEntry(game, false);
-        }
-
-        @Test
-        void nullPrincipal_returnsFalse() {
-            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
-
-            Map<GameGraphQLDto, Boolean> result = contributor.viewerCanConfirmResult(List.of(game), null);
-
-            assertThat(result).containsEntry(game, false);
-        }
-
-        @Test
-        void cerbosAllows_returnsTrue() {
-            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
-            when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
-            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.CONFIRM)))
-                    .thenReturn(true);
-
-            Map<GameGraphQLDto, Boolean> result = contributor.viewerCanConfirmResult(List.of(game), principal());
-
-            assertThat(result).containsEntry(game, true);
+            assertThat(contributor.reportResult(List.of(leagueGame), null)).containsEntry(leagueGame, false);
         }
     }
 

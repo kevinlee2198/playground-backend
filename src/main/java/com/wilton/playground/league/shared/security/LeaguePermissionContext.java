@@ -151,8 +151,7 @@ public class LeaguePermissionContext {
     }
 
     /**
-     * Non-throwing variant. Used by viewer-scoped batch mappings (e.g. {@code
-     * Game.viewerCanReportResult}) where the answer needs to be a boolean rather than an
+     * Non-throwing variant, for callers where the answer needs to be a boolean rather than an
      * exception.
      */
     public boolean isAllowed(
@@ -247,8 +246,8 @@ public class LeaguePermissionContext {
 
     /**
      * Builds the {@code game_result} permission resource shared by the write path ({@code
-     * GameResultServiceImpl}) and the viewer-can-* batch reads ({@code GameResultSchemaContributor}),
-     * so the attribute set lives in exactly one place. {@code sourceTeamIds} are the {@code
+     * GameResultServiceImpl}), including its {@code Game.viewerCan} league flags, so the attribute set
+     * lives in exactly one place. {@code sourceTeamIds} are the {@code
      * LeagueTeam.id} values behind the game's team instances — the {@code team_captain_for_game}
      * derived role matches them against {@code principal.captainOfLeagueTeamIds}.
      */

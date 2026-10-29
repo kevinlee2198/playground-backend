@@ -1,9 +1,9 @@
 # ============================================================================
 # Two-step report → confirm flow for league game results, plus dispute and
-# the Game-extension fields the league module contributes (`result`,
-# `viewerCanReportResult`, `viewerCanConfirmResult`). Backed by
-# `GameResultService` + `GameResultSchemaContributor`. Forfeit lands via
-# `forfeitGame` in `league/schedule.graphqls`.
+# the Game-extension fields the league module contributes (`result`, ...).
+# Viewer capabilities live on `Game.viewerCan` (`GameViewerCan`, extended
+# below). Backed by `GameResultService` + `GameResultSchemaContributor`.
+# Forfeit lands via `forfeitGame` in `league/schedule.graphqls`.
 # ============================================================================
 
 type GameResult implements Node {
@@ -23,18 +23,6 @@ extend type Game {
   """
   result: GameResult
   """
-  Whether the viewer may invoke `reportGameResult` for this Game. Computed
-  from Cerbos against `game_result:report` — true for league members,
-  league admins, and team captains.
-  """
-  viewerCanReportResult: Boolean!
-  """
-  Whether the viewer may invoke `confirmGameResult` for this Game. Computed
-  from Cerbos against `game_result:confirm` — true for opposing-team
-  captains and league admins. Self-confirm is blocked at service time.
-  """
-  viewerCanConfirmResult: Boolean!
-  """
   Whether the Game's sport permits a draw outcome (equal scores). Static per
   sport. None of the currently implemented sports allow draws.
   """
@@ -45,6 +33,22 @@ extend type Game {
   the state machine. Never persisted.
   """
   outcome: GameOutcome!
+}
+
+# League module's contribution to the core-owned GameViewerCan. All false when Game.league is null for the viewer.
+extend type GameViewerCan {
+  """game_result:report AND no result row AND status reportable."""
+  reportResult: Boolean!
+  """game_result:confirm AND a reported, unconfirmed row (plus confirm()'s existing service checks)."""
+  confirmResult: Boolean!
+  """game_result:dispute AND a reported, unconfirmed row."""
+  disputeResult: Boolean!
+  """game_result:void AND a confirmed, non-forfeit row."""
+  voidResult: Boolean!
+  """league schedule reschedule AND gameStatus = SCHEDULED."""
+  reschedule: Boolean!
+  """league forfeit AND status reportable AND no confirmed row."""
+  forfeit: Boolean!
 }
 
 """
