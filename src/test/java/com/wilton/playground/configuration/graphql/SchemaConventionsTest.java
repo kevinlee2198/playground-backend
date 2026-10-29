@@ -5,12 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.integration.AbstractIntegrationTest;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import graphql.GraphQLContext;
 import graphql.TypeResolutionEnvironment;
 import graphql.execution.TypeResolutionParameters;
 import graphql.language.Definition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.parser.Parser;
+import graphql.schema.GraphQLEnumType;
+import graphql.schema.GraphQLEnumValueDefinition;
 import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLFieldsContainer;
 import graphql.schema.GraphQLInputObjectType;
@@ -191,6 +194,30 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .as("A League/Group/Owner-typed field was added or removed: classify it in"
                             + " LEAGUE_GROUP_OWNER_FIELDS (and gate its resolver if it is GATED)")
                     .containsExactlyInAnyOrderElementsOf(LEAGUE_GROUP_OWNER_FIELDS.keySet());
+        }
+    }
+
+    @Nested
+    class SportDefaults {
+
+        @Test
+        void everySportTypeInTheSchemaSupportsGameDefaults() {
+            GraphQLEnumType sportType = graphQlSource.schema().getTypeAs("SportType");
+            Set<String> supported =
+                    GameDefaults.SUPPORTED_SPORTS.stream().map(Enum::name).collect(Collectors.toSet());
+
+            assertThat(sportType.getValues().stream().map(GraphQLEnumValueDefinition::getName))
+                    .as("SportType's SDL doc promises every value supports gameDefaults")
+                    .isSubsetOf(supported);
+        }
+
+        @Test
+        void createLeagueInputRequiresGameDefaults() {
+            GraphQLInputObjectType input = graphQlSource.schema().getTypeAs("CreateLeagueInput");
+
+            assertThat(GraphQLTypeUtil.isNonNull(
+                            input.getFieldDefinition("gameDefaults").getType()))
+                    .isTrue();
         }
     }
 
