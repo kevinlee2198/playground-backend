@@ -1,0 +1,118 @@
+package com.wilton.playground.integration;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.net.MalformedURLException;
+import java.net.URI;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+
+/**
+ * Shared upload seeding for integration tests: stubs the mocked S3 beans from
+ * {@link AbstractIntegrationTest}, drives {@code requestUpload} through GraphQL, and reads
+ * {@code resource_metadata} rows back over JDBC. The S3 mocks reset after each test, so stub in
+ * {@code @BeforeEach}.
+ */
+final class UploadTestFixtures {
+
+    private final S3Client s3Client;
+    private final S3Presigner s3Presigner;
+    private final JdbcTemplate jdbcTemplate;
+
+    UploadTestFixtures(S3Client s3Client, S3Presigner s3Presigner, JdbcTemplate jdbcTemplate) {
+        this.s3Client = s3Client;
+        this.s3Presigner = s3Presigner;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /** {@code presignPutObject} returns a request whose URL is {@code https://bucket.test/put}. */
+    void stubPresign() {
+        PresignedPutObjectRequest presigned = mock(PresignedPutObjectRequest.class);
+        try {
+            when(presigned.url())
+                    .thenReturn(URI.create("https://bucket.test/put").toURL());
+        } catch (MalformedURLException e) {
+            throw new IllegalStateException(e);
+        }
+        when(s3Presigner.presignPutObject(any(PutObjectPresignRequest.class))).thenReturn(presigned);
+    }
+
+    /** HEAD finds the object. Uses {@code doReturn} so it can replace a throwing stub. */
+    void stubObjectPresent() {
+        doReturn(HeadObjectResponse.builder().build()).when(s3Client).headObject(any(HeadObjectRequest.class));
+    }
+
+    /** HEAD answers 404, as S3 does for an object that was never uploaded. */
+    void stubObjectMissing() {
+        doThrow(NoSuchKeyException.builder().statusCode(404).message("missing").build())
+                .when(s3Client)
+                .headObject(any(HeadObjectRequest.class));
+    }
+
+    /**
+     * Requests an upload of {@code f.bin} (1024 bytes) and returns its {@code resourceId}.
+     *
+     * @param contextLiteral the body of the {@code context} one-of, e.g. {@code gameMedia: { gameId: 5 }}
+     */
+    String requestUpload(HttpGraphQlTester t, String contextLiteral, String mimeType) {
+        return t.document("""
+                        mutation {
+                          requestUpload(input: {
+                            filename: "f.bin", mimeType: "%s", size: 1024, context: { %s }
+                          }) {
+                            ... on RequestUploadResponse { resourceId }
+                          }
+                        }
+                        """.formatted(mimeType, contextLiteral))
+                .execute()
+                .path("requestUpload.resourceId")
+                .entity(String.class)
+                .get();
+    }
+
+    /**
+     * Executes {@code mutation { <field>(input: { <inputLiteral> }) { __typename } }}, fails on any
+     * top-level error, and returns the result's {@code __typename}.
+     */
+    String typename(HttpGraphQlTester t, String field, String inputLiteral) {
+        return t.document("mutation { %s(input: { %s }) { __typename } }".formatted(field, inputLiteral))
+                .execute()
+                .errors()
+                .verify()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .get();
+    }
+
+    String status(String resourceId) {
+        return column("resource_status", resourceId, String.class);
+    }
+
+    String ownerType(String resourceId) {
+        return column("owner_type", resourceId, String.class);
+    }
+
+    Long ownerEntityId(String resourceId) {
+        return column("owner_entity_id", resourceId, Long.class);
+    }
+
+    String key(String resourceId) {
+        return column("key", resourceId, String.class);
+    }
+
+    private <T> T column(String column, String resourceId, Class<T> type) {
+        return jdbcTemplate.queryForObject(
+                "select " + column + " from resource_metadata where id = ?", type, Long.valueOf(resourceId));
+    }
+}

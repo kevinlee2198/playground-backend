@@ -697,6 +697,7 @@ type Mutation {
   Transitions resource status from REQUESTED to PERMANENT.
   Not needed for chat media — sendChatMessage confirms chat resources automatically.
   Not needed for game media — use confirmGameMediaUpload instead.
+  Only for userProfilePicture uploads. A resourceId requested for game or chat media returns ResourceNotFoundError.
   """
   confirmUpload(input: ConfirmUploadInput!): ConfirmUploadResult!
   """

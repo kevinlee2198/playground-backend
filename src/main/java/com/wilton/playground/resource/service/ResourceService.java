@@ -28,6 +28,9 @@ import org.springframework.data.domain.Window;
  */
 public interface ResourceService {
 
+    /** Name used in {@code ResourceNotFoundException}s for resource metadata; also the Cerbos kind. */
+    String RESOURCE_NAME = "resource_metadata";
+
     /**
      * Phase 1: save resource metadata as REQUESTED and generate a presigned PUT URL.
      *
@@ -44,7 +47,8 @@ public interface ResourceService {
     /**
      * Phase 2: confirm that the client has finished uploading the file.
      *
-     * <p>For REMOTE storage, verifies the object exists in S3 via {@code headObject}.
+     * <p>Only {@code userProfilePicture} uploads; game and chat resources return not-found.
+     * For REMOTE storage, verifies the object exists in S3 via {@code headObject}.
      * For LOCAL storage, verifies the file exists on disk.
      * Transitions the resource status from {@code REQUESTED} to {@code PERMANENT}.
      * Only the user who initiated the upload may confirm it.
@@ -52,10 +56,47 @@ public interface ResourceService {
      * @param resourceId the ID of the resource metadata created in phase 1
      * @param principal  the authenticated user confirming the upload
      * @return the updated resource metadata
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED resource exists with this ID
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED profile-picture
+     *         resource of the caller exists with this ID, or its object was never uploaded
      * @throws org.springframework.security.access.AccessDeniedException       if the caller is not the uploader
      */
     ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal);
+
+    /**
+     * Load and lock a pending (REQUESTED) upload and check that it belongs to the expected context.
+     * Must run inside the caller's transaction, which holds the row lock until it ends.
+     *
+     * <p>Checks, in order: the row exists and is REQUESTED; its owner type is {@code expectedOwnerType};
+     * its owner entity is {@code expectedOwnerEntityId} (skipped when that is {@code null}); the caller
+     * may {@code confirm} it (only the uploader). Every context failure is the same
+     * {@code ResourceNotFoundException} as an unknown id, so a wrong context reveals nothing.
+     *
+     * @param resourceId            the ID of the resource metadata created in phase 1
+     * @param expectedOwnerType     the owner type the confirming path accepts
+     * @param expectedOwnerEntityId the owner entity the row must have, or {@code null} to skip that check
+     * @param principal             the authenticated user confirming the upload
+     * @return the locked, still-REQUESTED resource metadata
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the row is missing, not
+     *         REQUESTED, or in another context
+     * @throws org.springframework.security.access.AccessDeniedException       if the caller is not the uploader
+     */
+    ResourceMetadata lockPendingUpload(
+            Long resourceId,
+            ResourceOwnerType expectedOwnerType,
+            Long expectedOwnerEntityId,
+            PlaygroundPrincipal principal);
+
+    /**
+     * Verify that a pending upload's object exists, then promote it to PERMANENT, optionally re-linking
+     * it to {@code linkOwnerEntityId}. Must run inside the transaction that locked {@code pending} via
+     * {@link #lockPendingUpload}; on failure the row stays REQUESTED, so the same id can be retried.
+     *
+     * @param pending           the row returned by {@link #lockPendingUpload}
+     * @param linkOwnerEntityId the new owner entity ID (e.g. a chat message ID), or {@code null} to keep it
+     * @return the promoted resource metadata
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the object was never uploaded
+     */
+    ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId);
 
     /**
      * Generate a presigned GET URL for downloading a PERMANENT resource.
