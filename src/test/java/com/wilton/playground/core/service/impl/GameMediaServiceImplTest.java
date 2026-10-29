@@ -143,7 +143,7 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void gameNotInProgressOrComplete_throwsGameNotInProgressException() {
+        void gameStatusNotInMediaAddStatuses_throwsGameNotInProgressException() {
             Game game = createGame(1L, GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubParticipantsAndOwnership(1L);
@@ -327,7 +327,7 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void gameNotInProgressOrComplete_throwsGameNotInProgressException() {
+        void gameStatusNotInMediaAddStatuses_throwsGameNotInProgressException() {
             Game game = createGame(1L, GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubParticipantsAndOwnership(1L);
