@@ -138,7 +138,8 @@ public class ResourceController {
         Map<T, ResourceGraphQLDto> result = new HashMap<>();
         for (T dto : dtos) {
             List<ResourceGraphQLDto> resources = resourcesByOwner.get(idExtractor.apply(dto));
-            result.put(dto, resources != null && !resources.isEmpty() ? resources.getFirst() : null);
+            // Rows scroll ascending by id, so the last is the newest. Interim until U3's single-cardinality replace.
+            result.put(dto, resources != null && !resources.isEmpty() ? resources.getLast() : null);
         }
         return result;
     }

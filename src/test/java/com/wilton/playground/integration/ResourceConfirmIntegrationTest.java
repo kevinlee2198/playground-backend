@@ -1,6 +1,8 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -8,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
@@ -106,6 +109,46 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
                 .isEqualTo("ResourceNotFoundError");
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+    }
+
+    @Test
+    void profilePicture_returnsNewestConfirmed() {
+        HttpGraphQlTester user = authenticatedTester("rc-newest");
+        provisionUser(user);
+        String older = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        fixtures.typename(user, "confirmUpload", "resourceId: " + older);
+        String newer = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        fixtures.typename(user, "confirmUpload", "resourceId: " + newer);
+
+        assertThat(currentProfilePictureId(user)).isEqualTo(newer);
+    }
+
+    @Test
+    void avatarReplaceFlow_newestShown_oldDeletedAfterCommit() {
+        HttpGraphQlTester user = authenticatedTester("rc-replace");
+        provisionUser(user);
+        String oldId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        fixtures.typename(user, "confirmUpload", "resourceId: " + oldId);
+        String oldKey = fixtures.key(oldId);
+        String newId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        fixtures.typename(user, "confirmUpload", "resourceId: " + newId);
+
+        assertThat(fixtures.typename(user, "deleteResource", "resourceId: " + oldId))
+                .isEqualTo("DeleteResourceResponse");
+
+        assertThat(currentProfilePictureId(user)).isEqualTo(newId);
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(oldId)))
+                .isZero();
+        verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> oldKey.equals(r.key())));
+    }
+
+    private static String currentProfilePictureId(HttpGraphQlTester user) {
+        return user.document("query { me { profilePicture { id } } }")
+                .execute()
+                .path("me.profilePicture.id")
+                .entity(String.class)
+                .get();
     }
 
     private static String createGroupChat(HttpGraphQlTester owner, Long memberId) {
