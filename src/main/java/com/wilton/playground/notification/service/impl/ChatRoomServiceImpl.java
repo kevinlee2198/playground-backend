@@ -436,8 +436,9 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional
     public void markReadOnly(Long chatRoomId) {
-        ChatRoom chatRoom = requireAggregateChatRoom(chatRoomId);
-        chatRoom.markReadOnly(Instant.now());
+        requireAggregateChatRoom(chatRoomId);
+        // Idempotent: the first timestamp wins. Targeted update so lastModifiedDate is not bumped.
+        chatRoomRepository.markReadOnly(chatRoomId, Instant.now());
         log.debug("Chat room {} marked read-only", chatRoomId);
     }
 

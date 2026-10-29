@@ -161,7 +161,7 @@ class ChatMessageServiceImplTest {
         @Test
         void sendChatMessage_readOnly_throwsBeforeSave() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            chatRoom.markReadOnly(Instant.now());
+            chatRoom.setReadOnlyAt(Instant.now());
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
             when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
@@ -169,13 +169,9 @@ class ChatMessageServiceImplTest {
                             List.of(createMember(30L, 30L, ChatRoomRole.MEMBER)), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
 
-            SendTextChatMessageRequest request = new SendTextChatMessageRequest();
-            request.setChatRoomId(1L);
-            request.setMessage("Hello!");
-
             ChatRoomReadOnlyException thrown = assertThrows(
                     ChatRoomReadOnlyException.class,
-                    () -> chatMessageService.sendChatMessage(request, TestConstants.principal(30L)));
+                    () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(30L)));
 
             assertEquals(1L, thrown.getChatRoomId());
             verify(chatMessageRepository, never()).save(any());
@@ -219,6 +215,22 @@ class ChatMessageServiceImplTest {
             verify(chatMessageRepository, never()).save(any());
         }
 
+        @Test
+        void sendChatMessage_readOnlyAndNotAMember_isDeniedRatherThanRevealingReadOnly() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            chatRoom.setReadOnlyAt(Instant.now());
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
+            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(createMember(10L, 10L, ChatRoomRole.OWNER)), p -> ScrollPosition.offset()));
+            stubPermissionDenied(PlaygroundResourceAction.SEND);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(99L)));
+        }
+
         private DirectMessageChatRoom createDirectMessageChatRoom(Long id) {
             DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
             chatRoom.setId(id);
@@ -230,26 +242,6 @@ class ChatMessageServiceImplTest {
             request.setChatRoomId(chatRoomId);
             request.setMessage("Hello!");
             return request;
-        }
-
-        @Test
-        void sendChatMessage_readOnlyAndNotAMember_isDeniedRatherThanRevealingReadOnly() {
-            GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            chatRoom.markReadOnly(Instant.now());
-
-            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
-                    .thenReturn(Window.from(
-                            List.of(createMember(10L, 10L, ChatRoomRole.OWNER)), p -> ScrollPosition.offset()));
-            stubPermissionDenied(PlaygroundResourceAction.SEND);
-
-            SendTextChatMessageRequest request = new SendTextChatMessageRequest();
-            request.setChatRoomId(1L);
-            request.setMessage("Hello!");
-
-            assertThrows(
-                    AccessDeniedException.class,
-                    () -> chatMessageService.sendChatMessage(request, TestConstants.principal(99L)));
         }
     }
 

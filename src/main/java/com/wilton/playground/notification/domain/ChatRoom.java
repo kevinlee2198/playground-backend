@@ -61,11 +61,8 @@ public abstract class ChatRoom extends AbstractAuditingEntity<Long> {
         return readOnlyAt;
     }
 
-    /** Marks the room read-only at {@code at}; a room already read-only keeps its first timestamp. */
-    public void markReadOnly(Instant at) {
-        if (readOnlyAt == null) {
-            readOnlyAt = at;
-        }
+    public void setReadOnlyAt(Instant readOnlyAt) {
+        this.readOnlyAt = readOnlyAt;
     }
 
     public Set<ChatRoomMember> getMembers() {

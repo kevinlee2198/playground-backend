@@ -129,16 +129,22 @@ class ChatRoomServiceImplTest {
     class MarkReadOnly {
 
         @Test
-        void setsReadOnlyAt_andKeepsTheFirstTimestampOnRepeat() {
-            LeagueChatRoom room = new LeagueChatRoom();
-            when(chatRoomRepository.findById(5L)).thenReturn(Optional.of(room));
+        void aggregateRoom_isMarkedThroughTheTargetedUpdate() {
+            when(chatRoomRepository.findById(5L)).thenReturn(Optional.of(new LeagueChatRoom()));
 
             chatRoomService.markReadOnly(5L);
-            Instant first = room.getReadOnlyAt();
-            chatRoomService.markReadOnly(5L);
 
-            assertNotNull(first);
-            assertEquals(first, room.getReadOnlyAt());
+            verify(chatRoomRepository).markReadOnly(eq(5L), any(Instant.class));
+            verify(chatRoomRepository, never()).save(any());
+        }
+
+        @Test
+        void casualGroupRoom_isMarkedThroughTheTargetedUpdate() {
+            when(chatRoomRepository.findById(7L)).thenReturn(Optional.of(new CasualGroupChatRoom()));
+
+            chatRoomService.markReadOnly(7L);
+
+            verify(chatRoomRepository).markReadOnly(eq(7L), any(Instant.class));
         }
 
         @Test
@@ -146,6 +152,17 @@ class ChatRoomServiceImplTest {
             when(chatRoomRepository.findById(6L)).thenReturn(Optional.of(new DirectMessageChatRoom()));
 
             assertThrows(IllegalArgumentException.class, () -> chatRoomService.markReadOnly(6L));
+
+            verify(chatRoomRepository, never()).markReadOnly(any(), any());
+        }
+
+        @Test
+        void missingRoom_isRejected() {
+            when(chatRoomRepository.findById(8L)).thenReturn(Optional.empty());
+
+            assertThrows(ResourceNotFoundException.class, () -> chatRoomService.markReadOnly(8L));
+
+            verify(chatRoomRepository, never()).markReadOnly(any(), any());
         }
     }
 

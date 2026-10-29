@@ -145,6 +145,36 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void viewerCan_sendMessageFalse_onArchivedCasualGroupRoom() {
+        HttpGraphQlTester admin = provisionedTester("vc-arch-group-admin");
+        String groupId = admin.document("""
+                        mutation {
+                          createGroup(input: { name: "VC Archived Group", timezone: "America/New_York" }) {
+                            ... on CreateGroupResponse { group { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGroup.group.id")
+                .entity(String.class)
+                .get();
+        String roomId = onlyChatRoomId(admin);
+        assertThat(viewerCan(admin, roomId)).isEqualTo(flags(true, false, false, false, false, false));
+
+        admin.document("""
+                        mutation { archiveGroup(groupId: %s) { __typename } }
+                        """.formatted(groupId))
+                .execute()
+                .path("archiveGroup.__typename")
+                .entity(String.class)
+                .isEqualTo("ArchiveGroupResponse");
+
+        awaitSendMessageFalse(admin, roomId);
+        assertThat(viewerCan(admin, roomId)).isEqualTo(flags(false, false, false, false, false, false));
+        assertThat(sendMessage(admin, roomId)).isEqualTo("ChatRoomReadOnlyError");
+    }
+
+    @Test
     void casualGroupRoomAdmin_managementAllFalse() {
         HttpGraphQlTester admin = provisionedTester("vc-casual-admin");
         admin.document("""

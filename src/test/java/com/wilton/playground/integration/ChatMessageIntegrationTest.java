@@ -2,16 +2,22 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Timestamp;
 import java.time.Duration;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
     private static final String USER1_SUB = "chat-msg-user1";
     private static final String USER2_SUB = "chat-msg-user2";
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private String createDirectMessageAndGetId(HttpGraphQlTester tester, Long otherUserId) {
         return tester.document("""
@@ -159,12 +165,12 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("ArchiveLeagueResponse");
 
-            // The archive listener runs after commit; the send is rejected once the room is read-only.
+            // The archive listener runs after commit; wait for the room to become read-only, then send once.
             Awaitility.await()
                     .atMost(Duration.ofSeconds(5))
                     .pollInterval(Duration.ofMillis(100))
-                    .untilAsserted(
-                            () -> assertThat(sendTypename(admin, chatRoomId)).isEqualTo("ChatRoomReadOnlyError"));
+                    .untilAsserted(() -> assertThat(readOnlyAt(chatRoomId)).isNotNull());
+            assertThat(sendTypename(admin, chatRoomId)).isEqualTo("ChatRoomReadOnlyError");
             admin.document("""
                             mutation {
                               sendChatMessage(input: { textMessage: { chatRoomId: %s, content: "late" } }) {
@@ -176,6 +182,11 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                     .path("sendChatMessage.chatRoomId")
                     .entity(String.class)
                     .isEqualTo(chatRoomId);
+        }
+
+        private Timestamp readOnlyAt(String chatRoomId) {
+            return jdbcTemplate.queryForObject(
+                    "SELECT read_only_at FROM chat_room WHERE id = ?", Timestamp.class, Long.parseLong(chatRoomId));
         }
 
         private String sendTypename(HttpGraphQlTester tester, String chatRoomId) {
