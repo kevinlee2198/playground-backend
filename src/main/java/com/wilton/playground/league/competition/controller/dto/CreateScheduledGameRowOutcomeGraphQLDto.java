@@ -5,4 +5,4 @@ package com.wilton.playground.league.competition.controller.dto;
  * position in the input batch. {@code result} is the same union the single-row mutation returns
  * (either {@code CreateScheduledGameResponse} or one of the per-row error variants).
  */
-public record CreateScheduledGameRowResultGraphQLDto(int rowIndex, CreateScheduledGameResult result) {}
+public record CreateScheduledGameRowOutcomeGraphQLDto(int rowIndex, CreateScheduledGameResult result) {}

@@ -108,11 +108,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error", "AuthorizationError");
 
     /** Object/input types allowed to end in {@code Result}; the suffix is otherwise reserved for result unions. */
-    static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of(
-            "GameResult",
-            "SendGameInvitationItemResult",
-            "CreateScheduledGameRowResult" // removed in B7 (renamed CreateScheduledGameRowOutcome)
-            );
+    static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult", "SendGameInvitationItemResult");
 
     /** Schema type to a sample DTO, for implementers whose DTO is not named {@code <Type>GraphQLDto}. */
     static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
@@ -215,6 +211,12 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .as("`*Result` is reserved for result unions; name object/input types `*Outcome`, `*Row` or"
                             + " `*Response`")
                     .isEmpty();
+        }
+
+        @Test
+        void createScheduledGameRowOutcomeReplacesTheResultSuffixedType() {
+            assertThat(graphQlSource.schema().getObjectType("CreateScheduledGameRowOutcome"))
+                    .isNotNull();
         }
     }
 
