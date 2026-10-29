@@ -18,11 +18,9 @@ import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.exception.ManagedChatRoomException;
-import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
-import com.wilton.playground.user.service.FollowService;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,12 +39,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
-
-    @MockitoBean
-    private FollowService followService;
-
-    @MockitoBean
-    private ChatRoomMemberRepository chatRoomMemberRepository;
 
     // =========================================================================
     // Query: chatRoom

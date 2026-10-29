@@ -231,7 +231,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void selfReportParticipant_finalized_bothFalse_ownerBothTrue() {
+    void selfReportParticipant_finalized_bothFalse_ownerOnlyEnterStats() {
         String gameId = startedGameWithPlayers("SELF_REPORT");
         endAndFinalize(owner, gameId);
 
