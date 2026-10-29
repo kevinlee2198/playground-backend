@@ -11,7 +11,10 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.ParticipationType;
+import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameInviteeResolver;
@@ -56,7 +59,15 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
 
     private static final Set<GameStatus> TERMINAL_STATUSES = EnumSet.of(GameStatus.CANCELLED, GameStatus.FORFEITED);
 
+    /** Statuses {@code GameInvitationServiceImpl} refuses to send invitations in. */
+    private static final Set<GameStatus> INVITATION_BLOCKED_STATUSES =
+            EnumSet.of(GameStatus.COMPLETE, GameStatus.FINALIZED);
+
+    /** Statuses {@code GameMediaServiceImpl.validateGameStatusForMedia} accepts for adding media. */
+    private static final Set<GameStatus> MEDIA_ADD_STATUSES = EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
+
     private final GameRepository gameRepository;
+    private final TeamInstanceRepository teamInstanceRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final GameInviteeResolver gameInviteeResolver;
@@ -67,6 +78,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
     @Autowired
     public GameCapabilityServiceImpl(
             GameRepository gameRepository,
+            TeamInstanceRepository teamInstanceRepository,
             GameOwnershipResolver gameOwnershipResolver,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameInviteeResolver gameInviteeResolver,
@@ -74,6 +86,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
             GamePermissionPrincipals gamePermissionPrincipals,
             PermissionService permissionService) {
         this.gameRepository = gameRepository;
+        this.teamInstanceRepository = teamInstanceRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.gameInviteeResolver = gameInviteeResolver;
@@ -87,6 +100,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
             Game game,
             boolean viewerParticipates,
             ParticipationType participationType,
+            boolean joinableTeamExists,
             PermissionResource gameResource,
             PermissionResource teamInstanceResource,
             PermissionResource individualResource,
@@ -109,10 +123,19 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
             return result;
         }
 
+        Map<Long, List<TeamInstance>> teamsByGame = new HashMap<>();
+        for (TeamInstance team : teamInstanceRepository.findByGame_IdIn(
+                games.stream().map(Game::getId).toList())) {
+            teamsByGame
+                    .computeIfAbsent(team.getGame().getId(), _ -> new ArrayList<>())
+                    .add(team);
+        }
+
         List<GameChecks> checks = new ArrayList<>();
         List<PermissionActionsOnResource> requests = new ArrayList<>();
         for (Game game : games) {
-            GameChecks gameChecks = buildChecks(game, principal, requests);
+            GameChecks gameChecks =
+                    buildChecks(game, principal, teamsByGame.getOrDefault(game.getId(), List.of()), requests);
             checks.add(gameChecks);
         }
 
@@ -125,14 +148,19 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
         return result;
     }
 
-    private GameChecks buildChecks(Game game, PlaygroundPrincipal principal, List<PermissionActionsOnResource> out) {
+    private GameChecks buildChecks(
+            Game game, PlaygroundPrincipal principal, List<TeamInstance> teams, List<PermissionActionsOnResource> out) {
         Long gameId = game.getId();
         Long viewerId = principal.id();
         GameOwnership ownership = gameOwnershipResolver.resolve(gameId);
         List<Long> participantUserIds = List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId));
         GameInvitees invitees = gameInviteeResolver.resolve(gameId);
-        ParticipationType participationType =
-                gameMetadataService.getGameMetadata(game).getParticipationType();
+        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
+        ParticipationType participationType = metadata.getParticipationType();
+        Integer maxTeamSize = metadata.getMaxTeamSize();
+        // Mirrors addUserToTeamInstance: the join is refused when every team is at max size.
+        boolean joinableTeamExists = teams.stream()
+                .anyMatch(team -> maxTeamSize == null || team.getRoster().size() < maxTeamSize);
         String status = game.getGameStatus().name();
 
         PermissionResource gameResource = add(
@@ -219,8 +247,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                 out,
                 GAME_MEDIA,
                 "game-media:" + gameId,
-                ResourceAttributeEnrichers.gameMediaContext(
-                        null, ownership.ownerId(), ownership.editorIds(), participantUserIds),
+                ResourceAttributeEnrichers.gameContext(ownership.ownerId(), ownership.editorIds(), participantUserIds),
                 PlaygroundResourceAction.CREATE,
                 PlaygroundResourceAction.DELETE);
 
@@ -228,6 +255,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                 game,
                 participantUserIds.contains(viewerId),
                 participationType,
+                joinableTeamExists,
                 gameResource,
                 teamInstanceResource,
                 individualResource,
@@ -276,7 +304,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
 
         boolean update = can(allowed, c.gameResource(), PlaygroundResourceAction.UPDATE) && !terminal;
         boolean joinAllowed = c.participationType() == ParticipationType.TEAM
-                ? can(allowed, c.teamInstanceResource(), PlaygroundResourceAction.ADD_USER)
+                ? c.joinableTeamExists() && can(allowed, c.teamInstanceResource(), PlaygroundResourceAction.ADD_USER)
                 : can(allowed, c.individualResource(), PlaygroundResourceAction.CREATE);
 
         return new GameCapabilities(
@@ -292,14 +320,16 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                 update && status == GameStatus.COMPLETE,
                 update && status == GameStatus.FINALIZED,
                 can(allowed, c.gameResource(), PlaygroundResourceAction.ADD_EDITOR),
-                can(allowed, c.gameResource(), PlaygroundResourceAction.SEND_INVITATION) && !terminal,
+                can(allowed, c.gameResource(), PlaygroundResourceAction.SEND_INVITATION)
+                        && !terminal
+                        && !INVITATION_BLOCKED_STATUSES.contains(status),
                 can(allowed, c.statAnyResource(), PlaygroundResourceAction.CREATE) && !terminal,
                 can(allowed, c.statOwnResource(), PlaygroundResourceAction.CREATE)
                         && c.viewerParticipates()
                         && !terminal,
                 joinAllowed && !terminal && status != GameStatus.FINALIZED && !c.viewerParticipates(),
                 can(allowed, c.teamInstanceResource(), PlaygroundResourceAction.CREATE) && !terminal,
-                can(allowed, c.mediaResource(), PlaygroundResourceAction.CREATE) && !terminal,
+                can(allowed, c.mediaResource(), PlaygroundResourceAction.CREATE) && MEDIA_ADD_STATUSES.contains(status),
                 can(allowed, c.mediaResource(), PlaygroundResourceAction.DELETE));
     }
 

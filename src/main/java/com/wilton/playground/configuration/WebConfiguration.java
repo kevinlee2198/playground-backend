@@ -7,6 +7,7 @@ import com.wilton.playground.core.controller.converter.AddIndividualParticipantI
 import com.wilton.playground.core.controller.converter.AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest;
 import com.wilton.playground.core.controller.converter.AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest;
 import com.wilton.playground.core.controller.converter.CreateGameInputGraphQLDtoToCreateGameRequest;
+import com.wilton.playground.core.controller.converter.GameCapabilitiesToGameViewerCanGraphQLDto;
 import com.wilton.playground.core.controller.converter.GameFilterInputGraphQLDtoToQueryGameRequest;
 import com.wilton.playground.core.controller.converter.GameInvitationToGameInvitationGraphQLDto;
 import com.wilton.playground.core.controller.converter.GameMediaToGameMediaGraphQLDto;
@@ -208,6 +209,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new FootballTeamMetadataToFootballParticipantMetadataGraphQLDto());
         registry.addConverter(new FollowRequestToFollowRequestGraphQLDto());
         registry.addConverter(new FollowToFollowGraphQLDto());
+        registry.addConverter(new GameCapabilitiesToGameViewerCanGraphQLDto());
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
         registry.addConverter(new GameInvitationToGameInvitationGraphQLDto());
         registry.addConverter(new GameMediaToGameMediaGraphQLDto());

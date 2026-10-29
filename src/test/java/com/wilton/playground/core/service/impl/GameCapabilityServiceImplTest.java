@@ -22,8 +22,10 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.ParticipationType;
+import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
@@ -32,6 +34,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.GameCapabilities;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -60,6 +63,9 @@ class GameCapabilityServiceImplTest {
 
     @Mock
     private GameRepository gameRepository;
+
+    @Mock
+    private TeamInstanceRepository teamInstanceRepository;
 
     @Mock
     private GameOwnershipResolver gameOwnershipResolver;
@@ -92,6 +98,7 @@ class GameCapabilityServiceImplTest {
         MockitoAnnotations.openMocks(this);
         service = new GameCapabilityServiceImpl(
                 gameRepository,
+                teamInstanceRepository,
                 gameOwnershipResolver,
                 gameParticipantUserIdResolver,
                 gameInviteeResolver,
@@ -110,6 +117,7 @@ class GameCapabilityServiceImplTest {
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong())).thenReturn(Set.of(OWNER_ID));
         when(gameInviteeResolver.resolve(anyLong())).thenReturn(new GameInvitees(List.of(), List.of()));
         stubParticipation(ParticipationType.TEAM);
+        stubTeamRosterSizes(0);
         when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
                 .thenAnswer(invocation -> {
                     List<PermissionActionsOnResource> requests = invocation.getArgument(1);
@@ -129,9 +137,34 @@ class GameCapabilityServiceImplTest {
     }
 
     private void stubParticipation(ParticipationType type) {
+        stubParticipation(type, null);
+    }
+
+    private void stubParticipation(ParticipationType type, Integer maxTeamSize) {
         BasketballGameMetadata metadata = mock(BasketballGameMetadata.class);
         when(metadata.getParticipationType()).thenReturn(type);
+        when(metadata.getMaxTeamSize()).thenReturn(maxTeamSize);
         when(gameMetadataService.getGameMetadata(any(Game.class))).thenReturn(metadata);
+    }
+
+    /** The game {@code GAME_ID} has one team instance per entry, each with that many roster members. */
+    private void stubTeamRosterSizes(int... rosterSizes) {
+        Game teamGame = new Game();
+        teamGame.setId(GAME_ID);
+        List<TeamInstance> teams = new ArrayList<>();
+        for (int size : rosterSizes) {
+            TeamInstance team = new TeamInstance();
+            team.setGame(teamGame);
+            Set<PlaygroundUser> roster = new HashSet<>();
+            for (int i = 0; i < size; i++) {
+                PlaygroundUser member = new PlaygroundUser();
+                member.setId(1000L + i);
+                roster.add(member);
+            }
+            team.setRoster(roster);
+            teams.add(team);
+        }
+        when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(teams);
     }
 
     private Game game(long id, GameStatus status) {
@@ -211,9 +244,9 @@ class GameCapabilityServiceImplTest {
         assertThat(caps.update()).isEqualTo(!terminal);
         assertThat(caps.delete()).isEqualTo(!terminal);
         assertThat(caps.addParticipants()).isEqualTo(!terminal);
-        assertThat(caps.invite()).isEqualTo(!terminal);
+        assertThat(caps.invite()).isEqualTo(!terminal && s != GameStatus.COMPLETE && s != GameStatus.FINALIZED);
         assertThat(caps.enterStats()).isEqualTo(!terminal);
-        assertThat(caps.addMedia()).isEqualTo(!terminal);
+        assertThat(caps.addMedia()).isEqualTo(s == GameStatus.IN_PROGRESS || s == GameStatus.COMPLETE);
         assertThat(caps.manageEditors()).isTrue();
         assertThat(caps.moderateMedia()).isTrue();
     }
@@ -355,6 +388,35 @@ class GameCapabilityServiceImplTest {
     }
 
     @Test
+    void join_teamGame_falseWithoutAnyTeamInstance() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+        when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
+
+        assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                        .get(GAME_ID)
+                        .join())
+                .isFalse();
+    }
+
+    @Test
+    void join_teamGame_falseWhenEveryTeamIsFull_trueWhenOneHasRoom() {
+        stubParticipation(ParticipationType.TEAM, 2);
+        game(GAME_ID, GameStatus.SCHEDULED);
+
+        stubTeamRosterSizes(2, 2);
+        assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                        .get(GAME_ID)
+                        .join())
+                .isFalse();
+
+        stubTeamRosterSizes(2, 1);
+        assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                        .get(GAME_ID)
+                        .join())
+                .isTrue();
+    }
+
+    @Test
     void join_falseWhenViewerAlreadyParticipates() {
         game(GAME_ID, GameStatus.SCHEDULED);
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
@@ -367,7 +429,7 @@ class GameCapabilityServiceImplTest {
     }
 
     @Test
-    void mediaRequestCarriesNoCreator() {
+    void mediaRequestIsGameLevel_noMediaCreator() {
         game(GAME_ID, GameStatus.IN_PROGRESS);
 
         service.capabilitiesFor(List.of(GAME_ID), viewer);

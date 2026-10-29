@@ -398,8 +398,7 @@ public final class ResourceAttributeEnrichers {
      * game_participant_ids attributes. Used for game media resources where authorization
      * depends on who created the media and the game context.
      *
-     * @param creatorUserId      the createdBy user ID of the game media entity, or null when no media item
-     *                           exists yet (a game-level check); {@code game_media_creator_id} is then omitted
+     * @param creatorUserId      the createdBy user ID of the game media entity
      * @param ownerUserId        user ID of the game owner
      * @param editorUserIds      user IDs of game editors
      * @param participantUserIds user IDs of all participants in the game
@@ -408,16 +407,15 @@ public final class ResourceAttributeEnrichers {
             Long creatorUserId, Long ownerUserId, List<Long> editorUserIds, List<Long> participantUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute participants = toUserIdList(participantUserIds);
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>();
-            if (creatorUserId != null) {
-                attrs.put("game_media_creator_id", toUserIdAttribute(creatorUserId));
-            }
-            attrs.put(GAME_OWNER_ID, toUserIdAttribute(ownerUserId));
-            attrs.put(GAME_EDITOR_IDS, editors);
-            attrs.put(GAME_PARTICIPANT_IDS, participants);
-            return attrs;
-        };
+        return () -> Map.of(
+                "game_media_creator_id",
+                toUserIdAttribute(creatorUserId),
+                GAME_OWNER_ID,
+                toUserIdAttribute(ownerUserId),
+                GAME_EDITOR_IDS,
+                editors,
+                GAME_PARTICIPANT_IDS,
+                participants);
     }
 
     /**

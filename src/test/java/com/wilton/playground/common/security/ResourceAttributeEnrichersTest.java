@@ -370,15 +370,4 @@ class ResourceAttributeEnrichersTest {
 
         assertEquals(first.keySet(), second.keySet());
     }
-
-    @Test
-    void gameMediaContext_nullCreator_omitsCreatorAttribute() {
-        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.gameMediaContext(
-                        null, 1L, List.of(2L), List.of(3L))
-                .enrich();
-
-        assertTrue(!attrs.containsKey("game_media_creator_id"));
-        assertTrue(attrs.containsKey("game_owner_id"));
-        assertTrue(attrs.containsKey("game_participant_ids"));
-    }
 }
