@@ -1,6 +1,7 @@
 package com.wilton.playground.league.casual.rrule;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -37,6 +38,15 @@ class RruleSubsetTest {
                 null);
 
         assertThat(rule.toRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE,SU;UNTIL=20261102T045959Z");
+    }
+
+    @Test
+    void toRrule_untilAndCountTogether_throws() {
+        RruleSubset rule = new RruleSubset(1, Set.of(), Instant.parse("2026-11-02T04:59:59Z"), 12);
+
+        assertThatThrownBy(rule::toRrule)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("UNTIL and COUNT");
     }
 
     @Test

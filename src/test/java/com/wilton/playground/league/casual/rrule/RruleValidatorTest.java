@@ -248,12 +248,31 @@ class RruleValidatorTest {
 
         @Test
         void untilOnDtstartLocalDay_acceptedWhenDtstartUtcDateIsLater() {
-            // 21:00 on 2025-01-08 in New York is 02:00 on 2025-01-09 UTC.
+            // 21:00 on 2025-01-08 in New York is 02:00 on 2025-01-09 UTC. Guards against comparing
+            // until's local date with dtstart's UTC date; a pure UTC-date comparison would also accept
+            // this (until is 2025-01-09T04:59:59Z) — the Tokyo case below discriminates that.
             Instant lateDtstart = Instant.parse("2025-01-09T02:00:00Z");
 
             assertThatCode(() -> validator.validate(
                             untilRule(DTSTART_LOCAL_DATE), lateDtstart, NEW_YORK, RecurrenceField.UNTIL_DATE))
                     .doesNotThrowAnyException();
+        }
+
+        @Test
+        void untilBeforeDtstartLocalDay_rejectedEastOfUtc() {
+            // 08:00 on 2025-01-08 in Tokyo is 23:00 on 2025-01-07 UTC; end of 2025-01-07 in Tokyo is
+            // 14:59:59Z the same UTC day, so a UTC-date comparison would accept this rule.
+            ZoneId tokyo = ZoneId.of("Asia/Tokyo");
+            Instant dtstart = Instant.parse("2025-01-07T23:00:00Z");
+            Instant until = ZonedDateTime.of(LocalDate.of(2025, 1, 7), LocalTime.of(23, 59, 59), tokyo)
+                    .toInstant();
+
+            assertThatThrownBy(() -> validator.validate(
+                            new RruleSubset(1, Set.of(), until, null), dtstart, tokyo, RecurrenceField.UNTIL_DATE))
+                    .isInstanceOfSatisfying(RecurrenceInvalidException.class, e -> {
+                        assertThat(e.getField()).isEqualTo(RecurrenceField.UNTIL_DATE);
+                        assertThat(e.getCode()).isEqualTo(RecurrenceInvalidException.BEFORE_DTSTART);
+                    });
         }
 
         private static RruleSubset untilRule(LocalDate untilDate) {

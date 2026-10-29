@@ -30,10 +30,16 @@ public record RruleSubset(int interval, Set<DayOfWeek> byDays, Instant until, In
 
     /**
      * Renders the rule as RRULE text that {@link RruleValidator#parse} reads back to an equal
-     * subset: {@code INTERVAL} always, {@code BYDAY} in Monday-first order, then {@code UNTIL} /
+     * subset: {@code INTERVAL} always, {@code BYDAY} in Monday-first order, then {@code UNTIL} or
      * {@code COUNT} when set.
+     *
+     * @throws IllegalStateException when both {@code until} and {@code count} are set — the GraphQL
+     *     {@code @oneOf} end input prevents this, so reaching it is a programming error
      */
     public String toRrule() {
+        if (until != null && count != null) {
+            throw new IllegalStateException("UNTIL and COUNT are mutually exclusive");
+        }
         StringBuilder rrule = new StringBuilder("FREQ=WEEKLY;INTERVAL=").append(interval);
         if (!byDays.isEmpty()) {
             StringJoiner days = new StringJoiner(",", ";BYDAY=", "");
