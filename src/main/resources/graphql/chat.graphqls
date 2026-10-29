@@ -143,7 +143,7 @@ type ChatRoomMemberConnection implements Connection {
 }
 
 type ChatRoomViewerCan {
-    """Viewer is a member. DMs also require the mutual follow."""
+    """Viewer is a member and the room is not read-only. DMs also require the mutual follow."""
     sendMessage: Boolean!
     """chat_room add-member check. Always false for league- and group-managed rooms (N6)."""
     addMember: Boolean!
@@ -427,6 +427,6 @@ union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | ChatRoomNotFou
 union RenameChatRoomResult = RenameChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError
 union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | InvalidRoleTransitionError
 union LeaveChatRoomResult = LeaveChatRoomResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | OwnerCannotLeaveError
-union SendChatMessageResult = SendChatMessageResponse | ChatRoomNotFoundError | MutualFollowRequiredError
+union SendChatMessageResult = SendChatMessageResponse | ChatRoomNotFoundError | MutualFollowRequiredError | ChatRoomReadOnlyError
 union UpdateChatMessageResult = UpdateChatMessageResponse | ChatMessageNotFoundError | MessageNotEditableError
 union DeleteChatMessageResult = DeleteChatMessageResponse | ChatMessageNotFoundError

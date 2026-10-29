@@ -2,8 +2,10 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
@@ -129,6 +131,50 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void viewerCan_sendMessageFalse_onArchivedLeagueRoom() {
+        HttpGraphQlTester admin = provisionedTester("vc-arch-admin");
+        String leagueId = createLeague(admin, "VC Archived League");
+        String roomId = onlyChatRoomId(admin);
+        assertThat(viewerCan(admin, roomId)).isEqualTo(flags(true, false, false, false, false, false));
+
+        archiveLeague(admin, leagueId);
+
+        awaitSendMessageFalse(admin, roomId);
+        assertThat(viewerCan(admin, roomId)).isEqualTo(flags(false, false, false, false, false, false));
+        assertThat(sendMessage(admin, roomId)).isEqualTo("ChatRoomReadOnlyError");
+    }
+
+    @Test
+    void viewerCan_sendMessageFalse_onArchivedCasualGroupRoom() {
+        HttpGraphQlTester admin = provisionedTester("vc-arch-group-admin");
+        String groupId = admin.document("""
+                        mutation {
+                          createGroup(input: { name: "VC Archived Group", timezone: "America/New_York" }) {
+                            ... on CreateGroupResponse { group { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGroup.group.id")
+                .entity(String.class)
+                .get();
+        String roomId = onlyChatRoomId(admin);
+        assertThat(viewerCan(admin, roomId)).isEqualTo(flags(true, false, false, false, false, false));
+
+        admin.document("""
+                        mutation { archiveGroup(groupId: %s) { __typename } }
+                        """.formatted(groupId))
+                .execute()
+                .path("archiveGroup.__typename")
+                .entity(String.class)
+                .isEqualTo("ArchiveGroupResponse");
+
+        awaitSendMessageFalse(admin, roomId);
+        assertThat(viewerCan(admin, roomId)).isEqualTo(flags(false, false, false, false, false, false));
+        assertThat(sendMessage(admin, roomId)).isEqualTo("ChatRoomReadOnlyError");
+    }
+
+    @Test
     void casualGroupRoomAdmin_managementAllFalse() {
         HttpGraphQlTester admin = provisionedTester("vc-casual-admin");
         admin.document("""
@@ -246,28 +292,28 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private void createLeague(HttpGraphQlTester admin, String name) {
-        String orgId = admin.document("""
-                        mutation { createOrganization(input: { name: "%s Org" }) {
-                          ... on CreateOrganizationResponse { organization { id } }
-                        } }
-                        """.formatted(name))
-                .execute()
-                .path("createOrganization.organization.id")
-                .entity(String.class)
-                .get();
+    /** The archive listener runs after commit, so wait for it to reach the room's read-only state. */
+    private void awaitSendMessageFalse(HttpGraphQlTester tester, String roomId) {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() ->
+                        assertThat(viewerCan(tester, roomId).get("sendMessage")).isFalse());
+    }
+
+    private void archiveLeague(HttpGraphQlTester admin, String leagueId) {
         admin.document("""
-                        mutation { createLeague(input: {
-                          organizationId: %s, name: "%s",
-                          sportType: BASKETBALL, visibility: PUBLIC, timezone: "America/New_York",
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) {
-                          ... on CreateLeagueResponse { league { id } }
-                        } }
-                        """.formatted(orgId, name))
+                        mutation { archiveLeague(leagueId: "%s") { __typename } }
+                        """.formatted(leagueId))
                 .execute()
-                .path("createLeague.league.id")
-                .hasValue();
+                .path("archiveLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("ArchiveLeagueResponse");
+    }
+
+    private String createLeague(HttpGraphQlTester admin, String name) {
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        return fixtures.createLeague(fixtures.createOrganization(name + " Org"), name, "PUBLIC");
     }
 
     private String sendMessage(HttpGraphQlTester tester, String roomId) {

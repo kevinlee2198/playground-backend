@@ -1,5 +1,6 @@
 package com.wilton.playground.notification.service.impl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,8 +22,10 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
+import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.TextChatMessage;
+import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
@@ -32,10 +35,12 @@ import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest
 import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -151,6 +156,92 @@ class ChatMessageServiceImplTest {
                     () -> chatMessageService.sendChatMessage(request, TestConstants.principal(99L)));
 
             verify(chatMessageRepository, never()).save(any());
+        }
+
+        @Test
+        void sendChatMessage_readOnly_throwsBeforeSave() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            chatRoom.setReadOnlyAt(Instant.now());
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
+            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(createMember(30L, 30L, ChatRoomRole.MEMBER)), p -> ScrollPosition.offset()));
+            stubPermissionAlwaysAllowed();
+
+            ChatRoomReadOnlyException thrown = assertThrows(
+                    ChatRoomReadOnlyException.class,
+                    () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(30L)));
+
+            assertEquals(1L, thrown.getChatRoomId());
+            verify(chatMessageRepository, never()).save(any());
+        }
+
+        @Test
+        void sendChatMessage_dmNonMember_isDeniedBeforeTheFollowCheck() {
+            DirectMessageChatRoom chatRoom = createDirectMessageChatRoom(1L);
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
+            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(createMember(10L, 10L, ChatRoomRole.MEMBER)), p -> ScrollPosition.offset()));
+            stubPermissionDenied(PlaygroundResourceAction.SEND);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(99L)));
+
+            verify(followService, never()).areMutualFollows(any(), any());
+        }
+
+        @Test
+        void sendChatMessage_dmMemberWithoutMutualFollow_throwsMutualFollowRequired() {
+            DirectMessageChatRoom chatRoom = createDirectMessageChatRoom(1L);
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
+            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(
+                                    createMember(10L, 10L, ChatRoomRole.MEMBER),
+                                    createMember(30L, 30L, ChatRoomRole.MEMBER)),
+                            p -> ScrollPosition.offset()));
+            stubPermissionAlwaysAllowed();
+            when(followService.areMutualFollows(30L, 10L)).thenReturn(false);
+
+            assertThrows(
+                    MutualFollowRequiredException.class,
+                    () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(30L)));
+
+            verify(chatMessageRepository, never()).save(any());
+        }
+
+        @Test
+        void sendChatMessage_readOnlyAndNotAMember_isDeniedRatherThanRevealingReadOnly() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            chatRoom.setReadOnlyAt(Instant.now());
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
+            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(createMember(10L, 10L, ChatRoomRole.OWNER)), p -> ScrollPosition.offset()));
+            stubPermissionDenied(PlaygroundResourceAction.SEND);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(99L)));
+        }
+
+        private DirectMessageChatRoom createDirectMessageChatRoom(Long id) {
+            DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
+            chatRoom.setId(id);
+            return chatRoom;
+        }
+
+        private SendTextChatMessageRequest textRequest(Long chatRoomId) {
+            SendTextChatMessageRequest request = new SendTextChatMessageRequest();
+            request.setChatRoomId(chatRoomId);
+            request.setMessage("Hello!");
+            return request;
         }
     }
 

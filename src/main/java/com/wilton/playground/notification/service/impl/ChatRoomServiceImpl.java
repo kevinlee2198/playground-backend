@@ -268,6 +268,15 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                                 Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.PROMOTE))));
             }
         }
+        for (ChatRoom room : rooms.values()) {
+            ChatRoomCapabilities c = result.get(room.getId());
+            if (room.getReadOnlyAt() != null && c.sendMessage()) {
+                result.put(
+                        room.getId(),
+                        new ChatRoomCapabilities(
+                                false, c.addMember(), c.removeMember(), c.rename(), c.leave(), c.updateMemberRole()));
+            }
+        }
         return result;
     }
 
@@ -422,6 +431,15 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         chatRoomMemberRepository.deleteById(existing.get().getId());
         publishMemberChange(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT, Instant.now());
         log.debug("Synced member {} removed from chat room {}", userId, chatRoomId);
+    }
+
+    @Override
+    @Transactional
+    public void markReadOnly(Long chatRoomId) {
+        requireAggregateChatRoom(chatRoomId);
+        // Idempotent: the first timestamp wins. Targeted update so lastModifiedDate is not bumped.
+        chatRoomRepository.markReadOnly(chatRoomId, Instant.now());
+        log.debug("Chat room {} marked read-only", chatRoomId);
     }
 
     /** Sync is only defined for rooms that mirror a league / casual-group membership. */

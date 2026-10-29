@@ -79,6 +79,13 @@ public interface ChatRoomService {
      */
     void removeSyncedMember(Long chatRoomId, Long userId);
 
+    /**
+     * Marks a league / casual-group backing room read-only because its aggregate was archived.
+     * Internal: called by the league module's archive listener, so no Cerbos check. Idempotent — a room
+     * already read-only keeps its first {@code readOnlyAt}.
+     */
+    void markReadOnly(Long chatRoomId);
+
     Window<ChatRoomMember> getChatRoomMembers(
             Set<Long> memberIds, Scrollable scrollable, PlaygroundPrincipal principal);
 

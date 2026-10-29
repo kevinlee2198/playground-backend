@@ -202,6 +202,56 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
                 .get());
     }
 
+    @Test
+    void archiveLeague_setsChatRoomReadOnlyAt() {
+        HttpGraphQlTester admin = authenticatedTester("archive-league-admin");
+        provisionUser(admin);
+        Long leagueId = createLeague(admin, "Archived League");
+        Long chatRoomId = leagueChatRoomId(leagueId);
+        assertThat(readOnlyAt(chatRoomId)).isNull();
+
+        admin.document("""
+                        mutation { archiveLeague(leagueId: "%d") { __typename } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("archiveLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("ArchiveLeagueResponse");
+
+        awaitReadOnly(chatRoomId);
+        awaitNoIncompletePublications();
+    }
+
+    @Test
+    void archiveGroup_setsChatRoomReadOnlyAt() {
+        HttpGraphQlTester admin = authenticatedTester("archive-group-admin");
+        provisionUser(admin);
+        Long groupId = Long.parseLong(admin.document("""
+                        mutation {
+                          createGroup(input: { name: "Archived Group", timezone: "America/New_York" }) {
+                            ... on CreateGroupResponse { group { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGroup.group.id")
+                .entity(String.class)
+                .get());
+        Long chatRoomId = groupChatRoomId(groupId);
+        assertThat(readOnlyAt(chatRoomId)).isNull();
+
+        admin.document("""
+                        mutation { archiveGroup(groupId: %d) { __typename } }
+                        """.formatted(groupId))
+                .execute()
+                .path("archiveGroup.__typename")
+                .entity(String.class)
+                .isEqualTo("ArchiveGroupResponse");
+
+        awaitReadOnly(chatRoomId);
+        awaitNoIncompletePublications();
+    }
+
     private void inviteAndAccept(HttpGraphQlTester admin, HttpGraphQlTester member, Long leagueId, Long memberId) {
         String invitationId = admin.document("""
                         mutation { sendInvitations(input: {
@@ -244,6 +294,24 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
                 .atMost(Duration.ofSeconds(5))
                 .pollInterval(Duration.ofMillis(100))
                 .untilAsserted(() -> assertThat(chatRole(chatRoomId, userId)).isEqualTo(expectedRole));
+    }
+
+    private void awaitReadOnly(Long chatRoomId) {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() -> assertThat(readOnlyAt(chatRoomId)).isNotNull());
+    }
+
+    private Object readOnlyAt(Long chatRoomId) {
+        return runInSession(conn -> {
+            try (var stmt = conn.prepareStatement("SELECT read_only_at FROM chat_room WHERE id = ?")) {
+                stmt.setLong(1, chatRoomId);
+                try (var rs = stmt.executeQuery()) {
+                    return rs.next() ? rs.getObject(1) : null;
+                }
+            }
+        });
     }
 
     private void awaitNoIncompletePublications() {

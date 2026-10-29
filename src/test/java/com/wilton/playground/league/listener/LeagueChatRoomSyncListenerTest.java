@@ -9,10 +9,12 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
+import com.wilton.playground.league.casual.event.GroupArchivedEvent;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.shared.api.GroupChatRoomLookup;
@@ -212,6 +214,44 @@ class LeagueChatRoomSyncListenerTest {
         listener.on(new GroupMembershipChangedEvent(GROUP_ID, List.of(), List.of(USER_ID), List.of(), ACTOR_ID));
 
         verifyNoInteractions(chatRoomService, groupMembershipRepository);
+    }
+
+    @Test
+    void onLeagueArchived_marksRoomReadOnly() {
+        when(leagueChatRoomLookup.getChatRoomId(LEAGUE_ID)).thenReturn(CHAT_ROOM_ID);
+
+        listener.on(new LeagueArchivedEvent(LEAGUE_ID, ACTOR_ID));
+
+        verify(chatRoomService).markReadOnly(CHAT_ROOM_ID);
+        verifyNoMoreInteractions(chatRoomService);
+    }
+
+    @Test
+    void onGroupArchived_marksRoomReadOnly() {
+        when(groupChatRoomLookup.getChatRoomId(GROUP_ID)).thenReturn(CHAT_ROOM_ID);
+
+        listener.on(new GroupArchivedEvent(GROUP_ID, List.of()));
+
+        verify(chatRoomService).markReadOnly(CHAT_ROOM_ID);
+        verifyNoMoreInteractions(chatRoomService);
+    }
+
+    @Test
+    void onLeagueArchived_noRoom_logsAndSkips() {
+        when(leagueChatRoomLookup.getChatRoomId(LEAGUE_ID)).thenReturn(null);
+
+        listener.on(new LeagueArchivedEvent(LEAGUE_ID, ACTOR_ID));
+
+        verifyNoInteractions(chatRoomService);
+    }
+
+    @Test
+    void onGroupArchived_noRoom_logsAndSkips() {
+        when(groupChatRoomLookup.getChatRoomId(GROUP_ID)).thenReturn(null);
+
+        listener.on(new GroupArchivedEvent(GROUP_ID, List.of()));
+
+        verifyNoInteractions(chatRoomService);
     }
 
     private static LeagueMembershipChangedEvent leagueEvent(
