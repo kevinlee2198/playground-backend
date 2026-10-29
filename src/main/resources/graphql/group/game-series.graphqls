@@ -238,6 +238,7 @@ field, or `DTSTART` when only the series' dtstart changed.
 """
 enum RecurrenceField {
   INTERVAL_WEEKS
+  "Reserved: byDay is enum-typed, so this field is never emitted today."
   BY_DAY
   UNTIL_DATE
   COUNT

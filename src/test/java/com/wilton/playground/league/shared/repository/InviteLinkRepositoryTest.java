@@ -85,6 +85,31 @@ class InviteLinkRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
+    @Nested
+    class KeysetPaging {
+
+        @Test
+        void scrollsWindowsWithoutOverlap() {
+            Long first = save(OwnerType.LEAGUE, OWNER_ID, null, null, null);
+            Long second = save(OwnerType.LEAGUE, OWNER_ID, null, null, null);
+            Long third = save(OwnerType.LEAGUE, OWNER_ID, null, null, null);
+            entityManager.flush();
+            entityManager.clear();
+
+            Window<InviteLink> firstWindow = inviteLinkRepository.scrollForOwner(
+                    OwnerType.LEAGUE, OWNER_ID, false, NOW, ScrollPosition.keyset(), Limit.of(2), NEWEST_FIRST);
+
+            assertThat(firstWindow.getContent()).extracting(InviteLink::getId).containsExactly(third, second);
+            assertThat(firstWindow.hasNext()).isTrue();
+
+            Window<InviteLink> secondWindow = inviteLinkRepository.scrollForOwner(
+                    OwnerType.LEAGUE, OWNER_ID, false, NOW, firstWindow.positionAt(1), Limit.of(2), NEWEST_FIRST);
+
+            assertThat(secondWindow.getContent()).extracting(InviteLink::getId).containsExactly(first);
+            assertThat(secondWindow.hasNext()).isFalse();
+        }
+    }
+
     private List<Long> scroll(boolean includeInactive) {
         Window<InviteLink> window = inviteLinkRepository.scrollForOwner(
                 OwnerType.LEAGUE, OWNER_ID, includeInactive, NOW, ScrollPosition.keyset(), Limit.of(10), NEWEST_FIRST);
