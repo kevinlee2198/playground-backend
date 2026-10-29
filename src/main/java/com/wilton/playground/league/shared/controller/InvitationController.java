@@ -1,9 +1,12 @@
 package com.wilton.playground.league.shared.controller;
 
+import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
+import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
@@ -31,6 +34,8 @@ import com.wilton.playground.league.shared.controller.dto.error.InvitationOwnerN
 import com.wilton.playground.league.shared.controller.dto.error.InvitationRecipientMismatchError;
 import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
 import com.wilton.playground.league.shared.domain.Invitation;
+import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
@@ -46,11 +51,15 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -113,6 +122,40 @@ public class InvitationController {
             result.put(source, admins);
         }
         return result;
+    }
+
+    @SchemaMapping(typeName = "League", field = "invitations")
+    public Window<InvitationGraphQLDto> leagueInvitations(
+            LeagueGraphQLDto league,
+            @Argument InvitationStatus status,
+            ScrollSubrange subrange,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return invitations(OwnerType.LEAGUE, league.getId(), league.getOrganizationId(), status, subrange, principal);
+    }
+
+    @SchemaMapping(typeName = "Group", field = "invitations")
+    public Window<InvitationGraphQLDto> groupInvitations(
+            GroupGraphQLDto group,
+            @Argument InvitationStatus status,
+            ScrollSubrange subrange,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return invitations(OwnerType.GROUP, group.getId(), null, status, subrange, principal);
+    }
+
+    private Window<InvitationGraphQLDto> invitations(
+            OwnerType ownerType,
+            Long ownerId,
+            Long organizationId,
+            InvitationStatus status,
+            ScrollSubrange subrange,
+            PlaygroundPrincipal principal) {
+        Scrollable scrollable = new Scrollable(
+                GraphQLScrollUtil.defaultKeysetPosition(subrange),
+                GraphQLScrollUtil.defaultLimit(subrange),
+                Sort.by("id").descending());
+        return invitationService
+                .listForOwner(ownerType, ownerId, organizationId, status, scrollable, principal)
+                .map(this::toDto);
     }
 
     @PreAuthorize("isAuthenticated()")

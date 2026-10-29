@@ -1,5 +1,6 @@
 package com.wilton.playground.league.shared.service.impl;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -36,11 +37,14 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -226,6 +230,29 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         // The caller gained a membership; drop the roles memoised by the REDEEM check above.
         principal.attributes().clear();
         return new RedeemInviteLinkResult(link, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<InviteLink> listForOwner(
+            OwnerType ownerType,
+            Long ownerId,
+            Long organizationId,
+            boolean includeInactive,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal) {
+        if (!permissionContext.isOwnerListAllowed(
+                principal, INVITE_LINK_RESOURCE_KIND, ownerType, ownerId, organizationId)) {
+            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+        }
+        return inviteLinkRepository.scrollForOwner(
+                ownerType,
+                ownerId,
+                includeInactive,
+                Instant.now(),
+                scrollable.position(),
+                scrollable.limit(),
+                scrollable.sort());
     }
 
     private String generateToken() {

@@ -1,5 +1,6 @@
 package com.wilton.playground.league.shared.service.impl;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -58,6 +59,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -322,6 +325,37 @@ public class InvitationServiceImpl implements InvitationService {
         eventPublisher.publishEvent(new InvitationDeclinedEvent(
                 saved.getId(), saved.getOwnerType(), saved.getOwnerId(), saved.getInvitedById(), principal.id()));
         return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Invitation> listForOwner(
+            OwnerType ownerType,
+            Long ownerId,
+            Long organizationId,
+            InvitationStatus status,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal) {
+        if (!permissionContext.isOwnerListAllowed(
+                principal, INVITATION_RESOURCE_KIND, ownerType, ownerId, organizationId)) {
+            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+        }
+        if (status == null) {
+            return invitationRepository.findByOwnerTypeAndOwnerId(
+                    ownerType, ownerId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        }
+        if (status == InvitationStatus.SENT) {
+            return invitationRepository.findByOwnerTypeAndOwnerIdAndStatusAndExpiresAtAfter(
+                    ownerType,
+                    ownerId,
+                    status,
+                    Instant.now(),
+                    scrollable.position(),
+                    scrollable.limit(),
+                    scrollable.sort());
+        }
+        return invitationRepository.findByOwnerTypeAndOwnerIdAndStatus(
+                ownerType, ownerId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override

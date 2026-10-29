@@ -1607,7 +1607,7 @@ CREATE UNIQUE INDEX invitation_pending_email_uidx
     ON invitation(owner_type, owner_id, email) WHERE status = 'SENT' AND email IS NOT NULL;
 CREATE UNIQUE INDEX invitation_pending_user_uidx
     ON invitation(owner_type, owner_id, invitee_user_id) WHERE status = 'SENT' AND invitee_user_id IS NOT NULL;
-CREATE INDEX invitation_owner_idx ON invitation(owner_type, owner_id);
+CREATE INDEX invitation_owner_status_idx ON invitation(owner_type, owner_id, status, id);
 CREATE INDEX invitation_expiry_sweep_idx ON invitation(expires_at) WHERE status = 'SENT';
 
 -- 17. invite_link
