@@ -30,6 +30,8 @@ import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.PlaygroundUserService;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
@@ -61,6 +63,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     private final LeaguePermissionContext permissionContext;
     private final InvitationOwnerReadGate ownerReadGate;
     private final ApplicationEventPublisher eventPublisher;
+    private final PlaygroundUserService playgroundUserService;
     private final SecureRandom secureRandom;
 
     @Autowired
@@ -73,7 +76,8 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
             InvitationOwnerReadGate ownerReadGate,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            PlaygroundUserService playgroundUserService) {
         this.inviteLinkRepository = inviteLinkRepository;
         this.inviteLinkRedemptionRepository = inviteLinkRedemptionRepository;
         this.rateLimiter = rateLimiter;
@@ -83,6 +87,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         this.permissionContext = permissionContext;
         this.ownerReadGate = ownerReadGate;
         this.eventPublisher = eventPublisher;
+        this.playgroundUserService = playgroundUserService;
         this.secureRandom = new SecureRandom();
     }
 
@@ -205,7 +210,11 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         if (link.getOwnerType() == OwnerType.LEAGUE) {
             leagueMembershipFacade.createOrReactivate(
                     link.getOwnerId(), principal.id(), toLeagueRole(link.getRole()), link.getCreatedById());
-            leaguePlayerFacade.createOrReactivate(link.getOwnerId(), principal.id(), null);
+            String displayName = playgroundUserService
+                    .getUser(principal.id(), principal)
+                    .map(PlaygroundUser::getDisplayName)
+                    .orElse(null);
+            leaguePlayerFacade.createOrReactivate(link.getOwnerId(), principal.id(), displayName);
         } else {
             groupMembershipFacade.createOrReactivate(
                     link.getOwnerId(), principal.id(), toGroupRole(link.getRole()), link.getCreatedById());
