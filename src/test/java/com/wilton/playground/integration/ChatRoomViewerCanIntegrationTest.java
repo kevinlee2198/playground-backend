@@ -95,7 +95,7 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void directMessage_brokenFollow_sendMessageFalse_canMessageFalse() {
+    void directMessage_brokenFollow_sendMessageFalse() {
         HttpGraphQlTester alice = provisionedTester("vc-brk-alice");
         HttpGraphQlTester bob = provisionedTester("vc-brk-bob");
         Long aliceId = getCurrentUserId(alice);
@@ -113,11 +113,6 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(viewerCan(alice, roomId)).isEqualTo(flags(false, false, false, false, false, false));
         assertThat(sendMessage(alice, roomId)).isEqualTo("MutualFollowRequiredError");
-        alice.document("query { chatRoom(id: %s) { ... on DirectMessageChatRoom { canMessage } } }".formatted(roomId))
-                .execute()
-                .path("chatRoom.canMessage")
-                .entity(Boolean.class)
-                .isEqualTo(false);
     }
 
     @Test
@@ -216,6 +211,23 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .path("chatRoom.viewerCan.sendMessage")
                 .entity(Boolean.class)
                 .isEqualTo(true);
+    }
+
+    @Test
+    void canMessageField_removed() {
+        HttpGraphQlTester alice = provisionedTester("vc-gone-alice");
+        HttpGraphQlTester bob = provisionedTester("vc-gone-bob");
+        Long aliceId = getCurrentUserId(alice);
+        Long bobId = getCurrentUserId(bob);
+        makeMutualFollows(alice, aliceId, bob, bobId);
+        String roomId = createDirectMessage(alice, bobId);
+
+        alice.document("query { chatRoom(id: %s) { ... on DirectMessageChatRoom { canMessage } } }".formatted(roomId))
+                .execute()
+                .errors()
+                .satisfy(errors -> assertThat(errors)
+                        .anyMatch(error ->
+                                error.getMessage() != null && error.getMessage().contains("FieldUndefined")));
     }
 
     // ---------------------------------------------------------------------

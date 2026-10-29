@@ -78,7 +78,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     // =========================================================================
-    // ChatRoom.viewerCan / DirectMessageChatRoom.canMessage
+    // ChatRoom.viewerCan
     // =========================================================================
 
     @Test
@@ -119,33 +119,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(Boolean.class)
                 .isEqualTo(false)
                 .path("chatRoom.viewerCan.updateMemberRole")
-                .entity(Boolean.class)
-                .isEqualTo(true);
-    }
-
-    @Test
-    void directMessage_canMessage_delegatesToSendMessageCapability() {
-        setAuthentication(TestConstants.principal(1L));
-        DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
-        chatRoom.setId(4L);
-        DirectMessageChatRoomGraphQLDto dto = new DirectMessageChatRoomGraphQLDto();
-        dto.setId(4L);
-        when(chatRoomService.getChatRoomStrict(eq(4L), any())).thenReturn(chatRoom);
-        when(conversionService.convert(any(ChatRoom.class), eq(ChatRoomGraphQLDto.class)))
-                .thenReturn(dto);
-        when(chatRoomService.capabilitiesFor(any(), any()))
-                .thenReturn(Map.of(4L, new ChatRoomCapabilities(true, false, false, false, false, false)));
-
-        graphQlTester
-                .document("""
-                        query {
-                          chatRoom(id: 4) {
-                            ... on DirectMessageChatRoom { canMessage }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("chatRoom.canMessage")
                 .entity(Boolean.class)
                 .isEqualTo(true);
     }

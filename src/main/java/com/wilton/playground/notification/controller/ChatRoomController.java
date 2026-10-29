@@ -17,7 +17,6 @@ import com.wilton.playground.notification.controller.dto.CreateDirectMessageInpu
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateGroupChatInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateGroupChatResponseGraphQLDto;
-import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeaveChatRoomInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeaveChatRoomResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.RemoveChatRoomMemberInputGraphQLDto;
@@ -325,22 +324,6 @@ public class ChatRoomController {
         } catch (AccessDeniedException e) {
             return new InsufficientRoleError(e.getMessage());
         }
-    }
-
-    @BatchMapping(typeName = "DirectMessageChatRoom", field = "canMessage")
-    public Map<DirectMessageChatRoomGraphQLDto, Boolean> canMessage(
-            List<DirectMessageChatRoomGraphQLDto> chatRooms, @ContextValue PlaygroundPrincipal principal) {
-        Map<Long, ChatRoomCapabilities> capabilities = chatRoomService.capabilitiesFor(
-                chatRooms.stream().map(DirectMessageChatRoomGraphQLDto::getId).toList(), principal);
-        Map<DirectMessageChatRoomGraphQLDto, Boolean> result = new HashMap<>();
-        for (DirectMessageChatRoomGraphQLDto room : chatRooms) {
-            result.put(
-                    room,
-                    capabilities
-                            .getOrDefault(room.getId(), ChatRoomCapabilities.NONE)
-                            .sendMessage());
-        }
-        return result;
     }
 
     @BatchMapping(typeName = "ChatRoom", field = "viewerCan")
