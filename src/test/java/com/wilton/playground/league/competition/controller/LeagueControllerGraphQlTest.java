@@ -86,7 +86,9 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                         """)
                 .execute()
                 .errors()
-                .satisfy(errors -> assertThat(errors).isNotEmpty());
+                .satisfy(errors -> assertThat(errors)
+                        .singleElement()
+                        .satisfies(error -> assertThat(error.getMessage()).contains("gameDefaults")));
 
         verifyNoInteractions(leagueService);
     }

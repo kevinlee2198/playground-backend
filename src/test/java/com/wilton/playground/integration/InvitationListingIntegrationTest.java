@@ -105,11 +105,12 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
     @Test
     void groupAdmin_seesGroupListings() {
         HttpGraphQlTester creator = provisioned("listing-group-creator");
-        String groupId = createGroup(creator, "Listing Group");
+        GroupTestFixtures groups = new GroupTestFixtures(creator);
+        String groupId = groups.createGroup("Listing Group");
         HttpGraphQlTester promoted = provisioned("listing-group-member");
         Long promotedId = getCurrentUserId(promoted);
-        addGroupMember(creator, groupId, promotedId);
-        promoteToGroupAdmin(creator, groupId, promotedId);
+        groups.addGroupMember(groupId, promotedId);
+        groups.promoteToGroupAdmin(groupId, promotedId);
         Long inviteeId = getCurrentUserId(provisioned("listing-group-invitee"));
         String invitationId =
                 sendInvitations(creator, "groupId", groupId, inviteeId).getFirst();
@@ -137,11 +138,12 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester creator = provisioned("listing-member-creator");
         LeagueTestFixtures fixtures = new LeagueTestFixtures(creator);
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Member Org"), "Member League", "UNLISTED");
-        String groupId = createGroup(creator, "Member Group");
+        GroupTestFixtures groups = new GroupTestFixtures(creator);
+        String groupId = groups.createGroup("Member Group");
         HttpGraphQlTester member = provisioned("listing-member");
         Long memberId = getCurrentUserId(member);
         fixtures.addMember(leagueId, member, memberId);
-        addGroupMember(creator, groupId, memberId);
+        groups.addGroupMember(groupId, memberId);
         Long inviteeId = getCurrentUserId(provisioned("listing-member-invitee"));
         sendInvitations(creator, "leagueId", leagueId, inviteeId);
         createInviteLink(creator, "leagueId", leagueId);
@@ -356,37 +358,5 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
                 .path("revokeInviteLink.__typename")
                 .entity(String.class)
                 .isEqualTo("RevokeInviteLinkResponse");
-    }
-
-    private String createGroup(HttpGraphQlTester admin, String name) {
-        return admin.document("""
-                        mutation { createGroup(input: { name: "%s", timezone: "America/New_York" }) {
-                          ... on CreateGroupResponse { group { id } }
-                        } }
-                        """.formatted(name))
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private void addGroupMember(HttpGraphQlTester admin, String groupId, Long userId) {
-        admin.document("""
-                        mutation { addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename } }
-                        """.formatted(groupId, userId))
-                .execute()
-                .path("addGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGroupMemberResponse");
-    }
-
-    private void promoteToGroupAdmin(HttpGraphQlTester admin, String groupId, Long userId) {
-        admin.document("""
-                        mutation { promoteToGroupAdmin(input: { groupId: %s, userId: %d }) { __typename } }
-                        """.formatted(groupId, userId))
-                .execute()
-                .path("promoteToGroupAdmin.__typename")
-                .entity(String.class)
-                .isEqualTo("PromoteToGroupAdminResponse");
     }
 }

@@ -99,16 +99,16 @@ public class LeagueScheduleController {
                     .toList();
             CreateScheduledGamesServiceResult serviceResult = scheduleService.createScheduledGames(requests, principal);
 
-            List<CreateScheduledGameRowOutcomeGraphQLDto> rowResults = serviceResult.results().stream()
-                    .map(item -> toRowResult(item, rows))
+            List<CreateScheduledGameRowOutcomeGraphQLDto> rowOutcomes = serviceResult.results().stream()
+                    .map(item -> toRowOutcome(item, rows))
                     .toList();
-            return new CreateScheduledGamesBatchResponseGraphQLDto(rowResults);
+            return new CreateScheduledGamesBatchResponseGraphQLDto(rowOutcomes);
         } catch (BatchCapExceededException e) {
             return new BatchCapExceededError(e.getMessage(), e.getSubmittedCount(), e.getMaxCount());
         }
     }
 
-    private CreateScheduledGameRowOutcomeGraphQLDto toRowResult(
+    private CreateScheduledGameRowOutcomeGraphQLDto toRowOutcome(
             CreateScheduledGamesServiceResult.Item item, List<CreateScheduledGameInputGraphQLDto> rows) {
         return switch (item) {
             case CreateScheduledGamesServiceResult.Item.Success success ->
