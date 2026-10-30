@@ -139,6 +139,54 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void leagueToken_failsOnAnotherLeague_andOnAGroupFeed() {
+        TestLeague league = createLeagueWithGame("UNLISTED");
+        // Same kind, other owner: the admin reads both leagues, so only the token's owner scope can reject it.
+        TestLeague otherLeague = createLeagueWithGame("UNLISTED", " Other");
+        String groupId = createGroup("Ical Group C");
+        String leaguePath = leagueFeedPath(admin, league.idString());
+        assertThat(http("GET", leaguePath).body()).contains(GAME_SUMMARY);
+        assertThat(http("GET", leagueFeedPath(admin, otherLeague.idString())).body())
+                .contains(GAME_SUMMARY);
+        String leagueToken = leaguePath.substring(leaguePath.indexOf("?token="));
+
+        HttpResponse<String> unknownSlug = http("GET", leaguePath.replace(league.slugSegment(), "/no-such-league.ics"));
+        HttpResponse<String> onOtherLeague = http("GET", otherLeague.feedPath() + leagueToken);
+        HttpResponse<String> onGroup = http("GET", "/ical/group/" + groupSlug(groupId) + ".ics" + leagueToken);
+
+        assertThat(unknownSlug.statusCode()).isEqualTo(200);
+        assertSameAsUnknownFeed(unknownSlug, onOtherLeague);
+        assertSameAsUnknownFeed(unknownSlug, onGroup);
+    }
+
+    @Test
+    void removedLeagueMember_personalUrlGoesEmpty() {
+        TestLeague league = createLeagueWithGame("UNLISTED");
+        Long memberId = getCurrentUserId(member);
+        admin.document("""
+                        mutation { addLeagueMember(input: { leagueId: "%s", recipient: { userId: "%d" } }) {
+                          __typename
+                        } }
+                        """.formatted(league.idString(), memberId))
+                .execute()
+                .path("addLeagueMember.__typename")
+                .entity(String.class)
+                .isEqualTo("AddLeagueMemberResponse");
+        String memberPath = leagueFeedPath(member, league.idString());
+        assertThat(http("GET", memberPath).body()).contains(GAME_SUMMARY);
+
+        admin.document("""
+                        mutation { removeLeagueMember(input: { leagueId: "%s", userId: "%d" }) { __typename } }
+                        """.formatted(league.idString(), memberId))
+                .execute()
+                .path("removeLeagueMember.__typename")
+                .entity(String.class)
+                .isEqualTo("RemoveLeagueMemberResponse");
+
+        assertSameAsUnknownFeed(http("GET", withUserId(memberPath, strangerId)), http("GET", memberPath));
+    }
+
+    @Test
     void unknownSlug_andBadToken_identicalResponses() {
         TestLeague league = createLeagueWithGame("UNLISTED");
         String path = leagueFeedPath(admin, league.idString());
@@ -262,6 +310,14 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         return headers;
     }
 
+    private String groupSlug(String groupId) {
+        return admin.document("query { group(idOrSlug: \"%s\") { slug } }".formatted(groupId))
+                .execute()
+                .path("group.slug")
+                .entity(String.class)
+                .get();
+    }
+
     /** A group owned by the admin; returns its id. */
     private String createGroup(String name) {
         return admin.document("""
@@ -279,19 +335,24 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
 
     /** An org + league (admin's) with one season, two teams and a game tomorrow. */
     private TestLeague createLeagueWithGame(String visibility) {
+        return createLeagueWithGame(visibility, "");
+    }
+
+    /** {@code nameSuffix} keeps the org and league names distinct when a test needs a second league. */
+    private TestLeague createLeagueWithGame(String visibility, String nameSuffix) {
+        String label = visibility + nameSuffix;
         var org = admin.document("""
                         mutation { createOrganization(input: { name: "Ical Org %s" }) {
                           ... on CreateOrganizationResponse { organization { id slug } }
                         } }
-                        """.formatted(visibility)).execute();
+                        """.formatted(label)).execute();
         String orgId = org.path("createOrganization.organization.id")
                 .entity(String.class)
                 .get();
         String orgSlug = org.path("createOrganization.organization.slug")
                 .entity(String.class)
                 .get();
-        var league =
-                admin.document("""
+        var league = admin.document("""
                         mutation { createLeague(input: {
                           organizationId: %s, name: "Ical League %s",
                           sportType: BASKETBALL, visibility: %s, timezone: "America/New_York",
@@ -299,7 +360,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                         }) {
                           ... on CreateLeagueResponse { league { id slug } }
                         } }
-                        """.formatted(orgId, visibility, visibility)).execute();
+                        """.formatted(orgId, label, visibility)).execute();
         String leagueId =
                 league.path("createLeague.league.id").entity(String.class).get();
         String leagueSlug =

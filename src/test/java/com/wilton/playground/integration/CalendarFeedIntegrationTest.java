@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.league.ical.service.IcalFeedTokenCodec;
@@ -183,6 +184,56 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
                 .toList();
 
         assertThat(tokens).hasSize(4).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void visibilityFlip_movesMemberBetweenTokenlessAndPersonalUrls() {
+        String orgId = fixtures.createOrganization("Feed Org");
+        String leagueId = fixtures.createLeague(orgId, "Feed League", "PUBLIC");
+        String seasonId = fixtures.createSeason(leagueId);
+        fixtures.scheduleGame(
+                leagueId,
+                seasonId,
+                fixtures.createTeam(seasonId, "Home"),
+                fixtures.createTeam(seasonId, "Away"),
+                "PUBLIC");
+        addLeagueMember(leagueId, getCurrentUserId(member));
+        String unknownSlugPath = "/ical/league/" + orgSlug(leagueId) + "/no-such-league.ics";
+        calendarFeed(member, leagueId)
+                .path("league.calendarFeed.isPersonal")
+                .entity(Boolean.class)
+                .isEqualTo(false);
+        String tokenlessPath = leagueFeedPath(member, leagueId);
+        assertThat(http("GET", tokenlessPath).body()).contains("BEGIN:VEVENT");
+
+        setLeagueVisibility(leagueId, "UNLISTED");
+
+        calendarFeed(member, leagueId)
+                .path("league.calendarFeed.isPersonal")
+                .entity(Boolean.class)
+                .isEqualTo(true);
+        assertSameAsUnknownFeed(http("GET", unknownSlugPath), http("GET", tokenlessPath));
+        String personalPath = leagueFeedPath(member, leagueId);
+        assertThat(personalPath).contains("?token=");
+        assertThat(http("GET", personalPath).body()).contains("BEGIN:VEVENT");
+
+        // Intended: a personal URL is a valid credential for a reader of a PUBLIC league too, so a
+        // subscription issued while UNLISTED keeps working after the league goes back to PUBLIC.
+        setLeagueVisibility(leagueId, "PUBLIC");
+
+        assertThat(http("GET", personalPath).body()).contains("BEGIN:VEVENT");
+    }
+
+    private void setLeagueVisibility(String leagueId, String visibility) {
+        admin.document("""
+                        mutation { updateLeague(input: { leagueId: "%s", visibility: %s }) {
+                          __typename
+                        } }
+                        """.formatted(leagueId, visibility))
+                .execute()
+                .path("updateLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("UpdateLeagueResponse");
     }
 
     private GraphQlTester.Response calendarFeed(GraphQlTester viewer, String leagueId) {
