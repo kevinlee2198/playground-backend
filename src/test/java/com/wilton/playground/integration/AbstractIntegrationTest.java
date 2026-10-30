@@ -86,6 +86,8 @@ public abstract class AbstractIntegrationTest {
         // Jobs and triggers still register (so an invalid cron fails startup), but nothing fires
         // mid-test. Tests drive the job services directly with a chosen "now".
         registry.add("spring.quartz.auto-startup", () -> "false");
+        registry.add("playground.api-base-url", () -> "https://api.playground.test");
+        registry.add("playground.ical.feed-hmac-keys.v1", () -> "integration-test-ical-feed-hmac-key-0123456789");
     }
 
     @MockitoBean
