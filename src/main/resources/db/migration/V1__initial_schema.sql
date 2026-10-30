@@ -120,6 +120,7 @@ CREATE TABLE game
 
 CREATE INDEX game_status_start_date_idx ON game (game_status, start_date);
 CREATE INDEX game_sport_start_date_idx ON game (sport_type, start_date);
+CREATE INDEX game_location_idx ON game (location_id) WHERE location_id IS NOT NULL;
 
 
 CREATE SEQUENCE game_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
