@@ -1,5 +1,6 @@
 package com.wilton.playground.league.shared.service.impl;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -14,6 +15,7 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.exception.EmailInvitationsUnavailableException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationExpiredException;
@@ -25,6 +27,7 @@ import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.InviteTokenKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
@@ -58,6 +61,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -153,6 +158,10 @@ public class InvitationServiceImpl implements InvitationService {
         }
         if (recipients.size() > MAX_BATCH_RECIPIENTS) {
             throw new InvitationBatchCapExceededException(recipients.size(), MAX_BATCH_RECIPIENTS);
+        }
+        // Email delivery is not available yet: reject the whole batch before the rate limit and any write.
+        if (recipients.stream().anyMatch(recipient -> recipient.email() != null)) {
+            throw new EmailInvitationsUnavailableException();
         }
 
         // Dedupe within batch: preserve first-occurrence order, collapse repeats by (user|email).
@@ -281,11 +290,10 @@ public class InvitationServiceImpl implements InvitationService {
                     principal.id(),
                     toLeagueRole(invitation.getRole()),
                     invitation.getInvitedById());
-            String displayName = playgroundUserService
-                    .getUser(principal.id(), principal)
-                    .map(u -> u.getDisplayName())
-                    .orElse(null);
-            leaguePlayerFacade.createOrReactivate(invitation.getOwnerId(), principal.id(), displayName);
+            leaguePlayerFacade.createOrReactivate(
+                    invitation.getOwnerId(),
+                    principal.id(),
+                    JoiningPlayerDisplayName.of(playgroundUserService, principal));
         } else {
             groupMembershipFacade.createOrReactivate(
                     invitation.getOwnerId(),
@@ -325,6 +333,37 @@ public class InvitationServiceImpl implements InvitationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Window<Invitation> listForOwner(
+            OwnerType ownerType,
+            Long ownerId,
+            Long organizationId,
+            InvitationStatus status,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal) {
+        if (!permissionContext.isOwnerListAllowed(
+                principal, INVITATION_RESOURCE_KIND, ownerType, ownerId, organizationId)) {
+            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+        }
+        if (status == null) {
+            return invitationRepository.findByOwnerTypeAndOwnerId(
+                    ownerType, ownerId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        }
+        if (status == InvitationStatus.SENT) {
+            return invitationRepository.findByOwnerTypeAndOwnerIdAndStatusAndExpiresAtAfter(
+                    ownerType,
+                    ownerId,
+                    status,
+                    Instant.now(),
+                    scrollable.position(),
+                    scrollable.limit(),
+                    scrollable.sort());
+        }
+        return invitationRepository.findByOwnerTypeAndOwnerIdAndStatus(
+                ownerType, ownerId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
     @Transactional
     public int expireOverdueInvitations(Instant now) {
         return invitationRepository.expireOverdue(InvitationStatus.SENT, InvitationStatus.EXPIRED, now);
@@ -348,7 +387,7 @@ public class InvitationServiceImpl implements InvitationService {
                     inv.getOwnerType(),
                     inv.getOwnerId(),
                     inv.getInvitedById(),
-                    inv.getStatus(),
+                    InviteTokenKind.INVITATION,
                     inv.getExpiresAt(),
                     null);
         }
@@ -361,17 +400,14 @@ public class InvitationServiceImpl implements InvitationService {
             if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
                 return Optional.empty();
             }
-            InvitationStatus synthesized;
             if (link.getUsesRemaining() != null && link.getUsesRemaining() <= 0) {
-                synthesized = InvitationStatus.EXPIRED;
-            } else {
-                synthesized = InvitationStatus.SENT;
+                return Optional.empty();
             }
             return buildPreview(
                     link.getOwnerType(),
                     link.getOwnerId(),
                     link.getCreatedById(),
-                    synthesized,
+                    InviteTokenKind.INVITE_LINK,
                     link.getExpiresAt(),
                     link.getUsesRemaining());
         });
@@ -385,7 +421,7 @@ public class InvitationServiceImpl implements InvitationService {
             OwnerType ownerType,
             Long ownerId,
             Long invitedByUserId,
-            InvitationStatus status,
+            InviteTokenKind kind,
             Instant expiresAt,
             Integer usesRemaining) {
         if (ownerType == OwnerType.LEAGUE) {
@@ -407,7 +443,8 @@ public class InvitationServiceImpl implements InvitationService {
                         memberCount,
                         invitedByUserId,
                         adminUserIds,
-                        status,
+                        kind,
+                        InvitationStatus.SENT,
                         expiresAt,
                         usesRemaining);
             });
@@ -427,7 +464,8 @@ public class InvitationServiceImpl implements InvitationService {
                     coarsenMemberCount(count),
                     invitedByUserId,
                     adminUserIds,
-                    status,
+                    kind,
+                    InvitationStatus.SENT,
                     expiresAt,
                     usesRemaining);
         });

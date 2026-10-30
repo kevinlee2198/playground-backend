@@ -3,8 +3,11 @@ package com.wilton.playground.league.casual.rrule;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.league.casual.domain.GameSeries;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -93,6 +96,21 @@ class SeriesOccurrenceCalculatorTest {
                     .isTrue();
             assertThat(calculator.isOccurrence(series, NEW_YORK, LocalDate.of(2026, 1, 20)))
                     .isFalse();
+        }
+
+        @Test
+        void untilDateOnFiveYearBoundary_storedRule_expandsWithoutThrowing() {
+            // dtstart's local date is 2026-01-06; the last allowed untilDate is 2031-01-06 (a Monday),
+            // stored as 23:59:59 New York — later than the instant dtstart + 5 years.
+            GameSeries series = tuesdayEveningSeries();
+            WeeklyRecurrence recurrence = new WeeklyRecurrence(
+                    1, Set.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY), LocalDate.of(2031, 1, 6), null);
+            series.setRrule(
+                    WeeklyRecurrences.toSubset(recurrence, ZoneId.of(NEW_YORK)).toRrule());
+
+            assertThat(calculator.occurrenceDates(
+                            series, NEW_YORK, LocalDate.of(2030, 12, 30), LocalDate.of(2031, 1, 13)))
+                    .containsExactly(LocalDate.of(2030, 12, 30), LocalDate.of(2030, 12, 31), LocalDate.of(2031, 1, 6));
         }
     }
 }

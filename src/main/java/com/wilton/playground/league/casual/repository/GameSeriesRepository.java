@@ -18,6 +18,8 @@ public interface GameSeriesRepository extends JpaRepository<GameSeries, Long> {
 
     List<GameSeries> findByGroupIdAndStatus(Long groupId, GameSeriesStatus status);
 
+    Optional<GameSeries> findByIdAndGroupId(Long id, Long groupId);
+
     /**
      * Locks a group's series in id order in one statement (PR 10 spec §3.6): departure cleanup
      * touches every ACTIVE series, and a fixed order means two departures in the same group

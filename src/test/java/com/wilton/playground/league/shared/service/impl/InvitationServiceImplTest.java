@@ -22,6 +22,7 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.exception.EmailInvitationsUnavailableException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
@@ -36,6 +37,8 @@ import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.InviteLink;
+import com.wilton.playground.league.shared.domain.InviteTokenKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
@@ -198,22 +201,19 @@ class InvitationServiceImplTest {
                     OwnerType.LEAGUE,
                     10L,
                     List.of(
-                            new InvitationRecipient(null, "a@example.com"),
-                            new InvitationRecipient(null, "A@example.com"),
+                            new InvitationRecipient(41L, null),
+                            new InvitationRecipient(41L, null),
                             new InvitationRecipient(42L, null),
                             new InvitationRecipient(42L, null)),
                     MembershipRole.MEMBER);
 
-            when(invitationRepository.findByOwnerTypeAndOwnerIdAndEmailAndStatus(
-                            any(), any(), any(), eq(InvitationStatus.SENT)))
-                    .thenReturn(Optional.empty());
             when(invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
                             any(), any(), any(), eq(InvitationStatus.SENT)))
                     .thenReturn(Optional.empty());
 
             SendInvitationsResult result = service.sendInvitations(request, principal(SENDER_ID));
 
-            // Two unique recipients survive (email + userId), two are skipped.
+            // Two unique recipients survive, two are skipped.
             assertThat(result.invitations()).hasSize(2);
             assertThat(result.skippedDuplicateKeys()).hasSize(2);
             // Rate-limit consumption uses the unique-count, not the raw count.
@@ -223,10 +223,7 @@ class InvitationServiceImplTest {
         @Test
         void rateLimitExhausted_throwsRateLimitException() {
             SendInvitationsRequest request = new SendInvitationsRequest(
-                    OwnerType.LEAGUE,
-                    10L,
-                    List.of(new InvitationRecipient(null, "a@example.com")),
-                    MembershipRole.MEMBER);
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
 
             doThrow(new RateLimitException("limit", 1_500_000_000L))
                     .when(rateLimiter)
@@ -244,17 +241,14 @@ class InvitationServiceImplTest {
             prior.setStatus(InvitationStatus.SENT);
             prior.setOwnerType(OwnerType.LEAGUE);
             prior.setOwnerId(10L);
-            prior.setEmail("a@example.com");
+            prior.setInviteeUserId(42L);
 
-            when(invitationRepository.findByOwnerTypeAndOwnerIdAndEmailAndStatus(
-                            eq(OwnerType.LEAGUE), eq(10L), eq("a@example.com"), eq(InvitationStatus.SENT)))
+            when(invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
+                            eq(OwnerType.LEAGUE), eq(10L), eq(42L), eq(InvitationStatus.SENT)))
                     .thenReturn(Optional.of(prior));
 
             SendInvitationsRequest request = new SendInvitationsRequest(
-                    OwnerType.LEAGUE,
-                    10L,
-                    List.of(new InvitationRecipient(null, "a@example.com")),
-                    MembershipRole.MEMBER);
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
 
             service.sendInvitations(request, principal(SENDER_ID));
 
@@ -284,15 +278,31 @@ class InvitationServiceImplTest {
         }
 
         @Test
-        void emailOnlyRecipient_publishesSentEventWithNullInvitee() {
+        void emailRecipient_rejectedBeforeAnyWrite() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE,
+                    10L,
+                    List.of(new InvitationRecipient(42L, null), new InvitationRecipient(null, "a@b.com")),
+                    MembershipRole.MEMBER);
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(EmailInvitationsUnavailableException.class);
+
+            verify(invitationRepository, never()).save(any());
+            verify(rateLimiter, never()).tryConsumeOrThrow(any(), anyInt());
+            verify(eventPublisher, never()).publishEvent(any(Object.class));
+        }
+
+        @Test
+        void emailRecipient_nonAdmin_getsAccessDeniedNotEmailError() {
             SendInvitationsRequest request = new SendInvitationsRequest(
                     OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(null, "a@b.com")), MembershipRole.MEMBER);
+            doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
+                    .when(permissionContext)
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
 
-            SendInvitationsResult result = service.sendInvitations(request, principal(SENDER_ID));
-
-            Invitation persisted = result.invitations().get(0);
-            verify(eventPublisher)
-                    .publishEvent(new InvitationSentEvent(persisted.getId(), OwnerType.LEAGUE, 10L, null, SENDER_ID));
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
         }
 
         @Test
@@ -659,6 +669,68 @@ class InvitationServiceImplTest {
             assertThat(preview.get().ownerName()).isEqualTo("Test League");
             assertThat(preview.get().memberCount()).isEqualTo(3);
             assertThat(preview.get().status()).isEqualTo(InvitationStatus.SENT);
+            assertThat(preview.get().kind()).isEqualTo(InviteTokenKind.INVITATION);
+        }
+
+        private void stubLink(InviteLink link) {
+            when(invitationRepository.findByTokenAndStatus("lnk", InvitationStatus.SENT))
+                    .thenReturn(Optional.empty());
+            when(inviteLinkRepository.findByToken("lnk")).thenReturn(Optional.of(link));
+        }
+
+        private InviteLink link() {
+            InviteLink link = new InviteLink();
+            link.setOwnerType(OwnerType.LEAGUE);
+            link.setOwnerId(10L);
+            link.setCreatedById(5L);
+            link.setToken("lnk");
+            return link;
+        }
+
+        @Test
+        void exhaustedLink_returnsEmpty() {
+            InviteLink link = link();
+            link.setUsesRemaining(0);
+            stubLink(link);
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        @Test
+        void revokedLink_returnsEmpty() {
+            InviteLink link = link();
+            link.setRevokedAt(Instant.now());
+            stubLink(link);
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        @Test
+        void expiredLink_returnsEmpty() {
+            InviteLink link = link();
+            link.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
+            stubLink(link);
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        @Test
+        void activeLink_returnsInviteLinkPreviewWithSentStatus() {
+            InviteLink link = link();
+            link.setUsesRemaining(2);
+            stubLink(link);
+            League league = new League();
+            league.setName("Test League");
+            league.setVisibility(LeagueVisibility.PUBLIC);
+            when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
+            when(leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(10L))
+                    .thenReturn(3L);
+
+            var preview = service.resolveInvite("lnk").orElseThrow();
+
+            assertThat(preview.kind()).isEqualTo(InviteTokenKind.INVITE_LINK);
+            assertThat(preview.status()).isEqualTo(InvitationStatus.SENT);
+            assertThat(preview.usesRemaining()).isEqualTo(2);
         }
 
         @Test

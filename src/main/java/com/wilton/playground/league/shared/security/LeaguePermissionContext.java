@@ -1,6 +1,7 @@
 package com.wilton.playground.league.shared.security;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -190,15 +191,25 @@ public class LeaguePermissionContext {
      * via {@code PlaygroundPrincipal#getAttribute(String, Supplier)} to avoid N+1 queries.
      */
     public Map<String, PermissionAttribute> ownerAttributes(OwnerType ownerType, Long ownerId) {
+        Long organizationId = ownerType == OwnerType.LEAGUE
+                ? leagueRepository
+                        .findById(ownerId)
+                        .map(League::getOrganizationId)
+                        .orElse(null)
+                : null;
+        return ownerAttributes(ownerType, ownerId, organizationId);
+    }
+
+    /**
+     * {@link #ownerAttributes(OwnerType, Long)} for a caller that already holds the league's {@code
+     * organizationId} (null for a GROUP owner), so no lookup runs.
+     */
+    public Map<String, PermissionAttribute> ownerAttributes(OwnerType ownerType, Long ownerId, Long organizationId) {
         Map<String, PermissionAttribute> attrs = new HashMap<>();
         attrs.put("ownerType", PermissionAttribute.stringValue(ownerType.name()));
         attrs.put("ownerId", PermissionAttribute.stringValue(ownerId.toString()));
         if (ownerType == OwnerType.LEAGUE) {
             attrs.put("leagueId", PermissionAttribute.stringValue(ownerId.toString()));
-            Long organizationId = leagueRepository
-                    .findById(ownerId)
-                    .map(League::getOrganizationId)
-                    .orElse(null);
             if (organizationId != null) {
                 attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
             }
@@ -206,6 +217,33 @@ public class LeaguePermissionContext {
             attrs.put("groupId", PermissionAttribute.stringValue(ownerId.toString()));
         }
         return attrs;
+    }
+
+    /**
+     * The owner-level {@code list} check behind {@code League/Group.invitations} and {@code inviteLinks}: one
+     * {@code resourceKind} resource whose id is the owner id (no single row; as {@link
+     * #leagueMembershipOwnerResource}) carrying only the owner attributes, checked in a single {@link
+     * #isAllowedMany} call. A null or anonymous principal is denied without calling Cerbos. Not logged — a denied
+     * listing is an advisory read that returns an empty connection.
+     */
+    public boolean isOwnerListAllowed(
+            PlaygroundPrincipal principal,
+            String resourceKind,
+            OwnerType ownerType,
+            Long ownerId,
+            Long organizationId) {
+        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+            return false;
+        }
+        PermissionResource resource = PermissionResource.builder()
+                .kind(resourceKind)
+                .id(ownerId.toString())
+                .attributes(ownerAttributes(ownerType, ownerId, organizationId))
+                .build();
+        Map<PlaygroundResourceAction, Boolean> verdict = isAllowedMany(
+                        principal, List.of(new PermissionActionsOnResource(resource, PlaygroundResourceAction.LIST)))
+                .getOrDefault(resource, Map.of());
+        return Boolean.TRUE.equals(verdict.get(PlaygroundResourceAction.LIST));
     }
 
     /**

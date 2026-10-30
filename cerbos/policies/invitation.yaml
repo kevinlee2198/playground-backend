@@ -36,6 +36,15 @@ resourcePolicy:
         - league_admin
         - group_admin
 
+    # Owner-level listing (League/Group.invitations): no single row, so the resource carries only the
+    # owner attributes. Only owner admins can list; everyone else gets an empty connection.
+    - actions:
+        - list
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - league_admin
+        - group_admin
+
     # Only owner admins can send invitations.
     - actions:
         - send

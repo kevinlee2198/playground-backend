@@ -1,13 +1,17 @@
 package com.wilton.playground.league.shared.service;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.shared.domain.Invitation;
+import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.InvitePreview;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
 import java.time.Instant;
 import java.util.Optional;
+import org.springframework.data.domain.Window;
 
 /**
  * Shared invitation lifecycle service for both League and Group aggregates. Owner discrimination
@@ -48,6 +52,22 @@ public interface InvitationService {
      * Decline an invitation. Terminal transition to {@code DECLINED}.
      */
     Invitation declineInvitation(Long invitationId, PlaygroundPrincipal principal);
+
+    /**
+     * The owner's invitations for its admins (Cerbos {@code list}), in {@code scrollable} order. {@code status} null
+     * lists every status; {@code SENT} leaves out rows already past {@code expiresAt}, which read as {@code
+     * EXPIRED} until the sweep persists it. Anyone else, anonymous included, gets an empty window — no rows are
+     * fetched.
+     *
+     * @param organizationId the league's organization (org admins are league admins); null for a GROUP owner
+     */
+    Window<Invitation> listForOwner(
+            OwnerType ownerType,
+            Long ownerId,
+            Long organizationId,
+            InvitationStatus status,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal);
 
     /**
      * Principal-free, for the hourly expiry sweep: persists {@code EXPIRED} on every {@code SENT}

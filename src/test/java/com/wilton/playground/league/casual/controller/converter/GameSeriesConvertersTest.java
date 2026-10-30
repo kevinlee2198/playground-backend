@@ -7,17 +7,23 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.RecurrenceEndInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGameSeriesInputGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.WeeklyRecurrenceInputGraphQLDto;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
+import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.shared.controller.dto.GameDefaultsInputGraphQLDto;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.data.ArgumentValue;
 
 class GameSeriesConvertersTest {
 
@@ -33,7 +39,10 @@ class GameSeriesConvertersTest {
                     .convert(new CreateGameSeriesInputGraphQLDto(
                             99L,
                             "Tuesday Run",
-                            "FREQ=WEEKLY",
+                            new WeeklyRecurrenceInputGraphQLDto(
+                                    2,
+                                    Set.of(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
+                                    new RecurrenceEndInputGraphQLDto(null, 10)),
                             Instant.parse("2026-04-21T23:00:00Z"),
                             90,
                             "Rec Center",
@@ -43,7 +52,8 @@ class GameSeriesConvertersTest {
                             12));
 
             assertThat(request.groupId()).isEqualTo(99L);
-            assertThat(request.rrule()).isEqualTo("FREQ=WEEKLY");
+            assertThat(request.recurrence())
+                    .isEqualTo(new WeeklyRecurrence(2, Set.of(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY), null, 10));
             assertThat(request.gameDefaults()).isEqualTo(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
             assertThat(request.locationGeo().getX()).isEqualTo(-74.0);
             assertThat(request.locationGeo().getY()).isEqualTo(40.7);
@@ -56,7 +66,7 @@ class GameSeriesConvertersTest {
                     .convert(new CreateGameSeriesInputGraphQLDto(
                             99L,
                             null,
-                            "FREQ=WEEKLY",
+                            new WeeklyRecurrenceInputGraphQLDto(1, null, null),
                             Instant.parse("2026-04-21T23:00:00Z"),
                             90,
                             null,
@@ -66,23 +76,44 @@ class GameSeriesConvertersTest {
                             null));
 
             assertThat(request.locationGeo()).isNull();
+            assertThat(request.recurrence()).isEqualTo(new WeeklyRecurrence(1, Set.of(), null, null));
         }
     }
 
     @Nested
     class UpdateInput {
 
+        private UpdateGameSeriesRequest convert(ArgumentValue<WeeklyRecurrenceInputGraphQLDto> recurrence) {
+            return new UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest()
+                    .convert(new UpdateGameSeriesInputGraphQLDto(
+                            300L, 3L, "Renamed", recurrence, null, null, null, null, null, null));
+        }
+
         @Test
         void omittedFieldsStayNull() {
-            UpdateGameSeriesRequest request = new UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest()
-                    .convert(new UpdateGameSeriesInputGraphQLDto(
-                            300L, 3L, "Renamed", null, null, null, null, null, null, null));
+            UpdateGameSeriesRequest request = convert(ArgumentValue.omitted());
 
             assertThat(request.seriesId()).isEqualTo(300L);
             assertThat(request.expectedVersion()).isEqualTo(3L);
             assertThat(request.name()).isEqualTo("Renamed");
+            assertThat(request.recurrence().isOmitted()).isTrue();
             assertThat(request.gameDefaults()).isNull();
             assertThat(request.locationGeo()).isNull();
+        }
+
+        @Test
+        void explicitNullRecurrence_staysExplicitNull() {
+            assertThat(convert(ArgumentValue.ofNullable(null)).recurrence().isEmpty())
+                    .isTrue();
+        }
+
+        @Test
+        void suppliedRecurrence_isConverted() {
+            UpdateGameSeriesRequest request = convert(ArgumentValue.ofNullable(new WeeklyRecurrenceInputGraphQLDto(
+                    1, Set.of(DayOfWeek.MONDAY), new RecurrenceEndInputGraphQLDto(LocalDate.of(2026, 12, 31), null))));
+
+            assertThat(request.recurrence().value())
+                    .isEqualTo(new WeeklyRecurrence(1, Set.of(DayOfWeek.MONDAY), LocalDate.of(2026, 12, 31), null));
         }
     }
 

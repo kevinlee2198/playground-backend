@@ -104,7 +104,7 @@ Successful invocation of `createScheduledGames`. Per-row outcomes live in
 the same union the single-row `createScheduledGame` mutation returns.
 """
 type CreateScheduledGamesBatchResponse {
-  results: [CreateScheduledGameRowResult!]!
+  results: [CreateScheduledGameRowOutcome!]!
 }
 
 """
@@ -112,7 +112,7 @@ One row's outcome inside `createScheduledGames`. `rowIndex` is the 0-based
 position in the input batch — clients use it to correlate failures with
 the originating input row.
 """
-type CreateScheduledGameRowResult {
+type CreateScheduledGameRowOutcome {
   rowIndex: Int!
   result: CreateScheduledGameResult!
 }

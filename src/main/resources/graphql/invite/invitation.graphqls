@@ -51,8 +51,9 @@ accepted by a user whose account email matches but whose user id was
 unknown at send time.
 
 Viewer permissions:
-- Aggregate Admins of `ownerId` can read all fields.
-- The `invitee` (if set) can read their own invitation.
+- Admins of the `owner` aggregate can read all fields.
+- The `invitee` (if set) can read their own invitation; its `owner` stays
+  null until they can read the aggregate (e.g. after accepting).
 - Token-gated reads (see `resolveInvite` query) return an `InvitePreview`
   rather than this full type.
 """
@@ -60,8 +61,8 @@ type Invitation implements Node {
   id: ID!
   """Which aggregate kind this invitation targets (`LEAGUE` or `GROUP`)."""
   ownerType: OwnerType!
-  """ID of the owning `League` or `Group` (resolve against `ownerType`)."""
-  ownerId: ID!
+  """The League or Group this belongs to. Null when the viewer cannot read the owner."""
+  owner: Owner
   """
   Invited email address. Null when the invitation is direct-add against a
   known user (in which case `invitee` is populated).
@@ -109,6 +110,14 @@ type InvitationConnection implements Connection {
   pageInfo: PageInfo!
 }
 
+"""Which kind of token `resolveInvite` resolved."""
+enum InviteTokenKind {
+  """A targeted `Invitation`; acted on by `acceptInvitation`."""
+  INVITATION
+  """A shareable `InviteLink`; acted on by `redeemInviteLink`."""
+  INVITE_LINK
+}
+
 """
 Token-resolved preview of an `Invitation` or `InviteLink`, returned by the
 public `resolveInvite(token)` query. Exposes only the fields a
@@ -143,11 +152,11 @@ type InvitePreview {
   """
   displayAdmins: [User!]!
   """
-  Status used to render the preview:
-  - For `Invitation`: the underlying `InvitationStatus`.
-  - For `InviteLink`: synthesized — `SENT` when active, `EXPIRED` when
-    past `expiresAt` or `usesRemaining = 0`, `REVOKED` when revoked.
+  Which mutation acts on this token: `acceptInvitation` (`INVITATION`) or
+  `redeemInviteLink` (`INVITE_LINK`).
   """
+  kind: InviteTokenKind!
+  """Always SENT: resolveInvite returns null for every non-actionable token."""
   status: InvitationStatus!
   """
   When the underlying token expires. Null for links without an expiry.
@@ -173,8 +182,8 @@ type InviteLink implements Node {
   id: ID!
   """Which aggregate kind this link targets."""
   ownerType: OwnerType!
-  """ID of the owning `League` or `Group`."""
-  ownerId: ID!
+  """The League or Group this belongs to. Null when the viewer cannot read the owner."""
+  owner: Owner
   """User who created the link."""
   createdBy: User!
   """
@@ -231,9 +240,9 @@ input InvitationRecipientInput @oneOf {
   """Database id of an existing `PlaygroundUser`."""
   userId: ID
   """
-  Email address. Server validates RFC 5322 shape and lowercases. If the
-  email matches an existing user's account email on accept, the match
-  is recorded in `Invitation.acceptedBy`.
+  Email address. Rejected until email delivery ships: `sendInvitations`
+  returns `EmailInvitationsUnavailableError` for the whole batch when any
+  recipient sets this field. Invite existing users by `userId` instead.
   """
   email: String
 }
@@ -251,6 +260,8 @@ input OwnerRefInput @oneOf {
 Batch invitation send. Server-side caps:
 - `recipients` length ≤ 200 per call (requirements §3.16); over-cap
   requests return `InvitationBatchCapExceededError`.
+- Email recipients are not supported yet: any email recipient rejects the
+  whole batch with `EmailInvitationsUnavailableError` and nothing is sent.
 - Per-caller rate limit (Bucket4j) on `(ownerId, invitedByUserId)`;
   exceeding returns `RateLimitError` with `retryAfterSeconds`.
 
@@ -434,6 +445,11 @@ type InvitationRecipientMismatchError implements Error & AuthorizationError {
   message: String!
 }
 
+"""Email invitations are not available yet. Invite existing users by id or share an invite link."""
+type EmailInvitationsUnavailableError implements Error {
+  message: String!
+}
+
 """
 The batch exceeded the 200-recipient cap for `sendInvitations`.
 """
@@ -484,6 +500,7 @@ union SendInvitationsResult =
   | InsufficientLeagueRoleError
   | InsufficientGroupRoleError
   | InvitationBatchCapExceededError
+  | EmailInvitationsUnavailableError
   | RateLimitError
 
 union ResendInvitationResult =
@@ -646,4 +663,42 @@ extend type Mutation {
   `acceptInvitation`.
   """
   redeemInviteLink(input: RedeemInviteLinkInput!): RedeemInviteLinkResult!
+}
+
+# ============================================================================
+# Owner listings (Admin-only)
+# ============================================================================
+
+extend type League {
+  """
+  Admin-only (viewerCan.manageInvitations) (today: `viewerIsAdmin`); empty connection for everyone else.
+  Ordered newest first (id DESC); page with first/after.
+
+  `status: null` lists every status. `SENT` leaves out invitations already
+  past `expiresAt` (they read as `EXPIRED`); `EXPIRED` lists them once the
+  hourly sweep has run.
+  """
+  invitations(status: InvitationStatus = SENT, first: Int, after: String, last: Int, before: String): InvitationConnection!
+  """
+  Admin-only (viewerCan.manageInvitations) (today: `viewerIsAdmin`); empty connection for everyone else.
+  Excludes revoked/expired/exhausted links unless includeInactive. Ordered newest first (id DESC); page with first/after.
+  """
+  inviteLinks(includeInactive: Boolean = false, first: Int, after: String, last: Int, before: String): InviteLinkConnection!
+}
+
+extend type Group {
+  """
+  Admin-only (viewerCan.manageInvitations) (today: `viewerIsAdmin`); empty connection for everyone else.
+  Ordered newest first (id DESC); page with first/after.
+
+  `status: null` lists every status. `SENT` leaves out invitations already
+  past `expiresAt` (they read as `EXPIRED`); `EXPIRED` lists them once the
+  hourly sweep has run.
+  """
+  invitations(status: InvitationStatus = SENT, first: Int, after: String, last: Int, before: String): InvitationConnection!
+  """
+  Admin-only (viewerCan.manageInvitations) (today: `viewerIsAdmin`); empty connection for everyone else.
+  Excludes revoked/expired/exhausted links unless includeInactive. Ordered newest first (id DESC); page with first/after.
+  """
+  inviteLinks(includeInactive: Boolean = false, first: Int, after: String, last: Int, before: String): InviteLinkConnection!
 }

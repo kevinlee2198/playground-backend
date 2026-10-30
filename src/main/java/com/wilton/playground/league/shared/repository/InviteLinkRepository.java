@@ -2,18 +2,54 @@ package com.wilton.playground.league.shared.repository;
 
 import com.wilton.playground.league.shared.domain.InviteLink;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import jakarta.persistence.criteria.Predicate;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface InviteLinkRepository extends JpaRepository<InviteLink, Long> {
+public interface InviteLinkRepository extends JpaRepository<InviteLink, Long>, JpaSpecificationExecutor<InviteLink> {
 
     Optional<InviteLink> findByToken(String token);
 
     List<InviteLink> findByOwnerTypeAndOwnerId(OwnerType ownerType, Long ownerId);
+
+    /**
+     * The owner's links, keyset-scrolled. Unless {@code includeInactive}, only links still redeemable at {@code
+     * now}: not revoked, not expired, and not exhausted ({@code usesRemaining} null means unlimited). A
+     * Specification because a derived query cannot express the ORs and a string {@code @Query} cannot scroll.
+     */
+    default Window<InviteLink> scrollForOwner(
+            OwnerType ownerType,
+            Long ownerId,
+            boolean includeInactive,
+            Instant now,
+            ScrollPosition position,
+            Limit limit,
+            Sort sort) {
+        Specification<InviteLink> spec = (root, query, cb) -> {
+            Predicate owner =
+                    cb.and(cb.equal(root.get("ownerType"), ownerType), cb.equal(root.get("ownerId"), ownerId));
+            if (includeInactive) {
+                return owner;
+            }
+            return cb.and(
+                    owner,
+                    cb.isNull(root.get("revokedAt")),
+                    cb.or(cb.isNull(root.get("expiresAt")), cb.greaterThan(root.<Instant>get("expiresAt"), now)),
+                    cb.or(cb.isNull(root.get("usesRemaining")), cb.greaterThan(root.<Integer>get("usesRemaining"), 0)));
+        };
+        return findBy(spec, q -> q.sortBy(sort).limit(limit.max()).scroll(position));
+    }
 
     @Modifying
     @Query("update InviteLink il set il.usesRemaining = il.usesRemaining - 1 "

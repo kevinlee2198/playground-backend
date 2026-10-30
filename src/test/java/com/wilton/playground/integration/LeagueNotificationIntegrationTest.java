@@ -500,7 +500,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                         """
                         mutation {
                           createGameSeries(input: {
-                            groupId: %s, rrule: "FREQ=WEEKLY", dtstart: "%s", durationMinutes: 60,
+                            groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
                             sportType: TENNIS, gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } },
                             maxParticipants: 1
                           }) {

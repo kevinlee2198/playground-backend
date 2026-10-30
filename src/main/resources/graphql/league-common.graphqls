@@ -47,12 +47,19 @@ Discriminator for the owning aggregate of an `Invitation` or `InviteLink`.
   `GroupMembership` is created — Groups do not auto-create `GroupPlayer`
   rows (placeholders are opt-in).
 
-Each `Invitation` / `InviteLink` row carries this discriminator plus a
-polymorphic `ownerId`. App-layer referential integrity.
+Each `Invitation` / `InviteLink` carries this discriminator; the owner
+itself is its read-gated `owner` field.
 """
 enum OwnerType {
   LEAGUE
   GROUP
+}
+
+"""A League or Group that owns invitations, invite links and (later) managed chat rooms."""
+interface Owner implements Node {
+  id: ID!
+  name: String!
+  slug: String!
 }
 
 # ============================================================================
@@ -90,10 +97,9 @@ type InvalidTimezoneError implements Error {
 }
 
 """
-Either the create mutation did not provide gameDefaults for a sport that
-requires them, or `sportType` has no game-defaults support at all (so no
-league or series can be created for it). Shared by `createLeague` and
-`createGameSeries`. `supportedSports` lists the sports that can carry
+`sportType` has no game-defaults support at all, so no league or series can
+be created for it. Shared by `createLeague` and `createGameSeries`.
+`supportedSports` lists the sports that can carry
 defaults, so clients can render an "enter rules for sport X" form without
 hardcoding the list.
 """

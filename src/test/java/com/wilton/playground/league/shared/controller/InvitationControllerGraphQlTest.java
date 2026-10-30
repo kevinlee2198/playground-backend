@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.league.exception.EmailInvitationsUnavailableException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
@@ -131,6 +132,38 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("sendInvitations.skippedDuplicates[0]")
                 .entity(String.class)
                 .isEqualTo("email:dup@x.com");
+    }
+
+    @Test
+    void sendInvitations_emailUnavailable_mapsTypedError() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        stubRequestConverter();
+
+        when(invitationService.sendInvitations(any(SendInvitationsRequest.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new EmailInvitationsUnavailableException());
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          sendInvitations(input: {
+                            owner: { leagueId: 10 },
+                            recipients: [{ email: "a@example.com" }]
+                          }) {
+                            __typename
+                            ... on EmailInvitationsUnavailableError { message }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("EmailInvitationsUnavailableError")
+                .path("sendInvitations.message")
+                .entity(String.class)
+                .isEqualTo(
+                        "Email invitations are not available yet. Invite existing users by id or share an invite link.");
     }
 
     @Test
