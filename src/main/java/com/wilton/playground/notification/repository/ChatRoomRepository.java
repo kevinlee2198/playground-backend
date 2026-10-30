@@ -22,6 +22,11 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long>, JpaSp
      * Sets {@code readOnlyAt} on a room that is not yet read-only. A bulk update, so the audit columns
      * ({@code lastModifiedDate}) stay untouched and the room keeps its place in members' chat lists.
      *
+     * <p>{@code flushAutomatically} first flushes the caller's pending changes, then
+     * {@code clearAutomatically} <b>detaches every entity loaded before the call</b>. Later changes to
+     * those entities are not persisted and their lazy associations can no longer be loaded, so re-load
+     * them. Call it only from a transaction of its own.
+     *
      * @return rows updated: 0 when the room was already read-only
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

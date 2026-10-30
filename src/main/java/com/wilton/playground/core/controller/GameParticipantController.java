@@ -70,6 +70,7 @@ import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import jakarta.validation.Valid;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -263,7 +264,7 @@ public class GameParticipantController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateGameParticipants(
-            @Argument UpdateGameParticipantsInputGraphQLDto input,
+            @Argument @Valid UpdateGameParticipantsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {

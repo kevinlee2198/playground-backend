@@ -43,6 +43,14 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
                     """)
     Set<Long> findUserIdsInGame(@Param("gameId") Long gameId, @Param("userIds") Set<Long> userIds);
 
+    /** The team instance's game id, read from the FK column without loading the {@code Game}. */
+    @Query("select ti.game.id from TeamInstance ti where ti.id = :id")
+    Optional<Long> findGameIdById(@Param("id") Long id);
+
+    /** The distinct game ids of the given team instances, read from the FK column without loading any {@code Game}. */
+    @Query("select distinct ti.game.id from TeamInstance ti where ti.id in :ids")
+    Set<Long> findGameIdsByIdIn(@Param("ids") Collection<Long> ids);
+
     @EntityGraph(attributePaths = "game")
     Window<TeamInstance> findWithGameByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 

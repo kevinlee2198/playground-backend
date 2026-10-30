@@ -524,6 +524,31 @@ class GameServiceImplTest {
     @Nested
     class DeleteGame {
 
+        @BeforeEach
+        void lockedLoadSeesTheSameGameAsFindById() {
+            // In production the locked row is the managed instance findById then returns.
+            when(gameRepository.findWithLockById(any())).thenAnswer(inv -> gameRepository.findById(inv.getArgument(0)));
+        }
+
+        @Test
+        void deleteGame_locksBeforeReadCheckAndDelete() {
+            Game game = createGame(1L, 1L);
+            doReturn(Optional.of(game)).when(gameRepository).findWithLockById(1L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            gameService.deleteGame(1L, TestConstants.principal(1L));
+
+            // The game row lock comes before the load, both permission checks and the cascading delete, so
+            // the child rows are deleted only while the game row is already held.
+            InOrder order = inOrder(gameRepository, permissionService);
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(gameRepository).findById(1L);
+            order.verify(permissionService, times(2)).hasPermission(any(), any(PermissionActionsOnResource.class));
+            order.verify(gameRepository).deleteById(1L);
+        }
+
         @Test
         void deletesGame() {
             Game game = createGame(1L, 1L);
@@ -577,6 +602,7 @@ class GameServiceImplTest {
             Optional<Game> result = gameService.deleteGame(999L, TestConstants.principal(1L));
 
             assertTrue(result.isEmpty());
+            verify(gameRepository).findWithLockById(999L);
             verify(gameRepository, never()).deleteById(any());
         }
     }

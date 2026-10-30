@@ -367,8 +367,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal) {
+        // Lock the game row before reading any game state or calling Cerbos (which reads game_status), so a
+        // concurrent confirm and this edit serialise. Taken for roster-only edits too.
+        Long gameId = teamInstanceRepository
+                .findGameIdById(request.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", request.getId()));
+        Game game = gameRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
         TeamInstance teamInstance = getTeamInstanceStrict(request.getId(), principal);
-        Game game = teamInstance.getGame();
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
         var invitees = gameInviteeResolver.resolve(game.getId());
@@ -412,7 +419,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public List<TeamInstance> updateTeamInstances(
             List<UpdateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
         Set<Long> ids = requests.stream().map(UpdateTeamInstanceRequest::getId).collect(Collectors.toSet());
+        // Lock every affected game in ascending id order before any query loads Game state: a later lock would
+        // not refresh an already-managed Game, and request order could deadlock against an overlapping batch.
+        Set<Long> gameIds = teamInstanceRepository.findGameIdsByIdIn(ids);
+        if (!gameIds.isEmpty()) {
+            gameRepository.findWithLockByIdInOrderByIdAsc(gameIds);
+        }
         var s = Scrollable.ofSize(ids.size());
+        // Returns the Games locked above (already managed in this persistence context).
         List<TeamInstance> teamInstances = teamInstanceRepository
                 .findWithGameByIdIn(ids, s.position(), s.limit(), s.sort())
                 .getContent();

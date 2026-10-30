@@ -9,8 +9,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -66,6 +68,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.ScrollPosition;
@@ -697,10 +700,52 @@ class GameParticipantServiceImplTest {
         }
 
         private void stubSingleUpdate(Game game, TeamInstance ti) {
+            when(teamInstanceRepository.findGameIdById(ti.getId())).thenReturn(Optional.of(game.getId()));
+            when(gameRepository.findWithLockById(game.getId())).thenReturn(Optional.of(game));
             when(teamInstanceRepository.findById(ti.getId())).thenReturn(Optional.of(ti));
             stubOwnershipResolve(game.getId(), 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        @Test
+        void updateTeamInstance_locksGameBeforeLoadingTeamInstanceOrAuthorizing() {
+            Game game = game(GameStatus.FINALIZED, 5L);
+            TeamInstance ti = createTeamInstance(10L, game);
+            stubSingleUpdate(game, ti);
+            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, SCORES_AFTER);
+
+            service.updateTeamInstance(scoreRequest(10L, true), TestConstants.principal(ACTOR_ID));
+
+            InOrder order = inOrder(teamInstanceRepository, gameRepository, permissionService);
+            order.verify(teamInstanceRepository).findGameIdById(10L);
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(teamInstanceRepository).findById(10L);
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+        }
+
+        @Test
+        void updateTeamInstance_rosterOnlyEdit_alsoLocksGame() {
+            Game game = game(GameStatus.SCHEDULED, 5L);
+            TeamInstance ti = createTeamInstance(10L, game);
+            stubSingleUpdate(game, ti);
+            UpdateTeamInstanceRequest request = scoreRequest(10L, false);
+            request.setUserIds(ArgumentValue.ofNullable(Set.of(ACTOR_ID)));
+
+            service.updateTeamInstance(request, TestConstants.principal(ACTOR_ID));
+
+            verify(gameRepository).findWithLockById(1L);
+        }
+
+        @Test
+        void updateTeamInstance_unknownTeamInstance_throwsResourceNotFound_withoutLocking() {
+            when(teamInstanceRepository.findGameIdById(99L)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> service.updateTeamInstance(scoreRequest(99L, true), TestConstants.principal(ACTOR_ID)));
+            verifyNoInteractions(gameRepository);
         }
 
         @Test
@@ -763,6 +808,7 @@ class GameParticipantServiceImplTest {
             Game game = game(GameStatus.FINALIZED, 5L);
             TeamInstance ti1 = createTeamInstance(10L, game);
             TeamInstance ti2 = createTeamInstance(11L, game);
+            stubBatchGameLock(Set.of(10L, 11L), game);
             when(teamInstanceRepository.findWithGameByIdIn(eq(Set.of(10L, 11L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ti1, ti2), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
@@ -781,10 +827,45 @@ class GameParticipantServiceImplTest {
     class UpdateTeamInstances {
 
         @Test
+        void updateTeamInstances_locksDistinctGamesBeforeLoadingTeamInstances() {
+            Game game1 = createGame(1L, 1L);
+            Game game2 = createGame(2L, 1L);
+            TeamInstance ti10 = createTeamInstance(10L, game2);
+            TeamInstance ti20 = createTeamInstance(20L, game1);
+            when(teamInstanceRepository.findGameIdsByIdIn(Set.of(10L, 20L))).thenReturn(Set.of(1L, 2L));
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(1L, 2L))).thenReturn(List.of(game1, game2));
+            when(teamInstanceRepository.findWithGameByIdIn(eq(Set.of(10L, 20L)), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(ti10, ti20), p -> ScrollPosition.offset()));
+            stubOwnershipResolve(1L, 1L);
+            stubOwnershipResolve(2L, 1L);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(teamInstanceRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
+
+            service.updateTeamInstances(
+                    List.of(nameRequest(10L, "Ten"), nameRequest(20L, "Twenty")), TestConstants.principal(1L));
+
+            InOrder order = inOrder(teamInstanceRepository, gameRepository);
+            order.verify(teamInstanceRepository).findGameIdsByIdIn(Set.of(10L, 20L));
+            order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(1L, 2L));
+            order.verify(teamInstanceRepository).findWithGameByIdIn(eq(Set.of(10L, 20L)), any(), any(), any());
+        }
+
+        private UpdateTeamInstanceRequest nameRequest(Long id, String name) {
+            UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
+            request.setId(id);
+            request.setName(ArgumentValue.ofNullable(name));
+            request.setDescription(ArgumentValue.omitted());
+            request.setUserIds(ArgumentValue.omitted());
+            request.setMetadata(ArgumentValue.omitted());
+            return request;
+        }
+
+        @Test
         void updatesAll() {
             Game game = createGame(1L, 1L);
             TeamInstance ti1 = createTeamInstance(10L, game);
             TeamInstance ti2 = createTeamInstance(11L, game);
+            stubBatchGameLock(Set.of(10L, 11L), game);
             when(teamInstanceRepository.findWithGameByIdIn(eq(Set.of(10L, 11L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ti1, ti2), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
@@ -813,6 +894,7 @@ class GameParticipantServiceImplTest {
         void batchDenied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
             TeamInstance ti1 = createTeamInstance(10L, game);
+            stubBatchGameLock(Set.of(10L), game);
             when(teamInstanceRepository.findWithGameByIdIn(eq(Set.of(10L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ti1), p -> ScrollPosition.offset()));
             stubOwnershipResolve(1L, 1L);
@@ -1323,6 +1405,12 @@ class GameParticipantServiceImplTest {
     private void stubOwnershipResolve(Long gameId, Long ownerId) {
         when(gameOwnershipResolver.resolve(gameId))
                 .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of()));
+    }
+
+    private void stubBatchGameLock(Set<Long> teamInstanceIds, Game game) {
+        when(teamInstanceRepository.findGameIdsByIdIn(teamInstanceIds)).thenReturn(Set.of(game.getId()));
+        when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(game.getId())))
+                .thenReturn(List.of(game));
     }
 
     private void stubPermissionAllowed(PlaygroundResourceAction action) {

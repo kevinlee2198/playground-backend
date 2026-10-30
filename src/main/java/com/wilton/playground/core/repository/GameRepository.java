@@ -20,15 +20,31 @@ import org.springframework.data.jpa.repository.Lock;
 
 public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificationExecutor<Game> {
     /**
-     * Loads the game holding a {@code SELECT ... FOR UPDATE} row lock until the transaction ends. Every
-     * transaction that writes a {@code game} row must load it through here as its first statement.
-     * Converted so far: updateGame and cancelGame; startGame, endGame, finalize/unfinalize and league
-     * reschedule/forfeit are converted in B4.
+     * Loads the game holding a {@code FOR NO KEY UPDATE} row lock (Hibernate's PostgreSQL
+     * {@code PESSIMISTIC_WRITE}) until the transaction ends. It excludes other writers of the row but not the
+     * {@code FOR KEY SHARE} that child-row FK checks take, so inserts referencing the game are not blocked.
+     *
+     * <p>Transactions that write a {@code game} row, or decide on {@code game_status}, load it here first;
+     * several games go through {@link #findWithLockByIdInOrderByIdAsc}. That includes {@code deleteGame},
+     * which locks before its cascade deletes the child rows. Known exceptions (design N1 residual): the
+     * individual-participant, statistic and {@code createTeamInstance(s)} writers read {@code game_status}
+     * without this lock, and season, league and group deletes update {@code game} rows through their
+     * {@code ON DELETE SET NULL} foreign keys without it. Waits are bounded by
+     * {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
+     * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint
+     * of 0: that renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
      * <p>Lock order: game → game_result → team_instance.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);
+
+    /**
+     * Locks several games in ascending id order (Postgres takes row locks in ORDER BY order), so transactions
+     * locking overlapping sets cannot deadlock. Pass a non-empty collection.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Game> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
 
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 

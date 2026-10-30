@@ -120,6 +120,7 @@ CREATE TABLE game
 
 CREATE INDEX game_status_start_date_idx ON game (game_status, start_date);
 CREATE INDEX game_sport_start_date_idx ON game (sport_type, start_date);
+CREATE INDEX game_location_idx ON game (location_id) WHERE location_id IS NOT NULL;
 
 
 CREATE SEQUENCE game_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -1653,7 +1654,10 @@ CREATE TABLE game_result (
     created_by                      BIGINT,
     last_modified_by                BIGINT
 );
-CREATE INDEX game_result_confirmed_idx ON game_result(id) WHERE confirmed_at IS NOT NULL;
+CREATE INDEX game_result_reported_by_idx    ON game_result (reported_by_id);
+CREATE INDEX game_result_confirmed_by_idx   ON game_result (confirmed_by_id) WHERE confirmed_by_id IS NOT NULL;
+CREATE INDEX game_result_forfeit_winner_idx ON game_result (forfeit_winner_team_instance_id)
+    WHERE forfeit_winner_team_instance_id IS NOT NULL;
 
 -- 18a. game_result_audit: append-only history of dispute / void / unfinalize / score-edit actions.
 -- winner_team_instance_id is ON DELETE SET NULL so deleting a voided game (JPA removes its
@@ -1672,10 +1676,12 @@ CREATE TABLE game_result_audit (
     created_by              BIGINT,
     last_modified_by        BIGINT,
     CONSTRAINT game_result_audit_action_chk CHECK (action IN ('DISPUTE','VOID','UNFINALIZE','SCORE_EDIT')),
-    CONSTRAINT game_result_audit_reason_chk CHECK (action <> 'VOID' OR reason IS NOT NULL)
+    CONSTRAINT game_result_audit_reason_chk CHECK (action <> 'VOID' OR reason IS NOT NULL),
+    CONSTRAINT game_result_audit_snapshot_chk CHECK (jsonb_typeof(snapshot) = 'object')
 );
 CREATE INDEX game_result_audit_game_idx ON game_result_audit (game_id, created_date);
 CREATE INDEX game_result_audit_winner_idx ON game_result_audit (winner_team_instance_id) WHERE winner_team_instance_id IS NOT NULL;
+CREATE INDEX game_result_audit_actor_idx ON game_result_audit (actor_id);
 
 -- 19. Quartz notification claims: a row is inserted in the same transaction that publishes the
 -- notification, so each notification is sent at most once.
@@ -1708,6 +1714,7 @@ ALTER TABLE game ADD CONSTRAINT game_source_series_atomic
 ALTER TABLE game ADD CONSTRAINT game_league_or_group_not_both
     CHECK (NOT (league_id IS NOT NULL AND group_id IS NOT NULL));
 CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;
+CREATE INDEX game_season_idx ON game(season_id) WHERE season_id IS NOT NULL;
 -- Calendar feeds read one league / group by start window (the league feed spans seasons).
 CREATE INDEX game_league_start_idx ON game(league_id, start_date) WHERE league_id IS NOT NULL;
 CREATE INDEX game_group_start_idx ON game(group_id, start_date) WHERE group_id IS NOT NULL;
@@ -1737,5 +1744,7 @@ ALTER TABLE chat_room ADD CONSTRAINT chat_room_owner_by_type CHECK (
     (room_type = 'CASUAL_GROUP' AND group_id  IS NOT NULL AND league_id IS NULL) OR
     (room_type NOT IN ('LEAGUE', 'CASUAL_GROUP') AND league_id IS NULL AND group_id IS NULL)
 );
+ALTER TABLE chat_room ADD CONSTRAINT chat_room_read_only_by_type
+    CHECK (read_only_at IS NULL OR room_type IN ('LEAGUE', 'CASUAL_GROUP'));
 CREATE UNIQUE INDEX chat_room_league_uidx ON chat_room(league_id) WHERE league_id IS NOT NULL;
 CREATE UNIQUE INDEX chat_room_group_uidx  ON chat_room(group_id)  WHERE group_id  IS NOT NULL;

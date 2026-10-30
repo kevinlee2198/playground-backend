@@ -15,6 +15,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
@@ -79,6 +80,16 @@ class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
                 .isInstanceOf(PersistenceException.class)
                 // the constraint name is in the driver message on the cause chain, not the top-level message
                 .hasStackTraceContaining("game_result_audit_reason_chk");
+    }
+
+    @Test
+    void insert_nonObjectSnapshot_violatesCheck() {
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO game_result_audit (game_id, action, actor_id, snapshot) VALUES (?, 'DISPUTE', ?, '[]'::jsonb)",
+                        gameId,
+                        ACTOR_ID))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("game_result_audit_snapshot_chk");
     }
 
     @Test
