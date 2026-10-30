@@ -22,6 +22,9 @@ public record ApiBaseUrlProperties(@NotNull URI apiBaseUrl) {
             if (!apiBaseUrl.isAbsolute() || apiBaseUrl.getHost() == null) {
                 throw new IllegalArgumentException("playground.api-base-url must be an absolute URL");
             }
+            if (apiBaseUrl.getRawUserInfo() != null) {
+                throw new IllegalArgumentException("playground.api-base-url must not contain user info");
+            }
             boolean https = "https".equalsIgnoreCase(apiBaseUrl.getScheme());
             boolean localHttp =
                     "http".equalsIgnoreCase(apiBaseUrl.getScheme()) && PLAIN_HTTP_HOSTS.contains(apiBaseUrl.getHost());
@@ -33,9 +36,11 @@ public record ApiBaseUrlProperties(@NotNull URI apiBaseUrl) {
                 throw new IllegalArgumentException("playground.api-base-url must not have a query or fragment");
             }
             String value = apiBaseUrl.toString();
-            if (value.endsWith("/")) {
-                apiBaseUrl = URI.create(value.substring(0, value.length() - 1));
+            int end = value.length();
+            while (end > 0 && value.charAt(end - 1) == '/') {
+                end--;
             }
+            apiBaseUrl = URI.create(value.substring(0, end));
         }
     }
 }

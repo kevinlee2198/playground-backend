@@ -3,8 +3,12 @@ package com.wilton.playground.league.ical.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -51,21 +55,36 @@ class IcalPropertiesTest {
 
     @Test
     void missingKeyring_failsStartup() {
-        runner.withPropertyValues(BASE_URL).run(context -> assertThat(context).hasFailed());
+        assertFailsWith(runner.withPropertyValues(BASE_URL), "feedHmacKeys", "apiBaseUrl", "api-base-url");
     }
 
-    @Test
-    void badVersionName_failsStartup() {
-        for (String version : new String[] {"1", "v0", "vx"}) {
-            runner.withPropertyValues(BASE_URL, "playground.ical.feed-hmac-keys." + version + "=" + KEY_32)
-                    .run(context -> assertThat(context).hasFailed());
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "v0", "vx"})
+    void badVersionName_failsStartup(String version) {
+        assertFailsWith(
+                runner.withPropertyValues(BASE_URL, "playground.ical.feed-hmac-keys." + version + "=" + KEY_32),
+                "playground.ical.feed-hmac-keys has invalid version name '" + version + "'");
     }
 
     @Test
     void shortKey_failsStartup() {
-        runner.withPropertyValues(BASE_URL, "playground.ical.feed-hmac-keys.v1=" + KEY_32.substring(1))
-                .run(context -> assertThat(context).hasFailed());
+        assertFailsWith(
+                runner.withPropertyValues(BASE_URL, "playground.ical.feed-hmac-keys.v1=" + KEY_32.substring(1)),
+                "playground.ical.feed-hmac-keys.v1 must be at least 32 bytes");
+    }
+
+    @Test
+    void multiByteKey_isMeasuredInUtf8Bytes() {
+        String bytes32 = "é".repeat(16);
+        runner.withPropertyValues(BASE_URL, "playground.ical.feed-hmac-keys.v1=" + bytes32)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(IcalProperties.class).keyFor("v1"))
+                            .hasValue(bytes32.getBytes(StandardCharsets.UTF_8));
+                });
+        assertFailsWith(
+                runner.withPropertyValues(BASE_URL, "playground.ical.feed-hmac-keys.v1=" + "é".repeat(15) + "a"),
+                "playground.ical.feed-hmac-keys.v1 must be at least 32 bytes");
     }
 
     @Test
@@ -89,13 +108,14 @@ class IcalPropertiesTest {
 
     @Test
     void missingApiBaseUrl_failsStartup() {
-        runner.withPropertyValues(V1).run(context -> assertThat(context).hasFailed());
+        assertFailsWith(runner.withPropertyValues(V1), "apiBaseUrl", "feedHmacKeys", "feed-hmac-keys");
     }
 
     @Test
     void httpNonLocalhost_failsStartup() {
-        runner.withPropertyValues("playground.api-base-url=http://api.playground.test", V1)
-                .run(context -> assertThat(context).hasFailed());
+        assertFailsWith(
+                runner.withPropertyValues("playground.api-base-url=http://api.playground.test", V1),
+                "playground.api-base-url must use https");
     }
 
     @Test
@@ -106,12 +126,33 @@ class IcalPropertiesTest {
                         .isEqualTo(URI.create("http://localhost:8080")));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "https://api.playground.test?a=b, must not have a query or fragment",
+        "https://api.playground.test#f, must not have a query or fragment",
+        "/api, must be an absolute URL",
+        "https://user:pass@api.playground.test, must not contain user info",
+    })
+    void invalidBaseUrl_failsStartup(String url, String reason) {
+        assertFailsWith(
+                runner.withPropertyValues("playground.api-base-url=" + url, V1), "playground.api-base-url " + reason);
+    }
+
     @Test
-    void queryOrFragmentOrRelativeUrl_failsStartup() {
-        for (String url : new String[] {"https://api.playground.test?a=b", "https://api.playground.test#f", "/api"}) {
-            runner.withPropertyValues("playground.api-base-url=" + url, V1)
-                    .run(context -> assertThat(context).hasFailed());
-        }
+    void userinfo_isNotEchoedInFailure() {
+        runner.withPropertyValues("playground.api-base-url=https://user:pass@api.playground.test", V1)
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(rootMessage(context.getStartupFailure())).doesNotContain("user:pass");
+                });
+    }
+
+    @Test
+    void allTrailingSlashesStripped() {
+        runner.withPropertyValues("playground.api-base-url=https://api.playground.test///", V1)
+                .run(context -> assertThat(
+                                context.getBean(ApiBaseUrlProperties.class).apiBaseUrl())
+                        .isEqualTo(URI.create("https://api.playground.test")));
     }
 
     @Test
@@ -137,6 +178,18 @@ class IcalPropertiesTest {
                     assertThat(ical.currentVersion()).isEqualTo("v1");
                     assertThat(ical.keyFor("v1")).isPresent();
                 });
+    }
+
+    /** Asserts startup failed with a cause chain containing {@code expected} and none of {@code absent}. */
+    private static void assertFailsWith(ApplicationContextRunner configured, String expected, String... absent) {
+        configured.run(context -> {
+            assertThat(context).hasFailed();
+            String chain = rootMessage(context.getStartupFailure());
+            assertThat(chain).contains(expected);
+            for (String other : absent) {
+                assertThat(chain).doesNotContain(other);
+            }
+        });
     }
 
     private static String rootMessage(Throwable failure) {
