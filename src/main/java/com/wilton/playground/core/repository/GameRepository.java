@@ -24,8 +24,12 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code PESSIMISTIC_WRITE}) until the transaction ends. It excludes other writers of the row but not the
      * {@code FOR KEY SHARE} that child-row FK checks take, so inserts referencing the game are not blocked.
      *
-     * <p>Every transaction that writes a {@code game} row, or decides on {@code game_status}, loads it here
-     * first; several games go through {@link #findWithLockByIdInOrderByIdAsc}. Waits are bounded by
+     * <p>Transactions that write a {@code game} row, or decide on {@code game_status}, load it here first;
+     * several games go through {@link #findWithLockByIdInOrderByIdAsc}. That includes {@code deleteGame},
+     * which locks before its cascade deletes the child rows. Known exceptions (design N1 residual): the
+     * individual-participant, statistic and {@code createTeamInstance(s)} writers read {@code game_status}
+     * without this lock, and season, league and group deletes update {@code game} rows through their
+     * {@code ON DELETE SET NULL} foreign keys without it. Waits are bounded by
      * {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint
      * of 0: that renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.

@@ -25,8 +25,10 @@ import org.springframework.stereotype.Component;
  * this transaction already holds. The lock order game → team metadata is the same as on the lifecycle paths.
  * The INSERT also takes {@code FOR KEY SHARE} on the winner team_instance row, which may be the opposing team's
  * and is not held by this transaction. That is harmless: the only team_instance lock it conflicts with is a
- * team instance DELETE, which never waits on the game row ({@code FOR NO KEY UPDATE} row locks on team_instance
- * do not conflict with {@code FOR KEY SHARE}).
+ * team instance DELETE ({@code FOR NO KEY UPDATE} row locks on team_instance do not conflict with
+ * {@code FOR KEY SHARE}). {@code deleteTeamInstance(s)} never waits on the game row after its DELETE, and
+ * {@code deleteGame} locks the game row before its cascade deletes team instances, so it queues behind this
+ * edit on the game row instead of holding the team instance.
  */
 @Component
 public class GameResultScoreEditAuditHook implements GameScoreEditHook {

@@ -454,6 +454,11 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Optional<Game> deleteGame(Long id, PlaygroundPrincipal principal) {
+        // Lock first: the cascade deletes team instances and metadata before the game row, so it must run
+        // while the game is already held, in the same game → children order as every other game writer.
+        if (gameRepository.findWithLockById(id).isEmpty()) {
+            return Optional.empty();
+        }
         Optional<Game> game = getGame(id, principal);
         game.ifPresent(foundGame -> {
             var ownership = gameOwnershipResolver.resolve(foundGame.getId());
