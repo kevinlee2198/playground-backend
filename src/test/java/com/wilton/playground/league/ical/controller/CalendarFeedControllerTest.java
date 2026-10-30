@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -36,6 +37,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -159,7 +161,10 @@ class CalendarFeedControllerTest {
 
             assertThat(result.get(unlistedLeague).isPersonal()).isTrue();
             assertThat(result.get(otherUnlisted).isPersonal()).isTrue();
-            verify(userIcalTokenService, times(1)).getOrCreateIcalToken(VIEWER_ID);
+            InOrder inOrder = inOrder(userIcalTokenService);
+            inOrder.verify(userIcalTokenService, times(1)).findIcalToken(VIEWER_ID);
+            inOrder.verify(userIcalTokenService, times(1)).getOrCreateIcalToken(VIEWER_ID);
+            inOrder.verifyNoMoreInteractions();
         }
 
         @Test

@@ -5,6 +5,7 @@ import com.wilton.playground.user.service.UserIcalTokenService;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,7 +50,8 @@ public class UserIcalTokenServiceImpl implements UserIcalTokenService {
     @Override
     @Transactional
     public Instant rotateIcalToken(Long userId) {
-        Instant rotatedAt = clock.instant();
+        // TIMESTAMPTZ stores microseconds; return what is stored.
+        Instant rotatedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         userIcalTokenRepository.upsert(userId, generateToken(), rotatedAt);
         return rotatedAt;
     }

@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.CalendarFeedUrls.groupFeedPath;
 import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
+import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownGroupSlug;
 import static com.wilton.playground.integration.CalendarFeedUrls.withUserId;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -338,7 +339,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .path("removeGroupMember.__typename")
                 .entity(String.class)
                 .isEqualTo("RemoveGroupMemberResponse");
-        assertThat(http("GET", bobFeedPath).body()).doesNotContain("BEGIN:VEVENT");
+        assertSameAsUnknownFeed(http("GET", withUnknownGroupSlug(bobFeedPath)), http("GET", bobFeedPath));
         assertThat(http("GET", groupFeedPath(maya, groupId)).body()).containsOnlyOnce("\r\nUID:" + nextUid + "\r\n");
     }
 

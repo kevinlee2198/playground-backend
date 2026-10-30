@@ -19,8 +19,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
  */
 class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
 
-    private static final String BASE = "https://api.playground.test";
-
     @Autowired
     private IcalFeedTokenCodec codec;
 
@@ -48,7 +46,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         String orgId = fixtures.createOrganization("Feed Org");
         String leagueId = fixtures.createLeague(orgId, "Feed League", "PUBLIC");
         addLeagueMember(leagueId, getCurrentUserId(member));
-        String expected = BASE + "/ical/league/" + orgSlug(leagueId) + "/" + leagueSlug(leagueId) + ".ics";
+        String expected = API_BASE_URL + "/ical/league/" + orgSlug(leagueId) + "/" + leagueSlug(leagueId) + ".ics";
 
         for (HttpGraphQlTester viewer : List.of(member, stranger)) {
             GraphQlTester.Response response = calendarFeed(viewer, leagueId);
@@ -81,8 +79,8 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         String leagueId = fixtures.createLeague(orgId, "Feed League", "UNLISTED");
         Long memberId = getCurrentUserId(member);
         addLeagueMember(leagueId, memberId);
-        String prefix = BASE + "/ical/league/" + orgSlug(leagueId) + "/" + leagueSlug(leagueId) + ".ics?token=v1."
-                + memberId + ".";
+        String prefix = API_BASE_URL + "/ical/league/" + orgSlug(leagueId) + "/" + leagueSlug(leagueId)
+                + ".ics?token=v1." + memberId + ".";
 
         GraphQlTester.Response asMember = calendarFeed(member, leagueId);
 
@@ -150,7 +148,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         String url = response.path("myGroups.edges[0].node.calendarFeed.url")
                 .entity(String.class)
                 .get();
-        assertThat(url).startsWith(BASE + "/ical/group/" + slug + ".ics?token=v1." + memberId + ".");
+        assertThat(url).startsWith(API_BASE_URL + "/ical/group/" + slug + ".ics?token=v1." + memberId + ".");
         response.path("myGroups.edges[0].node.calendarFeed.isPersonal")
                 .entity(Boolean.class)
                 .isEqualTo(true);

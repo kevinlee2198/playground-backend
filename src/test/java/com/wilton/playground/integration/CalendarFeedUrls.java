@@ -8,9 +8,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 /** Feed URLs read from {@code calendarFeed { url }}, as request paths for {@link AbstractIntegrationTest#http}. */
 final class CalendarFeedUrls {
 
-    /** {@code playground.api-base-url} set by {@link AbstractIntegrationTest}. */
-    static final String BASE = "https://api.playground.test";
-
     private static final Pattern TOKEN_USER_ID = Pattern.compile("token=v1\\.\\d+\\.");
 
     private CalendarFeedUrls() {}
@@ -37,8 +34,13 @@ final class CalendarFeedUrls {
         return TOKEN_USER_ID.matcher(feedPath).replaceFirst("token=v1." + userId + ".");
     }
 
+    /** The same query (so the same token) on a group slug that does not exist. */
+    static String withUnknownGroupSlug(String groupFeedPath) {
+        return "/ical/group/no-such-group.ics" + groupFeedPath.substring(groupFeedPath.indexOf("?token="));
+    }
+
     private static String path(String url) {
-        assertThat(url).startsWith(BASE);
-        return url.substring(BASE.length());
+        assertThat(url).startsWith(AbstractIntegrationTest.API_BASE_URL);
+        return url.substring(AbstractIntegrationTest.API_BASE_URL.length());
     }
 }

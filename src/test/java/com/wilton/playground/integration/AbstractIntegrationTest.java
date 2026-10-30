@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import dev.cerbos.sdk.CerbosContainer;
@@ -63,6 +64,9 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 @AutoConfigureHttpGraphQlTester
 public abstract class AbstractIntegrationTest {
 
+    /** {@code playground.api-base-url} for every integration test; feed URLs start with it. */
+    protected static final String API_BASE_URL = "https://api.playground.test";
+
     private static final String TOKEN_PREFIX = "test-token-";
     private static final String POLICIES_PATH =
             Paths.get("cerbos/policies").toAbsolutePath().toString();
@@ -86,7 +90,7 @@ public abstract class AbstractIntegrationTest {
         // Jobs and triggers still register (so an invalid cron fails startup), but nothing fires
         // mid-test. Tests drive the job services directly with a chosen "now".
         registry.add("spring.quartz.auto-startup", () -> "false");
-        registry.add("playground.api-base-url", () -> "https://api.playground.test");
+        registry.add("playground.api-base-url", () -> API_BASE_URL);
         registry.add("playground.ical.feed-hmac-keys.v1", () -> "integration-test-ical-feed-hmac-key-0123456789");
     }
 
@@ -422,6 +426,20 @@ public abstract class AbstractIntegrationTest {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Asserts a feed response is indistinguishable from the response for an unknown feed: same status, same body
+     * (no events), same Content-Type and Cache-Control.
+     */
+    protected static void assertSameAsUnknownFeed(HttpResponse<String> unknownFeed, HttpResponse<String> response) {
+        assertThat(response.statusCode()).isEqualTo(unknownFeed.statusCode());
+        assertThat(response.body()).isEqualTo(unknownFeed.body()).doesNotContain("BEGIN:VEVENT");
+        for (String header : List.of("Content-Type", "Cache-Control")) {
+            assertThat(response.headers().allValues(header))
+                    .isNotEmpty()
+                    .isEqualTo(unknownFeed.headers().allValues(header));
         }
     }
 

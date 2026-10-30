@@ -331,6 +331,23 @@ class IcalFeedServiceImplTest {
         }
 
         @Test
+        void blankOrNullToken_checksAsAnonymousWithoutLoggingARejection() {
+            allow(false);
+
+            service.leagueFeed("", "metro", "hoops");
+            service.leagueFeed("  ", "metro", "hoops");
+            service.leagueFeed(null, "metro", "hoops");
+
+            verify(permissionContext, times(3))
+                    .isAllowed(
+                            argThat(p -> p.id().equals(SecurityConstants.ANONYMOUS_USER_ID)),
+                            any(),
+                            eq(PlaygroundResourceAction.READ));
+            verify(userIcalTokenService, never()).findIcalToken(any());
+            assertThat(logs.list).noneMatch(event -> event.getFormattedMessage().contains("ical_feed_token_rejected"));
+        }
+
+        @Test
         void allowed_mapsGamesToEvents() {
             allow(true);
             Game twoTeams = game(100L, NOW.plus(Duration.ofDays(1)), GameStatus.SCHEDULED);

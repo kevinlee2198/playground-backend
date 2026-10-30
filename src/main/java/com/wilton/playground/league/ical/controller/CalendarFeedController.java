@@ -68,18 +68,7 @@ public class CalendarFeedController {
             leagueIds.add(league.getId());
         }
         Set<Long> readable = leagueService.readableLeagueIds(leagueIds, principal);
-        Set<Long> orgIds = new HashSet<>();
-        for (LeagueGraphQLDto league : sources) {
-            if (readable.contains(league.getId())) {
-                orgIds.add(league.getOrganizationId());
-            }
-        }
-        Map<Long, String> orgSlugs = new HashMap<>();
-        if (!orgIds.isEmpty()) {
-            for (Organization org : organizationService.findAllByIds(orgIds)) {
-                orgSlugs.put(org.getId(), org.getSlug());
-            }
-        }
+        Map<Long, String> orgSlugs = orgSlugsOfReadable(sources, readable);
         boolean signedIn = isSignedIn(principal);
         String icalToken = null;
         Map<LeagueGraphQLDto, CalendarFeedGraphQLDto> result = new HashMap<>();
@@ -131,6 +120,22 @@ public class CalendarFeedController {
             result.put(group, feed);
         }
         return result;
+    }
+
+    private Map<Long, String> orgSlugsOfReadable(List<LeagueGraphQLDto> leagues, Set<Long> readableLeagueIds) {
+        Set<Long> orgIds = new HashSet<>();
+        for (LeagueGraphQLDto league : leagues) {
+            if (readableLeagueIds.contains(league.getId())) {
+                orgIds.add(league.getOrganizationId());
+            }
+        }
+        Map<Long, String> orgSlugs = new HashMap<>();
+        if (!orgIds.isEmpty()) {
+            for (Organization org : organizationService.findAllByIds(orgIds)) {
+                orgSlugs.put(org.getId(), org.getSlug());
+            }
+        }
+        return orgSlugs;
     }
 
     // Read first so a page view does not write; create only for a user who has never had a token.

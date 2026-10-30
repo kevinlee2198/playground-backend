@@ -102,5 +102,17 @@ class UserIcalTokenServiceImplTest {
                     .isNotEqualTo(token.getAllValues().get(0));
             assertThat(rotatedAt).isEqualTo(NOW);
         }
+
+        @Test
+        void truncatesToMicrosSoTheReturnedInstantEqualsTheStoredOne() {
+            Instant withNanos = Instant.parse("2026-03-01T12:00:00.123456789Z");
+            service = new UserIcalTokenServiceImpl(userIcalTokenRepository, Clock.fixed(withNanos, ZoneOffset.UTC));
+            Instant micros = Instant.parse("2026-03-01T12:00:00.123456Z");
+
+            Instant rotatedAt = service.rotateIcalToken(USER_ID);
+
+            verify(userIcalTokenRepository).upsert(eq(USER_ID), anyString(), eq(micros));
+            assertThat(rotatedAt).isEqualTo(micros);
+        }
     }
 }

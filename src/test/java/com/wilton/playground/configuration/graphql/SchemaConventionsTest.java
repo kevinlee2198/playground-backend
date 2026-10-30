@@ -115,6 +115,18 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     /** Object/input types allowed to end in {@code Result}; the suffix is otherwise reserved for result unions. */
     static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult", "SendGameInvitationItemResult");
 
+    /** Object-type field names that look like a credential. */
+    static final Pattern TOKEN_OR_SECRET_FIELD = Pattern.compile("token|secret", Pattern.CASE_INSENSITIVE);
+
+    /** {@code "Type.field"} entries of {@link #TOKEN_OR_SECRET_FIELD} that are safe to expose, and why. */
+    static final Set<String> TOKEN_OR_SECRET_FIELD_ALLOWLIST = Set.of(
+            // Last 6 characters only; the full token is never returned again.
+            "InviteLink.tokenPreview",
+            // The plaintext invite-link token, returned exactly once to the Admin who minted it.
+            "CreateInviteLinkResponse.token",
+            // The mutation's name, not data; its response exposes no secret.
+            "Mutation.rotateIcalToken");
+
     /** Schema type to a sample DTO, for implementers whose DTO is not named {@code <Type>GraphQLDto}. */
     static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
             "ImageMedia", () -> gameMediaOfType(MediaType.IMAGE),
@@ -249,47 +261,42 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                         .isEqualTo("Owner");
             }
         }
-
-        @Test
-        void noInvitationTypeExposesAToken() {
-            GraphQLSchema schema = graphQlSource.schema();
-            for (String typeName : List.of("Invitation", "InviteLink", "InvitePreview")) {
-                assertThat(schema.getObjectType(typeName).getFieldDefinition("token"))
-                        .as(typeName + ".token")
-                        .isNull();
-            }
-            assertThat(schema.getObjectType("InviteLink").getFieldDefinition("tokenPreview"))
-                    .isNotNull();
-        }
     }
 
     @Nested
-    class IcalSecret {
+    class Secrets {
 
         @Test
-        void currentUserHasNoIcalTokenField() {
-            assertThat(graphQlSource.schema().getObjectType("CurrentUser").getFieldDefinition("icalToken"))
-                    .isNull();
+        void noObjectTypeExposesATokenOrSecretField() {
+            List<String> offenders = new ArrayList<>();
+            for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
+                if (!(type instanceof GraphQLObjectType objectType)) {
+                    continue;
+                }
+                for (GraphQLFieldDefinition field : objectType.getFieldDefinitions()) {
+                    String path = objectType.getName() + "." + field.getName();
+                    if (TOKEN_OR_SECRET_FIELD.matcher(field.getName()).find()
+                            && !TOKEN_OR_SECRET_FIELD_ALLOWLIST.contains(path)) {
+                        offenders.add(path);
+                    }
+                }
+            }
+            assertThat(offenders)
+                    .as("A credential is never a readable field. If a new field is deliberately safe or"
+                            + " one-time, add it to TOKEN_OR_SECRET_FIELD_ALLOWLIST with the reason.")
+                    .isEmpty();
         }
 
         @Test
-        void rotateIcalTokenResponseExposesNoSecret() {
-            GraphQLObjectType response = graphQlSource.schema().getObjectType("RotateIcalTokenResponse");
-            assertThat(response.getFieldDefinitions())
-                    .extracting(GraphQLFieldDefinition::getName)
-                    .containsExactly("rotatedAt");
-        }
-
-        @Test
-        void rotateIcalToken_docMentionsPublicFeedsKeepWorking() {
+        void rotateIcalToken_docSaysPublicFeedsKeepWorking() {
             String doc = graphQlSource
                     .schema()
                     .getMutationType()
                     .getFieldDefinition("rotateIcalToken")
-                    .getDescription();
+                    .getDescription()
+                    .replaceAll("\\s+", " ");
             assertThat(doc)
-                    .contains("PUBLIC league feeds are")
-                    .contains("keep working")
+                    .contains("PUBLIC league feeds are tokenless and keep working")
                     .doesNotContain("go empty on their next refresh")
                     .doesNotContain("with the new token");
         }

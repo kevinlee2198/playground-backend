@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.CalendarFeedUrls.groupFeedPath;
 import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
+import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownGroupSlug;
 import static com.wilton.playground.integration.CalendarFeedUrls.withUserId;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -128,19 +129,13 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         assertThat(http("GET", pathB).body()).contains("\r\nX-WR-CALNAME:Ical Group B\r\n");
         String tokenA = pathA.substring(pathA.indexOf("?token="));
 
-        HttpResponse<String> unknownSlug = http("GET", "/ical/group/no-such-group.ics" + tokenA);
+        HttpResponse<String> unknownSlug = http("GET", withUnknownGroupSlug(pathA));
         HttpResponse<String> onOtherGroup = http("GET", pathB.substring(0, pathB.indexOf('?')) + tokenA);
         HttpResponse<String> onLeague = http("GET", league.feedPath() + tokenA);
 
-        for (HttpResponse<String> response : List.of(onOtherGroup, onLeague)) {
-            assertThat(response.statusCode()).isEqualTo(200);
-            assertThat(response.body()).isEqualTo(unknownSlug.body()).doesNotContain("BEGIN:VEVENT");
-            for (String header : List.of("Content-Type", "Cache-Control")) {
-                assertThat(response.headers().allValues(header))
-                        .isNotEmpty()
-                        .isEqualTo(unknownSlug.headers().allValues(header));
-            }
-        }
+        assertThat(unknownSlug.statusCode()).isEqualTo(200);
+        assertSameAsUnknownFeed(unknownSlug, onOtherGroup);
+        assertSameAsUnknownFeed(unknownSlug, onLeague);
     }
 
     @Test
@@ -220,14 +215,15 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .containsOnlyOnce(uidLine)
                 .contains("\r\nURL:http://localhost:3000/game/" + gameId + "\r\n");
 
-        // Non-member: empty.
-        assertThat(http("GET", withUserId(memberPath, strangerId)).body()).doesNotContain("BEGIN:VEVENT");
+        // Non-member: empty, indistinguishable from a feed that does not exist.
+        assertSameAsUnknownFeed(
+                http("GET", withUnknownGroupSlug(memberPath)), http("GET", withUserId(memberPath, strangerId)));
 
         // Rotation: the old URL stops working at once, the refetched one works.
         rotateIcalToken(member);
         String newPath = groupFeedPath(member, groupId);
         assertThat(newPath).isNotEqualTo(memberPath);
-        assertThat(http("GET", memberPath).body()).doesNotContain("BEGIN:VEVENT");
+        assertSameAsUnknownFeed(http("GET", withUnknownGroupSlug(memberPath)), http("GET", memberPath));
         assertThat(http("GET", newPath).body()).contains(uidLine);
 
         // Removed member: the next refresh is empty.
@@ -240,7 +236,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .path("removeGroupMember.__typename")
                 .entity(String.class)
                 .isEqualTo("RemoveGroupMemberResponse");
-        assertThat(http("GET", newPath).body()).doesNotContain("BEGIN:VEVENT");
+        assertSameAsUnknownFeed(http("GET", withUnknownGroupSlug(newPath)), http("GET", newPath));
     }
 
     private static void rotateIcalToken(HttpGraphQlTester tester) {
