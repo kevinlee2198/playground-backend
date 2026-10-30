@@ -3,6 +3,8 @@ package com.wilton.playground.resource.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -19,6 +21,7 @@ import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -124,6 +127,99 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("requestUpload.message")
                 .entity(String.class)
                 .isEqualTo("Invalid upload context");
+    }
+
+    private void assertRequestUploadBadRequest(String filename, String mimeType, long size) {
+        setAuthentication(TestConstants.principal(2L));
+
+        graphQlTester
+                .document("""
+                        mutation($input: RequestUploadInput!) {
+                          requestUpload(input: $input) {
+                            ... on RequestUploadResponse {
+                              resourceId
+                            }
+                          }
+                        }
+                        """)
+                .variable(
+                        "input",
+                        Map.of(
+                                "filename",
+                                filename,
+                                "mimeType",
+                                mimeType,
+                                "size",
+                                size,
+                                "context",
+                                Map.of("gameMedia", Map.of("gameId", 1))))
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
+                .verify()
+                .path("requestUpload")
+                .pathDoesNotExist();
+        verify(resourceService, never()).requestUpload(any(), any());
+    }
+
+    @Test
+    void requestUpload_filename256_badRequest() {
+        assertRequestUploadBadRequest("a".repeat(256), "image/jpeg", 1024);
+    }
+
+    @Test
+    void requestUpload_mimeType128_badRequest() {
+        assertRequestUploadBadRequest("photo.jpg", "a".repeat(128), 1024);
+    }
+
+    @Test
+    void requestUpload_sizeZero_badRequest() {
+        assertRequestUploadBadRequest("photo.jpg", "image/jpeg", 0);
+    }
+
+    @Test
+    void requestUpload_sizeNegative_badRequest() {
+        assertRequestUploadBadRequest("photo.jpg", "image/jpeg", -1);
+    }
+
+    @Test
+    void requestUpload_blankFilename_badRequest() {
+        assertRequestUploadBadRequest("   ", "image/jpeg", 1024);
+    }
+
+    @Test
+    void requestUpload_boundaryValues_ok() {
+        var principal = TestConstants.principal(2L);
+        setAuthentication(principal);
+        when(resourceService.requestUpload(any(), eq(principal)))
+                .thenReturn(new PresignedUrlResponse("https://s3.example.com/upload", "uploads/x", 7L));
+
+        graphQlTester
+                .document("""
+                        mutation($input: RequestUploadInput!) {
+                          requestUpload(input: $input) {
+                            ... on RequestUploadResponse {
+                              resourceId
+                            }
+                          }
+                        }
+                        """)
+                .variable(
+                        "input",
+                        Map.of(
+                                "filename",
+                                "a".repeat(255),
+                                "mimeType",
+                                "a".repeat(127),
+                                "size",
+                                1,
+                                "context",
+                                Map.of("gameMedia", Map.of("gameId", 1))))
+                .execute()
+                .path("requestUpload.resourceId")
+                .entity(String.class)
+                .isEqualTo("7");
     }
 
     // =========================================================================

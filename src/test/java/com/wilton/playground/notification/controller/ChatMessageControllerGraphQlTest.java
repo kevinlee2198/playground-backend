@@ -264,6 +264,38 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     // =========================================================================
+    // Mutation: sendChatMessage - error: ResourceNotFound (not ChatRoomNotFound)
+    // =========================================================================
+
+    @Test
+    void sendChatMessage_resourceMissing_returnsResourceNotFoundError() {
+        var principal = TestConstants.principal(4L);
+        setAuthentication(principal);
+
+        when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(null);
+        when(chatMessageService.sendChatMessage(any(), any()))
+                .thenThrow(new ResourceNotFoundException(ResourceService.RESOURCE_NAME, "id", 99L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          sendChatMessage(input: { mediaMessage: { chatRoomId: 1, resourceId: 99 } }) {
+                            __typename
+                            ... on Error {
+                              message
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("sendChatMessage.__typename")
+                .entity(String.class)
+                .isEqualTo("ResourceNotFoundError");
+    }
+
+    // =========================================================================
     // Mutation: updateChatMessage
     // =========================================================================
 

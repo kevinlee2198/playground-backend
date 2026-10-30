@@ -1,0 +1,188 @@
+package com.wilton.playground.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+
+/**
+ * Generic {@code confirmUpload} through the real controller, service transaction and Cerbos: typed
+ * errors reach the caller (no controller transaction to turn them into INTERNAL_ERROR), and only
+ * the caller's own profile-picture uploads are accepted.
+ */
+class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String PROFILE_PICTURE = "userProfilePicture: { placeholder: false }";
+    private static final String MIME = "image/png";
+
+    @Autowired
+    private S3Client s3Client;
+
+    @Autowired
+    private S3Presigner s3Presigner;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private UploadTestFixtures fixtures;
+
+    @BeforeEach
+    void stubS3() {
+        fixtures = new UploadTestFixtures(s3Client, s3Presigner, jdbcTemplate);
+        fixtures.stubPresign();
+        fixtures.stubObjectPresent();
+    }
+
+    @Test
+    void unknownResourceId_returnsResourceNotFoundError_notInternalError() {
+        HttpGraphQlTester user = authenticatedTester("rc-unknown");
+
+        assertThat(fixtures.typename(user, "confirmUpload", "resourceId: 999999999"))
+                .isEqualTo("ResourceNotFoundError");
+    }
+
+    @Test
+    void ownProfilePicture_confirm_returnsConfirmUploadResponse() {
+        HttpGraphQlTester user = authenticatedTester("rc-own");
+        String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+
+        assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("ConfirmUploadResponse");
+        assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+    }
+
+    @Test
+    void otherUsersPendingProfilePicture_confirm_returnsResourceNotFoundError_rowStaysRequested() {
+        HttpGraphQlTester uploader = authenticatedTester("rc-uploader");
+        HttpGraphQlTester other = authenticatedTester("rc-other");
+        provisionUser(other);
+        String resourceId = fixtures.requestUpload(uploader, PROFILE_PICTURE, MIME);
+
+        assertThat(fixtures.typename(other, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+    }
+
+    @Test
+    void gameMediaResource_onConfirmUpload_returnsResourceNotFoundError_rowStaysRequested() {
+        HttpGraphQlTester owner = authenticatedTester("rc-game");
+        String gameId = createTennisSinglesGameAndGetId(owner);
+        String resourceId = fixtures.requestUpload(owner, "gameMedia: { gameId: %s }".formatted(gameId), MIME);
+
+        assertThat(fixtures.typename(owner, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+    }
+
+    @Test
+    void chatMediaResource_onConfirmUpload_returnsResourceNotFoundError() {
+        HttpGraphQlTester owner = authenticatedTester("rc-chat");
+        HttpGraphQlTester member = authenticatedTester("rc-chat-member");
+        provisionUser(member);
+        String chatRoomId = createGroupChat(owner, getCurrentUserId(member));
+        String resourceId = fixtures.requestUpload(owner, "chatMedia: { chatRoomId: %s }".formatted(chatRoomId), MIME);
+
+        assertThat(fixtures.typename(owner, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+    }
+
+    @Test
+    void confirmUpload_objectMissing_thenUploaded_retrySucceeds() {
+        HttpGraphQlTester user = authenticatedTester("rc-retry");
+        String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+
+        fixtures.stubObjectMissing();
+        assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+
+        fixtures.stubObjectPresent();
+        assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("ConfirmUploadResponse");
+        assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+    }
+
+    @Test
+    void confirmUpload_twice_secondReturnsResourceNotFoundError() {
+        HttpGraphQlTester user = authenticatedTester("rc-twice");
+        String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+
+        assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("ConfirmUploadResponse");
+        assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+    }
+
+    @Test
+    void profilePicture_returnsNewestConfirmed() {
+        HttpGraphQlTester user = authenticatedTester("rc-newest");
+        provisionUser(user);
+        String older = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        fixtures.typename(user, "confirmUpload", "resourceId: " + older);
+        String newer = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        fixtures.typename(user, "confirmUpload", "resourceId: " + newer);
+
+        assertThat(currentProfilePictureId(user)).isEqualTo(newer);
+        assertThat(userProfilePictureId(user, getCurrentUserId(user))).isEqualTo(newer);
+    }
+
+    @Test
+    void avatarReplaceFlow_newestShown_oldDeletedAfterCommit() {
+        HttpGraphQlTester user = authenticatedTester("rc-replace");
+        provisionUser(user);
+        String oldId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        fixtures.typename(user, "confirmUpload", "resourceId: " + oldId);
+        String oldKey = fixtures.key(oldId);
+        String newId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        fixtures.typename(user, "confirmUpload", "resourceId: " + newId);
+
+        assertThat(fixtures.typename(user, "deleteResource", "resourceId: " + oldId))
+                .isEqualTo("DeleteResourceResponse");
+
+        assertThat(currentProfilePictureId(user)).isEqualTo(newId);
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(oldId)))
+                .isZero();
+        verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> oldKey.equals(r.key())));
+    }
+
+    private static String currentProfilePictureId(HttpGraphQlTester user) {
+        return user.document("query { me { profilePicture { id } } }")
+                .execute()
+                .path("me.profilePicture.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private static String userProfilePictureId(HttpGraphQlTester viewer, Long userId) {
+        return viewer.document("query { user(input: { id: %d }) { profilePicture { id } } }".formatted(userId))
+                .execute()
+                .path("user.profilePicture.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private static String createGroupChat(HttpGraphQlTester owner, Long memberId) {
+        return owner.document("""
+                        mutation {
+                          createGroupChat(input: { name: "Uploads", userIds: [%d] }) {
+                            ... on CreateGroupChatResponse { chatRoom { id } }
+                          }
+                        }
+                        """.formatted(memberId))
+                .execute()
+                .path("createGroupChat.chatRoom.id")
+                .entity(String.class)
+                .get();
+    }
+}

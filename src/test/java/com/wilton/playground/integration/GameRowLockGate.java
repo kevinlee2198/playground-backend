@@ -15,9 +15,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Holds the pessimistic row lock on one {@code game} row from a background transaction, so a test can
- * queue concurrent writers behind it, wait until they are all blocked on the lock, and then let them
- * run. Makes lock-ordering races deterministic without sleeps.
+ * Holds the pessimistic row lock on one row (a {@code game} row by default, or a {@code resource_metadata}
+ * row via {@link #forResourceMetadata}) from a background transaction, so a test can queue concurrent
+ * writers behind it, wait until they are all blocked on the lock, and then let them run. Makes
+ * lock-ordering races deterministic without sleeps.
  */
 final class GameRowLockGate implements AutoCloseable {
 
@@ -33,30 +34,51 @@ final class GameRowLockGate implements AutoCloseable {
             + " select count(*) - 1 from chain";
 
     private final TransactionTemplate transactionTemplate;
-    private final GameRepository gameRepository;
     private final JdbcTemplate jdbcTemplate;
-    private final Long gameId;
+    private final Runnable lockStep;
+    private final String label;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final CountDownLatch locked = new CountDownLatch(1);
     private final CountDownLatch released = new CountDownLatch(1);
     private Future<?> holder;
     private volatile Integer holderPid;
 
+    /** Gate on the {@code game} row, locked the way the service locks it. */
     GameRowLockGate(
             PlatformTransactionManager transactionManager,
             GameRepository gameRepository,
             JdbcTemplate jdbcTemplate,
             Long gameId) {
+        this(
+                transactionManager,
+                jdbcTemplate,
+                () -> gameRepository.findWithLockById(gameId).orElseThrow(),
+                "Game " + gameId);
+    }
+
+    private GameRowLockGate(
+            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, Runnable lockStep, String label) {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
-        this.gameRepository = gameRepository;
         this.jdbcTemplate = jdbcTemplate;
-        this.gameId = gameId;
+        this.lockStep = lockStep;
+        this.label = label;
+    }
+
+    /** Gate on one {@code resource_metadata} row, locked with {@code select ... for update}. */
+    static GameRowLockGate forResourceMetadata(
+            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, Long resourceId) {
+        return new GameRowLockGate(
+                transactionManager,
+                jdbcTemplate,
+                () -> jdbcTemplate.queryForObject(
+                        "select id from resource_metadata where id = ? for update", Long.class, resourceId),
+                "Resource " + resourceId);
     }
 
     /** Takes the row lock on a background thread and returns once it is held. */
     void hold() throws InterruptedException {
         holder = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-            gameRepository.findWithLockById(gameId).orElseThrow();
+            lockStep.run();
             // Same transaction, hence the same backend connection that holds the lock.
             holderPid = jdbcTemplate.queryForObject("select pg_backend_pid()", Integer.class);
             locked.countDown();
@@ -67,7 +89,7 @@ final class GameRowLockGate implements AutoCloseable {
             }
         }));
         if (!locked.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
-            throw new IllegalStateException("Game " + gameId + " row lock was not acquired");
+            throw new IllegalStateException(label + " row lock was not acquired");
         }
     }
 

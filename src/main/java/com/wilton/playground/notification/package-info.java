@@ -16,6 +16,7 @@
             "core :: service.dto.event",
             "resource :: domain",
             "resource :: dto",
+            "resource :: dto.error",
             "resource :: service"
         })
 package com.wilton.playground.notification;

@@ -45,12 +45,14 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ResourceServiceImpl implements ResourceService {
     private static final Logger log = LoggerFactory.getLogger(ResourceServiceImpl.class);
-    private static final String RESOURCE_NAME = "resource_metadata";
 
     private static final Map<String, AttributeMapping<ResourceMetadata>> RESOURCE_ATTR_MAP =
             Map.of("request.resource.attr.owner", new AttributeMapping.PathMapping<>(root -> root.get("createdBy")));
@@ -104,31 +106,58 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional
     public ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal) {
-        ResourceMetadata resourceMetadata = resourceMetadataRepository
-                .findByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
+        ResourceMetadata saved = verifyAndPromote(
+                lockPendingUpload(resourceId, ResourceOwnerType.USER, principal.id(), principal), null);
+        log.debug("Upload confirmed for resource {}", resourceId);
+        return saved;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ResourceMetadata lockPendingUpload(
+            Long resourceId,
+            ResourceOwnerType expectedOwnerType,
+            Long expectedOwnerEntityId,
+            PlaygroundPrincipal principal) {
+        ResourceMetadata pending = resourceMetadataRepository
+                .findWithLockByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+
+        // Wrong context is indistinguishable from an unknown id, and is decided before the uploader check.
+        if (pending.getOwnerType() != expectedOwnerType
+                || (expectedOwnerEntityId != null && !expectedOwnerEntityId.equals(pending.getOwnerEntityId()))) {
+            throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
+        }
 
         SecurityUtil.canUserPerformActionStrict(
                 permissionService,
                 principal,
                 RESOURCE_NAME,
-                resourceMetadata,
+                pending,
                 PlaygroundResourceAction.CONFIRM,
-                resourceOwnerEnricher(resourceMetadata));
+                resourceOwnerEnricher(pending));
+        return pending;
+    }
 
-        if (resourceMetadata.getStorageType() == ResourceStorageType.REMOTE) {
-            s3StorageClient.objectExists(resourceMetadata.getKey());
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId) {
+        if (pending.getStorageType() == ResourceStorageType.REMOTE) {
+            if (!s3StorageClient.objectExists(pending.getKey())) {
+                throw new ResourceNotFoundException(RESOURCE_NAME, "id", pending.getId());
+            }
         } else {
-            Path filePath = Path.of(storageProperties.getLocal().getPath(), resourceMetadata.getKey());
+            Path filePath = Path.of(storageProperties.getLocal().getPath(), pending.getKey());
             if (!Files.exists(filePath)) {
-                throw new ResourceNotFoundException(RESOURCE_NAME, "key", resourceMetadata.getKey());
+                throw new ResourceNotFoundException(RESOURCE_NAME, "key", pending.getKey());
             }
         }
 
-        resourceMetadata.setResourceStatus(ResourceStatus.PERMANENT);
-        ResourceMetadata saved = resourceMetadataRepository.save(resourceMetadata);
-        log.debug("Upload confirmed for resource {}", resourceId);
-        return saved;
+        pending.setResourceStatus(ResourceStatus.PERMANENT);
+        if (linkOwnerEntityId != null) {
+            pending.setOwnerEntityId(linkOwnerEntityId);
+        }
+        return resourceMetadataRepository.save(pending);
     }
 
     @Override
@@ -160,38 +189,41 @@ public class ResourceServiceImpl implements ResourceService {
                 PlaygroundResourceAction.DELETE,
                 resourceOwnerEnricher(resourceMetadata));
 
-        deleteBackingFile(resourceMetadata);
         resourceMetadataRepository.delete(resourceMetadata);
+        deleteBackingFileAfterCommit(resourceMetadata);
         log.debug("Resource {} deleted", resourceId);
     }
 
     @Override
-    @Transactional
-    public ResourceMetadata confirmAndLinkResource(Long resourceId, Long ownerEntityId, PlaygroundPrincipal principal) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteForOwningModule(Long resourceId) {
         ResourceMetadata resourceMetadata = resourceMetadataRepository
-                .findByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
+                .findById(resourceId)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
-        SecurityUtil.canUserPerformActionStrict(
-                permissionService,
-                principal,
-                RESOURCE_NAME,
-                resourceMetadata,
-                PlaygroundResourceAction.CONFIRM,
-                resourceOwnerEnricher(resourceMetadata));
+        resourceMetadataRepository.delete(resourceMetadata);
+        deleteBackingFileAfterCommit(resourceMetadata);
+        log.debug("Resource {} deleted by owning module", resourceId);
+    }
 
-        if (resourceMetadata.getStorageType() == ResourceStorageType.REMOTE) {
-            s3StorageClient.objectExists(resourceMetadata.getKey());
-        } else {
-            Path filePath = Path.of(storageProperties.getLocal().getPath(), resourceMetadata.getKey());
-            if (!Files.exists(filePath)) {
-                throw new ResourceNotFoundException(RESOURCE_NAME, "key", resourceMetadata.getKey());
+    /** Deletes the stored object once the row delete has committed; a failure leaves an orphan and is only logged. */
+    private void deleteBackingFileAfterCommit(ResourceMetadata resource) {
+        Long id = resource.getId();
+        ResourceStorageType storageType = resource.getStorageType();
+        String key = resource.getKey();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    deleteBackingFile(storageType, key);
+                } catch (RuntimeException e) {
+                    log.warn(
+                            "orphaned_object resourceId={} reason={}",
+                            id,
+                            e.getClass().getSimpleName());
+                }
             }
-        }
-
-        resourceMetadata.setResourceStatus(ResourceStatus.PERMANENT);
-        resourceMetadata.setOwnerEntityId(ownerEntityId);
-        return resourceMetadataRepository.save(resourceMetadata);
+        });
     }
 
     @Override
@@ -301,10 +333,10 @@ public class ResourceServiceImpl implements ResourceService {
         }
     }
 
-    private void deleteBackingFile(ResourceMetadata resource) {
-        switch (resource.getStorageType()) {
-            case REMOTE -> s3StorageClient.deleteObject(resource.getKey());
-            case LOCAL -> deleteLocalFile(resource.getKey());
+    private void deleteBackingFile(ResourceStorageType storageType, String key) {
+        switch (storageType) {
+            case REMOTE -> s3StorageClient.deleteObject(key);
+            case LOCAL -> deleteLocalFile(key);
         }
     }
 

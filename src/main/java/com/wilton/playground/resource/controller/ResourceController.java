@@ -21,6 +21,7 @@ import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import jakarta.validation.Valid;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -39,7 +40,6 @@ import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -58,7 +58,8 @@ public class ResourceController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object requestUpload(
-            @Argument RequestUploadInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid RequestUploadInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             UploadContextInputGraphQLDto context = input.context();
 
@@ -93,7 +94,6 @@ public class ResourceController {
         }
     }
 
-    @Transactional
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object confirmUpload(
@@ -138,7 +138,8 @@ public class ResourceController {
         Map<T, ResourceGraphQLDto> result = new HashMap<>();
         for (T dto : dtos) {
             List<ResourceGraphQLDto> resources = resourcesByOwner.get(idExtractor.apply(dto));
-            result.put(dto, resources != null && !resources.isEmpty() ? resources.getFirst() : null);
+            // Rows scroll ascending by id, so the last is the newest. Interim until U3's single-cardinality replace.
+            result.put(dto, resources != null && !resources.isEmpty() ? resources.getLast() : null);
         }
         return result;
     }

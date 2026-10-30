@@ -14,6 +14,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
@@ -62,12 +63,24 @@ public class S3StorageClient {
         return presigner.presignGetObject(presignRequest).url().toString();
     }
 
+    /**
+     * HEADs the object. Returns {@code false} when S3 answers 404 (including {@code NoSuchKeyException});
+     * rethrows any other {@link S3Exception}, such as 403, so a misconfiguration is not mistaken for a
+     * missing upload.
+     */
     public boolean objectExists(String key) {
-        s3Client.headObject(HeadObjectRequest.builder()
-                .bucket(s3Properties.getBucketName())
-                .key(key)
-                .build());
-        return true;
+        try {
+            s3Client.headObject(HeadObjectRequest.builder()
+                    .bucket(s3Properties.getBucketName())
+                    .key(key)
+                    .build());
+            return true;
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) {
+                return false;
+            }
+            throw e;
+        }
     }
 
     public void deleteObject(String key) {

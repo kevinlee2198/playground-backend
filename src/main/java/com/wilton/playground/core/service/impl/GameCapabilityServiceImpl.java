@@ -19,6 +19,7 @@ import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
+import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
@@ -62,9 +63,6 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
     /** Statuses {@code GameInvitationServiceImpl} refuses to send invitations in. */
     private static final Set<GameStatus> INVITATION_BLOCKED_STATUSES =
             EnumSet.of(GameStatus.COMPLETE, GameStatus.FINALIZED);
-
-    /** Statuses {@code GameMediaServiceImpl.validateGameStatusForMedia} accepts for adding media. */
-    private static final Set<GameStatus> MEDIA_ADD_STATUSES = EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
 
     private final GameRepository gameRepository;
     private final TeamInstanceRepository teamInstanceRepository;
@@ -335,7 +333,8 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                         && !terminal,
                 joinAllowed && !terminal && status != GameStatus.FINALIZED && !c.viewerParticipates(),
                 can(allowed, c.teamInstanceResource(), PlaygroundResourceAction.CREATE) && !terminal,
-                can(allowed, c.mediaResource(), PlaygroundResourceAction.CREATE) && MEDIA_ADD_STATUSES.contains(status),
+                can(allowed, c.mediaResource(), PlaygroundResourceAction.CREATE)
+                        && GameMediaService.MEDIA_ADD_STATUSES.contains(status),
                 can(allowed, c.mediaResource(), PlaygroundResourceAction.DELETE));
     }
 
