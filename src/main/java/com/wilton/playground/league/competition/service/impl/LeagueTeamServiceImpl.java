@@ -40,6 +40,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -275,6 +276,12 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
     @Transactional(readOnly = true)
     public LeagueTeam requireById(Long teamId) {
         return teamRepository.findById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<LeagueTeam> findInLeague(Long teamId, Long leagueId) {
+        return teamRepository.findInLeague(teamId, leagueId);
     }
 
     @Override

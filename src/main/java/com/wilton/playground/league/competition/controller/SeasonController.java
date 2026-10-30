@@ -168,6 +168,14 @@ public class SeasonController {
                 .map(this::toSeasonDto);
     }
 
+    @SchemaMapping(typeName = "League", field = "season")
+    public SeasonGraphQLDto leagueSeason(LeagueGraphQLDto source, @Argument Long id) {
+        return seasonService
+                .findInLeague(id, source.getId())
+                .map(this::toSeasonDto)
+                .orElse(null);
+    }
+
     @BatchMapping(typeName = "League", field = "currentSeason")
     public Map<LeagueGraphQLDto, SeasonGraphQLDto> currentSeason(List<LeagueGraphQLDto> sources) {
         Set<Long> leagueIds = new HashSet<>();

@@ -8,7 +8,7 @@ import java.time.Instant;
 public record CreateGameSeriesInputGraphQLDto(
         Long groupId,
         String name,
-        String rrule,
+        WeeklyRecurrenceInputGraphQLDto recurrence,
         Instant dtstart,
         Integer durationMinutes,
         String locationName,

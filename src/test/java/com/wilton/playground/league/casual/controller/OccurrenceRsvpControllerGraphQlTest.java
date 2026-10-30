@@ -28,6 +28,7 @@ import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
 import com.wilton.playground.league.casual.domain.RsvpSource;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
+import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
@@ -69,7 +70,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({OccurrenceRsvpController.class, GameSeriesController.class, GroupController.class})
-@Import(GameMetadataResponseFactory.class)
+@Import({GameMetadataResponseFactory.class, RruleValidator.class})
 class OccurrenceRsvpControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final Long GROUP_ID = 99L;

@@ -1,10 +1,14 @@
 package com.wilton.playground.league.shared.security;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GroupService;
+import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -57,4 +61,19 @@ public class InvitationOwnerReadGate {
         }
         return groupService.findReadableByIds(List.of(ownerId), principal).containsKey(ownerId);
     }
+
+    /**
+     * Batch form of {@link #isReadable} that also returns the owners: one league read check and one group read
+     * check for the whole batch. Not logged — a null {@code owner} field is an ordinary read denial.
+     */
+    public ReadableOwners readableOwners(Set<Long> leagueIds, Set<Long> groupIds, PlaygroundPrincipal principal) {
+        Map<Long, League> leagues = new HashMap<>();
+        for (League league : leagueService.findReadableByIds(leagueIds, principal)) {
+            leagues.put(league.getId(), league);
+        }
+        return new ReadableOwners(leagues, groupService.findReadableByIds(groupIds, principal));
+    }
+
+    /** The readable owners of a batch, keyed by id; unreadable and missing owners are absent. */
+    public record ReadableOwners(Map<Long, League> leagues, Map<Long, Group> groups) {}
 }

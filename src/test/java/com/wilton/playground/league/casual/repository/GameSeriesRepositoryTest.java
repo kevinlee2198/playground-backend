@@ -143,6 +143,33 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
+    @Nested
+    class FindByIdAndGroupId {
+
+        @Test
+        void returnsSeriesOfThatGroup() {
+            GameSeries series = gameSeriesRepository.save(buildSeries());
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(gameSeriesRepository.findByIdAndGroupId(series.getId(), groupId))
+                    .hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(series.getId()));
+        }
+
+        @Test
+        void returnsEmptyForAnotherGroupsSeries() {
+            Long otherGroupId = insertCasualGroup(insertChatRoom("series-test-room-2"), CREATOR_ID, "series-group-2");
+            GameSeries series = buildSeries();
+            series.setGroupId(otherGroupId);
+            gameSeriesRepository.save(series);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(gameSeriesRepository.findByIdAndGroupId(series.getId(), groupId))
+                    .isEmpty();
+        }
+    }
+
     private GameSeries buildSeries() {
         GameSeries series = new GameSeries();
         series.setGroupId(groupId);

@@ -1,7 +1,9 @@
 package com.wilton.playground.league.competition.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
@@ -16,9 +18,7 @@ import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
-import com.wilton.playground.league.exception.GameDefaultsRequiredException;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Optional;
@@ -67,13 +67,11 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void createLeague_schedulableSportWithoutDefaults_returnsGameDefaultsRequiredError() {
+    void createLeague_withoutGameDefaults_isValidationError() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         stubCreateRequestConverter(SportType.BASKETBALL);
-        when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameDefaultsRequiredException(SportType.BASKETBALL, GameDefaults.SUPPORTED_SPORTS));
 
         graphQlTester
                 .document("""
@@ -83,20 +81,16 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                             sportType: BASKETBALL, timezone: "America/New_York"
                           }) {
                             __typename
-                            ... on GameDefaultsRequiredError { message sportType supportedSports }
                           }
                         }
                         """)
                 .execute()
-                .path("createLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("GameDefaultsRequiredError")
-                .path("createLeague.sportType")
-                .entity(String.class)
-                .isEqualTo("BASKETBALL")
-                .path("createLeague.supportedSports")
-                .entityList(String.class)
-                .contains("BASKETBALL");
+                .errors()
+                .satisfy(errors -> assertThat(errors)
+                        .singleElement()
+                        .satisfies(error -> assertThat(error.getMessage()).contains("gameDefaults")));
+
+        verifyNoInteractions(leagueService);
     }
 
     @Test
@@ -113,7 +107,8 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createLeague(input: {
                             organizationId: "42", name: "My League",
-                            sportType: BASKETBALL, timezone: "America/New_York"
+                            sportType: BASKETBALL, timezone: "America/New_York",
+                            gameDefaults: { tennis: {} }
                           }) {
                             __typename
                             ... on GameDefaultsSportMismatchError { message expectedSport providedSport }

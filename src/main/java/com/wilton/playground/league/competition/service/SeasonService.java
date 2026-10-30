@@ -12,6 +12,7 @@ import com.wilton.playground.league.exception.SeasonEndDatePassedException;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Window;
 
 /**
@@ -48,6 +49,9 @@ public interface SeasonService {
     void deleteSeason(Long seasonId, PlaygroundPrincipal principal);
 
     Season requireById(Long seasonId);
+
+    /** {@code League.season(id)}: no Cerbos call, the parent league's read gate is inherited. */
+    Optional<Season> findInLeague(Long seasonId, Long leagueId);
 
     Window<Season> findByLeaguePaged(Long leagueId, SeasonStatus status, Scrollable scrollable);
 

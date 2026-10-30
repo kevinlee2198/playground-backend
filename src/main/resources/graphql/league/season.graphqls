@@ -82,6 +82,11 @@ type SeasonConnection implements Connection {
   pageInfo: PageInfo!
 }
 
+extend type League {
+  """Season of THIS league. Null if unknown or in another league."""
+  season(id: ID!): Season
+}
+
 # ============================================================================
 # Input types
 # ============================================================================

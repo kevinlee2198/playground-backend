@@ -569,37 +569,11 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         Long groupOwnerId = getCurrentUserId(groupOwner);
         Long groupAdminId = getCurrentUserId(groupAdmin);
 
-        String groupId = creator.document("""
-                        mutation {
-                          createGroup(input: { name: "Viewer Can Hoops", timezone: "America/New_York" }) {
-                            ... on CreateGroupResponse { group { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
-        for (Long userId : new Long[] {groupOwnerId, groupAdminId}) {
-            creator.document("""
-                            mutation {
-                              addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename }
-                            }
-                            """.formatted(groupId, userId))
-                    .execute()
-                    .path("addGroupMember.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddGroupMemberResponse");
-        }
-        creator.document("""
-                        mutation {
-                          promoteToGroupAdmin(input: { groupId: %s, userId: %d }) { __typename }
-                        }
-                        """.formatted(groupId, groupAdminId))
-                .execute()
-                .path("promoteToGroupAdmin.__typename")
-                .entity(String.class)
-                .isEqualTo("PromoteToGroupAdminResponse");
+        GroupTestFixtures groups = new GroupTestFixtures(creator);
+        String groupId = groups.createGroup("Viewer Can Hoops");
+        groups.addGroupMember(groupId, groupOwnerId);
+        groups.addGroupMember(groupId, groupAdminId);
+        groups.promoteToGroupAdmin(groupId, groupAdminId);
 
         LocalDate today = LocalDate.now(NEW_YORK);
         String dtstart = ZonedDateTime.of(today.minusWeeks(2), LocalTime.of(18, 0), NEW_YORK)
@@ -608,7 +582,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         String seriesId = creator.document("""
                         mutation {
                           createGameSeries(input: {
-                            groupId: %s, name: "Weekly Run", rrule: "FREQ=WEEKLY", dtstart: "%s",
+                            groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
                             durationMinutes: 90, sportType: BASKETBALL, locationName: "Rec Center",
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                           }) { ... on CreateGameSeriesResponse { series { id } } }

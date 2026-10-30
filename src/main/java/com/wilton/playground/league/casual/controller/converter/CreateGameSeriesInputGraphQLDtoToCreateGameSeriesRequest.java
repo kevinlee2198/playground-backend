@@ -14,7 +14,7 @@ public class CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest
         return new CreateGameSeriesRequest(
                 source.groupId(),
                 source.name(),
-                source.rrule(),
+                WeeklyRecurrenceInputs.toWeeklyRecurrence(source.recurrence()),
                 source.dtstart(),
                 source.durationMinutes(),
                 source.locationName(),

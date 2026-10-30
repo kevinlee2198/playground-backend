@@ -38,6 +38,8 @@ import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
@@ -85,6 +87,9 @@ class InviteLinkServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private PlaygroundUserService playgroundUserService;
+
     private InviteLinkServiceImpl service;
 
     @BeforeEach
@@ -99,7 +104,8 @@ class InviteLinkServiceImplTest {
                 leaguePlayerFacade,
                 permissionContext,
                 ownerReadGate,
-                eventPublisher);
+                eventPublisher,
+                playgroundUserService);
         doNothing().when(ownerReadGate).requireReadable(any(), any(), any(), any());
         doNothing().when(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
         when(inviteLinkRepository.save(any(InviteLink.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -297,6 +303,9 @@ class InviteLinkServiceImplTest {
             when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
                     .thenReturn(false);
             when(inviteLinkRepository.decrementUsesRemaining(5L)).thenReturn(1);
+            PlaygroundUser redeemer = new PlaygroundUser();
+            redeemer.setDisplayName("Redeemer");
+            when(playgroundUserService.getUser(eq(REDEEMER_ID), any())).thenReturn(Optional.of(redeemer));
 
             RedeemInviteLinkResult result = service.redeemInviteLink("tok", principal(REDEEMER_ID));
 
@@ -304,7 +313,7 @@ class InviteLinkServiceImplTest {
             assertThat(result.inviteLink().getUsesRemaining()).isEqualTo(2);
             verify(inviteLinkRedemptionRepository).save(any(InviteLinkRedemption.class));
             verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(REDEEMER_ID), any(), anyLong());
-            verify(leaguePlayerFacade).createOrReactivate(eq(10L), eq(REDEEMER_ID), any());
+            verify(leaguePlayerFacade).createOrReactivate(10L, REDEEMER_ID, "Redeemer");
             verify(eventPublisher)
                     .publishEvent(new InviteLinkRedeemedEvent(5L, OwnerType.LEAGUE, 10L, CREATOR_ID, REDEEMER_ID));
         }

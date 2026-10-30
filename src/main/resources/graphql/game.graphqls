@@ -54,7 +54,7 @@ enum StatEntryMode {
 }
 
 """
-Different sport types supported by Playground
+Sports supported by Playground. Every value supports league and series gameDefaults.
 """
 enum SportType {
   BASEBALL

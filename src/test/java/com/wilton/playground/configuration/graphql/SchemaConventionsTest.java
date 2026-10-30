@@ -5,12 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.integration.AbstractIntegrationTest;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import graphql.GraphQLContext;
 import graphql.TypeResolutionEnvironment;
 import graphql.execution.TypeResolutionParameters;
 import graphql.language.Definition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.parser.Parser;
+import graphql.schema.GraphQLEnumType;
+import graphql.schema.GraphQLEnumValueDefinition;
 import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLFieldsContainer;
 import graphql.schema.GraphQLInputObjectType;
@@ -73,6 +76,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             Map.entry("LeagueMemberRemovedNotification.league", "GATED"),
             Map.entry("GroupMemberAddedNotification.group", "GATED"),
             Map.entry("GroupMemberRemovedNotification.group", "GATED"),
+            Map.entry("Invitation.owner", "GATED"),
+            Map.entry("InviteLink.owner", "GATED"),
             Map.entry("Season.league", "PARENT_GATED"),
             Map.entry("LeaguePlayer.league", "PARENT_GATED"),
             Map.entry("GameSeries.group", "PARENT_GATED"),
@@ -105,14 +110,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "GameMedia");
 
     /** Interfaces (besides every union) resolved by the name-based default type resolver. */
-    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error", "AuthorizationError");
+    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error", "AuthorizationError", "Owner");
 
     /** Object/input types allowed to end in {@code Result}; the suffix is otherwise reserved for result unions. */
-    static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of(
-            "GameResult",
-            "SendGameInvitationItemResult",
-            "CreateScheduledGameRowResult" // removed in B7 (renamed CreateScheduledGameRowOutcome)
-            );
+    static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult", "SendGameInvitationItemResult");
 
     /** Schema type to a sample DTO, for implementers whose DTO is not named {@code <Type>GraphQLDto}. */
     static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
@@ -197,6 +198,72 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class SportDefaults {
+
+        @Test
+        void everySportTypeInTheSchemaSupportsGameDefaults() {
+            GraphQLEnumType sportType = graphQlSource.schema().getTypeAs("SportType");
+            Set<String> supported =
+                    GameDefaults.SUPPORTED_SPORTS.stream().map(Enum::name).collect(Collectors.toSet());
+
+            assertThat(sportType.getValues().stream().map(GraphQLEnumValueDefinition::getName))
+                    .as("SportType's SDL doc promises every value supports gameDefaults")
+                    .isSubsetOf(supported);
+        }
+
+        @Test
+        void createLeagueInputRequiresGameDefaults() {
+            GraphQLInputObjectType input = graphQlSource.schema().getTypeAs("CreateLeagueInput");
+
+            assertThat(GraphQLTypeUtil.isNonNull(
+                            input.getFieldDefinition("gameDefaults").getType()))
+                    .isTrue();
+        }
+    }
+
+    @Nested
+    class OwnerInterface {
+
+        @Test
+        void ownerIsImplementedExactlyByLeagueAndGroup() {
+            GraphQLSchema schema = graphQlSource.schema();
+            assertThat(schema.getType("Owner")).isInstanceOf(GraphQLInterfaceType.class);
+            List<String> implementations =
+                    schema.getImplementations((GraphQLInterfaceType) schema.getType("Owner")).stream()
+                            .map(GraphQLObjectType::getName)
+                            .toList();
+            assertThat(implementations).containsExactlyInAnyOrder("League", "Group");
+        }
+
+        @Test
+        void invitationAndInviteLinkExposeOwnerInsteadOfOwnerId() {
+            GraphQLSchema schema = graphQlSource.schema();
+            for (String typeName : List.of("Invitation", "InviteLink")) {
+                GraphQLObjectType type = schema.getObjectType(typeName);
+                assertThat(type.getFieldDefinition("ownerId"))
+                        .as(typeName + ".ownerId")
+                        .isNull();
+                assertThat(GraphQLTypeUtil.simplePrint(
+                                type.getFieldDefinition("owner").getType()))
+                        .as(typeName + ".owner")
+                        .isEqualTo("Owner");
+            }
+        }
+
+        @Test
+        void noInvitationTypeExposesAToken() {
+            GraphQLSchema schema = graphQlSource.schema();
+            for (String typeName : List.of("Invitation", "InviteLink", "InvitePreview")) {
+                assertThat(schema.getObjectType(typeName).getFieldDefinition("token"))
+                        .as(typeName + ".token")
+                        .isNull();
+            }
+            assertThat(schema.getObjectType("InviteLink").getFieldDefinition("tokenPreview"))
+                    .isNotNull();
+        }
+    }
+
+    @Nested
     class Naming {
 
         @Test
@@ -215,6 +282,12 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .as("`*Result` is reserved for result unions; name object/input types `*Outcome`, `*Row` or"
                             + " `*Response`")
                     .isEmpty();
+        }
+
+        @Test
+        void createScheduledGameRowOutcomeReplacesTheResultSuffixedType() {
+            assertThat(graphQlSource.schema().getObjectType("CreateScheduledGameRowOutcome"))
+                    .isNotNull();
         }
     }
 
@@ -408,6 +481,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     class TypeResolution {
 
         private final Map<String, Class<?>> classesBySchemaTypeName = scanMainClasses();
+
+        @Test
+        void everyDefaultResolvedInterfaceExists() {
+            GraphQLSchema schema = graphQlSource.schema();
+            for (String name : DEFAULT_RESOLVED_INTERFACES) {
+                assertThat(schema.getType(name)).as(name).isInstanceOf(GraphQLInterfaceType.class);
+            }
+        }
 
         @Test
         void everyDefaultResolvedAbstractTypeResolvesEachMember() {

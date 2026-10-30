@@ -1,7 +1,9 @@
 package com.wilton.playground.league.casual.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.api.geo.dto.CoordinatesInputGraphQLDto;
@@ -28,6 +30,9 @@ import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.domain.GroupVisibility;
+import com.wilton.playground.league.casual.rrule.RecurrenceField;
+import com.wilton.playground.league.casual.rrule.RruleValidator;
+import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
@@ -42,11 +47,12 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
-import com.wilton.playground.league.exception.RRuleInvalidException;
+import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -56,6 +62,9 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
@@ -64,7 +73,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({GameSeriesController.class, GroupController.class})
-@Import(GameMetadataResponseFactory.class)
+@Import({GameMetadataResponseFactory.class, RruleValidator.class})
 class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final Long GROUP_ID = 99L;
@@ -127,7 +136,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
     private static final String CREATE = """
             mutation {
               createGameSeries(input: {
-                groupId: 99, name: "Tuesday Run", rrule: "FREQ=WEEKLY;BYDAY=TU",
+                groupId: 99, name: "Tuesday Run", recurrence: { byDay: [TUESDAY] },
                 dtstart: "2026-04-21T23:00:00Z", durationMinutes: 90, sportType: BASKETBALL,
                 locationCoordinates: { latitude: 40.7, longitude: -74.0 },
                 gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
@@ -144,7 +153,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                 ... on GroupNotFoundError { notFoundGroupId: groupId }
                 ... on InsufficientGroupRoleError { groupId }
                 ... on GroupArchivedError { groupId }
-                ... on RRuleInvalidError { rrule reason }
+                ... on RecurrenceInvalidError { field code }
                 ... on GameDefaultsRequiredError { sportType supportedSports }
                 ... on GameDefaultsSportMismatchError { expectedSport providedSport }
               }
@@ -207,19 +216,43 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
         }
 
         @Test
-        void rruleInvalid_carriesRuleAndReason() {
+        void createGameSeries_recurrenceInvalid_mapsTypedError() {
             when(gameSeriesService.createGameSeries(any(), any()))
-                    .thenThrow(new RRuleInvalidException("FREQ=DAILY", "only FREQ=WEEKLY is supported"));
+                    .thenThrow(new RecurrenceInvalidException(
+                            RecurrenceField.COUNT, RecurrenceInvalidException.OUT_OF_RANGE));
 
             graphQlTester
                     .document(CREATE)
                     .execute()
                     .path("createGameSeries.__typename")
                     .entity(String.class)
-                    .isEqualTo("RRuleInvalidError")
-                    .path("createGameSeries.reason")
+                    .isEqualTo("RecurrenceInvalidError")
+                    .path("createGameSeries.message")
                     .entity(String.class)
-                    .isEqualTo("only FREQ=WEEKLY is supported");
+                    .isEqualTo("Occurrence count must be between 1 and 260.")
+                    .path("createGameSeries.field")
+                    .entity(String.class)
+                    .isEqualTo("COUNT")
+                    .path("createGameSeries.code")
+                    .entity(String.class)
+                    .isEqualTo("OUT_OF_RANGE");
+        }
+
+        @Test
+        void createGameSeries_mapsStructuredRecurrenceToRequest() {
+            when(gameSeriesService.createGameSeries(any(), any())).thenReturn(series());
+
+            graphQlTester
+                    .document(CREATE)
+                    .execute()
+                    .path("createGameSeries.__typename")
+                    .entity(String.class)
+                    .isEqualTo("CreateGameSeriesResponse");
+
+            ArgumentCaptor<CreateGameSeriesRequest> request = ArgumentCaptor.forClass(CreateGameSeriesRequest.class);
+            verify(gameSeriesService).createGameSeries(request.capture(), any());
+            assertThat(request.getValue().recurrence())
+                    .isEqualTo(new WeeklyRecurrence(1, Set.of(DayOfWeek.TUESDAY), null, null));
         }
 
         @Test
@@ -305,6 +338,45 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("updateGameSeries.__typename")
                     .entity(String.class)
                     .isEqualTo("GameSeriesEndedError");
+        }
+
+        /** Every (field, code) pair the service can produce has fixed copy — never the exception message. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', textBlock = """
+                        INTERVAL_WEEKS | REQUIRED       | A recurrence is required.
+                        INTERVAL_WEEKS | OUT_OF_RANGE   | Repeat every 1 or 2 weeks.
+                        COUNT          | OUT_OF_RANGE   | Occurrence count must be between 1 and 260.
+                        UNTIL_DATE     | TOO_FAR        | The end date must be within 5 years of the first game.
+                        UNTIL_DATE     | BEFORE_DTSTART | The end date must not be before the first game.
+                        DTSTART        | TOO_FAR        | This start date puts the end date more than 5 years out.
+                        DTSTART        | BEFORE_DTSTART | This start date is after the series end date.
+                        """)
+        void update_recurrenceInvalid_mapsFixedCopy(RecurrenceField field, String code, String message) {
+            when(gameSeriesService.updateGameSeries(any(), any()))
+                    .thenThrow(new RecurrenceInvalidException(field, code));
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              updateGameSeries(input: { seriesId: 300, recurrence: { intervalWeeks: 1 } }) {
+                                __typename
+                                ... on RecurrenceInvalidError { message field code }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("updateGameSeries.__typename")
+                    .entity(String.class)
+                    .isEqualTo("RecurrenceInvalidError")
+                    .path("updateGameSeries.message")
+                    .entity(String.class)
+                    .isEqualTo(message)
+                    .path("updateGameSeries.field")
+                    .entity(String.class)
+                    .isEqualTo(field.name())
+                    .path("updateGameSeries.code")
+                    .entity(String.class)
+                    .isEqualTo(code);
         }
 
         @Test

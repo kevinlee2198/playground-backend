@@ -5,6 +5,7 @@ import com.wilton.playground.league.competition.domain.SeasonStatus;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -16,6 +17,8 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
     List<Season> findByLeagueIdAndStatus(Long leagueId, SeasonStatus status);
 
     List<Season> findByLeagueId(Long leagueId);
+
+    Optional<Season> findByIdAndLeagueId(Long id, Long leagueId);
 
     List<Season> findByStatusAndEndDateBefore(SeasonStatus status, LocalDate endDate);
 

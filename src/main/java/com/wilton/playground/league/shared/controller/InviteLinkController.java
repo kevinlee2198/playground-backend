@@ -1,9 +1,13 @@
 package com.wilton.playground.league.shared.controller;
 
+import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.InvalidInputError;
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
+import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
@@ -26,14 +30,20 @@ import com.wilton.playground.league.shared.controller.dto.error.InviteLinkNotFou
 import com.wilton.playground.league.shared.controller.dto.error.InviteLinkRevokedError;
 import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
 import com.wilton.playground.league.shared.domain.InviteLink;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -48,6 +58,43 @@ public class InviteLinkController {
     public InviteLinkController(InviteLinkService inviteLinkService, ConversionService conversionService) {
         this.inviteLinkService = inviteLinkService;
         this.conversionService = conversionService;
+    }
+
+    @SchemaMapping(typeName = "League", field = "inviteLinks")
+    public Window<InviteLinkGraphQLDto> leagueInviteLinks(
+            LeagueGraphQLDto league,
+            @Argument Boolean includeInactive,
+            ScrollSubrange subrange,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return inviteLinks(
+                OwnerType.LEAGUE, league.getId(), league.getOrganizationId(), includeInactive, subrange, principal);
+    }
+
+    @SchemaMapping(typeName = "Group", field = "inviteLinks")
+    public Window<InviteLinkGraphQLDto> groupInviteLinks(
+            GroupGraphQLDto group,
+            @Argument Boolean includeInactive,
+            ScrollSubrange subrange,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return inviteLinks(OwnerType.GROUP, group.getId(), null, includeInactive, subrange, principal);
+    }
+
+    /** {@code includeInactive} defaults to false in the schema; an explicit null reads the same. */
+    private Window<InviteLinkGraphQLDto> inviteLinks(
+            OwnerType ownerType,
+            Long ownerId,
+            Long organizationId,
+            Boolean includeInactive,
+            ScrollSubrange subrange,
+            PlaygroundPrincipal principal) {
+        Scrollable scrollable = new Scrollable(
+                GraphQLScrollUtil.defaultKeysetPosition(subrange),
+                GraphQLScrollUtil.defaultLimit(subrange),
+                Sort.by("id").descending());
+        return inviteLinkService
+                .listForOwner(
+                        ownerType, ownerId, organizationId, Boolean.TRUE.equals(includeInactive), scrollable, principal)
+                .map(this::toDto);
     }
 
     @PreAuthorize("isAuthenticated()")

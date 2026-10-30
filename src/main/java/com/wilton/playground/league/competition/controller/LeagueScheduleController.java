@@ -14,7 +14,7 @@ import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResult;
-import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameRowResultGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameRowOutcomeGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ForfeitGameInputGraphQLDto;
@@ -99,24 +99,24 @@ public class LeagueScheduleController {
                     .toList();
             CreateScheduledGamesServiceResult serviceResult = scheduleService.createScheduledGames(requests, principal);
 
-            List<CreateScheduledGameRowResultGraphQLDto> rowResults = serviceResult.results().stream()
-                    .map(item -> toRowResult(item, rows))
+            List<CreateScheduledGameRowOutcomeGraphQLDto> rowOutcomes = serviceResult.results().stream()
+                    .map(item -> toRowOutcome(item, rows))
                     .toList();
-            return new CreateScheduledGamesBatchResponseGraphQLDto(rowResults);
+            return new CreateScheduledGamesBatchResponseGraphQLDto(rowOutcomes);
         } catch (BatchCapExceededException e) {
             return new BatchCapExceededError(e.getMessage(), e.getSubmittedCount(), e.getMaxCount());
         }
     }
 
-    private CreateScheduledGameRowResultGraphQLDto toRowResult(
+    private CreateScheduledGameRowOutcomeGraphQLDto toRowOutcome(
             CreateScheduledGamesServiceResult.Item item, List<CreateScheduledGameInputGraphQLDto> rows) {
         return switch (item) {
             case CreateScheduledGamesServiceResult.Item.Success success ->
-                new CreateScheduledGameRowResultGraphQLDto(
+                new CreateScheduledGameRowOutcomeGraphQLDto(
                         success.rowIndex(), new CreateScheduledGameResponseGraphQLDto(toGameDto(success.game())));
             case CreateScheduledGamesServiceResult.Item.Failure failure -> {
                 CreateScheduledGameInputGraphQLDto rowInput = rows.get(failure.rowIndex());
-                yield new CreateScheduledGameRowResultGraphQLDto(
+                yield new CreateScheduledGameRowOutcomeGraphQLDto(
                         failure.rowIndex(),
                         mapCreateScheduledGameError(failure.error(), rowInput.leagueId(), rowInput.seasonId()));
             }

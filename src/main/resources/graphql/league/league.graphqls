@@ -54,7 +54,7 @@ A competition aggregate owned by an `Organization`. Tracks its own
 membership, player pool, seasons, teams, scheduled games, and a dedicated
 chat room.
 """
-type League implements Node {
+type League implements Owner & Node {
   id: ID!
   organization: Organization!
   """Unique within `organization.id`. Immutable post-create."""
