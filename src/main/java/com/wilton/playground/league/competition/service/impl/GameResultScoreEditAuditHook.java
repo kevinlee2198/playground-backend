@@ -23,6 +23,10 @@ import org.springframework.stereotype.Component;
  * <p>Locking: the result row is read without a lock and never mutated. The edit locks the game row before it
  * writes team metadata, so the audit INSERT's foreign-key {@code FOR KEY SHARE} lock on the game is on a row
  * this transaction already holds. The lock order game → team metadata is the same as on the lifecycle paths.
+ * The INSERT also takes {@code FOR KEY SHARE} on the winner team_instance row, which may be the opposing team's
+ * and is not held by this transaction. That is harmless: the only team_instance lock it conflicts with is a
+ * team instance DELETE, which never waits on the game row ({@code FOR NO KEY UPDATE} row locks on team_instance
+ * do not conflict with {@code FOR KEY SHARE}).
  */
 @Component
 public class GameResultScoreEditAuditHook implements GameScoreEditHook {

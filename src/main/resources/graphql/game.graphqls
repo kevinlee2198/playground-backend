@@ -624,7 +624,7 @@ type UpdateGameParticipantResponse {
 # ============================================================================
 
 """
-Update multiple team instances.
+Update multiple team instances. 1 to 20 entries; more is rejected with a BAD_REQUEST error.
 """
 input UpdateTeamInstancesInput {
   teamInstances: [UpdateTeamInstanceInput!]!

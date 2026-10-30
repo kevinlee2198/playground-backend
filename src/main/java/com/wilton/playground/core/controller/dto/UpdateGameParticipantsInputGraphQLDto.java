@@ -1,4 +1,7 @@
 package com.wilton.playground.core.controller.dto;
 
+import jakarta.validation.Valid;
+
 public record UpdateGameParticipantsInputGraphQLDto(
-        UpdateTeamInstancesInputGraphQLDto teamInstances, UpdateIndividualParticipantsInputGraphQLDto individuals) {}
+        @Valid UpdateTeamInstancesInputGraphQLDto teamInstances,
+        UpdateIndividualParticipantsInputGraphQLDto individuals) {}

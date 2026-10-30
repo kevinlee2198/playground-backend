@@ -1,8 +1,12 @@
 package com.wilton.playground.core.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -41,6 +45,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -500,6 +506,56 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("updateGameParticipant.participant.name")
                 .entity(String.class)
                 .isEqualTo("Updated Team");
+    }
+
+    // =========================================================================
+    // Mutation: updateGameParticipants (team instances)
+    // =========================================================================
+
+    /** The batch locks every affected game before authorizing, so its size is capped at 20. */
+    @Test
+    void updateGameParticipants_21TeamInstances_isTopLevelBadRequest() {
+        setAuthentication(TestConstants.principal(7L));
+
+        graphQlTester
+                .document(updateTeamInstancesMutation(21))
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
+                .verify()
+                .path("updateGameParticipants")
+                .pathDoesNotExist();
+        verifyNoInteractions(gameParticipantService);
+    }
+
+    @Test
+    void updateGameParticipants_20TeamInstances_isAccepted() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.updateTeamInstances(anyList(), eq(principal)))
+                .thenReturn(List.of());
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+                .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
+
+        graphQlTester
+                .document(updateTeamInstancesMutation(20))
+                .execute()
+                .path("updateGameParticipants.__typename")
+                .entity(String.class)
+                .isEqualTo("UpdateGameParticipantsResponse");
+        verify(gameParticipantService).updateTeamInstances(argThat(requests -> requests.size() == 20), eq(principal));
+    }
+
+    private static String updateTeamInstancesMutation(int count) {
+        String teamInstances = IntStream.rangeClosed(1, count)
+                .mapToObj("{ id: %d }"::formatted)
+                .collect(Collectors.joining(", "));
+        return """
+                mutation {
+                  updateGameParticipants(input: { teamInstances: { teamInstances: [ %s ] } }) { __typename }
+                }
+                """.formatted(teamInstances);
     }
 
     // =========================================================================
