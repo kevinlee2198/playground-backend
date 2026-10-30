@@ -1631,7 +1631,7 @@ CREATE TABLE invite_link (
         CHECK ((max_uses IS NULL AND uses_remaining IS NULL)
             OR (max_uses IS NOT NULL AND uses_remaining IS NOT NULL AND uses_remaining >= 0))
 );
-CREATE INDEX invite_link_owner_idx ON invite_link(owner_type, owner_id);
+CREATE INDEX invite_link_owner_idx ON invite_link(owner_type, owner_id, id);
 
 CREATE TABLE invite_link_redemption (
     invite_link_id BIGINT NOT NULL REFERENCES invite_link(id) ON DELETE CASCADE,
