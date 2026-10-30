@@ -1,5 +1,6 @@
 package com.wilton.playground.league.ical.controller;
 
+import com.wilton.playground.league.ical.IcalFeedPaths;
 import com.wilton.playground.league.ical.service.IcalFeedService;
 import com.wilton.playground.league.ical.service.IcalSerializer;
 import com.wilton.playground.league.ical.service.dto.IcalCalendar;
@@ -12,7 +13,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
  * same empty calendar (see {@link IcalCalendar#empty()}). Never log the token.
  */
 @RestController
-@RequestMapping("/ical")
 public class IcalFeedController {
 
     private static final MediaType TEXT_CALENDAR = new MediaType("text", "calendar", StandardCharsets.UTF_8);
@@ -36,7 +35,7 @@ public class IcalFeedController {
         this.icalSerializer = icalSerializer;
     }
 
-    @GetMapping("/league/{orgSlug}/{leagueSlug}.ics")
+    @GetMapping(IcalFeedPaths.LEAGUE)
     public ResponseEntity<String> leagueFeed(
             @PathVariable String orgSlug,
             @PathVariable String leagueSlug,
@@ -44,7 +43,7 @@ public class IcalFeedController {
         return calendar(icalFeedService.leagueFeed(token, orgSlug, leagueSlug));
     }
 
-    @GetMapping("/group/{groupSlug}.ics")
+    @GetMapping(IcalFeedPaths.GROUP)
     public ResponseEntity<String> groupFeed(
             @PathVariable String groupSlug, @RequestParam(required = false) String token) {
         return calendar(icalFeedService.groupFeed(token, groupSlug));
