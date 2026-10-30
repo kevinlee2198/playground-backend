@@ -1744,5 +1744,7 @@ ALTER TABLE chat_room ADD CONSTRAINT chat_room_owner_by_type CHECK (
     (room_type = 'CASUAL_GROUP' AND group_id  IS NOT NULL AND league_id IS NULL) OR
     (room_type NOT IN ('LEAGUE', 'CASUAL_GROUP') AND league_id IS NULL AND group_id IS NULL)
 );
+ALTER TABLE chat_room ADD CONSTRAINT chat_room_read_only_by_type
+    CHECK (read_only_at IS NULL OR room_type IN ('LEAGUE', 'CASUAL_GROUP'));
 CREATE UNIQUE INDEX chat_room_league_uidx ON chat_room(league_id) WHERE league_id IS NOT NULL;
 CREATE UNIQUE INDEX chat_room_group_uidx  ON chat_room(group_id)  WHERE group_id  IS NOT NULL;

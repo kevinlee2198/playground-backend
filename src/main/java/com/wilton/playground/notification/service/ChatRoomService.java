@@ -83,6 +83,11 @@ public interface ChatRoomService {
      * Marks a league / casual-group backing room read-only because its aggregate was archived.
      * Internal: called by the league module's archive listener, so no Cerbos check. Idempotent — a room
      * already read-only keeps its first {@code readOnlyAt}.
+     *
+     * <p>Runs a bulk update with {@code clearAutomatically}: it flushes, then <b>detaches every entity in
+     * the caller's persistence context</b>. Call it only from a transaction of its own (today the
+     * {@code REQUIRES_NEW} listener transaction in {@code LeagueChatRoomSyncListener}). Entities the
+     * caller loaded before the call are detached afterwards, so changes to them are not persisted.
      */
     void markReadOnly(Long chatRoomId);
 
