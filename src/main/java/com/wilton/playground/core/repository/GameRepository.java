@@ -30,6 +30,13 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);
 
+    /**
+     * Locks several games in ascending id order (Postgres takes row locks in ORDER BY order), so transactions
+     * locking overlapping sets cannot deadlock. Pass a non-empty collection.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Game> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
+
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     Window<Game> findBySeasonId(Long seasonId, ScrollPosition position, Limit limit, Sort sort);

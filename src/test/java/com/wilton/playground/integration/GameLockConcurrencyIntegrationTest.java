@@ -44,6 +44,9 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     private LeagueTestFixtures fixtures;
 
     private String leagueId;
+    private String seasonId;
+    private String redsId;
+    private String bluesId;
     private String gameId;
     private String homeTi;
     private String awayTi;
@@ -61,9 +64,9 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         leagueId = fixtures.createLeague(orgId, "Lock League", "PUBLIC");
         fixtures.addMember(leagueId, coAdmin, coAdminId);
         fixtures.promoteToAdmin(leagueId, coAdminId);
-        String seasonId = fixtures.createSeason(leagueId);
-        String redsId = fixtures.createTeam(seasonId, "Reds");
-        String bluesId = fixtures.createTeam(seasonId, "Blues");
+        seasonId = fixtures.createSeason(leagueId);
+        redsId = fixtures.createTeam(seasonId, "Reds");
+        bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addMember(leagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
         gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
@@ -195,6 +198,57 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         assertThat(startDate()).isEqualTo(originalStart);
     }
 
+    /**
+     * A reported 3-1 result: the owner's score edit queues behind the away captain's confirm. The edit must
+     * see the committed FINALIZED game and write exactly one SCORE_EDIT audit row. An edit that skipped the
+     * game lock would read SCHEDULED, skip the audit, and never block on the row.
+     */
+    @Test
+    void confirmThenScoreEdit_editSeesFinalized_audited() throws Exception {
+        fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, 1);
+
+        List<String> outcome = race(() -> confirm(), () -> setScore(owner, homeTi, 0));
+
+        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "UpdateGameParticipantResponse");
+        assertThat(gameStatus()).isEqualTo("FINALIZED");
+        assertThat(auditActions()).containsExactly("SCORE_EDIT");
+    }
+
+    /**
+     * A reported 3-1 result: a score edit that ties the game queues before the confirm and commits first. The
+     * confirm must see the tie and reject it, leaving the game unconfirmed. An unlocked edit could tie the
+     * scores after the confirm's check, leaving a FINALIZED game with tied scores.
+     */
+    @Test
+    void scoreEditToTieThenConfirm_confirmRejectsTie() throws Exception {
+        fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, 1);
+
+        List<String> outcome = race(() -> setScore(owner, homeTi, 1), () -> confirm());
+
+        assertThat(outcome).containsExactly("UpdateGameParticipantResponse", "ScoreNotEnteredError");
+        assertThat(gameStatus()).isEqualTo("SCHEDULED");
+        assertThat(confirmedAt()).isNull();
+    }
+
+    /**
+     * The gate holds the lower-id game g1. Batch B = [g1 team, g2 team] queues first and batch A = [g2 team,
+     * g1 team] second. Locking in request order would let A take g2 and wait on g1, and after the release B
+     * would hold g1 and wait on g2: a deadlock (40P01). Locking in id order makes both wait on g1 first.
+     */
+    @Test
+    void batchScoreEdits_oppositeGameOrder_noDeadlock() throws Exception {
+        String gameId2 = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        // race() gates gameId, so it must be the lower id that both batches lock first.
+        assertThat(Long.valueOf(gameId)).isLessThan(Long.valueOf(gameId2));
+        String homeTi2 = fixtures.teamInstanceId(gameId2, "Reds");
+
+        List<String> outcome = race(
+                () -> typename(owner, "updateGameParticipants", batchScores(homeTi, homeTi2)),
+                () -> typename(owner, "updateGameParticipants", batchScores(homeTi2, homeTi)));
+
+        assertThat(outcome).containsExactly("UpdateGameParticipantsResponse", "UpdateGameParticipantsResponse");
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
@@ -257,6 +311,21 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
     private String cancel() {
         return typename(owner, "cancelGame", "gameId: \"%s\"".formatted(gameId));
+    }
+
+    private String setScore(HttpGraphQlTester tester, String teamInstanceId, int score) {
+        return typename(
+                tester,
+                "updateGameParticipant",
+                "teamInstance: { id: %s, metadata: { basketball: { score: %d } } }".formatted(teamInstanceId, score));
+    }
+
+    /** Sets both team instances' scores to 2 in one {@code updateGameParticipants} batch, in argument order. */
+    private static String batchScores(String firstTeamInstanceId, String secondTeamInstanceId) {
+        return ("teamInstances: { teamInstances: ["
+                        + " { id: %s, metadata: { basketball: { score: 2 } } },"
+                        + " { id: %s, metadata: { basketball: { score: 2 } } } ] }")
+                .formatted(firstTeamInstanceId, secondTeamInstanceId);
     }
 
     private String typename(HttpGraphQlTester tester, String mutation, String inputFields) {
