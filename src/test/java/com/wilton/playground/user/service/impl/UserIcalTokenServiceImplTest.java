@@ -8,7 +8,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.user.domain.UserIcalToken;
 import com.wilton.playground.user.repository.UserIcalTokenRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -93,34 +92,6 @@ class UserIcalTokenServiceImplTest {
             assertThat(second).matches("[0-9a-f]{64}").isNotEqualTo(first);
             verify(userIcalTokenRepository).upsert(USER_ID, first);
             verify(userIcalTokenRepository).upsert(USER_ID, second);
-        }
-    }
-
-    @Nested
-    class FindUserIdByIcalToken {
-
-        @Test
-        void knownToken_returnsUserId() {
-            UserIcalToken row = new UserIcalToken();
-            row.setUserId(USER_ID);
-            row.setToken("abc");
-            when(userIcalTokenRepository.findByToken("abc")).thenReturn(Optional.of(row));
-
-            assertThat(service.findUserIdByIcalToken("abc")).contains(USER_ID);
-        }
-
-        @Test
-        void unknownToken_returnsEmpty() {
-            when(userIcalTokenRepository.findByToken("nope")).thenReturn(Optional.empty());
-
-            assertThat(service.findUserIdByIcalToken("nope")).isEmpty();
-        }
-
-        @Test
-        void nullOrBlankToken_returnsEmptyWithoutQuerying() {
-            assertThat(service.findUserIdByIcalToken(null)).isEmpty();
-            assertThat(service.findUserIdByIcalToken("  ")).isEmpty();
-            verify(userIcalTokenRepository, never()).findByToken(any());
         }
     }
 }

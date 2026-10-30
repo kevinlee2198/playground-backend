@@ -9,8 +9,6 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserIcalTokenRepository extends JpaRepository<UserIcalToken, Long> {
 
-    Optional<UserIcalToken> findByToken(String token);
-
     /** Stores {@code token} unless the user already has one. Returns 1 when stored, 0 otherwise. */
     @Modifying
     @Query(

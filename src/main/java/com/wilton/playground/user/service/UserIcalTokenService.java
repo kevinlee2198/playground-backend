@@ -13,7 +13,4 @@ public interface UserIcalTokenService {
 
     /** Replaces the user's token. The old one stops matching on the next feed request. */
     String rotateIcalToken(Long userId);
-
-    /** The user owning {@code token}; empty for a null, blank or unknown token. */
-    Optional<Long> findUserIdByIcalToken(String token);
 }

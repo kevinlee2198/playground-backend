@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
-import com.wilton.playground.user.domain.UserIcalToken;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -59,25 +58,6 @@ class UserIcalTokenRepositoryTest extends AbstractDataJpaTest {
             userIcalTokenRepository.upsert(USER_ID, "new");
 
             assertThat(userIcalTokenRepository.findTokenByUserId(USER_ID)).contains("new");
-            assertThat(userIcalTokenRepository.findByToken("old")).isEmpty();
-        }
-    }
-
-    @Nested
-    class FindByToken {
-
-        @Test
-        void returnsOwningUser() {
-            userIcalTokenRepository.insertIfAbsent(USER_ID, "abc");
-
-            assertThat(userIcalTokenRepository.findByToken("abc"))
-                    .map(UserIcalToken::getUserId)
-                    .contains(USER_ID);
-        }
-
-        @Test
-        void unknownToken_returnsEmpty() {
-            assertThat(userIcalTokenRepository.findByToken("missing")).isEmpty();
         }
     }
 

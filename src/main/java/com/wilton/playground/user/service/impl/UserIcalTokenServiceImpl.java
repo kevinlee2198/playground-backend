@@ -1,6 +1,5 @@
 package com.wilton.playground.user.service.impl;
 
-import com.wilton.playground.user.domain.UserIcalToken;
 import com.wilton.playground.user.repository.UserIcalTokenRepository;
 import com.wilton.playground.user.service.UserIcalTokenService;
 import java.security.SecureRandom;
@@ -45,15 +44,6 @@ public class UserIcalTokenServiceImpl implements UserIcalTokenService {
         String token = generateToken();
         userIcalTokenRepository.upsert(userId, token);
         return token;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<Long> findUserIdByIcalToken(String token) {
-        if (token == null || token.isBlank()) {
-            return Optional.empty();
-        }
-        return userIcalTokenRepository.findByToken(token).map(UserIcalToken::getUserId);
     }
 
     private String generateToken() {
