@@ -7,6 +7,8 @@ import com.wilton.playground.league.competition.domain.OrganizationAdmin;
 import com.wilton.playground.league.competition.service.dto.AddOrganizationAdminRequest;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRequest;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Window;
 
@@ -54,6 +56,9 @@ public interface OrganizationService {
 
     /** Resolve an Organization by its numeric id or slug. Returns empty for unknown or archived. */
     Optional<Organization> resolveByIdOrSlug(String idOrSlug);
+
+    /** Batch id lookup, archived organizations included. Unknown ids are omitted. */
+    List<Organization> findAllByIds(Collection<Long> ids);
 
     /** Strict id lookup — throws {@code OrganizationNotFoundException} when absent. */
     Organization requireById(Long organizationId);

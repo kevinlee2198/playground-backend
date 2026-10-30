@@ -61,6 +61,27 @@ class UserIcalTokenServiceImplTest {
     }
 
     @Nested
+    class FindIcalToken {
+
+        @Test
+        void existingToken_returnsItWithoutWriting() {
+            when(userIcalTokenRepository.findTokenByUserId(USER_ID)).thenReturn(Optional.of("stored"));
+
+            assertThat(service.findIcalToken(USER_ID)).contains("stored");
+            verify(userIcalTokenRepository, never()).insertIfAbsent(any(), any());
+            verify(userIcalTokenRepository, never()).upsert(any(), any());
+        }
+
+        @Test
+        void noToken_returnsEmptyWithoutCreating() {
+            when(userIcalTokenRepository.findTokenByUserId(USER_ID)).thenReturn(Optional.empty());
+
+            assertThat(service.findIcalToken(USER_ID)).isEmpty();
+            verify(userIcalTokenRepository, never()).insertIfAbsent(any(), any());
+        }
+    }
+
+    @Nested
     class RotateIcalToken {
 
         @Test

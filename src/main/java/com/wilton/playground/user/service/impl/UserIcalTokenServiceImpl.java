@@ -34,6 +34,12 @@ public class UserIcalTokenServiceImpl implements UserIcalTokenService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<String> findIcalToken(Long userId) {
+        return userIcalTokenRepository.findTokenByUserId(userId);
+    }
+
+    @Override
     @Transactional
     public String rotateIcalToken(Long userId) {
         String token = generateToken();
