@@ -1,22 +1,16 @@
 type RotateIcalTokenResponse {
-    icalToken: String!
+    """When the new secret took effect. Personal `calendarFeed` URLs issued before this stop working."""
+    rotatedAt: DateTime!
 }
 
 union RotateIcalTokenResult = RotateIcalTokenResponse | RateLimitedError
 
-extend type CurrentUser {
-    """
-    Secret for your private calendar feed URLs (`/ical/...?token=`). Created on first read. Anyone with it
-    can read the feeds you can read — rotate it if it leaks. PUBLIC league feeds need no token: never put
-    it in a link you share.
-    """
-    icalToken: String!
-}
-
 extend type Mutation {
     """
-    Replaces your calendar token. Calendar subscriptions using the old one go empty on their next refresh;
-    re-subscribe with the new token.
+    Rotates your calendar-feed secret. Every personal `calendarFeed` URL issued to you (groups,
+    UNLISTED leagues) stops working: those subscriptions return an empty calendar on their next
+    refresh. Re-fetch `calendarFeed` for new URLs and re-subscribe. PUBLIC league feeds are
+    tokenless and keep working. Limited to 5 rotations per hour (`RateLimitedError`).
     """
     rotateIcalToken: RotateIcalTokenResult!
 }

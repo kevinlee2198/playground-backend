@@ -264,6 +264,38 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class IcalSecret {
+
+        @Test
+        void currentUserHasNoIcalTokenField() {
+            assertThat(graphQlSource.schema().getObjectType("CurrentUser").getFieldDefinition("icalToken"))
+                    .isNull();
+        }
+
+        @Test
+        void rotateIcalTokenResponseExposesNoSecret() {
+            GraphQLObjectType response = graphQlSource.schema().getObjectType("RotateIcalTokenResponse");
+            assertThat(response.getFieldDefinitions())
+                    .extracting(GraphQLFieldDefinition::getName)
+                    .containsExactly("rotatedAt");
+        }
+
+        @Test
+        void rotateIcalToken_docMentionsPublicFeedsKeepWorking() {
+            String doc = graphQlSource
+                    .schema()
+                    .getMutationType()
+                    .getFieldDefinition("rotateIcalToken")
+                    .getDescription();
+            assertThat(doc)
+                    .contains("PUBLIC league feeds are")
+                    .contains("keep working")
+                    .doesNotContain("go empty on their next refresh")
+                    .doesNotContain("with the new token");
+        }
+    }
+
+    @Nested
     class Naming {
 
         @Test

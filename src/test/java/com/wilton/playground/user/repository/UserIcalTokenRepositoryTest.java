@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 class UserIcalTokenRepositoryTest extends AbstractDataJpaTest {
 
     private static final Long USER_ID = 1L;
+    private static final Instant ROTATED_AT = Instant.parse("2026-03-01T12:00:00Z");
 
     @Autowired
     private UserIcalTokenRepository userIcalTokenRepository;
@@ -46,7 +48,7 @@ class UserIcalTokenRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void insertsWhenAbsent() {
-            userIcalTokenRepository.upsert(USER_ID, "fresh");
+            userIcalTokenRepository.upsert(USER_ID, "fresh", ROTATED_AT);
 
             assertThat(userIcalTokenRepository.findTokenByUserId(USER_ID)).contains("fresh");
         }
@@ -55,9 +57,13 @@ class UserIcalTokenRepositoryTest extends AbstractDataJpaTest {
         void replacesExistingToken() {
             userIcalTokenRepository.insertIfAbsent(USER_ID, "old");
 
-            userIcalTokenRepository.upsert(USER_ID, "new");
+            userIcalTokenRepository.upsert(USER_ID, "new", ROTATED_AT);
+            entityManager.flush();
+            entityManager.clear();
 
             assertThat(userIcalTokenRepository.findTokenByUserId(USER_ID)).contains("new");
+            assertThat(userIcalTokenRepository.findById(USER_ID).orElseThrow().getCreatedAt())
+                    .isEqualTo(ROTATED_AT);
         }
     }
 
