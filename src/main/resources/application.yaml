@@ -7,7 +7,7 @@ spring:
 
   datasource:
     hikari:
-      # Bounds every lock wait (row locks, FK key-share, DDL). A waiter fails with PessimisticLockingFailureException.
+      # Bounds every lock wait (row locks, FK key-share, DDL). A waiter fails with PessimisticLockingFailureException (via Hibernate).
       # Set per pooled connection, so it also applies when @ServiceConnection / docker-compose supply the URL.
       connection-init-sql: "SET lock_timeout = '10s'"
 

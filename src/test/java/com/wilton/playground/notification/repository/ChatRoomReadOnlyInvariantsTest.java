@@ -26,6 +26,7 @@ class ChatRoomReadOnlyInvariantsTest extends AbstractDataJpaTest {
 
     // The room types chat_room_read_only_by_type forbids. Every other concrete ChatRoom type can become
     // read-only, so it must be @DynamicUpdate: a stale full-row update would write read_only_at back to NULL.
+    // A new archivable room type also needs the V1 read_only_at CHECK widened to allow it.
     private static final Set<String> NEVER_READ_ONLY_ROOM_TYPES = Set.of("DIRECT_MESSAGE", "GROUP");
 
     @Autowired
@@ -41,8 +42,7 @@ class ChatRoomReadOnlyInvariantsTest extends AbstractDataJpaTest {
         List<Class<?>> readOnlyCapable = entityManagerFactory.getMetamodel().getEntities().stream()
                 .<Class<?>>map(EntityType::getJavaType)
                 .filter(t -> ChatRoom.class.isAssignableFrom(t) && !Modifier.isAbstract(t.getModifiers()))
-                .filter(t -> !NEVER_READ_ONLY_ROOM_TYPES.contains(
-                        t.getAnnotation(DiscriminatorValue.class).value()))
+                .filter(t -> !NEVER_READ_ONLY_ROOM_TYPES.contains(discriminatorValueOf(t)))
                 .toList();
 
         assertThat(readOnlyCapable).contains(LeagueChatRoom.class, CasualGroupChatRoom.class); // not vacuous
@@ -51,6 +51,14 @@ class ChatRoomReadOnlyInvariantsTest extends AbstractDataJpaTest {
                 .allSatisfy(t -> assertThat(metamodel.getEntityDescriptor(t).isDynamicUpdate())
                         .as(t.getSimpleName())
                         .isTrue());
+    }
+
+    private static String discriminatorValueOf(Class<?> roomType) {
+        DiscriminatorValue discriminator = roomType.getAnnotation(DiscriminatorValue.class);
+        assertThat(discriminator)
+                .as("%s must declare @DiscriminatorValue", roomType.getSimpleName())
+                .isNotNull();
+        return discriminator.value();
     }
 
     @ParameterizedTest
