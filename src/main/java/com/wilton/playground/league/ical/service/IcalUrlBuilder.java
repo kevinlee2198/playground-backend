@@ -2,6 +2,7 @@ package com.wilton.playground.league.ical.service;
 
 import com.wilton.playground.league.ical.IcalFeedPaths;
 import com.wilton.playground.league.ical.config.ApiBaseUrlProperties;
+import java.util.Arrays;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -30,8 +31,7 @@ public class IcalUrlBuilder {
                 UriComponentsBuilder.fromUri(apiBaseUrl.apiBaseUrl()).path(path);
         if (token != null) {
             uri.queryParam("token", "{token}");
-            Object[] vars = new Object[slugs.length + 1];
-            System.arraycopy(slugs, 0, vars, 0, slugs.length);
+            Object[] vars = Arrays.copyOf(slugs, slugs.length + 1);
             vars[slugs.length] = token;
             return uri.encode().buildAndExpand(vars).toUriString();
         }

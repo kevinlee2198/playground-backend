@@ -24,6 +24,12 @@ class IcalUrlBuilderTest {
     }
 
     @Test
+    void tokenIsEncoded() {
+        assertThat(builder.groupFeedUrl("g", "a+b&c"))
+                .isEqualTo("https://api.playground.test/ical/group/g.ics?token=a%2Bb%26c");
+    }
+
+    @Test
     void slugIsEncoded() {
         assertThat(builder.groupFeedUrl("a b/c", null))
                 .isEqualTo("https://api.playground.test/ical/group/a%20b%2Fc.ics");

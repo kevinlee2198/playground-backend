@@ -64,7 +64,11 @@ public class IcalFeedTokenCodec {
             return Optional.empty();
         }
         try {
-            return Optional.of(new Parsed(parts[0], Long.parseLong(parts[1]), parts[2]));
+            long id = Long.parseLong(parts[1]);
+            if (!Long.toString(id).equals(parts[1])) {
+                return Optional.empty();
+            }
+            return Optional.of(new Parsed(parts[0], id, parts[2]));
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
@@ -83,5 +87,10 @@ public class IcalFeedTokenCodec {
         }
     }
 
-    private record Parsed(String version, Long userId, String mac) {}
+    private record Parsed(String version, Long userId, String mac) {
+        @Override
+        public String toString() {
+            return "Parsed[version=" + version + ", userId=" + userId + "]";
+        }
+    }
 }

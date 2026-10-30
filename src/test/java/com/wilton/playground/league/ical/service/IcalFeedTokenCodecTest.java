@@ -80,6 +80,15 @@ class IcalFeedTokenCodecTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"042", "+42", "-0", "٤٢"})
+    void nonCanonicalUserId_rejected(String idSegment) {
+        String mac = token().split("\\.")[2];
+        String forged = "v1." + idSegment + "." + mac;
+        assertThat(codec.userIdOf(forged)).isEmpty();
+        assertThat(codec.verify(forged, 42L, OwnerType.LEAGUE, 7L, ICAL_TOKEN)).isFalse();
+    }
+
+    @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"v1.42", "v1.42.", "garbage", "v1.42.!!!!"})
     void verify_rejectsMalformed(String token) {
