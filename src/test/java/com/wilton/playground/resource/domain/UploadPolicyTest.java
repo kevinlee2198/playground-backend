@@ -28,9 +28,13 @@ class UploadPolicyTest {
 
     @Test
     void fromMime_acceptsEachCanonicalType() {
-        for (FileFormat format : FileFormat.values()) {
-            assertThat(FileFormat.fromMime(format.mimeType())).contains(format);
-        }
+        assertThat(FileFormat.fromMime("image/jpeg")).contains(JPEG);
+        assertThat(FileFormat.fromMime("image/png")).contains(PNG);
+        assertThat(FileFormat.fromMime("image/webp")).contains(WEBP);
+        assertThat(FileFormat.fromMime("image/gif")).contains(GIF);
+        assertThat(FileFormat.fromMime("video/mp4")).contains(MP4);
+        assertThat(FileFormat.fromMime("video/quicktime")).contains(FileFormat.QUICKTIME);
+        assertThat(FileFormat.fromMime("video/webm")).contains(WEBM);
         assertThat(FileFormat.values()).hasSize(7);
     }
 
@@ -57,10 +61,18 @@ class UploadPolicyTest {
     @Test
     void formats_haveExpectedExtensionAndCategory() {
         assertThat(JPEG.extension()).isEqualTo("jpg");
+        assertThat(PNG.extension()).isEqualTo("png");
+        assertThat(WEBP.extension()).isEqualTo("webp");
+        assertThat(GIF.extension()).isEqualTo("gif");
+        assertThat(MP4.extension()).isEqualTo("mp4");
         assertThat(FileFormat.QUICKTIME.extension()).isEqualTo("mov");
+        assertThat(WEBM.extension()).isEqualTo("webm");
+        assertThat(JPEG.category()).isEqualTo(FileFormat.Category.IMAGE);
         assertThat(PNG.category()).isEqualTo(FileFormat.Category.IMAGE);
+        assertThat(WEBP.category()).isEqualTo(FileFormat.Category.IMAGE);
         assertThat(GIF.category()).isEqualTo(FileFormat.Category.IMAGE);
         assertThat(MP4.category()).isEqualTo(FileFormat.Category.VIDEO);
+        assertThat(FileFormat.QUICKTIME.category()).isEqualTo(FileFormat.Category.VIDEO);
         assertThat(WEBM.category()).isEqualTo(FileFormat.Category.VIDEO);
     }
 
@@ -103,6 +115,9 @@ class UploadPolicyTest {
         assertThat(GAME_MEDIA.maxBytes(MP4)).isEqualTo(100L * MIB);
         assertThat(CHAT_MEDIA.maxBytes(WEBM)).isEqualTo(100L * MIB);
         assertThat(USER_PROFILE_PICTURE.maxBytes(MP4)).isZero();
+        assertThat(LEAGUE_LOGO.maxBytes(MP4)).isZero();
+        assertThat(GROUP_LOGO.maxBytes(FileFormat.QUICKTIME)).isZero();
+        assertThat(ORGANIZATION_LOGO.maxBytes(WEBM)).isZero();
     }
 
     @Test
