@@ -69,5 +69,3 @@ playground:
       bucket-name: playground-uploads
       region: us-east-1
       presign-duration: 15m
-    local:
-      path: /tmp/playground/uploads

@@ -1,8 +1,8 @@
 package com.wilton.playground.resource.repository;
 
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
 import com.wilton.playground.resource.domain.ResourceStatus;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -17,16 +17,16 @@ import org.springframework.data.jpa.repository.Lock;
 
 public interface ResourceMetadataRepository
         extends JpaRepository<ResourceMetadata, Long>, JpaSpecificationExecutor<ResourceMetadata> {
-    Window<ResourceMetadata> findByOwnerTypeAndOwnerEntityIdAndResourceStatus(
-            ResourceOwnerType ownerType,
+    Window<ResourceMetadata> findByPurposeAndOwnerEntityIdAndResourceStatus(
+            UploadPurpose purpose,
             Long ownerEntityId,
             ResourceStatus resourceStatus,
             ScrollPosition position,
             Limit limit,
             Sort sort);
 
-    Window<ResourceMetadata> findByOwnerTypeAndOwnerEntityIdInAndResourceStatus(
-            ResourceOwnerType ownerType,
+    Window<ResourceMetadata> findByPurposeAndOwnerEntityIdInAndResourceStatus(
+            UploadPurpose purpose,
             Collection<Long> ownerEntityIds,
             ResourceStatus resourceStatus,
             ScrollPosition position,
@@ -42,6 +42,11 @@ public interface ResourceMetadataRepository
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<ResourceMetadata> findWithLockByIdAndResourceStatus(Long id, ResourceStatus resourceStatus);
 
-    Window<ResourceMetadata> findByResourceStatusAndCreatedDateBefore(
+    /**
+     * Locks each stale row so a confirm cannot promote it between this read and the cleanup's delete, which
+     * re-checks only {@code id}. A waiter re-evaluates {@code resource_status} and skips promoted rows.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Window<ResourceMetadata> findWithLockByResourceStatusAndCreatedDateBefore(
             ResourceStatus status, Instant threshold, ScrollPosition position, Limit limit, Sort sort);
 }

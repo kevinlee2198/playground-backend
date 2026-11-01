@@ -14,8 +14,7 @@ import com.wilton.playground.resource.controller.dto.UploadContextInputGraphQLDt
 import com.wilton.playground.resource.controller.dto.error.InvalidUploadContextError;
 import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
-import com.wilton.playground.resource.domain.ResourceStorageType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
@@ -63,29 +62,24 @@ public class ResourceController {
         try {
             UploadContextInputGraphQLDto context = input.context();
 
-            ResourceOwnerType ownerType;
-            Long ownerEntityId;
+            UploadPurpose purpose;
+            Long targetId;
 
             if (context.userProfilePicture() != null) {
-                ownerType = ResourceOwnerType.USER;
-                ownerEntityId = principal.id();
+                purpose = UploadPurpose.USER_PROFILE_PICTURE;
+                targetId = principal.id();
             } else if (context.gameMedia() != null) {
-                ownerType = ResourceOwnerType.GAME;
-                ownerEntityId = context.gameMedia().gameId();
+                purpose = UploadPurpose.GAME_MEDIA;
+                targetId = context.gameMedia().gameId();
             } else if (context.chatMedia() != null) {
-                ownerType = ResourceOwnerType.CHAT_MESSAGE;
-                ownerEntityId = context.chatMedia().chatRoomId();
+                purpose = UploadPurpose.CHAT_MEDIA;
+                targetId = context.chatMedia().chatRoomId();
             } else {
                 throw new IllegalArgumentException("Exactly one upload context must be provided");
             }
 
-            RequestUploadRequest request = new RequestUploadRequest(
-                    ownerType,
-                    ownerEntityId,
-                    input.filename(),
-                    input.mimeType(),
-                    input.size(),
-                    ResourceStorageType.REMOTE);
+            RequestUploadRequest request =
+                    new RequestUploadRequest(purpose, targetId, input.filename(), input.mimeType(), input.size());
 
             PresignedUrlResponse response = resourceService.requestUpload(request, principal);
             return new RequestUploadResponseGraphQLDto(response.url(), response.resourceId());
@@ -133,7 +127,7 @@ public class ResourceController {
         Set<Long> ownerIds = dtos.stream().map(idExtractor).collect(Collectors.toSet());
 
         Map<Long, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
-        fetchResourcesByOwners(ResourceOwnerType.USER, ownerIds, resourcesByOwner);
+        fetchResourcesByOwners(UploadPurpose.USER_PROFILE_PICTURE, ownerIds, resourcesByOwner);
 
         Map<T, ResourceGraphQLDto> result = new HashMap<>();
         for (T dto : dtos) {
@@ -155,12 +149,12 @@ public class ResourceController {
     }
 
     private void fetchResourcesByOwners(
-            ResourceOwnerType ownerType, Set<Long> ownerIds, Map<Long, List<ResourceGraphQLDto>> resourcesByOwner) {
+            UploadPurpose purpose, Set<Long> ownerIds, Map<Long, List<ResourceGraphQLDto>> resourcesByOwner) {
         Scrollable scrollable = Scrollable.unbounded();
 
         boolean hasNext;
         do {
-            Window<ResourceMetadata> window = resourceService.getResourcesByOwners(ownerType, ownerIds, scrollable);
+            Window<ResourceMetadata> window = resourceService.getResourcesByOwners(purpose, ownerIds, scrollable);
 
             for (ResourceMetadata resource : window) {
                 ResourceGraphQLDto dto = conversionService.convert(resource, ResourceGraphQLDto.class);

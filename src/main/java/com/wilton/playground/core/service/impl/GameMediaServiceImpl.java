@@ -35,7 +35,7 @@ import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;
@@ -155,7 +155,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     @Transactional
     public GameMedia confirmUploadedMedia(Long resourceId, PlaygroundPrincipal principal) {
         ResourceMetadata pending =
-                resourceService.lockPendingUpload(resourceId, ResourceOwnerType.GAME, null, principal);
+                resourceService.lockPendingUpload(resourceId, UploadPurpose.GAME_MEDIA, null, principal);
         Game game = requireReadableGame(pending.getOwnerEntityId(), principal);
         authorizeCreateAction(game, principal);
         validateGameStatusForMedia(game);

@@ -18,7 +18,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
  * {@code sendChatMessage} with a media message through the real controller, service transaction and
- * Cerbos: only a CHAT_MESSAGE upload requested for the same room is linked, every other resource id is
+ * Cerbos: only a CHAT_MEDIA upload requested for the same room is linked, every other resource id is
  * a {@code ResourceNotFoundError} that leaves the row untouched and saves no message, and two concurrent
  * sends of one upload link it exactly once.
  */
@@ -92,13 +92,13 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(send(sender, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
-        assertThat(fixtures.ownerType(resourceId)).isEqualTo("USER");
+        assertThat(fixtures.purpose(resourceId)).isEqualTo("USER_PROFILE_PICTURE");
         assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(getCurrentUserId(sender));
         assertThat(mediaMessageIds(roomA)).isEmpty();
         // S4: before the fix the row became the PERMANENT profile picture of the user whose id equals the
         // new message id. No user may have gained a profile picture.
         assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from resource_metadata where owner_type = 'USER'"
+                        "select count(*) from resource_metadata where purpose = 'USER_PROFILE_PICTURE'"
                                 + " and resource_status = 'PERMANENT'",
                         Long.class))
                 .isZero();
@@ -144,7 +144,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(send(sender, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
-        assertThat(fixtures.ownerType(resourceId)).isEqualTo("GAME");
+        assertThat(fixtures.purpose(resourceId)).isEqualTo("GAME_MEDIA");
         assertThat(mediaMessageIds(roomA)).isEmpty();
     }
 

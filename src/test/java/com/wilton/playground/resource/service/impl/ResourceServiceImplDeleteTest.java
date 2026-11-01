@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -21,13 +22,12 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.configuration.ResourceStorageProperties;
-import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceStorageType;
+import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -35,9 +35,14 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import software.amazon.awssdk.core.exception.SdkClientException;
@@ -58,9 +63,6 @@ class ResourceServiceImplDeleteTest {
     private S3StorageClient s3StorageClient;
 
     @Mock
-    private PlaygroundConfigurationProperties configProperties;
-
-    @Mock
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
@@ -74,19 +76,13 @@ class ResourceServiceImplDeleteTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         TransactionSynchronizationManager.initSynchronization();
-        when(configProperties.getStorage()).thenReturn(new ResourceStorageProperties());
         service = new ResourceServiceImpl(
-                resourceMetadataRepository,
-                s3StorageClient,
-                configProperties,
-                playgroundUserRepository,
-                permissionService);
+                resourceMetadataRepository, s3StorageClient, playgroundUserRepository, permissionService);
         principal = TestConstants.principal(1L);
 
         row = new ResourceMetadata();
         row.setId(RESOURCE_ID);
         row.setKey(KEY);
-        row.setStorageType(ResourceStorageType.REMOTE);
         row.setCreatedBy(principal.id());
         when(resourceMetadataRepository.findById(RESOURCE_ID)).thenReturn(Optional.of(row));
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
@@ -170,5 +166,21 @@ class ResourceServiceImplDeleteTest {
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("99");
         verify(s3StorageClient, never()).deleteObject(any());
+    }
+
+    @Test
+    void cleanupStaleResources_deletesObjectsThenRows() {
+        Instant threshold = Instant.parse("2026-01-01T00:00:00Z");
+        Window<ResourceMetadata> batch = Window.from(List.of(row), _ -> ScrollPosition.keyset(), false);
+        when(resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
+                        ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(1_000), Sort.by("id")))
+                .thenReturn(batch);
+
+        int deleted = service.cleanupStaleResources(threshold);
+
+        assertThat(deleted).isEqualTo(1);
+        InOrder inOrder = inOrder(s3StorageClient, resourceMetadataRepository);
+        inOrder.verify(s3StorageClient).deleteObjects(List.of(KEY));
+        inOrder.verify(resourceMetadataRepository).deleteAll(batch);
     }
 }

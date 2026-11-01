@@ -13,13 +13,10 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.configuration.ResourceStorageProperties;
-import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.ResourceKeyGenerator;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
 import com.wilton.playground.resource.domain.ResourceStatus;
-import com.wilton.playground.resource.domain.ResourceStorageType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
@@ -27,11 +24,7 @@ import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -59,7 +52,6 @@ public class ResourceServiceImpl implements ResourceService {
 
     private final ResourceMetadataRepository resourceMetadataRepository;
     private final S3StorageClient s3StorageClient;
-    private final ResourceStorageProperties storageProperties;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
 
@@ -67,12 +59,10 @@ public class ResourceServiceImpl implements ResourceService {
     public ResourceServiceImpl(
             ResourceMetadataRepository resourceMetadataRepository,
             S3StorageClient s3StorageClient,
-            PlaygroundConfigurationProperties configProperties,
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.s3StorageClient = s3StorageClient;
-        this.storageProperties = configProperties.getStorage();
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
     }
@@ -80,24 +70,20 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional
     public PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal) {
-        String key = ResourceKeyGenerator.generateKey(request.ownerType(), request.ownerEntityId(), request.filename());
+        String key = ResourceKeyGenerator.generateKey(request.purpose(), request.targetId(), request.filename());
 
         ResourceMetadata resourceMetadata = new ResourceMetadata();
-        resourceMetadata.setOwnerType(request.ownerType());
-        resourceMetadata.setOwnerEntityId(request.ownerEntityId());
+        resourceMetadata.setPurpose(request.purpose());
+        resourceMetadata.setOwnerEntityId(request.targetId());
         resourceMetadata.setFilename(request.filename());
         resourceMetadata.setKey(key);
         resourceMetadata.setSize(request.size());
         resourceMetadata.setMimeType(request.mimeType());
-        resourceMetadata.setStorageType(request.storageType());
         resourceMetadata.setUser(playgroundUserRepository.getReferenceById(principal.id()));
         resourceMetadata.setResourceStatus(ResourceStatus.REQUESTED);
         resourceMetadata = resourceMetadataRepository.save(resourceMetadata);
 
-        String url = null;
-        if (request.storageType() == ResourceStorageType.REMOTE) {
-            url = s3StorageClient.generatePresignedUploadUrl(key, request.mimeType());
-        }
+        String url = s3StorageClient.generatePresignedUploadUrl(key, request.mimeType());
 
         log.debug("Upload requested for resource {}", resourceMetadata.getId());
         return new PresignedUrlResponse(url, key, resourceMetadata.getId());
@@ -107,7 +93,7 @@ public class ResourceServiceImpl implements ResourceService {
     @Transactional
     public ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal) {
         ResourceMetadata saved = verifyAndPromote(
-                lockPendingUpload(resourceId, ResourceOwnerType.USER, principal.id(), principal), null);
+                lockPendingUpload(resourceId, UploadPurpose.USER_PROFILE_PICTURE, principal.id(), principal), null);
         log.debug("Upload confirmed for resource {}", resourceId);
         return saved;
     }
@@ -115,16 +101,13 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ResourceMetadata lockPendingUpload(
-            Long resourceId,
-            ResourceOwnerType expectedOwnerType,
-            Long expectedOwnerEntityId,
-            PlaygroundPrincipal principal) {
+            Long resourceId, UploadPurpose expectedPurpose, Long expectedOwnerEntityId, PlaygroundPrincipal principal) {
         ResourceMetadata pending = resourceMetadataRepository
                 .findWithLockByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
         // Wrong context is indistinguishable from an unknown id, and is decided before the uploader check.
-        if (pending.getOwnerType() != expectedOwnerType
+        if (pending.getPurpose() != expectedPurpose
                 || (expectedOwnerEntityId != null && !expectedOwnerEntityId.equals(pending.getOwnerEntityId()))) {
             throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
         }
@@ -142,15 +125,8 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId) {
-        if (pending.getStorageType() == ResourceStorageType.REMOTE) {
-            if (!s3StorageClient.objectExists(pending.getKey())) {
-                throw new ResourceNotFoundException(RESOURCE_NAME, "id", pending.getId());
-            }
-        } else {
-            Path filePath = Path.of(storageProperties.getLocal().getPath(), pending.getKey());
-            if (!Files.exists(filePath)) {
-                throw new ResourceNotFoundException(RESOURCE_NAME, "key", pending.getKey());
-            }
+        if (!s3StorageClient.objectExists(pending.getKey())) {
+            throw new ResourceNotFoundException(RESOURCE_NAME, "id", pending.getId());
         }
 
         pending.setResourceStatus(ResourceStatus.PERMANENT);
@@ -166,10 +142,6 @@ public class ResourceServiceImpl implements ResourceService {
         ResourceMetadata resourceMetadata = resourceMetadataRepository
                 .findByIdAndResourceStatus(resourceId, ResourceStatus.PERMANENT)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
-
-        if (resourceMetadata.getStorageType() == ResourceStorageType.LOCAL) {
-            return storageProperties.getLocal().getPath() + "/" + resourceMetadata.getKey();
-        }
 
         return s3StorageClient.generatePresignedDownloadUrl(resourceMetadata.getKey());
     }
@@ -209,13 +181,12 @@ public class ResourceServiceImpl implements ResourceService {
     /** Deletes the stored object once the row delete has committed; a failure leaves an orphan and is only logged. */
     private void deleteBackingFileAfterCommit(ResourceMetadata resource) {
         Long id = resource.getId();
-        ResourceStorageType storageType = resource.getStorageType();
         String key = resource.getKey();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
                 try {
-                    deleteBackingFile(storageType, key);
+                    s3StorageClient.deleteObject(key);
                 } catch (RuntimeException e) {
                     log.warn(
                             "orphaned_object resourceId={} reason={}",
@@ -229,9 +200,9 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional(readOnly = true)
     public Window<ResourceMetadata> getResourcesByOwner(
-            ResourceOwnerType ownerType, Long ownerEntityId, Scrollable scrollable) {
-        return resourceMetadataRepository.findByOwnerTypeAndOwnerEntityIdAndResourceStatus(
-                ownerType,
+            UploadPurpose purpose, Long ownerEntityId, Scrollable scrollable) {
+        return resourceMetadataRepository.findByPurposeAndOwnerEntityIdAndResourceStatus(
+                purpose,
                 ownerEntityId,
                 ResourceStatus.PERMANENT,
                 scrollable.position(),
@@ -242,9 +213,9 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional(readOnly = true)
     public Window<ResourceMetadata> getResourcesByOwners(
-            ResourceOwnerType ownerType, Collection<Long> ownerEntityIds, Scrollable scrollable) {
-        return resourceMetadataRepository.findByOwnerTypeAndOwnerEntityIdInAndResourceStatus(
-                ownerType,
+            UploadPurpose purpose, Collection<Long> ownerEntityIds, Scrollable scrollable) {
+        return resourceMetadataRepository.findByPurposeAndOwnerEntityIdInAndResourceStatus(
+                purpose,
                 ownerEntityIds,
                 ResourceStatus.PERMANENT,
                 scrollable.position(),
@@ -260,7 +231,7 @@ public class ResourceServiceImpl implements ResourceService {
         Sort sort = Sort.by("id");
         int numDeleted = 0;
 
-        Window<ResourceMetadata> batch = resourceMetadataRepository.findByResourceStatusAndCreatedDateBefore(
+        Window<ResourceMetadata> batch = resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
                 ResourceStatus.REQUESTED, threshold, scrollPosition, limit, sort);
 
         while (!batch.isEmpty()) {
@@ -272,7 +243,7 @@ public class ResourceServiceImpl implements ResourceService {
                 break;
             }
             scrollPosition = batch.positionAt(batch.size() - 1);
-            batch = resourceMetadataRepository.findByResourceStatusAndCreatedDateBefore(
+            batch = resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
                     ResourceStatus.REQUESTED, threshold, scrollPosition, limit, sort);
         }
 
@@ -288,7 +259,7 @@ public class ResourceServiceImpl implements ResourceService {
         }
 
         Specification<ResourceMetadata> baseSpec = (root, _, cb) -> cb.and(
-                cb.equal(root.get("ownerType"), ResourceOwnerType.GAME),
+                cb.equal(root.get("purpose"), UploadPurpose.GAME_MEDIA),
                 cb.equal(root.get("ownerEntityId"), gameId),
                 cb.equal(root.get("resourceStatus"), ResourceStatus.PERMANENT));
 
@@ -318,33 +289,8 @@ public class ResourceServiceImpl implements ResourceService {
                 PermissionAttribute.stringValue(resourceMetadata.getCreatedBy().toString()));
     }
 
-    private void deleteBackingFiles(Iterable<ResourceMetadata> resources) {
-        List<String> s3Keys = new ArrayList<>();
-
-        for (ResourceMetadata resource : resources) {
-            switch (resource.getStorageType()) {
-                case REMOTE -> s3Keys.add(resource.getKey());
-                case LOCAL -> deleteLocalFile(resource.getKey());
-            }
-        }
-
-        if (!s3Keys.isEmpty()) {
-            s3StorageClient.deleteObjects(s3Keys);
-        }
-    }
-
-    private void deleteBackingFile(ResourceStorageType storageType, String key) {
-        switch (storageType) {
-            case REMOTE -> s3StorageClient.deleteObject(key);
-            case LOCAL -> deleteLocalFile(key);
-        }
-    }
-
-    private void deleteLocalFile(String key) {
-        try {
-            Files.deleteIfExists(Path.of(storageProperties.getLocal().getPath(), key));
-        } catch (IOException e) {
-            log.warn("Failed to delete local file: {}", key, e);
-        }
+    private void deleteBackingFiles(Window<ResourceMetadata> resources) {
+        List<String> s3Keys = resources.stream().map(ResourceMetadata::getKey).toList();
+        s3StorageClient.deleteObjects(s3Keys);
     }
 }

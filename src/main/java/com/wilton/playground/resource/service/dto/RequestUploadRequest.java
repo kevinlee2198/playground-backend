@@ -1,12 +1,5 @@
 package com.wilton.playground.resource.service.dto;
 
-import com.wilton.playground.resource.domain.ResourceOwnerType;
-import com.wilton.playground.resource.domain.ResourceStorageType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 
-public record RequestUploadRequest(
-        ResourceOwnerType ownerType,
-        Long ownerEntityId,
-        String filename,
-        String mimeType,
-        long size,
-        ResourceStorageType storageType) {}
+public record RequestUploadRequest(UploadPurpose purpose, Long targetId, String filename, String mimeType, long size) {}

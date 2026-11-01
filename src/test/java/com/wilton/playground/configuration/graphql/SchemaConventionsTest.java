@@ -303,6 +303,19 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class UploadSchema {
+
+        @Test
+        void uploadUrlIsNonNull() {
+            GraphQLObjectType type = graphQlSource.schema().getObjectType("RequestUploadResponse");
+
+            assertThat(GraphQLTypeUtil.simplePrint(
+                            type.getFieldDefinition("uploadUrl").getType()))
+                    .isEqualTo("String!");
+        }
+    }
+
+    @Nested
     class Naming {
 
         @Test

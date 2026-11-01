@@ -6,7 +6,7 @@
 # (User.profilePicture, Game.media, MediaChatMessage.resource)
 # rather than through generic polymorphic queries.
 #
-# Backend-only concerns (ownerType, storageType, resourceStatus) are not
+# Backend-only concerns (purpose, resourceStatus) are not
 # exposed in the public schema.
 # ============================================================================
 
@@ -130,9 +130,8 @@ input RequestUploadInput {
 type RequestUploadResponse {
   """
   Presigned PUT URL. Client uploads file bytes directly to this URL.
-  Null when using LOCAL storage (dev environments only).
   """
-  uploadUrl: String
+  uploadUrl: String!
   """
   Resource ID. Use this to confirm the upload (phase 2) or to
   reference the resource when sending a chat message.

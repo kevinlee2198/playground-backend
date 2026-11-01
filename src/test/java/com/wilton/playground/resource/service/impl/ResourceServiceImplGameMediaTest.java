@@ -13,8 +13,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.configuration.ResourceStorageProperties;
-import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.S3StorageClient;
@@ -47,9 +45,6 @@ class ResourceServiceImplGameMediaTest {
     private S3StorageClient s3StorageClient;
 
     @Mock
-    private PlaygroundConfigurationProperties configProperties;
-
-    @Mock
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
@@ -61,14 +56,8 @@ class ResourceServiceImplGameMediaTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        ResourceStorageProperties storageProperties = new ResourceStorageProperties();
-        when(configProperties.getStorage()).thenReturn(storageProperties);
         service = new ResourceServiceImpl(
-                resourceMetadataRepository,
-                s3StorageClient,
-                configProperties,
-                playgroundUserRepository,
-                permissionService);
+                resourceMetadataRepository, s3StorageClient, playgroundUserRepository, permissionService);
     }
 
     @Test

@@ -99,8 +99,8 @@ final class UploadTestFixtures {
         return column("resource_status", resourceId, String.class);
     }
 
-    String ownerType(String resourceId) {
-        return column("owner_type", resourceId, String.class);
+    String purpose(String resourceId) {
+        return column("purpose", resourceId, String.class);
     }
 
     Long ownerEntityId(String resourceId) {

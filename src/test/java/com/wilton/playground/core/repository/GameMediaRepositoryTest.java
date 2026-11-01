@@ -436,10 +436,10 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
     private long insertResource(Long userId, Long ownerEntityId) {
         return ((Number) entityManager
                         .createNativeQuery("INSERT INTO resource_metadata "
-                                + "(owner_type, owner_entity_id, user_id, filename, key, size, mime_type, "
-                                + "storage_type, resource_status) "
+                                + "(purpose, owner_entity_id, user_id, filename, key, size, mime_type, "
+                                + "resource_status) "
                                 + "VALUES ('GAME_MEDIA', :ownerEntityId, :userId, 'image.jpg', 'uploads/image.jpg', "
-                                + "1024, 'image/jpeg', 'S3', 'ACTIVE') RETURNING id")
+                                + "1024, 'image/jpeg', 'PERMANENT') RETURNING id")
                         .setParameter("ownerEntityId", ownerEntityId)
                         .setParameter("userId", userId)
                         .getSingleResult())

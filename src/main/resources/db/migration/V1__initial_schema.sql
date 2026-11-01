@@ -1029,24 +1029,28 @@ CREATE SEQUENCE resource_metadata_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE TABLE resource_metadata
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('resource_metadata_seq'),
-    owner_type         TEXT        NOT NULL,
+    purpose            TEXT        NOT NULL,
     owner_entity_id    BIGINT      NOT NULL,
     user_id            BIGINT      NOT NULL REFERENCES playground_user (id),
     filename           TEXT        NOT NULL,
     key                TEXT        NOT NULL,
     size               BIGINT      NOT NULL DEFAULT 0,
     mime_type          TEXT        NOT NULL,
-    storage_type       TEXT        NOT NULL,
     resource_status    TEXT        NOT NULL,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     created_by         BIGINT,
-    last_modified_by   BIGINT
+    last_modified_by   BIGINT,
+
+    CONSTRAINT resource_metadata_key_uq UNIQUE (key),
+    CONSTRAINT resource_metadata_purpose_chk CHECK (purpose IN
+        ('USER_PROFILE_PICTURE','GAME_MEDIA','CHAT_MEDIA','LEAGUE_LOGO','GROUP_LOGO','ORGANIZATION_LOGO')),
+    CONSTRAINT resource_metadata_status_chk CHECK (resource_status IN ('REQUESTED','PERMANENT'))
 );
 
-CREATE INDEX resource_metadata_owner_idx ON resource_metadata (owner_type, owner_entity_id);
+CREATE INDEX resource_metadata_owner_idx ON resource_metadata (purpose, owner_entity_id);
 CREATE INDEX resource_metadata_cleanup_idx ON resource_metadata (resource_status, created_date);
-CREATE INDEX resource_metadata_key_idx ON resource_metadata (key);
+CREATE INDEX resource_metadata_user_idx ON resource_metadata (user_id);
 
 
 CREATE TABLE game_media
@@ -1080,6 +1084,8 @@ CREATE INDEX game_media_game_type_idx ON game_media (game_id, media_type);
 CREATE INDEX game_media_heartbeat_idx ON game_media (last_heartbeat_at) WHERE media_type = 'LIVESTREAM';
 CREATE UNIQUE INDEX game_media_url_game_uniq ON game_media (url, game_id);
 CREATE UNIQUE INDEX game_media_live_per_game_uniq ON game_media (game_id) WHERE media_type = 'LIVESTREAM';
+CREATE INDEX game_media_user_idx ON game_media (user_id);
+CREATE INDEX game_media_resource_idx ON game_media (resource_id) WHERE resource_id IS NOT NULL;
 
 
 -- ===============================

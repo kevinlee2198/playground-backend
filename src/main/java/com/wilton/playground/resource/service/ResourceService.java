@@ -4,7 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import java.time.Instant;
@@ -14,14 +14,13 @@ import org.springframework.data.domain.Window;
 /**
  * Manages resource (file) metadata and coordinates with storage for persistence.
  *
- * <p>Upload follows a two-phase flow regardless of storage type:
+ * <p>Upload follows a two-phase flow:
  * <ol>
- *   <li>{@link #requestUpload} — saves metadata as REQUESTED and (for REMOTE) generates a presigned PUT URL.</li>
+ *   <li>{@link #requestUpload} — saves metadata as REQUESTED and generates a presigned PUT URL.</li>
  *   <li>{@link #confirmUpload} — verifies the file exists and transitions status to PERMANENT.</li>
  * </ol>
  *
- * <p>For REMOTE storage the client uploads directly to S3 using the presigned URL.
- * For LOCAL storage the presigned URL is {@code null} and the client uploads via a REST multipart endpoint.
+ * <p>The client uploads directly to S3 using the presigned URL.
  *
  * <p>Stale REQUESTED resources (uploads that were never confirmed) are cleaned up by
  * {@link #cleanupStaleResources}, which is invoked by a scheduled job.
@@ -34,13 +33,9 @@ public interface ResourceService {
     /**
      * Phase 1: save resource metadata as REQUESTED and generate a presigned PUT URL.
      *
-     * <p>For {@code LOCAL} storage the returned URL is {@code null}; the client should use
-     * the REST multipart endpoint instead. The metadata is still saved as {@code REQUESTED}
-     * and must be confirmed via {@link #confirmUpload}.
-     *
-     * @param request   upload details (owner, filename, mime type, size, storage type)
+     * @param request   upload details (purpose, target, filename, mime type, size)
      * @param principal the authenticated user requesting the upload
-     * @return presigned URL (null for LOCAL), S3 key, and the resource metadata ID
+     * @return presigned URL, S3 key, and the resource metadata ID
      */
     PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal);
 
@@ -48,8 +43,7 @@ public interface ResourceService {
      * Phase 2: confirm that the client has finished uploading the file.
      *
      * <p>Only {@code userProfilePicture} uploads; game and chat resources return not-found.
-     * For REMOTE storage, verifies the object exists in S3 via {@code headObject}.
-     * For LOCAL storage, verifies the file exists on disk.
+     * Verifies the object exists in S3 via {@code headObject}.
      * Transitions the resource status from {@code REQUESTED} to {@code PERMANENT}.
      * Only the user who initiated the upload may confirm it.
      *
@@ -66,13 +60,13 @@ public interface ResourceService {
      * Load and lock a pending (REQUESTED) upload and check that it belongs to the expected context.
      * Must run inside the caller's transaction, which holds the row lock until it ends.
      *
-     * <p>Checks, in order: the row exists and is REQUESTED; its owner type is {@code expectedOwnerType};
+     * <p>Checks, in order: the row exists and is REQUESTED; its purpose is {@code expectedPurpose};
      * its owner entity is {@code expectedOwnerEntityId} (skipped when that is {@code null}); the caller
      * may {@code confirm} it (only the uploader). Every context failure is the same
      * {@code ResourceNotFoundException} as an unknown id, so a wrong context reveals nothing.
      *
      * @param resourceId            the ID of the resource metadata created in phase 1
-     * @param expectedOwnerType     the owner type the confirming path accepts
+     * @param expectedPurpose       the purpose the confirming path accepts
      * @param expectedOwnerEntityId the owner entity the row must have, or {@code null} to skip that check
      * @param principal             the authenticated user confirming the upload
      * @return the locked, still-REQUESTED resource metadata
@@ -81,10 +75,7 @@ public interface ResourceService {
      * @throws org.springframework.security.access.AccessDeniedException       if the caller is not the uploader
      */
     ResourceMetadata lockPendingUpload(
-            Long resourceId,
-            ResourceOwnerType expectedOwnerType,
-            Long expectedOwnerEntityId,
-            PlaygroundPrincipal principal);
+            Long resourceId, UploadPurpose expectedPurpose, Long expectedOwnerEntityId, PlaygroundPrincipal principal);
 
     /**
      * Verify that a pending upload's object exists, then promote it to PERMANENT, optionally re-linking
@@ -101,10 +92,8 @@ public interface ResourceService {
     /**
      * Generate a presigned GET URL for downloading a PERMANENT resource.
      *
-     * <p>For {@code LOCAL} storage, returns a filesystem path instead.
-     *
      * @param resourceId the ID of the resource
-     * @return the presigned download URL or local path
+     * @return the presigned download URL
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no PERMANENT resource exists with this ID
      */
     String generateDownloadUrl(Long resourceId);
@@ -136,24 +125,23 @@ public interface ResourceService {
     /**
      * Return PERMANENT resources belonging to the given owner with pagination.
      *
-     * @param ownerType     the type of owner (USER, GAME, CHAT_MESSAGE)
+     * @param purpose       the upload purpose
      * @param ownerEntityId the owner's entity ID
      * @param scrollable    pagination parameters
      * @return window of confirmed resources
      */
-    Window<ResourceMetadata> getResourcesByOwner(
-            ResourceOwnerType ownerType, Long ownerEntityId, Scrollable scrollable);
+    Window<ResourceMetadata> getResourcesByOwner(UploadPurpose purpose, Long ownerEntityId, Scrollable scrollable);
 
     /**
      * Return PERMANENT resources belonging to the given owners.
      *
-     * @param ownerType      the type of owner (USER, GAME, CHAT_MESSAGE)
+     * @param purpose        the upload purpose
      * @param ownerEntityIds the owner IDs to look up
      * @param scrollable     pagination parameters
      * @return window of confirmed resources
      */
     Window<ResourceMetadata> getResourcesByOwners(
-            ResourceOwnerType ownerType, Collection<Long> ownerEntityIds, Scrollable scrollable);
+            UploadPurpose purpose, Collection<Long> ownerEntityIds, Scrollable scrollable);
 
     /**
      * Delete REQUESTED resources whose {@code createdDate} is before the given threshold.
