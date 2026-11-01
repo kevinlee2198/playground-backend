@@ -708,7 +708,7 @@ type CalendarFeed {
   isPersonal: Boolean!
 }
 extend type League {
-  """PUBLIC: tokenless for every viewer, members included. UNLISTED: personal for readers. Null for anonymous viewers and non-readers."""
+  """PUBLIC: tokenless for every viewer, members and anonymous viewers included. UNLISTED: personal for readers. Null when the viewer cannot read the league."""
   calendarFeed: CalendarFeed
 }
 extend type Group {
@@ -718,15 +718,17 @@ extend type Group {
 ```
 - Personal URLs carry a feed-scoped token: `v1.<userId>.<HMAC(serverKey, userId|kind|ownerId|icalToken)>`.
 - The existing `icalToken` is the per-user secret inside the MAC, so `rotateIcalToken` invalidates every scoped URL. No version column and no migration. Generate `icalToken` lazily if absent.
-- `CurrentUser.icalToken` becomes `@deprecated(reason: "Use League/Group.calendarFeed")` once the client reads `calendarFeed`, and is removed after the calendar UI ships (§4 deferred list).
+- **Amended in B8 (backend design-agent API review, 2026-10-29):**
+  - `CurrentUser.icalToken` is deleted, not deprecated: no client ever selected it (gql-16: never deprecate an unselected field). `RotateIcalTokenResponse` returns `rotatedAt: DateTime!` instead of the secret, so no GraphQL output exposes a raw token.
+  - Anonymous viewers of a PUBLIC league get the tokenless URL (the feed is already anonymous-readable). The SDL docs follow C6's "Null when …" form.
 - **Hard gate:** no client UI shows copyable personal URLs until scoped tokens are live.
 
 **Backend plan.**
-1. Add the `playground.ical.public-base-url` property with a startup check (only `web-base-url` exists today, `application.yaml:55`). Never derive it from request headers.
-2. Add an `IcalUrlBuilder` that shares path constants with `IcalFeedController`.
-3. `@BatchMapping` for `League.calendarFeed` (org slug from the `League.organization` batch) and `Group.calendarFeed`, gated through `LeagueService.readableLeagueIds` and the membership batch.
-4. The HMAC key `playground.ical.feed-hmac-key` is declared in a `@Validated @ConfigurationProperties` class with no default in `application.yaml` (the repo has no `${...}` placeholders; secrets bind through Spring relaxed env binding). Prod supplies env `PLAYGROUND_ICAL_FEED_HMAC_KEY`; local and dev values go in `application-local.yaml` / `application-dev.yaml`; tests set it via `@DynamicPropertySource` in `AbstractIntegrationTest`. Startup fails fast if it is absent or shorter than 32 bytes (beside the public-base-url check). Use HmacSHA256 and encode the MAC base64url without padding. Rotating the key invalidates every personal feed URL, the same as an `icalToken` rotation (open question 7). `IcalFeedServiceImpl` does the following, in order:
-   1. Load the user by id.
+1. Add the `playground.api-base-url` property with a startup check (a sibling of `web-base-url`; no default in `application.yaml`). Never derive it from request headers.
+2. Add an `IcalUrlBuilder` that shares path constants (`IcalFeedPaths`) with `IcalFeedController`.
+3. `@BatchMapping` for `League.calendarFeed` (org slugs from one `OrganizationService.findAllByIds`) and `Group.calendarFeed`, gated through `LeagueService.readableLeagueIds` and the membership batch.
+4. The HMAC keyring `playground.ical.feed-hmac-keys` (`version → key`, e.g. `v1`) is declared in a `@Validated @ConfigurationProperties` class with no default in `application.yaml` (the repo has no `${...}` placeholders; secrets bind through Spring relaxed env binding). Prod and dev supply env `PLAYGROUND_ICAL_FEEDHMACKEYS_V1`; only `application-local.yaml` carries a labelled throwaway value; tests set it via `@DynamicPropertySource` in `AbstractIntegrationTest`. Startup fails fast if the keyring is empty, a version is not `v<positive int>`, or a key is shorter than 32 bytes (beside the api-base-url check). Use HmacSHA256 and encode the MAC base64url without padding. New tokens are signed with the highest version; removing a version from the keyring invalidates every personal URL signed with it, the same as an `icalToken` rotation (open question 7). `IcalFeedServiceImpl` does the following, in order:
+   1. Load the user's `icalToken` by the token's userId.
    2. Recompute the MAC over (kind, ownerId) taken from the path.
    3. Compare with `MessageDigest.isEqual`.
    4. Run the live Cerbos read.
@@ -1367,7 +1369,7 @@ Each backend PR is paired with the client PR that consumes it. The client commit
 | **B6a** | backend | Archive → chat read-only (league-module listeners, `markReadOnly`, `read_only_at` in V1, send rejection, `sendMessage` AND-term) | B6 |
 | **B6b** | backend | Remove `DirectMessageChatRoom.canMessage` | C3 deployed |
 | **B7** | backend | League/group surface (no consumers; parallel with B5/B6 after B3): I3 lookups; N7; I5 (listings with `list` policy actions and the new invitation index, kind, `Owner` interface incl. `logo`, email rejection); I7; rename `CreateScheduledGameRowResult` → `CreateScheduledGameRowOutcome` | B3 |
-| **B8** | backend | I8 `CalendarFeed`, public-base-url, HMAC scoped tokens (`@ConfigurationProperties` key, fail-fast); deprecate `CurrentUser.icalToken` | B7 |
+| **B8** | backend | I8 `CalendarFeed`, api-base-url, HMAC scoped tokens (`@ConfigurationProperties` key, fail-fast); delete `CurrentUser.icalToken` (amended from "deprecate") | B7 |
 | **C4+** | client | League/group UI. First update `W:.claudedoc/0097-leagues/implementation.md` per the checklist below. **Each screen's PR pairs with a backend PR adding the I2 phase-2 `viewerCan` fields it reads.** The calendar UI ships only after B8. | B2–B8 |
 
 Policy changes (every rule uses `derivedRoles:` alone or `roles:` alone, never both; each new action gets allow and deny cases in AbstractIntegrationTest, C11):
@@ -1403,7 +1405,7 @@ Deferred, gated on future work:
 - **Casual-winner burden:** core `Game.winner` via SPI.
 - **FSM edge:** forfeit un-void.
 - **Draw-capable sport:** nullable winner and a `draws` column.
-- **Deprecation removals** (each only after the client PR that stops selecting the field is deployed): `DirectMessageChatRoom.canMessage` (B6b, after C3); `League.viewerIsAdmin` (after C4+ migrates to phase-2 `viewerCan`); `CurrentUser.icalToken` (after the calendar UI reads `calendarFeed`).
+- **Deprecation removals** (each only after the client PR that stops selecting the field is deployed): `DirectMessageChatRoom.canMessage` (B6b, after C3); `League.viewerIsAdmin` (after C4+ migrates to phase-2 `viewerCan`). `CurrentUser.icalToken` was deleted outright in B8, because no client selected it.
 - **Concurrency follow-up:** close the participant-score-edit-vs-confirm race (N1 Locking) with `PESSIMISTIC_READ` on game status, if it shows up.
 
 ---

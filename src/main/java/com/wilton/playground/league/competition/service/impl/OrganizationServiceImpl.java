@@ -26,6 +26,7 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -232,6 +233,12 @@ public class OrganizationServiceImpl implements OrganizationService {
             return byId.filter(org -> org.getArchivedAt() == null);
         }
         return organizationRepository.findBySlug(idOrSlug).filter(org -> org.getArchivedAt() == null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Organization> findAllByIds(Collection<Long> ids) {
+        return organizationRepository.findAllById(ids);
     }
 
     @Override

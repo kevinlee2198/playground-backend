@@ -23,6 +23,8 @@ spring:
 
 playground:
   web-base-url: 'https://dev.sports-playground.fyi'
+  api-base-url: 'https://api.dev.sports-playground.fyi'
+  # The iCal HMAC keyring comes from env PLAYGROUND_ICAL_FEEDHMACKEYS_V1 (same as prod); never commit a key.
   email:
     from-address: "noreply@dev.sports-playground.fyi"
   cors:

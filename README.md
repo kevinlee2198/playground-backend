@@ -36,6 +36,7 @@ A Java 21 Spring Boot application serving a GraphQL API, secured by Keycloak.
     This will allow the server to know how to decode the JWT bearer token
 6. **Re-Run the App**:
     ```bash
+    export PLAYGROUND_ICAL_FEEDHMACKEYS_V1="$(openssl rand -base64 48)"  # iCal feed HMAC key (≥ 32 bytes); the dev profile has no committed key
     ./gradlew bootRun --args='--spring.profiles.active=dev'
     ```
    Due to the `org.springframework.boot:spring-boot-docker-compose` dependency this will trigger docker to spin up the deps
@@ -75,7 +76,7 @@ Postman comes with a graphql schema inspector and is very nice
 ## Gradle Commands
 Using the included Gradle Wrapper (./gradlew):
 |Action|Command|Description|
-|Run Locally|`./gradlew bootRun`|Runs the app with the default profile.|
+|Run Locally|`./gradlew bootRun --args='--spring.profiles.active=local'`|Runs the app with the local profile. The default profile does not boot: `playground.api-base-url` and the iCal HMAC keyring have no defaults.|
 |Build JAR|`./gradlew bootJar`|Creates an executable JAR in build/libs.|
 |Run Tests|`./gradlew test`|Runs unit and integration tests.|
 |Clean|`./gradlew clean`|Removes the build directory.|

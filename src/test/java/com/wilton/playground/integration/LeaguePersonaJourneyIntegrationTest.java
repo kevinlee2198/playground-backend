@@ -1,5 +1,9 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.CalendarFeedUrls.groupFeedPath;
+import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
+import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownGroupSlug;
+import static com.wilton.playground.integration.CalendarFeedUrls.withUserId;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.league.casual.service.GameSeriesService;
@@ -45,31 +49,28 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester stranger = provisionedTester("journey-stranger");
 
         // Org → UNLISTED league → season 1 with two teams.
-        var org = rick.document("""
+        String orgId = rick.document("""
                         mutation { createOrganization(input: { name: "Rick Rec" }) {
-                          ... on CreateOrganizationResponse { organization { id slug } }
+                          ... on CreateOrganizationResponse { organization { id } }
                         } }
-                        """).execute();
-        String orgId = org.path("createOrganization.organization.id")
+                        """)
+                .execute()
+                .path("createOrganization.organization.id")
                 .entity(String.class)
                 .get();
-        String orgSlug = org.path("createOrganization.organization.slug")
-                .entity(String.class)
-                .get();
-        var league = rick.document("""
+        String leagueId = rick.document("""
                         mutation { createLeague(input: {
                           organizationId: %s, name: "Rick Hoops",
                           sportType: BASKETBALL, visibility: UNLISTED, timezone: "America/New_York",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         }) {
-                          ... on CreateLeagueResponse { league { id slug } }
+                          ... on CreateLeagueResponse { league { id } }
                         } }
-                        """.formatted(orgId)).execute();
-        String leagueId =
-                league.path("createLeague.league.id").entity(String.class).get();
-        String leagueSlug =
-                league.path("createLeague.league.slug").entity(String.class).get();
-        String feedPath = "/ical/league/" + orgSlug + "/" + leagueSlug + ".ics?token=";
+                        """.formatted(orgId))
+                .execute()
+                .path("createLeague.league.id")
+                .entity(String.class)
+                .get();
         String season1 = createSeason(rick, leagueId, "Spring");
         String reds1 = createTeam(rick, season1, "Reds");
         createTeam(rick, season1, "Blues");
@@ -118,8 +119,8 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         Instant firstStart = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
         String gameId = scheduleGame(rick, leagueId, season2, reds2, blues2, firstStart);
         String gameUid = gameUid(gameId);
-        String playerToken = icalToken(player);
-        assertThat(vevent(http("GET", feedPath + playerToken).body(), gameUid))
+        String playerFeed = leagueFeedPath(player, leagueId);
+        assertThat(vevent(http("GET", playerFeed).body(), gameUid))
                 .contains("\r\nSUMMARY:Reds vs Blues — Basketball\r\n")
                 .contains("\r\nDTSTART:" + ICAL_UTC.format(firstStart) + "\r\n")
                 .contains("\r\nSTATUS:CONFIRMED\r\n");
@@ -135,7 +136,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .path("rescheduleGame.__typename")
                 .entity(String.class)
                 .isEqualTo("RescheduleGameResponse");
-        String afterMove = http("GET", feedPath + playerToken).body();
+        String afterMove = http("GET", playerFeed).body();
         assertThat(afterMove).containsOnlyOnce("\r\nUID:" + gameUid + "\r\n");
         assertThat(vevent(afterMove, gameUid))
                 .contains("\r\nDTSTART:" + ICAL_UTC.format(movedStart) + "\r\n")
@@ -194,7 +195,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("CancelGameResponse");
         String cancelledUid = gameUid(cancelledId);
-        assertThat(vevent(http("GET", feedPath + playerToken).body(), cancelledUid))
+        assertThat(vevent(http("GET", playerFeed).body(), cancelledUid))
                 .contains("\r\nSTATUS:CANCELLED\r\n")
                 .contains("\r\nSUMMARY:Cancelled: Reds vs Blues — Basketball\r\n");
 
@@ -204,12 +205,14 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .path("archiveLeague.__typename")
                 .entity(String.class)
                 .isEqualTo("ArchiveLeagueResponse");
-        String archived = http("GET", feedPath + playerToken).body();
+        String archived = http("GET", playerFeed).body();
         assertThat(vevent(archived, gameUid)).contains("\r\nSTATUS:CONFIRMED\r\n");
         assertThat(vevent(archived, cancelledUid)).contains("\r\nSTATUS:CANCELLED\r\n");
 
-        // A stranger's token reads nothing from the UNLISTED league.
-        assertThat(http("GET", feedPath + icalToken(stranger)).body()).doesNotContain("BEGIN:VEVENT");
+        // A stranger gets no calendarFeed for the UNLISTED league; claiming the player's URL reads nothing.
+        assertThat(http("GET", withUserId(playerFeed, getCurrentUserId(stranger)))
+                        .body())
+                .doesNotContain("BEGIN:VEVENT");
     }
 
     @Test
@@ -313,9 +316,8 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
 
         // Bob's calendar: the materialized date once (series UID, game link), the skipped one
         // cancelled, and the week after still virtual (group link).
-        String feedPath = "/ical/group/" + groupSlug + ".ics?token=";
-        String bobToken = icalToken(bob);
-        String bobFeed = http("GET", feedPath + bobToken).body();
+        String bobFeedPath = groupFeedPath(bob, groupId);
+        String bobFeed = http("GET", bobFeedPath).body();
         String nextUid = seriesUid(seriesId, next);
         assertThat(bobFeed).containsOnlyOnce("\r\nUID:" + nextUid + "\r\n");
         assertThat(vevent(bobFeed, nextUid))
@@ -337,8 +339,8 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .path("removeGroupMember.__typename")
                 .entity(String.class)
                 .isEqualTo("RemoveGroupMemberResponse");
-        assertThat(http("GET", feedPath + bobToken).body()).doesNotContain("BEGIN:VEVENT");
-        assertThat(http("GET", feedPath + icalToken(maya)).body()).containsOnlyOnce("\r\nUID:" + nextUid + "\r\n");
+        assertSameAsUnknownFeed(http("GET", withUnknownGroupSlug(bobFeedPath)), http("GET", bobFeedPath));
+        assertThat(http("GET", groupFeedPath(maya, groupId)).body()).containsOnlyOnce("\r\nUID:" + nextUid + "\r\n");
     }
 
     // ============================================================================
@@ -349,14 +351,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester tester = authenticatedTester(keycloakSub);
         provisionUser(tester);
         return tester;
-    }
-
-    private String icalToken(HttpGraphQlTester tester) {
-        return tester.document("query { me { icalToken } }")
-                .execute()
-                .path("me.icalToken")
-                .entity(String.class)
-                .get();
     }
 
     /** {@code owner} is the body of an {@code OwnerRefInput}, e.g. {@code "groupId: 3"}. */

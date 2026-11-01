@@ -26,8 +26,10 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.ical.service.IcalFeedService;
+import com.wilton.playground.league.ical.service.IcalFeedTokenCodec;
 import com.wilton.playground.league.ical.service.dto.IcalCalendar;
 import com.wilton.playground.league.ical.service.dto.IcalEvent;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.user.service.UserIcalTokenService;
@@ -47,6 +49,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -62,7 +66,10 @@ public class IcalFeedServiceImpl implements IcalFeedService {
 
     private static final String UID_DOMAIN = "@sports-playground.fyi";
 
+    private static final Logger log = LoggerFactory.getLogger(IcalFeedServiceImpl.class);
+
     private final UserIcalTokenService userIcalTokenService;
+    private final IcalFeedTokenCodec tokenCodec;
     private final OrganizationRepository organizationRepository;
     private final LeagueRepository leagueRepository;
     private final SeasonRepository seasonRepository;
@@ -78,6 +85,7 @@ public class IcalFeedServiceImpl implements IcalFeedService {
     @Autowired
     public IcalFeedServiceImpl(
             UserIcalTokenService userIcalTokenService,
+            IcalFeedTokenCodec tokenCodec,
             OrganizationRepository organizationRepository,
             LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,
@@ -90,6 +98,7 @@ public class IcalFeedServiceImpl implements IcalFeedService {
             @Value("${playground.web-base-url}") String webBaseUrl) {
         this(
                 userIcalTokenService,
+                tokenCodec,
                 organizationRepository,
                 leagueRepository,
                 seasonRepository,
@@ -105,6 +114,7 @@ public class IcalFeedServiceImpl implements IcalFeedService {
 
     IcalFeedServiceImpl(
             UserIcalTokenService userIcalTokenService,
+            IcalFeedTokenCodec tokenCodec,
             OrganizationRepository organizationRepository,
             LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,
@@ -117,6 +127,7 @@ public class IcalFeedServiceImpl implements IcalFeedService {
             String webBaseUrl,
             Clock clock) {
         this.userIcalTokenService = userIcalTokenService;
+        this.tokenCodec = tokenCodec;
         this.organizationRepository = organizationRepository;
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
@@ -133,12 +144,10 @@ public class IcalFeedServiceImpl implements IcalFeedService {
     @Override
     @Transactional(readOnly = true)
     public IcalCalendar leagueFeed(String token, String orgSlug, String leagueSlug) {
-        PlaygroundPrincipal principal = principalFor(token);
         Optional<League> readable = organizationRepository
                 .findBySlug(orgSlug)
                 .flatMap(org -> leagueRepository.findByOrganizationIdAndSlug(org.getId(), leagueSlug))
-                .filter(l -> permissionContext.isAllowed(
-                        principal, permissionContext.leagueResource(l), PlaygroundResourceAction.READ));
+                .filter(l -> canRead(token, OwnerType.LEAGUE, l.getId(), permissionContext.leagueResource(l)));
         if (readable.isEmpty()) {
             return IcalCalendar.empty();
         }
@@ -171,10 +180,9 @@ public class IcalFeedServiceImpl implements IcalFeedService {
     @Override
     @Transactional(readOnly = true)
     public IcalCalendar groupFeed(String token, String groupSlug) {
-        PlaygroundPrincipal principal = principalFor(token);
         Optional<Group> readable = groupRepository
                 .findBySlug(groupSlug)
-                .filter(g -> permissionContext.isAllowed(principal, groupResource(g), PlaygroundResourceAction.READ));
+                .filter(g -> canRead(token, OwnerType.GROUP, g.getId(), groupResource(g)));
         if (readable.isEmpty()) {
             return IcalCalendar.empty();
         }
@@ -215,21 +223,64 @@ public class IcalFeedServiceImpl implements IcalFeedService {
         return new IcalCalendar(group.getName(), group.getTimezone(), events);
     }
 
+    /**
+     * Live Cerbos READ of an existing feed owner, as the token's user when the token is scoped to this {@code (kind,
+     * ownerId)} and signed over the user's current iCal token; otherwise as anonymous. Logs at most one INFO line.
+     */
+    private boolean canRead(String token, OwnerType kind, Long ownerId, PermissionResource resource) {
+        Optional<Long> userId = verifiedUserId(token, kind, ownerId);
+        PlaygroundPrincipal principal =
+                userId.map(IcalFeedServiceImpl::feedPrincipal).orElseGet(SecurityUtil::getAnonymousUser);
+        boolean allowed = permissionContext.isAllowed(principal, resource, PlaygroundResourceAction.READ);
+        if (!allowed && userId.isPresent()) {
+            log.info("ical_feed_read_denied userId={} kind={}", userId.get(), kind);
+        }
+        return allowed;
+    }
+
+    /** Empty, without logging, when there is no token: tokenless PUBLIC feeds are not a rejection. */
+    private Optional<Long> verifiedUserId(String token, OwnerType kind, Long ownerId) {
+        if (token == null || token.isBlank()) {
+            return Optional.empty();
+        }
+        Optional<Long> userId = tokenCodec.userIdOf(token);
+        if (userId.isEmpty()) {
+            return rejected(null, kind, TokenRejection.MALFORMED);
+        }
+        Optional<String> icalToken = userIcalTokenService.findIcalToken(userId.get());
+        if (icalToken.isEmpty()) {
+            return rejected(userId.get(), kind, TokenRejection.NO_ICAL_TOKEN);
+        }
+        if (!tokenCodec.verify(token, userId.get(), kind, ownerId, icalToken.get())) {
+            return rejected(userId.get(), kind, TokenRejection.MAC_MISMATCH);
+        }
+        return userId;
+    }
+
+    /** Never logs the token or its MAC. */
+    private static Optional<Long> rejected(Long userId, OwnerType kind, TokenRejection reason) {
+        log.info("ical_feed_token_rejected userId={} kind={} reason={}", userId, kind, reason);
+        return Optional.empty();
+    }
+
     /** Only the id matters: Cerbos attributes are loaded from it. */
-    private PlaygroundPrincipal principalFor(String token) {
-        return userIcalTokenService
-                .findUserIdByIcalToken(token)
-                .map(userId -> new PlaygroundPrincipal(
-                        userId,
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        Set.of(new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + "USER")),
-                        Locale.US,
-                        new ConcurrentHashMap<>()))
-                .orElseGet(SecurityUtil::getAnonymousUser);
+    private static PlaygroundPrincipal feedPrincipal(Long userId) {
+        return new PlaygroundPrincipal(
+                userId,
+                "",
+                "",
+                "",
+                "",
+                "",
+                Set.of(new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + "USER")),
+                Locale.US,
+                new ConcurrentHashMap<>());
+    }
+
+    private enum TokenRejection {
+        MALFORMED,
+        NO_ICAL_TOKEN,
+        MAC_MISMATCH
     }
 
     /** In team-instance id order — home first, since scheduling creates the home team first (no flag is stored). */

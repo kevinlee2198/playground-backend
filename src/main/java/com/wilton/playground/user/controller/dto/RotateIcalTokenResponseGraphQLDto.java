@@ -1,3 +1,5 @@
 package com.wilton.playground.user.controller.dto;
 
-public record RotateIcalTokenResponseGraphQLDto(String icalToken) {}
+import java.time.Instant;
+
+public record RotateIcalTokenResponseGraphQLDto(Instant rotatedAt) {}

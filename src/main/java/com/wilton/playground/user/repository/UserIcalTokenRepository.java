@@ -1,6 +1,7 @@
 package com.wilton.playground.user.repository;
 
 import com.wilton.playground.user.domain.UserIcalToken;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -8,8 +9,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface UserIcalTokenRepository extends JpaRepository<UserIcalToken, Long> {
-
-    Optional<UserIcalToken> findByToken(String token);
 
     /** Stores {@code token} unless the user already has one. Returns 1 when stored, 0 otherwise. */
     @Modifying
@@ -19,13 +18,13 @@ public interface UserIcalTokenRepository extends JpaRepository<UserIcalToken, Lo
             nativeQuery = true)
     int insertIfAbsent(@Param("userId") Long userId, @Param("token") String token);
 
-    /** Stores {@code token} as the user's token, replacing any existing one. */
+    /** Stores {@code token} as the user's token, replacing any existing one, stamped {@code createdAt}. */
     @Modifying
     @Query(
-            value = "INSERT INTO user_ical_token (user_id, token) VALUES (:userId, :token) "
-                    + "ON CONFLICT (user_id) DO UPDATE SET token = excluded.token, created_at = NOW()",
+            value = "INSERT INTO user_ical_token (user_id, token, created_at) VALUES (:userId, :token, :createdAt) "
+                    + "ON CONFLICT (user_id) DO UPDATE SET token = excluded.token, created_at = excluded.created_at",
             nativeQuery = true)
-    void upsert(@Param("userId") Long userId, @Param("token") String token);
+    void upsert(@Param("userId") Long userId, @Param("token") String token, @Param("createdAt") Instant createdAt);
 
     /**
      * Reads the stored token as a scalar, bypassing the persistence context, so a caller that lost an

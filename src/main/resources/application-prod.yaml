@@ -14,6 +14,8 @@ logging:
 
 playground:
   web-base-url: 'https://sports-playground.fyi'
+  api-base-url: 'https://api.sports-playground.fyi'
+  # The iCal HMAC keyring is a secret, bound from env PLAYGROUND_ICAL_FEEDHMACKEYS_V1.
   # CORS should only be enabled by default with the "dev" profile
   cors:
     allowed-origins: 'https://sports-playground.fyi'

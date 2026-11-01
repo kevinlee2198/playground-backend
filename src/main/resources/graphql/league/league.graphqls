@@ -207,6 +207,10 @@ input UpdateLeagueInput {
   leagueId: ID!
   name: String
   description: String
+  """
+  Switching to UNLISTED empties existing PUBLIC calendar subscriptions; members must
+  re-subscribe with their personal `calendarFeed` URL.
+  """
   visibility: LeagueVisibility
   timezone: String
   logoResourceId: ID

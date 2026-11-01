@@ -1,9 +1,11 @@
 package com.wilton.playground.user.service.impl;
 
-import com.wilton.playground.user.domain.UserIcalToken;
 import com.wilton.playground.user.repository.UserIcalTokenRepository;
 import com.wilton.playground.user.service.UserIcalTokenService;
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,11 +19,17 @@ public class UserIcalTokenServiceImpl implements UserIcalTokenService {
     private static final int TOKEN_BYTES = 32;
 
     private final UserIcalTokenRepository userIcalTokenRepository;
+    private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Autowired
     public UserIcalTokenServiceImpl(UserIcalTokenRepository userIcalTokenRepository) {
+        this(userIcalTokenRepository, Clock.systemUTC());
+    }
+
+    UserIcalTokenServiceImpl(UserIcalTokenRepository userIcalTokenRepository, Clock clock) {
         this.userIcalTokenRepository = userIcalTokenRepository;
+        this.clock = clock;
     }
 
     @Override
@@ -34,20 +42,18 @@ public class UserIcalTokenServiceImpl implements UserIcalTokenService {
     }
 
     @Override
-    @Transactional
-    public String rotateIcalToken(Long userId) {
-        String token = generateToken();
-        userIcalTokenRepository.upsert(userId, token);
-        return token;
+    @Transactional(readOnly = true)
+    public Optional<String> findIcalToken(Long userId) {
+        return userIcalTokenRepository.findTokenByUserId(userId);
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public Optional<Long> findUserIdByIcalToken(String token) {
-        if (token == null || token.isBlank()) {
-            return Optional.empty();
-        }
-        return userIcalTokenRepository.findByToken(token).map(UserIcalToken::getUserId);
+    @Transactional
+    public Instant rotateIcalToken(Long userId) {
+        // TIMESTAMPTZ stores microseconds; return what is stored.
+        Instant rotatedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        userIcalTokenRepository.upsert(userId, generateToken(), rotatedAt);
+        return rotatedAt;
     }
 
     private String generateToken() {

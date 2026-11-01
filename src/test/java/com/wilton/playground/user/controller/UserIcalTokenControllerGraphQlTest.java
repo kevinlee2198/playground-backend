@@ -9,27 +9,22 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.exception.IcalTokenRateLimitException;
-import com.wilton.playground.user.repository.FollowRepository;
-import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.IcalTokenRateLimiter;
-import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserIcalTokenService;
-import com.wilton.playground.user.service.UserPreferencesService;
+import java.time.Instant;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
-import org.springframework.core.convert.ConversionService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({UserIcalTokenController.class, UserController.class})
+@GraphQlTest(UserIcalTokenController.class)
 class UserIcalTokenControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final String ROTATE_MUTATION = """
             mutation {
               rotateIcalToken {
-                ... on RotateIcalTokenResponse { icalToken }
+                ... on RotateIcalTokenResponse { rotatedAt }
               }
             }
             """;
@@ -40,57 +35,21 @@ class UserIcalTokenControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private IcalTokenRateLimiter icalTokenRateLimiter;
 
-    @MockitoBean
-    private PlaygroundUserService playgroundUserService;
-
-    @MockitoBean
-    private ConversionService conversionService;
-
-    @MockitoBean
-    private UserPreferencesService userPreferencesService;
-
-    @MockitoBean
-    private UserPreferencesRepository userPreferencesRepository;
-
-    @MockitoBean
-    private FollowRepository followRepository;
-
-    @Nested
-    class IcalToken {
-
-        @Test
-        void resolvesTokenOnCurrentUser() {
-            var principal = TestConstants.principal(1L);
-            setAuthentication(principal);
-            PlaygroundUser user = new PlaygroundUser();
-            user.setId(1L);
-            user.setUsername("testuser");
-            when(playgroundUserService.getUserStrict(1L, principal)).thenReturn(user);
-            when(userIcalTokenService.getOrCreateIcalToken(1L)).thenReturn("tok");
-
-            graphQlTester
-                    .document("query { me { icalToken } }")
-                    .execute()
-                    .path("me.icalToken")
-                    .entity(String.class)
-                    .isEqualTo("tok");
-        }
-    }
-
     @Nested
     class RotateIcalToken {
 
         @Test
-        void returnsNewToken() {
+        void returnsRotatedAt() {
             setAuthentication(TestConstants.principal(1L));
-            when(userIcalTokenService.rotateIcalToken(1L)).thenReturn("rotated");
+            Instant rotatedAt = Instant.parse("2026-03-01T12:00:00Z");
+            when(userIcalTokenService.rotateIcalToken(1L)).thenReturn(rotatedAt);
 
             graphQlTester
                     .document(ROTATE_MUTATION)
                     .execute()
-                    .path("rotateIcalToken.icalToken")
-                    .entity(String.class)
-                    .isEqualTo("rotated");
+                    .path("rotateIcalToken.rotatedAt")
+                    .entity(Instant.class)
+                    .isEqualTo(rotatedAt);
         }
 
         @Test

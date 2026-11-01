@@ -62,6 +62,47 @@ interface Owner implements Node {
   slug: String!
 }
 
+"""
+A calendar subscription (iCalendar, RFC 5545) for a League's or Group's games, computed
+for the viewer on every request and never stored. When `isPersonal` is true the URL is a
+bearer credential: anyone holding it reads the feed as the viewer until the viewer calls
+`rotateIcalToken`.
+"""
+type CalendarFeed {
+  """
+  Absolute feed URL (`https://` in every deployed environment; `http://` only in local
+  development). Opaque: do not parse it or build feed URLs client-side. For calendar apps,
+  replace the scheme with `webcal://`. When `isPersonal`, never log it and never cache it
+  across viewers.
+  """
+  url: String!
+  """
+  True when `url` carries a credential for the viewer (groups and UNLISTED leagues); show a
+  "do not share" warning. False for PUBLIC leagues, whose URL is the same for everyone.
+  """
+  isPersonal: Boolean!
+}
+
+extend type League {
+  """
+  Calendar subscription for this league's games. PUBLIC: the same tokenless URL for every
+  viewer, members and anonymous viewers included (`isPersonal: false`). UNLISTED: a personal
+  URL (`isPersonal: true`) for viewers who can read the league (members and admins of the
+  owning Organization). Null when the viewer cannot read the league. Changes when
+  `visibility` changes; re-fetch after updating it.
+  """
+  calendarFeed: CalendarFeed
+}
+
+extend type Group {
+  """
+  Personal calendar subscription (`isPersonal: true`) for this group's games and upcoming
+  series occurrences. Null when the viewer has no active membership, anonymous viewers
+  included.
+  """
+  calendarFeed: CalendarFeed
+}
+
 # ============================================================================
 # Shared errors for the leagues module. Referenced by league/organization,
 # league/league, league/season schemas (and later by group/* in a future PR).

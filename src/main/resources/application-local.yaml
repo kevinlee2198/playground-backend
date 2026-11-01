@@ -34,6 +34,11 @@ spring:
       file: compose-local.yaml
 
 playground:
+  api-base-url: 'http://localhost:8080'
+  ical:
+    feed-hmac-keys:
+      # LOCAL ONLY — throwaway, not a secret; dev/prod read PLAYGROUND_ICAL_FEEDHMACKEYS_V1
+      v1: 'local-only-throwaway-ical-feed-hmac-key-0123456789'
   # CORS should only be enabled by default with the "dev" profile
   cors:
     allowed-origins: 'http://localhost:3000'
