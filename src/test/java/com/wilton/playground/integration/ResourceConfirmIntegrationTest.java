@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 
+import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.impl.UploadTargetGuards;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,6 +36,9 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private UploadTargetGuards uploadTargetGuards;
+
     private UploadTestFixtures fixtures;
 
     @BeforeEach
@@ -39,6 +46,14 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         fixtures = new UploadTestFixtures(s3Client, s3Presigner, jdbcTemplate);
         fixtures.stubPresign();
         fixtures.stubObjectPresent();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = UploadPurpose.class,
+            names = {"USER_PROFILE_PICTURE", "GAME_MEDIA", "CHAT_MEDIA"})
+    void everyNonLogoPurposeHasAGuardInTheRealContext(UploadPurpose purpose) {
+        assertThat(uploadTargetGuards.forPurpose(purpose).purposes()).contains(purpose);
     }
 
     @Test

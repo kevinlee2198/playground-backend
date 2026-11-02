@@ -128,7 +128,8 @@ class GameMediaServiceImplTest {
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
-                gameService);
+                gameService,
+                new GameMediaCreateCheck(permissionService, gameParticipantUserIdResolver, gameOwnershipResolver));
     }
 
     @Nested

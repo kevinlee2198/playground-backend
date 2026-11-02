@@ -78,6 +78,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameService gameService;
+    private final GameMediaCreateCheck gameMediaCreateCheck;
 
     @Autowired
     public GameMediaServiceImpl(
@@ -91,7 +92,8 @@ public class GameMediaServiceImpl implements GameMediaService {
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
-            GameService gameService) {
+            GameService gameService,
+            GameMediaCreateCheck gameMediaCreateCheck) {
         this.gameMediaRepository = gameMediaRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -103,6 +105,7 @@ public class GameMediaServiceImpl implements GameMediaService {
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameService = gameService;
+        this.gameMediaCreateCheck = gameMediaCreateCheck;
     }
 
     @Override
@@ -398,17 +401,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     }
 
     private void authorizeCreateAction(Game game, PlaygroundPrincipal principal) {
-        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
-        var ownership = gameOwnershipResolver.resolve(game.getId());
-
-        if (!SecurityUtil.canUserPerformAction(
-                permissionService,
-                principal,
-                GAME_MEDIA_ENTITY_NAME,
-                null,
-                PlaygroundResourceAction.CREATE,
-                ResourceAttributeEnrichers.gameContext(
-                        ownership.ownerId(), ownership.editorIds(), List.copyOf(participantUserIds)))) {
+        if (!gameMediaCreateCheck.allows(game, principal)) {
             logDenied(principal, game.getId(), PlaygroundResourceAction.CREATE, "FORBIDDEN");
             throw new AccessDeniedException("User cannot CREATE on " + GAME_MEDIA_ENTITY_NAME);
         }
