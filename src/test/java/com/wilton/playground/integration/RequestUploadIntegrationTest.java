@@ -166,16 +166,72 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         verify(s3Presigner, never()).presignPutObject(any(PutObjectPresignRequest.class));
     }
 
+    @Test
+    void pdfAsProfilePicture_returnsUnsupportedFileType() {
+        Map<String, Object> result =
+                request(player, "userProfilePicture: { placeholder: true }", "f.pdf", "application/pdf", 1024L);
+
+        assertFileRejected(result, "mimeType", "UNSUPPORTED_FILE_TYPE", "This file type can't be uploaded here.");
+    }
+
+    @Test
+    void svgOnChat_returnsUnsupportedFileType() {
+        String roomId = createGroupChat(owner, playerId);
+
+        Map<String, Object> result = request(owner, chatMedia(roomId), "f.svg", "image/svg+xml", 1024L);
+
+        assertFileRejected(result, "mimeType", "UNSUPPORTED_FILE_TYPE", "This file type can't be uploaded here.");
+    }
+
+    @Test
+    void heicOnGame_returnsUnsupportedFileType() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        Map<String, Object> result = request(player, gameMedia(gameId), "f.heic", "image/heic", 1024L);
+
+        assertFileRejected(result, "mimeType", "UNSUPPORTED_FILE_TYPE", "This file type can't be uploaded here.");
+    }
+
+    @Test
+    void oversizeImageOnGame_returnsFileTooLarge() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        Map<String, Object> result = request(player, gameMedia(gameId), "f.png", "image/png", 10L * 1024 * 1024 + 1);
+
+        assertFileRejected(result, "size", "FILE_TOO_LARGE", "This file is too large.");
+    }
+
+    @Test
+    void strangerWithPdf_privateGame_getsTargetNotFound_notFileError() {
+        String gameId = createBasketballGame(owner, "PRIVATE");
+        startGame(owner, gameId);
+
+        Map<String, Object> result = request(stranger, gameMedia(gameId), "f.pdf", "application/pdf", 1024L);
+
+        assertThat(result)
+                .containsEntry("__typename", "UploadTargetNotFoundError")
+                .containsEntry("targetId", gameId);
+        assertThat(resourceRows()).isZero();
+    }
+
     // -------------------------------------------------------------------------
     // Helpers (game helpers mirror GameMediaUploadIntegrationTest)
     // -------------------------------------------------------------------------
 
-    @SuppressWarnings("unchecked")
     private Map<String, Object> requestUpload(HttpGraphQlTester tester, String contextLiteral) {
+        return request(tester, contextLiteral, "f.png", "image/png", 1024L);
+    }
+
+    /** Sends the declared file as variables, so values are never inlined into the document. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> request(
+            HttpGraphQlTester tester, String contextLiteral, String filename, String mimeType, long size) {
         return tester.document("""
-                        mutation {
+                        mutation($filename: String!, $mimeType: String!, $size: Long!) {
                           requestUpload(input: {
-                            filename: "f.png", mimeType: "image/png", size: 1024, context: { %s }
+                            filename: $filename, mimeType: $mimeType, size: $size, context: { %s }
                           }) {
                             __typename
                             ... on RequestUploadResponse { uploadUrl resourceId }
@@ -185,12 +241,24 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
                           }
                         }
                         """.formatted(contextLiteral))
+                .variable("filename", filename)
+                .variable("mimeType", mimeType)
+                .variable("size", size)
                 .execute()
                 .errors()
                 .verify()
                 .path("requestUpload")
                 .entity(Map.class)
                 .get();
+    }
+
+    private void assertFileRejected(Map<String, Object> result, String field, String code, String message) {
+        assertThat(result)
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", field)
+                .containsEntry("code", code)
+                .containsEntry("message", message);
+        assertThat(resourceRows()).isZero();
     }
 
     private static String gameMedia(String gameId) {

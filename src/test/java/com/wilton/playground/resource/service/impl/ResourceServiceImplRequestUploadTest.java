@@ -30,6 +30,8 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -138,6 +140,98 @@ class ResourceServiceImplRequestUploadTest {
             assertThat(thrown.getField()).isNull();
             assertThat(thrown.getCode()).isEqualTo("TARGET_READ_ONLY");
             assertNothingWritten();
+        }
+    }
+
+    @Nested
+    class DeclaredFile {
+
+        private RequestUploadRequest declared(UploadPurpose purpose, String mime, long size) {
+            when(uploadTargetGuards.forPurpose(purpose)).thenReturn(guard);
+            when(guard.check(purpose, TARGET_ID, principal)).thenReturn(new UploadTargetDecision.Allowed());
+            return new RequestUploadRequest(purpose, TARGET_ID, "f.bin", mime, size);
+        }
+
+        private InvalidInputException rejected(RequestUploadRequest declared) {
+            InvalidInputException thrown =
+                    catchThrowableOfType(InvalidInputException.class, () -> service.requestUpload(declared, principal));
+            assertThat(thrown).isNotNull();
+            assertNothingWritten();
+            return thrown;
+        }
+
+        private void assertAccepted(RequestUploadRequest declared) {
+            when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(s3StorageClient.generatePresignedUploadUrl(anyString(), eq(declared.mimeType())))
+                    .thenReturn(UPLOAD_URL);
+
+            PresignedUrlResponse response = service.requestUpload(declared, principal);
+
+            assertThat(response.url()).isEqualTo(UPLOAD_URL);
+            verify(resourceMetadataRepository).save(any(ResourceMetadata.class));
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "USER_PROFILE_PICTURE, image/jpeg, 5242880",
+            "GAME_MEDIA, image/png, 10485760",
+            "CHAT_MEDIA, video/mp4, 104857600"
+        })
+        void sizeAtTheLimit_isAccepted(UploadPurpose purpose, String mime, long size) {
+            assertAccepted(declared(purpose, mime, size));
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "USER_PROFILE_PICTURE, image/jpeg, 5242881",
+            "GAME_MEDIA, image/png, 10485761",
+            "CHAT_MEDIA, video/mp4, 104857601"
+        })
+        void oneByteOverTheLimit_isFileTooLarge(UploadPurpose purpose, String mime, long size) {
+            InvalidInputException thrown = rejected(declared(purpose, mime, size));
+
+            assertThat(thrown.getField()).isEqualTo("size");
+            assertThat(thrown.getCode()).isEqualTo("FILE_TOO_LARGE");
+        }
+
+        @Test
+        void videoAsProfilePicture_isUnsupported_notTooLarge() {
+            InvalidInputException thrown = rejected(declared(UploadPurpose.USER_PROFILE_PICTURE, "video/mp4", 1L));
+
+            assertThat(thrown.getField()).isEqualTo("mimeType");
+            assertThat(thrown.getCode()).isEqualTo("UNSUPPORTED_FILE_TYPE");
+        }
+
+        @Test
+        void gifAsProfilePicture_isUnsupported() {
+            InvalidInputException thrown = rejected(declared(UploadPurpose.USER_PROFILE_PICTURE, "image/gif", 1L));
+
+            assertThat(thrown.getField()).isEqualTo("mimeType");
+            assertThat(thrown.getCode()).isEqualTo("UNSUPPORTED_FILE_TYPE");
+        }
+
+        @Test
+        void gifOnGameMedia_isAccepted() {
+            assertAccepted(declared(UploadPurpose.GAME_MEDIA, "image/gif", 1024L));
+        }
+
+        @Test
+        void guardRefusal_winsOverBadFile() {
+            guardDecides(new UploadTargetDecision.NotFound());
+            RequestUploadRequest pdf =
+                    new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.pdf", "application/pdf", 1L);
+
+            assertThatThrownBy(() -> service.requestUpload(pdf, principal))
+                    .isInstanceOf(UploadTargetNotFoundException.class);
+            assertNothingWritten();
+        }
+
+        @Test
+        void badFile_writesNothing() {
+            InvalidInputException thrown = rejected(declared(UploadPurpose.GAME_MEDIA, "application/pdf", 1L));
+
+            assertThat(thrown.getField()).isEqualTo("mimeType");
+            assertThat(thrown.getCode()).isEqualTo("UNSUPPORTED_FILE_TYPE");
         }
     }
 }

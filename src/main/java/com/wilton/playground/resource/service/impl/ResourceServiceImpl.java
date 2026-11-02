@@ -14,6 +14,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceKeyGenerator;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
@@ -86,6 +87,7 @@ public class ResourceServiceImpl implements ResourceService {
             case UploadTargetDecision.Unavailable unavailable ->
                 throw new InvalidInputException(null, unavailable.code());
         }
+        acceptedFormat(request);
 
         String key = ResourceKeyGenerator.generateKey(request.purpose(), request.targetId(), request.filename());
 
@@ -104,6 +106,18 @@ public class ResourceServiceImpl implements ResourceService {
 
         log.debug("Upload requested for resource {}", resourceMetadata.getId());
         return new PresignedUrlResponse(url, key, resourceMetadata.getId());
+    }
+
+    /** The declared type must be allowed for the purpose, checked before the size so a video is never "too large". */
+    private static FileFormat acceptedFormat(RequestUploadRequest request) {
+        UploadPurpose purpose = request.purpose();
+        FileFormat format = FileFormat.fromMime(request.mimeType())
+                .filter(purpose::allows)
+                .orElseThrow(() -> new InvalidInputException("mimeType", "UNSUPPORTED_FILE_TYPE"));
+        if (request.size() > purpose.maxBytes(format)) {
+            throw new InvalidInputException("size", "FILE_TOO_LARGE");
+        }
+        return format;
     }
 
     @Override

@@ -88,11 +88,12 @@ Identifies what entity the resource will be attached to. The purpose it implies 
 """
 input UploadContextInput @oneOf {
   """
-  Upload a profile picture for the current user.
+  Upload a profile picture for the current user. JPEG, PNG or WebP, up to 5 MiB.
   """
   userProfilePicture: UserProfilePictureUploadContextInput
   """
   Upload media (photo/video) to a game.
+  JPEG, PNG, WebP or GIF up to 10 MiB; MP4, MOV or WebM up to 100 MiB.
   """
   gameMedia: GameMediaUploadContextInput
   """
@@ -100,6 +101,7 @@ input UploadContextInput @oneOf {
   chat message when sendChatMessage is called with the resourceId.
   For chat media, sendChatMessage is the confirmation step — do NOT
   call confirmUpload separately.
+  JPEG, PNG, WebP or GIF up to 10 MiB; MP4, MOV or WebM up to 100 MiB.
   """
   chatMedia: ChatMediaUploadContextInput
 }
