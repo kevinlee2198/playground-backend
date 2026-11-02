@@ -858,7 +858,7 @@ git commit -m "fix(resource): restrict deleteResource to generically confirmed p
   - **Limits:** PO-2/PO-5 are enforced at request time on declared values only. Actual bytes are verified in U3
   - D2, D3 and D6, each in a line
   - PO-U2-1 to PO-U2-4 with the defaults taken
-  - **Client:** W-U2 follows; nothing here breaks the deployed client (table in W-U2)
+  - **Client:** no break at merge, but profile GIFs and 5-10 MB avatars are newly refused until W-U2 aligns the copy (table in W-U2). W-U2 must follow U2, never precede it, and needs the B8 sync first
   - **Not deleted, flagged for later:** `ResourceService.getGameMedia` has no callers; `ResourceService.getResourcesByOwner` has no callers; a soft-deleted `MediaChatMessage` keeps its PERMANENT resource; `resource_metadata:create` in Cerbos is never checked
   - **Limiter duplication:** `UploadRateLimiter` is a third per-user Bucket4j limiter, a deliberate copy (D13); a shared helper in `common` is a separate chore
   - **Accepted residual (timing):** a missing id returns before the participant, invitee and Cerbos work, so an unknown id may answer measurably faster than an unreadable one. Every other read path has the same property, ids are sequential, and C2 scopes the rule to responses
