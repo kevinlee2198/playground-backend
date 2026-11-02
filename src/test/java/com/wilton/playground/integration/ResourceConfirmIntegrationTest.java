@@ -90,7 +90,8 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     void gameMediaResource_onConfirmUpload_returnsResourceNotFoundError_rowStaysRequested() {
         HttpGraphQlTester owner = authenticatedTester("rc-game");
         String gameId = createTennisSinglesGameAndGetId(owner);
-        String resourceId = fixtures.requestUpload(owner, "gameMedia: { gameId: %s }".formatted(gameId), MIME);
+        String resourceId =
+                fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(owner), MIME);
 
         assertThat(fixtures.typename(owner, "confirmUpload", "resourceId: " + resourceId))
                 .isEqualTo("ResourceNotFoundError");

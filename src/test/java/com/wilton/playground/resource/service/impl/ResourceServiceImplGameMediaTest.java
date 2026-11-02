@@ -53,11 +53,18 @@ class ResourceServiceImplGameMediaTest {
     @Mock
     private BlockedUserContext blockedUserContext;
 
+    @Mock
+    private UploadTargetGuards uploadTargetGuards;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new ResourceServiceImpl(
-                resourceMetadataRepository, s3StorageClient, playgroundUserRepository, permissionService);
+                resourceMetadataRepository,
+                s3StorageClient,
+                playgroundUserRepository,
+                permissionService,
+                uploadTargetGuards);
     }
 
     @Test

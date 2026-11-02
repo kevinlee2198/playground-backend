@@ -1,6 +1,7 @@
 package com.wilton.playground.resource.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -20,8 +21,11 @@ import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
+import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
+import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
+import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;
 import java.time.Instant;
@@ -54,22 +58,35 @@ public class ResourceServiceImpl implements ResourceService {
     private final S3StorageClient s3StorageClient;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
+    private final UploadTargetGuards uploadTargetGuards;
 
     @Autowired
     public ResourceServiceImpl(
             ResourceMetadataRepository resourceMetadataRepository,
             S3StorageClient s3StorageClient,
             PlaygroundUserRepository playgroundUserRepository,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            UploadTargetGuards uploadTargetGuards) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.s3StorageClient = s3StorageClient;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
+        this.uploadTargetGuards = uploadTargetGuards;
     }
 
     @Override
     @Transactional
     public PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal) {
+        switch (uploadTargetGuards
+                .forPurpose(request.purpose())
+                .check(request.purpose(), request.targetId(), principal)) {
+            case UploadTargetDecision.Allowed _ -> {}
+            case UploadTargetDecision.NotFound _ -> throw new UploadTargetNotFoundException(request.targetId());
+            case UploadTargetDecision.Denied _ -> throw new UploadNotPermittedException();
+            case UploadTargetDecision.Unavailable unavailable ->
+                throw new InvalidInputException(null, unavailable.code());
+        }
+
         String key = ResourceKeyGenerator.generateKey(request.purpose(), request.targetId(), request.filename());
 
         ResourceMetadata resourceMetadata = new ResourceMetadata();

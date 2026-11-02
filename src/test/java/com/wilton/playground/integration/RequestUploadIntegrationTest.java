@@ -1,0 +1,304 @@
+package com.wilton.playground.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+
+/**
+ * {@code requestUpload} target authorization through the real controller, service transaction, guards and
+ * Cerbos: a refused target leaves no row and mints no URL, and typed errors survive the rollback.
+ */
+class RequestUploadIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String UPLOAD_URL = "https://bucket.test/put";
+    private static final String UNKNOWN_ID = "999999999";
+
+    @Autowired
+    private S3Client s3Client;
+
+    @Autowired
+    private S3Presigner s3Presigner;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private UploadTestFixtures fixtures;
+    private HttpGraphQlTester owner;
+    private HttpGraphQlTester player;
+    private HttpGraphQlTester stranger;
+    private Long playerId;
+
+    @BeforeEach
+    void setUp() {
+        fixtures = new UploadTestFixtures(s3Client, s3Presigner, jdbcTemplate);
+        fixtures.stubPresign();
+        owner = provisionedTester("ru-owner");
+        player = provisionedTester("ru-player");
+        stranger = provisionedTester("ru-stranger");
+        playerId = getCurrentUserId(player);
+    }
+
+    @Test
+    void participant_inProgressGame_getsUrl() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        Map<String, Object> result = requestUpload(player, gameMedia(gameId));
+
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse").containsEntry("uploadUrl", UPLOAD_URL);
+        String resourceId = (String) result.get("resourceId");
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(Long.valueOf(gameId));
+    }
+
+    @Test
+    void owner_finalizedGame_getsUrl() {
+        String gameId = createBasketballGame(owner, "PUBLIC");
+        startGame(owner, gameId);
+        assertTypename(owner, "endGame(input: { id: %s })".formatted(gameId), "EndGameResponse");
+        assertTypename(
+                owner, "finalizeGameResults(input: { id: %s })".formatted(gameId), "FinalizeGameResultsResponse");
+
+        Map<String, Object> result = requestUpload(owner, gameMedia(gameId));
+
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse").containsEntry("uploadUrl", UPLOAD_URL);
+    }
+
+    @Test
+    void stranger_publicGame_returnsUploadNotPermittedError_noRow() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        Map<String, Object> result = requestUpload(stranger, gameMedia(gameId));
+
+        assertThat(result)
+                .containsEntry("__typename", "UploadNotPermittedError")
+                .containsEntry("message", "You cannot upload to this target");
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
+    void unknownGame_andUnreadablePrivateGame_returnIdenticalErrors() {
+        String privateGameId = createBasketballGame(owner, "PRIVATE");
+        startGame(owner, privateGameId);
+
+        Map<String, Object> unknown = requestUpload(stranger, gameMedia(UNKNOWN_ID));
+        Map<String, Object> unreadable = requestUpload(stranger, gameMedia(privateGameId));
+
+        assertThat(unknown).containsEntry("__typename", "UploadTargetNotFoundError");
+        assertThat(unreadable.get("__typename")).isEqualTo(unknown.get("__typename"));
+        assertThat(unreadable.get("message")).isEqualTo(unknown.get("message"));
+        assertThat(unknown).containsEntry("targetId", UNKNOWN_ID);
+        assertThat(unreadable).containsEntry("targetId", privateGameId);
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
+    void participant_scheduledGame_returnsInvalidInputError() {
+        String gameId = gameWithPlayer();
+
+        Map<String, Object> result = requestUpload(player, gameMedia(gameId));
+
+        assertThat(result)
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("message", "Media can't be added to this game right now.")
+                .containsEntry("field", null)
+                .containsEntry("code", "TARGET_NOT_ACCEPTING_MEDIA");
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
+    void nonMember_chatMedia_returnsUploadTargetNotFoundError() {
+        String roomId = createGroupChat(owner, playerId);
+
+        Map<String, Object> result = requestUpload(stranger, chatMedia(roomId));
+
+        assertThat(result)
+                .containsEntry("__typename", "UploadTargetNotFoundError")
+                .containsEntry("targetId", roomId);
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
+    void member_readOnlyRoom_returnsInvalidInputError() {
+        String roomId = readOnlyGroupRoom(owner);
+
+        Map<String, Object> result = requestUpload(owner, chatMedia(roomId));
+
+        assertThat(result)
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("message", "This conversation is read-only.")
+                .containsEntry("field", null)
+                .containsEntry("code", "TARGET_READ_ONLY");
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
+    void nonMember_readOnlyRoom_returnsUploadTargetNotFoundError() {
+        String roomId = readOnlyGroupRoom(owner);
+
+        Map<String, Object> result = requestUpload(stranger, chatMedia(roomId));
+
+        assertThat(result)
+                .containsEntry("__typename", "UploadTargetNotFoundError")
+                .containsEntry("targetId", roomId);
+    }
+
+    @Test
+    void refusedRequest_presignsNothing() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        Map<String, Object> result = requestUpload(stranger, gameMedia(gameId));
+
+        assertThat(result).containsEntry("__typename", "UploadNotPermittedError");
+        verify(s3Presigner, never()).presignPutObject(any(PutObjectPresignRequest.class));
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers (game helpers mirror GameMediaUploadIntegrationTest)
+    // -------------------------------------------------------------------------
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> requestUpload(HttpGraphQlTester tester, String contextLiteral) {
+        return tester.document("""
+                        mutation {
+                          requestUpload(input: {
+                            filename: "f.png", mimeType: "image/png", size: 1024, context: { %s }
+                          }) {
+                            __typename
+                            ... on RequestUploadResponse { uploadUrl resourceId }
+                            ... on Error { message }
+                            ... on InvalidInputError { field code }
+                            ... on UploadTargetNotFoundError { targetId }
+                          }
+                        }
+                        """.formatted(contextLiteral))
+                .execute()
+                .errors()
+                .verify()
+                .path("requestUpload")
+                .entity(Map.class)
+                .get();
+    }
+
+    private static String gameMedia(String gameId) {
+        return "gameMedia: { gameId: %s }".formatted(gameId);
+    }
+
+    private static String chatMedia(String chatRoomId) {
+        return "chatMedia: { chatRoomId: %s }".formatted(chatRoomId);
+    }
+
+    private int resourceRows() {
+        Integer count = jdbcTemplate.queryForObject("select count(*) from resource_metadata", Integer.class);
+        return count == null ? 0 : count;
+    }
+
+    /**
+     * A casual-group room, read-only because V1's {@code chat_room_read_only_by_type} allows that only on
+     * CASUAL_GROUP and LEAGUE rooms. {@code admin} creates the group and is the room's member.
+     */
+    private String readOnlyGroupRoom(HttpGraphQlTester admin) {
+        admin.document("""
+                        mutation {
+                          createGroup(input: { name: "Read Only", timezone: "America/New_York" }) {
+                            ... on CreateGroupResponse { group { id } }
+                          }
+                        }
+                        """).execute().path("createGroup.group.id").hasValue();
+        String roomId = onlyChatRoomId(admin);
+        jdbcTemplate.update("update chat_room set read_only_at = now() where id = ?", Long.valueOf(roomId));
+        return roomId;
+    }
+
+    private String onlyChatRoomId(HttpGraphQlTester tester) {
+        return tester.document("query { chatRooms(first: 5) { edges { node { id } } } }")
+                .execute()
+                .path("chatRooms.edges[0].node.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private String createGroupChat(HttpGraphQlTester creator, Long memberId) {
+        return creator.document("""
+                        mutation {
+                          createGroupChat(input: { name: "Uploads", userIds: [%d] }) {
+                            ... on CreateGroupChatResponse { chatRoom { id } }
+                          }
+                        }
+                        """.formatted(memberId))
+                .execute()
+                .path("createGroupChat.chatRoom.id")
+                .entity(String.class)
+                .get();
+    }
+
+    /** A SCHEDULED public basketball game in which {@code player} is on the only team. */
+    private String gameWithPlayer() {
+        String gameId = createBasketballGame(owner, "PUBLIC");
+        String teamId = owner.document("""
+                        mutation {
+                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team A" } }) {
+                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
+                          }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("addGameParticipant.participant.id")
+                .entity(String.class)
+                .get();
+        assertTypename(
+                owner,
+                "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d })".formatted(teamId, playerId),
+                "AddUserToTeamInstanceResponse");
+        return gameId;
+    }
+
+    private String createBasketballGame(HttpGraphQlTester tester, String visibility) {
+        return tester.document("""
+                        mutation {
+                          createGame(input: { basketball: {
+                            startDate: "2026-04-01T18:00:00Z",
+                            metadata: { format: FIVE_ON_FIVE },
+                            visibility: %s,
+                            statEntryMode: OPEN
+                          }}) { ... on CreateGameResponse { game { id } } }
+                        }
+                        """.formatted(visibility))
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private void startGame(HttpGraphQlTester tester, String gameId) {
+        assertTypename(tester, "startGame(input: { id: %s })".formatted(gameId), "StartGameResponse");
+    }
+
+    private void assertTypename(HttpGraphQlTester tester, String mutationField, String expectedTypename) {
+        String fieldName = mutationField.substring(0, mutationField.indexOf('('));
+        tester.document("mutation { %s { __typename } }".formatted(mutationField))
+                .execute()
+                .path(fieldName + ".__typename")
+                .entity(String.class)
+                .isEqualTo(expectedTypename);
+    }
+
+    private HttpGraphQlTester provisionedTester(String keycloakSub) {
+        HttpGraphQlTester tester = authenticatedTester(keycloakSub);
+        provisionUser(tester);
+        return tester;
+    }
+}

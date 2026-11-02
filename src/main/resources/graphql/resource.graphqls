@@ -84,39 +84,38 @@ type ResourceConnection implements Connection {
 # ============================================================================
 
 """
-Identifies what entity the resource will be attached to.
-Enables per-context server-side validation (e.g., profile pictures must be images).
+Identifies what entity the resource will be attached to. The purpose it implies sets which file types and sizes are accepted.
 """
 input UploadContextInput @oneOf {
   """
   Upload a profile picture for the current user.
   """
-  userProfilePicture: UserProfilePictureUploadContext
+  userProfilePicture: UserProfilePictureUploadContextInput
   """
   Upload media (photo/video) to a game.
   """
-  gameMedia: GameMediaUploadContext
+  gameMedia: GameMediaUploadContextInput
   """
   Upload a file/image to a chat room. The resource is linked to the
   chat message when sendChatMessage is called with the resourceId.
   For chat media, sendChatMessage is the confirmation step — do NOT
   call confirmUpload separately.
   """
-  chatMedia: ChatMediaUploadContext
+  chatMedia: ChatMediaUploadContextInput
 }
 
-input UserProfilePictureUploadContext {
+input UserProfilePictureUploadContextInput {
   """
-  If true, this is a placeholder upload (no resize support yet).
+  Unused; present because input objects need one field.
   """
   placeholder: Boolean
 }
 
-input GameMediaUploadContext {
+input GameMediaUploadContextInput {
   gameId: ID!
 }
 
-input ChatMediaUploadContext {
+input ChatMediaUploadContextInput {
   chatRoomId: ID!
 }
 
@@ -173,6 +172,6 @@ type DeleteResourceResponse implements DeleteResponse {
 # Resource Result Unions
 # ============================================================================
 
-union RequestUploadResult = RequestUploadResponse | InvalidUploadContextError
+union RequestUploadResult = RequestUploadResponse | InvalidInputError | UploadTargetNotFoundError | UploadNotPermittedError
 union ConfirmUploadResult = ConfirmUploadResponse | ResourceNotFoundError
 union DeleteResourceResult = DeleteResourceResponse | ResourceNotFoundError

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.util.UUID;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -79,6 +80,28 @@ final class UploadTestFixtures {
                 .path("requestUpload.resourceId")
                 .entity(String.class)
                 .get();
+    }
+
+    /**
+     * Inserts a REQUESTED row without going through {@code requestUpload} and returns its id. For confirm-path
+     * tests of a row that lost access after the request, which {@code requestUpload} itself now refuses.
+     */
+    String seedPendingUpload(String purpose, Long ownerEntityId, Long uploaderId, String mimeType) {
+        Long id = jdbcTemplate.queryForObject(
+                """
+                insert into resource_metadata
+                    (purpose, owner_entity_id, user_id, created_by, filename, key, size, mime_type, resource_status)
+                values (?, ?, ?, ?, 'f.png', ?, 1024, ?, 'REQUESTED')
+                returning id
+                """,
+                Long.class,
+                purpose,
+                ownerEntityId,
+                uploaderId,
+                uploaderId,
+                UUID.randomUUID().toString(),
+                mimeType);
+        return String.valueOf(id);
     }
 
     /**

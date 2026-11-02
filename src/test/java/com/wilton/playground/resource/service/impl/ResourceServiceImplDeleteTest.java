@@ -68,6 +68,9 @@ class ResourceServiceImplDeleteTest {
     @Mock
     private PermissionService permissionService;
 
+    @Mock
+    private UploadTargetGuards uploadTargetGuards;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
     private ResourceMetadata row;
@@ -77,7 +80,11 @@ class ResourceServiceImplDeleteTest {
         MockitoAnnotations.openMocks(this);
         TransactionSynchronizationManager.initSynchronization();
         service = new ResourceServiceImpl(
-                resourceMetadataRepository, s3StorageClient, playgroundUserRepository, permissionService);
+                resourceMetadataRepository,
+                s3StorageClient,
+                playgroundUserRepository,
+                permissionService,
+                uploadTargetGuards);
         principal = TestConstants.principal(1L);
 
         row = new ResourceMetadata();

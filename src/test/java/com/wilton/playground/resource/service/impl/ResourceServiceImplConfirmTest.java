@@ -50,6 +50,9 @@ class ResourceServiceImplConfirmTest {
     @Mock
     private PermissionService permissionService;
 
+    @Mock
+    private UploadTargetGuards uploadTargetGuards;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
 
@@ -57,7 +60,11 @@ class ResourceServiceImplConfirmTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new ResourceServiceImpl(
-                resourceMetadataRepository, s3StorageClient, playgroundUserRepository, permissionService);
+                resourceMetadataRepository,
+                s3StorageClient,
+                playgroundUserRepository,
+                permissionService,
+                uploadTargetGuards);
         principal = TestConstants.principal(1L);
         allowConfirm(true);
         when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));

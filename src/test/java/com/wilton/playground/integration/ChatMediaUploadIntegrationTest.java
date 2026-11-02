@@ -139,7 +139,8 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     @Test
     void gameMediaResource_viaSendChatMessage_returnsResourceNotFoundError() {
         String gameId = createTennisSinglesGameAndGetId(sender);
-        String resourceId = fixtures.requestUpload(sender, "gameMedia: { gameId: %s }".formatted(gameId), MIME);
+        String resourceId =
+                fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(sender), MIME);
 
         assertThat(send(sender, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
 

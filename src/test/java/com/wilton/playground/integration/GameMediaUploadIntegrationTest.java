@@ -79,7 +79,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     @Test
     void nonParticipant_publicGame_forbidden_noGameMediaRow_resourceStaysRequested() {
         String gameId = startedGameWithPlayer();
-        String resourceId = requestGameUpload(stranger, gameId);
+        String resourceId = seedGameUpload(stranger, gameId);
 
         stranger.document("mutation { confirmGameMediaUpload(input: { resourceId: %s }) { __typename } }"
                         .formatted(resourceId))
@@ -127,7 +127,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     void stranger_privateGame_returnsGameNotFoundError() {
         String gameId = createBasketballGame(owner, "PRIVATE");
         startGame(owner, gameId);
-        String resourceId = requestGameUpload(stranger, gameId);
+        String resourceId = seedGameUpload(stranger, gameId);
 
         assertThat(confirm(stranger, resourceId)).isEqualTo("GameNotFoundError");
         assertThat(gameMediaRows(gameId)).isZero();
@@ -137,7 +137,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     @Test
     void confirmGameMediaUpload_scheduledGame_thenStarted_retrySucceeds() {
         String gameId = createBasketballGame(owner, "PUBLIC");
-        String resourceId = requestGameUpload(owner, gameId);
+        String resourceId = seedGameUpload(owner, gameId);
 
         assertThat(confirm(owner, resourceId)).isEqualTo("GameNotInProgressError");
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
@@ -152,7 +152,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     void cancelledGame_returnsGameNotInProgressError() {
         String gameId = createBasketballGame(owner, "PUBLIC");
         assertTypename(owner, "cancelGame(input: { gameId: %s })".formatted(gameId), "CancelGameResponse");
-        String resourceId = requestGameUpload(owner, gameId);
+        String resourceId = seedGameUpload(owner, gameId);
 
         assertThat(confirm(owner, resourceId)).isEqualTo("GameNotInProgressError");
         assertThat(gameMediaRows(gameId)).isZero();
@@ -162,7 +162,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     @Test
     void confirmGameMediaUpload_gameDeletedAfterRequest_returnsGameNotFoundError() {
         String gameId = createBasketballGame(owner, "PUBLIC");
-        String resourceId = requestGameUpload(owner, gameId);
+        String resourceId = seedGameUpload(owner, gameId);
         assertTypename(owner, "deleteGame(input: { id: %s })".formatted(gameId), "DeleteGameResponse");
 
         assertThat(confirm(owner, resourceId)).isEqualTo("GameNotFoundError");
@@ -244,6 +244,11 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     private String requestGameUpload(HttpGraphQlTester tester, String gameId) {
         return fixtures.requestUpload(tester, "gameMedia: { gameId: %s }".formatted(gameId), MIME);
+    }
+
+    /** For setups {@code requestUpload} refuses: the confirm path must still refuse them on its own. */
+    private String seedGameUpload(HttpGraphQlTester uploader, String gameId) {
+        return fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(uploader), MIME);
     }
 
     private String deleteGameMedia(HttpGraphQlTester tester, String gameMediaId) {

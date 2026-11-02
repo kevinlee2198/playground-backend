@@ -1,6 +1,8 @@
 package com.wilton.playground.resource.controller;
 
+import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.resource.controller.dto.ConfirmUploadInputGraphQLDto;
@@ -11,13 +13,16 @@ import com.wilton.playground.resource.controller.dto.RequestUploadInputGraphQLDt
 import com.wilton.playground.resource.controller.dto.RequestUploadResponseGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.UploadContextInputGraphQLDto;
-import com.wilton.playground.resource.controller.dto.error.InvalidUploadContextError;
 import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
+import com.wilton.playground.resource.controller.dto.error.UploadNotPermittedError;
+import com.wilton.playground.resource.controller.dto.error.UploadTargetNotFoundError;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
+import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
+import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import jakarta.validation.Valid;
@@ -60,32 +65,35 @@ public class ResourceController {
             @Argument @Valid RequestUploadInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            UploadContextInputGraphQLDto context = input.context();
-
-            UploadPurpose purpose;
-            Long targetId;
-
-            if (context.userProfilePicture() != null) {
-                purpose = UploadPurpose.USER_PROFILE_PICTURE;
-                targetId = principal.id();
-            } else if (context.gameMedia() != null) {
-                purpose = UploadPurpose.GAME_MEDIA;
-                targetId = context.gameMedia().gameId();
-            } else if (context.chatMedia() != null) {
-                purpose = UploadPurpose.CHAT_MEDIA;
-                targetId = context.chatMedia().chatRoomId();
-            } else {
-                throw new IllegalArgumentException("Exactly one upload context must be provided");
-            }
-
-            RequestUploadRequest request =
-                    new RequestUploadRequest(purpose, targetId, input.filename(), input.mimeType(), input.size());
-
-            PresignedUrlResponse response = resourceService.requestUpload(request, principal);
+            PresignedUrlResponse response = resourceService.requestUpload(toRequest(input, principal), principal);
             return new RequestUploadResponseGraphQLDto(response.url(), response.resourceId());
-        } catch (IllegalArgumentException e) {
-            return new InvalidUploadContextError(e.getMessage());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
+        } catch (UploadTargetNotFoundException e) {
+            return new UploadTargetNotFoundError(e.getMessage(), e.getTargetId());
+        } catch (UploadNotPermittedException e) {
+            return new UploadNotPermittedError(e.getMessage());
         }
+    }
+
+    private RequestUploadRequest toRequest(RequestUploadInputGraphQLDto input, PlaygroundPrincipal principal) {
+        UploadContextInputGraphQLDto context = input.context();
+
+        UploadPurpose purpose;
+        Long targetId;
+
+        if (context.userProfilePicture() != null) {
+            purpose = UploadPurpose.USER_PROFILE_PICTURE;
+            targetId = principal.id();
+        } else if (context.gameMedia() != null) {
+            purpose = UploadPurpose.GAME_MEDIA;
+            targetId = context.gameMedia().gameId();
+        } else {
+            purpose = UploadPurpose.CHAT_MEDIA;
+            targetId = context.chatMedia().chatRoomId();
+        }
+
+        return new RequestUploadRequest(purpose, targetId, input.filename(), input.mimeType(), input.size());
     }
 
     @PreAuthorize("isAuthenticated()")
