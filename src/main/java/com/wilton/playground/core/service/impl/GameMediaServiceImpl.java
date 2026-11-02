@@ -402,7 +402,7 @@ public class GameMediaServiceImpl implements GameMediaService {
 
     private void authorizeCreateAction(Game game, PlaygroundPrincipal principal) {
         if (!gameMediaCreateCheck.allows(game, principal)) {
-            logDenied(principal, game.getId(), PlaygroundResourceAction.CREATE, "FORBIDDEN");
+            logDenied(principal, game.getId(), PlaygroundResourceAction.CREATE, "DENIED");
             throw new AccessDeniedException("User cannot CREATE on " + GAME_MEDIA_ENTITY_NAME);
         }
     }

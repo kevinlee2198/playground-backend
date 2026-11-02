@@ -10,6 +10,8 @@ import com.wilton.playground.resource.service.UploadTargetGuard;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class UploadTargetGuardsTest {
 
@@ -49,16 +51,19 @@ class UploadTargetGuardsTest {
                 .hasMessageContaining("GAME_MEDIA");
     }
 
-    @Test
-    void logoPurposeWithoutGuard_isTolerated_butLookupThrows() {
+    @ParameterizedTest
+    @EnumSource(
+            value = UploadPurpose.class,
+            names = {"LEAGUE_LOGO", "GROUP_LOGO", "ORGANIZATION_LOGO"})
+    void logoPurposeWithoutGuard_isTolerated_butLookupThrows(UploadPurpose logoPurpose) {
         UploadTargetGuards guards = new UploadTargetGuards(List.of(
                 guardFor(UploadPurpose.USER_PROFILE_PICTURE),
                 guardFor(UploadPurpose.GAME_MEDIA),
                 guardFor(UploadPurpose.CHAT_MEDIA)));
 
-        assertThatThrownBy(() -> guards.forPurpose(UploadPurpose.LEAGUE_LOGO))
+        assertThatThrownBy(() -> guards.forPurpose(logoPurpose))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("LEAGUE_LOGO");
+                .hasMessageContaining(logoPurpose.name());
     }
 
     private static UploadTargetGuard guardFor(UploadPurpose purpose) {

@@ -87,6 +87,21 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void otherUsersPendingProfilePicture_confirm_getsSameMessageAsUnknownId() {
+        HttpGraphQlTester uploader = authenticatedTester("rc-msg-uploader");
+        HttpGraphQlTester other = authenticatedTester("rc-msg-other");
+        provisionUser(other);
+        String resourceId = fixtures.requestUpload(uploader, PROFILE_PICTURE, MIME);
+        String unknownId = "999999999";
+
+        String otherMessage = fixtures.errorMessage(other, "confirmUpload", "resourceId: " + resourceId);
+        String unknownMessage = fixtures.errorMessage(other, "confirmUpload", "resourceId: " + unknownId);
+
+        assertThat(otherMessage.replace(resourceId, "<id>")).isEqualTo(unknownMessage.replace(unknownId, "<id>"));
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+    }
+
+    @Test
     void gameMediaResource_onConfirmUpload_returnsResourceNotFoundError_rowStaysRequested() {
         HttpGraphQlTester owner = authenticatedTester("rc-game");
         String gameId = createTennisSinglesGameAndGetId(owner);

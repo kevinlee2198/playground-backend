@@ -106,6 +106,18 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void nonUploader_andUnknownId_getTheSameErrorMessage() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+        String unknownId = "999999999";
+
+        String strangerMessage = fixtures.errorMessage(stranger, "confirmGameMediaUpload", "resourceId: " + resourceId);
+        String unknownMessage = fixtures.errorMessage(stranger, "confirmGameMediaUpload", "resourceId: " + unknownId);
+
+        assertThat(strangerMessage.replace(resourceId, "<id>")).isEqualTo(unknownMessage.replace(unknownId, "<id>"));
+    }
+
+    @Test
     void owner_confirmsOnCompleteGame_succeeds() {
         String gameId = createBasketballGame(owner, "PUBLIC");
         startGame(owner, gameId);

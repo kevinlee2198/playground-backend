@@ -22,7 +22,8 @@ public final class UploadFilenameSanitizer {
             return "upload." + format.extension();
         }
         if (cleaned.codePointCount(0, cleaned.length()) > MAX_CODE_POINTS) {
-            return cleaned.substring(0, cleaned.offsetByCodePoints(0, MAX_CODE_POINTS));
+            return cleaned.substring(0, cleaned.offsetByCodePoints(0, MAX_CODE_POINTS))
+                    .strip();
         }
         return cleaned;
     }

@@ -90,8 +90,9 @@ final class UploadTestFixtures {
         Long id = jdbcTemplate.queryForObject(
                 """
                 insert into resource_metadata
-                    (purpose, owner_entity_id, user_id, created_by, filename, key, size, mime_type, resource_status)
-                values (?, ?, ?, ?, 'f.png', ?, 1024, ?, 'REQUESTED')
+                    (purpose, owner_entity_id, user_id, created_by, filename, key, size, mime_type, resource_status,
+                     created_date)
+                values (?, ?, ?, ?, 'f.png', ?, 1024, ?, 'REQUESTED', now())
                 returning id
                 """,
                 Long.class,
@@ -114,6 +115,20 @@ final class UploadTestFixtures {
                 .errors()
                 .verify()
                 .path(field + ".__typename")
+                .entity(String.class)
+                .get();
+    }
+
+    /**
+     * Executes {@code mutation { <field>(input: { <inputLiteral> }) { ... on Error { message } } }}, fails on any
+     * top-level error, and returns the error's {@code message}.
+     */
+    String errorMessage(HttpGraphQlTester t, String field, String inputLiteral) {
+        return t.document("mutation { %s(input: { %s }) { ... on Error { message } } }".formatted(field, inputLiteral))
+                .execute()
+                .errors()
+                .verify()
+                .path(field + ".message")
                 .entity(String.class)
                 .get();
     }

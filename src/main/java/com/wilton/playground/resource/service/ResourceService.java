@@ -33,9 +33,22 @@ public interface ResourceService {
     /**
      * Phase 1: save resource metadata as REQUESTED and generate a presigned PUT URL.
      *
+     * <p>Checks, in order: the purpose's target guard (the target exists and the caller may upload to it, and
+     * it is accepting media), the declared file type and size, then the per-user rate limit, so a rejected
+     * request does not consume the limit. A stranger gets the same answer for a missing target as for one
+     * they cannot see.
+     *
      * @param request   upload details (purpose, target, filename, mime type, size)
      * @param principal the authenticated user requesting the upload
      * @return presigned URL, S3 key, and the resource metadata ID
+     * @throws com.wilton.playground.resource.service.exception.UploadTargetNotFoundException if the target does
+     *         not exist or the caller may not know of it
+     * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the caller can see
+     *         the target but may not upload to it
+     * @throws com.wilton.playground.common.exception.InvalidInputException if the target is not accepting
+     *         media (no field), or the declared type is not allowed ({@code mimeType}) or too large ({@code size})
+     * @throws com.wilton.playground.resource.service.exception.UploadRateLimitException if the caller has
+     *         requested too many uploads recently
      */
     PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal);
 
@@ -148,7 +161,12 @@ public interface ResourceService {
     /**
      * Delete REQUESTED resources whose {@code createdDate} is before the given threshold.
      *
-     * <p>Called by the stale-resource cleanup job. Deletes both metadata and backing files.
+     * <p>Called by the stale-resource cleanup job. Deletes both metadata and backing files, in batches of
+     * 1,000 that each lock their rows, so a row confirmed in the meantime is skipped.
+     *
+     * <p>The whole run is a single transaction. If it fails part-way, every row delete rolls back, but
+     * the S3 deletes of batches that already ran stand: those rows are left pointing at missing objects
+     * until the next run deletes them.
      *
      * @param threshold resources created before this instant are considered stale
      * @return the number of deleted rows

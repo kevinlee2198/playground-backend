@@ -131,6 +131,19 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void unknownRoom_andRoomOfWhichCallerIsNotAMember_returnIdenticalErrors() {
+        String roomId = createGroupChat(owner, playerId);
+
+        Map<String, Object> unknown = requestUpload(stranger, chatMedia(UNKNOWN_ID));
+        Map<String, Object> notMember = requestUpload(stranger, chatMedia(roomId));
+
+        assertThat(unknown).containsEntry("__typename", "UploadTargetNotFoundError");
+        assertThat(notMember.get("__typename")).isEqualTo(unknown.get("__typename"));
+        assertThat(notMember.get("message")).isEqualTo(unknown.get("message"));
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
     void member_readOnlyRoom_returnsInvalidInputError() {
         String roomId = readOnlyGroupRoom(owner);
 

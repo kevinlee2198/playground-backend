@@ -24,6 +24,8 @@ class UploadFilenameSanitizerTest {
                 "..|upload.png",
                 ".|upload.png",
                 "\u0000|upload.png",
+                "﻿name.png|name.png",
+                "a‍b.png|ab.png",
             })
     void sanitize_png(String input, String expected) {
         assertThat(UploadFilenameSanitizer.sanitize(input, FileFormat.PNG)).isEqualTo(expected);
@@ -40,5 +42,32 @@ class UploadFilenameSanitizerTest {
 
         assertThat(result.codePointCount(0, result.length())).isEqualTo(255);
         assertThat(result).isEqualTo("\uD83D\uDE00".repeat(255));
+    }
+
+    @Test
+    void surrogatePairEndingExactlyAtTheCap_isKept() {
+        String name = "a".repeat(254) + "\uD83D\uDE00" + "b";
+
+        String result = UploadFilenameSanitizer.sanitize(name, FileFormat.PNG);
+
+        assertThat(result).isEqualTo("a".repeat(254) + "\uD83D\uDE00");
+    }
+
+    @Test
+    void surrogatePairStartingAtTheCap_isDroppedWhole() {
+        String name = "a".repeat(255) + "\uD83D\uDE00";
+
+        String result = UploadFilenameSanitizer.sanitize(name, FileFormat.PNG);
+
+        assertThat(result).isEqualTo("a".repeat(255));
+    }
+
+    @Test
+    void whitespaceLeftAtTheCut_isTrimmed() {
+        String name = "a".repeat(254) + " b";
+
+        String result = UploadFilenameSanitizer.sanitize(name, FileFormat.PNG);
+
+        assertThat(result).isEqualTo("a".repeat(254));
     }
 }
