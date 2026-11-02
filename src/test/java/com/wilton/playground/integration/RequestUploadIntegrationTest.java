@@ -253,6 +253,28 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(resourceRows()).isZero();
     }
 
+    @Test
+    void filenameWithNulByte_isStoredSanitized_notInternalError() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        Map<String, Object> result = request(player, gameMedia(gameId), "a\u0000b.png", "image/png", 1024L);
+
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
+        assertThat(fixtures.filename((String) result.get("resourceId"))).isEqualTo("ab.png");
+    }
+
+    @Test
+    void key_containsNoUserFilename() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        Map<String, Object> result = request(player, gameMedia(gameId), "secret-name.png", "image/png", 1024L);
+
+        String key = fixtures.key((String) result.get("resourceId"));
+        assertThat(key).doesNotContain("secret-name").matches("^game/" + gameId + "/[0-9a-f-]{36}\\.png$");
+    }
+
     // -------------------------------------------------------------------------
     // Helpers (game helpers mirror GameMediaUploadIntegrationTest)
     // -------------------------------------------------------------------------

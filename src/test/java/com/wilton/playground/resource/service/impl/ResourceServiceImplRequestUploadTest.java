@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -290,6 +291,41 @@ class ResourceServiceImplRequestUploadTest {
 
             assertThat(thrown.getField()).isEqualTo("mimeType");
             assertThat(thrown.getCode()).isEqualTo("UNSUPPORTED_FILE_TYPE");
+        }
+    }
+
+    @Nested
+    class StoredValues {
+
+        private ResourceMetadata upload(String filename, String mime) {
+            RequestUploadRequest declared =
+                    new RequestUploadRequest(UploadPurpose.GAME_MEDIA, 5L, filename, mime, 1024L);
+            when(guard.check(UploadPurpose.GAME_MEDIA, 5L, principal)).thenReturn(new UploadTargetDecision.Allowed());
+            when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(s3StorageClient.generatePresignedUploadUrl(anyString(), anyString()))
+                    .thenReturn(UPLOAD_URL);
+
+            service.requestUpload(declared, principal);
+
+            ArgumentCaptor<ResourceMetadata> saved = ArgumentCaptor.forClass(ResourceMetadata.class);
+            verify(resourceMetadataRepository).save(saved.capture());
+            return saved.getValue();
+        }
+
+        @Test
+        void key_hasPrefixTargetUuidAndCanonicalExtension_noUserFilename() {
+            ResourceMetadata saved = upload("evil/../name.jpeg", "image/jpeg");
+
+            assertThat(saved.getKey()).matches("^game/5/[0-9a-f-]{36}\\.jpg$");
+            assertThat(saved.getFilename()).isEqualTo("name.jpeg");
+        }
+
+        @Test
+        void storedMimeAndSignedMime_areCanonical() {
+            ResourceMetadata saved = upload("f.png", "image/png");
+
+            assertThat(saved.getMimeType()).isEqualTo("image/png");
+            verify(s3StorageClient).generatePresignedUploadUrl(saved.getKey(), "image/png");
         }
     }
 }

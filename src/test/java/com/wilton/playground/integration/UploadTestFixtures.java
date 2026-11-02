@@ -134,6 +134,10 @@ final class UploadTestFixtures {
         return column("key", resourceId, String.class);
     }
 
+    String filename(String resourceId) {
+        return column("filename", resourceId, String.class);
+    }
+
     private <T> T column(String column, String resourceId, Class<T> type) {
         return jdbcTemplate.queryForObject(
                 "select " + column + " from resource_metadata where id = ?", type, Long.valueOf(resourceId));

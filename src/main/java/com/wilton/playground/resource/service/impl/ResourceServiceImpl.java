@@ -18,6 +18,7 @@ import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceKeyGenerator;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
+import com.wilton.playground.resource.domain.UploadFilenameSanitizer;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
@@ -90,23 +91,23 @@ public class ResourceServiceImpl implements ResourceService {
             case UploadTargetDecision.Unavailable unavailable ->
                 throw new InvalidInputException(null, unavailable.code());
         }
-        acceptedFormat(request);
+        FileFormat format = acceptedFormat(request);
         uploadRateLimiter.consume(principal.id());
 
-        String key = ResourceKeyGenerator.generateKey(request.purpose(), request.targetId(), request.filename());
+        String key = ResourceKeyGenerator.generateKey(request.purpose(), request.targetId(), format);
 
         ResourceMetadata resourceMetadata = new ResourceMetadata();
         resourceMetadata.setPurpose(request.purpose());
         resourceMetadata.setOwnerEntityId(request.targetId());
-        resourceMetadata.setFilename(request.filename());
+        resourceMetadata.setFilename(UploadFilenameSanitizer.sanitize(request.filename(), format));
         resourceMetadata.setKey(key);
         resourceMetadata.setSize(request.size());
-        resourceMetadata.setMimeType(request.mimeType());
+        resourceMetadata.setMimeType(format.mimeType());
         resourceMetadata.setUser(playgroundUserRepository.getReferenceById(principal.id()));
         resourceMetadata.setResourceStatus(ResourceStatus.REQUESTED);
         resourceMetadata = resourceMetadataRepository.save(resourceMetadata);
 
-        String url = s3StorageClient.generatePresignedUploadUrl(key, request.mimeType());
+        String url = s3StorageClient.generatePresignedUploadUrl(key, format.mimeType());
 
         log.debug("Upload requested for resource {}", resourceMetadata.getId());
         return new PresignedUrlResponse(url, key, resourceMetadata.getId());
