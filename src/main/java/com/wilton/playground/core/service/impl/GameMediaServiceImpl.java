@@ -35,7 +35,7 @@ import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;
@@ -78,6 +78,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameService gameService;
+    private final GameMediaCreateCheck gameMediaCreateCheck;
 
     @Autowired
     public GameMediaServiceImpl(
@@ -91,7 +92,8 @@ public class GameMediaServiceImpl implements GameMediaService {
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
-            GameService gameService) {
+            GameService gameService,
+            GameMediaCreateCheck gameMediaCreateCheck) {
         this.gameMediaRepository = gameMediaRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -103,6 +105,7 @@ public class GameMediaServiceImpl implements GameMediaService {
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameService = gameService;
+        this.gameMediaCreateCheck = gameMediaCreateCheck;
     }
 
     @Override
@@ -155,7 +158,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     @Transactional
     public GameMedia confirmUploadedMedia(Long resourceId, PlaygroundPrincipal principal) {
         ResourceMetadata pending =
-                resourceService.lockPendingUpload(resourceId, ResourceOwnerType.GAME, null, principal);
+                resourceService.lockPendingUpload(resourceId, UploadPurpose.GAME_MEDIA, null, principal);
         Game game = requireReadableGame(pending.getOwnerEntityId(), principal);
         authorizeCreateAction(game, principal);
         validateGameStatusForMedia(game);
@@ -398,18 +401,8 @@ public class GameMediaServiceImpl implements GameMediaService {
     }
 
     private void authorizeCreateAction(Game game, PlaygroundPrincipal principal) {
-        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
-        var ownership = gameOwnershipResolver.resolve(game.getId());
-
-        if (!SecurityUtil.canUserPerformAction(
-                permissionService,
-                principal,
-                GAME_MEDIA_ENTITY_NAME,
-                null,
-                PlaygroundResourceAction.CREATE,
-                ResourceAttributeEnrichers.gameContext(
-                        ownership.ownerId(), ownership.editorIds(), List.copyOf(participantUserIds)))) {
-            logDenied(principal, game.getId(), PlaygroundResourceAction.CREATE, "FORBIDDEN");
+        if (!gameMediaCreateCheck.allows(game, principal)) {
+            logDenied(principal, game.getId(), PlaygroundResourceAction.CREATE, "DENIED");
             throw new AccessDeniedException("User cannot CREATE on " + GAME_MEDIA_ENTITY_NAME);
         }
     }

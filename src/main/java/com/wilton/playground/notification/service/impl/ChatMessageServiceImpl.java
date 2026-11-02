@@ -39,7 +39,7 @@ import com.wilton.playground.notification.service.dto.event.ChatMessageDeletedEv
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -239,12 +239,12 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             }
         }
 
-        // Media must be a pending CHAT_MESSAGE upload requested for this room. Locking it before the message is
+        // Media must be a pending CHAT_MEDIA upload requested for this room. Locking it before the message is
         // saved makes a concurrent send of the same id wait here, then find it no longer REQUESTED.
         ResourceMetadata pendingResource = null;
         if (request instanceof SendMediaChatMessageRequest mediaRequest) {
             pendingResource = resourceService.lockPendingUpload(
-                    mediaRequest.getResourceId(), ResourceOwnerType.CHAT_MESSAGE, chatRoom.getId(), principal);
+                    mediaRequest.getResourceId(), UploadPurpose.CHAT_MEDIA, chatRoom.getId(), principal);
         }
 
         ChatMessage chatMessageToSave = convertSendMessageRequestToChatMessage(request, principal);

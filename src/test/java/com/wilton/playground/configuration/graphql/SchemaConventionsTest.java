@@ -303,6 +303,58 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class UploadSchema {
+
+        @Test
+        void uploadUrlIsNonNull() {
+            GraphQLObjectType type = graphQlSource.schema().getObjectType("RequestUploadResponse");
+
+            assertThat(GraphQLTypeUtil.simplePrint(
+                            type.getFieldDefinition("uploadUrl").getType()))
+                    .isEqualTo("String!");
+        }
+
+        @Test
+        void requestUploadResult_hasExactlyTheDeclaredMembers() {
+            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("RequestUploadResult");
+
+            assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                    .containsExactlyInAnyOrder(
+                            "RequestUploadResponse",
+                            "InvalidInputError",
+                            "UploadTargetNotFoundError",
+                            "UploadNotPermittedError",
+                            "RateLimitedError");
+        }
+
+        @Test
+        void invalidUploadContextErrorIsGone() {
+            assertThat(graphQlSource.schema().getType("InvalidUploadContextError"))
+                    .isNull();
+        }
+
+        @Test
+        void uploadContextInputsEndInInput() {
+            GraphQLInputObjectType context = graphQlSource.schema().getTypeAs("UploadContextInput");
+
+            assertThat(context.getFieldDefinitions())
+                    .isNotEmpty()
+                    .allSatisfy(field -> assertThat(
+                                    GraphQLTypeUtil.unwrapAll(field.getType()).getName())
+                            .endsWith("Input"));
+        }
+
+        @Test
+        void uploadNotPermittedError_isAnAuthorizationError() {
+            GraphQLSchema schema = graphQlSource.schema();
+            GraphQLInterfaceType authorizationError = (GraphQLInterfaceType) schema.getType("AuthorizationError");
+
+            assertThat(schema.getImplementations(authorizationError).stream().map(GraphQLObjectType::getName))
+                    .contains("UploadNotPermittedError");
+        }
+    }
+
+    @Nested
     class Naming {
 
         @Test

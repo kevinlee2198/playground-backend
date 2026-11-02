@@ -22,8 +22,9 @@ import jakarta.validation.constraints.NotNull;
 @Table(
         name = "resource_metadata",
         indexes = {
-            @Index(name = "resource_metadata_owner_idx", columnList = "owner_type, owner_entity_id"),
-            @Index(name = "resource_metadata_cleanup_idx", columnList = "resource_status, created_date")
+            @Index(name = "resource_metadata_owner_idx", columnList = "purpose, owner_entity_id"),
+            @Index(name = "resource_metadata_cleanup_idx", columnList = "resource_status, created_date"),
+            @Index(name = "resource_metadata_user_idx", columnList = "user_id")
         })
 public class ResourceMetadata extends AbstractAuditingEntity<Long> {
     @Id
@@ -34,9 +35,13 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "owner_type")
-    private ResourceOwnerType ownerType;
+    @Column(name = "purpose")
+    private UploadPurpose purpose;
 
+    /**
+     * USER_PROFILE_PICTURE: user id. GAME_MEDIA: game id. CHAT_MEDIA: chat room id while REQUESTED, chat message id
+     * once PERMANENT, so any CHAT_MEDIA read must filter on status. Logos: league, group or organization id.
+     */
     @NotNull
     @Column(name = "owner_entity_id")
     private Long ownerEntityId;
@@ -63,11 +68,6 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
 
     @NotNull
     @Enumerated(value = EnumType.STRING)
-    @Column(name = "storage_type")
-    private ResourceStorageType storageType; // if the file is stored locally or in S3
-
-    @NotNull
-    @Enumerated(value = EnumType.STRING)
     @Column(name = "resource_status")
     private ResourceStatus resourceStatus; // when creating S3 file, set to temp after generating the presigned URL
 
@@ -79,12 +79,12 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
         this.id = id;
     }
 
-    public ResourceOwnerType getOwnerType() {
-        return ownerType;
+    public UploadPurpose getPurpose() {
+        return purpose;
     }
 
-    public void setOwnerType(ResourceOwnerType ownerType) {
-        this.ownerType = ownerType;
+    public void setPurpose(UploadPurpose purpose) {
+        this.purpose = purpose;
     }
 
     public Long getOwnerEntityId() {
@@ -133,14 +133,6 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
 
     public void setMimeType(String mimeType) {
         this.mimeType = mimeType;
-    }
-
-    public ResourceStorageType getStorageType() {
-        return storageType;
-    }
-
-    public void setStorageType(ResourceStorageType storageType) {
-        this.storageType = storageType;
     }
 
     public ResourceStatus getResourceStatus() {

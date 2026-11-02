@@ -24,7 +24,9 @@ import java.time.Instant;
         name = "game_media",
         indexes = {
             @Index(name = "game_media_game_id_idx", columnList = "game_id"),
-            @Index(name = "game_media_game_type_idx", columnList = "game_id, media_type")
+            @Index(name = "game_media_game_type_idx", columnList = "game_id, media_type"),
+            @Index(name = "game_media_user_idx", columnList = "user_id"),
+            @Index(name = "game_media_resource_idx", columnList = "resource_id")
         })
 public class GameMedia extends AbstractAuditingEntity<Long> {
 

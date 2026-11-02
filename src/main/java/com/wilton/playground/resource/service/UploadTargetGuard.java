@@ -1,0 +1,21 @@
+package com.wilton.playground.resource.service;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.resource.domain.UploadPurpose;
+import java.util.Set;
+
+/**
+ * Extension point that lets the module owning an upload target decide whether a request-time upload may
+ * target it, without the resource module depending on that module.
+ *
+ * <p>Implementations run inside {@code requestUpload}'s transaction. They load with repository
+ * {@code Optional} finders and must not inject a service that depends on {@link ResourceService}.
+ */
+public interface UploadTargetGuard {
+
+    /** The purposes this guard answers for. Each non-logo purpose has exactly one guard. */
+    Set<UploadPurpose> purposes();
+
+    /** C2 order: load, read, action, lifecycle. Logs its own denial. Never throws for a denial. */
+    UploadTargetDecision check(UploadPurpose purpose, Long targetId, PlaygroundPrincipal principal);
+}

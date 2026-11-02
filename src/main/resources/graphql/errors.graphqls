@@ -9,7 +9,7 @@ Conventions:
   `AuthorizationError` instead.
 - Authorize before revealing: a caller who may not see a resource is told it does not exist or is
   denied, never which of the two.
-- `InvalidInputError` reports server-only field rules (for example clearing a non-nullable field).
+- `InvalidInputError` reports server-only input and target-state rules (for example clearing a non-nullable field).
   Shape-only validation stays a top-level BAD_REQUEST.
 """
 interface Error {
@@ -21,10 +21,10 @@ interface AuthorizationError implements Error {
   message: String!
 }
 
-"""An input field broke a rule only the server can check."""
+"""A rule only the server can check was broken, on an input field or on the mutation's target."""
 type InvalidInputError implements Error {
   message: String!
-  """Input field path, null when the rule spans fields."""
+  """Input field path. Null when the rule is about the target or spans fields."""
   field: String
   """Stable machine code, e.g. NULL_NOT_ALLOWED."""
   code: String!
@@ -181,6 +181,19 @@ type ResourceNotFoundError implements Error {
   message: String!
 }
 
-type InvalidUploadContextError implements Error {
+"""
+The upload target does not exist or is not visible to the caller. One generic type because the resource
+module cannot build per-domain not-found errors. Echoes only the id the caller supplied.
+"""
+type UploadTargetNotFoundError implements Error {
+  message: String!
+  targetId: ID!
+}
+
+"""
+The caller can see the upload target but may not upload to it. Named for the target rather than a role
+domain because it spans games and chat rooms.
+"""
+type UploadNotPermittedError implements Error & AuthorizationError {
   message: String!
 }

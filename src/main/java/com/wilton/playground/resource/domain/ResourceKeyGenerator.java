@@ -5,12 +5,8 @@ import java.util.UUID;
 public final class ResourceKeyGenerator {
     private ResourceKeyGenerator() {}
 
-    public static String generateKey(ResourceOwnerType ownerType, Long ownerId, String filename) {
-        String uuid = UUID.randomUUID().toString();
-        return switch (ownerType) {
-            case USER -> "user/" + ownerId + "/" + uuid + "_" + filename;
-            case GAME -> "game/" + ownerId + "/" + uuid + "_" + filename;
-            case CHAT_MESSAGE -> "chat/" + ownerId + "/" + uuid + "_" + filename;
-        };
+    /** The key is built from server-side values only: no part of it comes from the client's filename. */
+    public static String generateKey(UploadPurpose purpose, Long targetId, FileFormat format) {
+        return purpose.keyPrefix() + "/" + targetId + "/" + UUID.randomUUID() + "." + format.extension();
     }
 }

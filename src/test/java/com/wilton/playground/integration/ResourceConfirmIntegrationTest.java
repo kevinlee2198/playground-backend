@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 
+import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.impl.UploadTargetGuards;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,6 +36,9 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private UploadTargetGuards uploadTargetGuards;
+
     private UploadTestFixtures fixtures;
 
     @BeforeEach
@@ -39,6 +46,14 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         fixtures = new UploadTestFixtures(s3Client, s3Presigner, jdbcTemplate);
         fixtures.stubPresign();
         fixtures.stubObjectPresent();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = UploadPurpose.class,
+            names = {"USER_PROFILE_PICTURE", "GAME_MEDIA", "CHAT_MEDIA"})
+    void everyNonLogoPurposeHasAGuardInTheRealContext(UploadPurpose purpose) {
+        assertThat(uploadTargetGuards.forPurpose(purpose).purposes()).contains(purpose);
     }
 
     @Test
@@ -72,10 +87,26 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void otherUsersPendingProfilePicture_confirm_getsSameMessageAsUnknownId() {
+        HttpGraphQlTester uploader = authenticatedTester("rc-msg-uploader");
+        HttpGraphQlTester other = authenticatedTester("rc-msg-other");
+        provisionUser(other);
+        String resourceId = fixtures.requestUpload(uploader, PROFILE_PICTURE, MIME);
+        String unknownId = "999999999";
+
+        String otherMessage = fixtures.errorMessage(other, "confirmUpload", "resourceId: " + resourceId);
+        String unknownMessage = fixtures.errorMessage(other, "confirmUpload", "resourceId: " + unknownId);
+
+        assertThat(otherMessage.replace(resourceId, "<id>")).isEqualTo(unknownMessage.replace(unknownId, "<id>"));
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+    }
+
+    @Test
     void gameMediaResource_onConfirmUpload_returnsResourceNotFoundError_rowStaysRequested() {
         HttpGraphQlTester owner = authenticatedTester("rc-game");
         String gameId = createTennisSinglesGameAndGetId(owner);
-        String resourceId = fixtures.requestUpload(owner, "gameMedia: { gameId: %s }".formatted(gameId), MIME);
+        String resourceId =
+                fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(owner), MIME);
 
         assertThat(fixtures.typename(owner, "confirmUpload", "resourceId: " + resourceId))
                 .isEqualTo("ResourceNotFoundError");
@@ -154,6 +185,29 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
                         "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(oldId)))
                 .isZero();
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> oldKey.equals(r.key())));
+    }
+
+    /** D6: a non-uploader's delete of a profile picture is still the Cerbos top-level FORBIDDEN. */
+    @Test
+    void nonUploader_deleteProfilePicture_staysTopLevelForbidden() {
+        HttpGraphQlTester uploader = authenticatedTester("rc-del-uploader");
+        HttpGraphQlTester other = authenticatedTester("rc-del-other");
+        provisionUser(other);
+        String resourceId = fixtures.requestUpload(uploader, PROFILE_PICTURE, MIME);
+        fixtures.typename(uploader, "confirmUpload", "resourceId: " + resourceId);
+
+        other.document("""
+                        mutation {
+                          deleteResource(input: { resourceId: %s }) {
+                            ... on DeleteResourceResponse { id }
+                          }
+                        }
+                        """.formatted(resourceId))
+                .execute()
+                .errors()
+                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")));
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
     }
 
     private static String currentProfilePictureId(HttpGraphQlTester user) {

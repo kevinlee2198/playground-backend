@@ -328,7 +328,7 @@ Game media items (images, videos, livestreams, link previews) are attached to ga
 | Add link              | Game owner, editor, or participant                    | `addGameMediaLink` |
 | Delete                | Media creator, game owner, or game editor             | `deleteGameMedia`  |
 
-For image/video **uploads**, the two-phase upload flow in [Resources](#resources-file-uploads) applies. The `gameMedia` upload context restricts `requestUpload` to game owners, editors, and participants. When `confirmUpload` is called for a `gameMedia` context, a `GameMedia` record is created.
+For image/video **uploads**, the two-phase upload flow in [Resources](#resources-file-uploads) applies. The `gameMedia` upload context restricts `requestUpload` to game owners, editors, and participants. A `GameMedia` record is created when `confirmGameMediaUpload` is called for the uploaded resource.
 
 **Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out media uploaded by blocked users. Anonymous users see all media.
 
@@ -803,8 +803,9 @@ The `id` is always preserved so the frontend can still reference the player stru
 
 1. **Phase 1**: Client calls `requestUpload` with file metadata and context -> receives `uploadUrl` and `resourceId`
 2. **Client uploads** file bytes directly to the presigned S3 URL
-3. **Phase 2**: Client calls `confirmUpload` with the `resourceId` to mark it permanent
-  - **Exception**: Chat media is confirmed automatically when `sendChatMessage` is called — skip `confirmUpload`
+3. **Phase 2**: Client confirms with the `resourceId` to mark it permanent: `confirmUpload` for profile pictures, `confirmGameMediaUpload` for game media
+  - **Exception**: Chat media is confirmed automatically when `sendChatMessage` is called — skip the confirm call
+  - Each confirm path accepts only its own purpose, and only from the user who requested the upload; anyone else gets `ResourceNotFoundError`
 
 ### Upload Contexts
 
@@ -818,10 +819,10 @@ The `id` is always preserved so the frontend can still reference the player stru
 
 | Operation               | Who Can Do It          | GraphQL                |
 | ----------------------- | ---------------------- | ---------------------- |
-| Create (request upload) | Any authenticated user | `requestUpload`        |
+| Create (request upload) | Per target: see Upload Contexts; the owning module decides | `requestUpload`        |
 | Read                    | Any user or anonymous  | via parent type fields |
-| Confirm                 | Resource owner only    | `confirmUpload`        |
-| Delete                  | Resource owner only    | `deleteResource`       |
+| Confirm                 | Uploader only; others get not-found | `confirmUpload` (profile pictures), `confirmGameMediaUpload` |
+| Delete                  | Resource owner only; profile pictures only, game and chat media go through their own delete | `deleteResource`       |
 
 **Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out resources uploaded by blocked users. `User.profilePicture` and `MediaChatMessage.resource` batch mappings are unaffected by blocking.
 

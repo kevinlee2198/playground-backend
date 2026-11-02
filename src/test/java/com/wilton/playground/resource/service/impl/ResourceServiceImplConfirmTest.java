@@ -1,7 +1,6 @@
 package com.wilton.playground.resource.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -17,12 +16,9 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.configuration.ResourceStorageProperties;
-import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
 import com.wilton.playground.resource.domain.ResourceStatus;
-import com.wilton.playground.resource.domain.ResourceStorageType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
@@ -34,7 +30,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.security.access.AccessDeniedException;
 
 class ResourceServiceImplConfirmTest {
 
@@ -48,13 +43,16 @@ class ResourceServiceImplConfirmTest {
     private S3StorageClient s3StorageClient;
 
     @Mock
-    private PlaygroundConfigurationProperties configProperties;
-
-    @Mock
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
     private PermissionService permissionService;
+
+    @Mock
+    private UploadTargetGuards uploadTargetGuards;
+
+    @Mock
+    private UploadRateLimiter uploadRateLimiter;
 
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
@@ -62,13 +60,13 @@ class ResourceServiceImplConfirmTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        when(configProperties.getStorage()).thenReturn(new ResourceStorageProperties());
         service = new ResourceServiceImpl(
                 resourceMetadataRepository,
                 s3StorageClient,
-                configProperties,
                 playgroundUserRepository,
-                permissionService);
+                permissionService,
+                uploadTargetGuards,
+                uploadRateLimiter);
         principal = TestConstants.principal(1L);
         allowConfirm(true);
         when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -79,13 +77,12 @@ class ResourceServiceImplConfirmTest {
                 .thenReturn(Map.of(PlaygroundResourceAction.CONFIRM, allowed));
     }
 
-    private ResourceMetadata requestedRow(ResourceOwnerType ownerType, Long ownerEntityId) {
+    private ResourceMetadata requestedRow(UploadPurpose purpose, Long ownerEntityId) {
         ResourceMetadata row = new ResourceMetadata();
         row.setId(RESOURCE_ID);
-        row.setOwnerType(ownerType);
+        row.setPurpose(purpose);
         row.setOwnerEntityId(ownerEntityId);
         row.setKey(KEY);
-        row.setStorageType(ResourceStorageType.REMOTE);
         row.setResourceStatus(ResourceStatus.REQUESTED);
         row.setCreatedBy(principal.id());
         when(resourceMetadataRepository.findWithLockByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.REQUESTED))
@@ -106,9 +103,9 @@ class ResourceServiceImplConfirmTest {
 
         @Test
         void usesLockingFinder() {
-            requestedRow(ResourceOwnerType.USER, principal.id());
+            requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
 
-            service.lockPendingUpload(RESOURCE_ID, ResourceOwnerType.USER, principal.id(), principal);
+            service.lockPendingUpload(RESOURCE_ID, UploadPurpose.USER_PROFILE_PICTURE, principal.id(), principal);
 
             verify(resourceMetadataRepository).findWithLockByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.REQUESTED);
             verify(resourceMetadataRepository, never()).findByIdAndResourceStatus(any(), any());
@@ -119,18 +116,18 @@ class ResourceServiceImplConfirmTest {
             when(resourceMetadataRepository.findWithLockByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.REQUESTED))
                     .thenReturn(Optional.empty());
 
-            Throwable thrown = catchThrowable(
-                    () -> service.lockPendingUpload(RESOURCE_ID, ResourceOwnerType.USER, principal.id(), principal));
+            Throwable thrown = catchThrowable(() -> service.lockPendingUpload(
+                    RESOURCE_ID, UploadPurpose.USER_PROFILE_PICTURE, principal.id(), principal));
 
             assertNotFound(thrown, RESOURCE_ID);
         }
 
         @Test
-        void wrongOwnerType_throwsNotFound_beforeUploaderCheck() {
-            requestedRow(ResourceOwnerType.GAME, principal.id());
+        void wrongPurpose_throwsNotFound_beforeUploaderCheck() {
+            requestedRow(UploadPurpose.GAME_MEDIA, principal.id());
 
-            Throwable thrown = catchThrowable(
-                    () -> service.lockPendingUpload(RESOURCE_ID, ResourceOwnerType.USER, principal.id(), principal));
+            Throwable thrown = catchThrowable(() -> service.lockPendingUpload(
+                    RESOURCE_ID, UploadPurpose.USER_PROFILE_PICTURE, principal.id(), principal));
 
             assertNotFound(thrown, RESOURCE_ID);
             verifyNoInteractions(permissionService);
@@ -138,10 +135,10 @@ class ResourceServiceImplConfirmTest {
 
         @Test
         void wrongOwnerEntity_throwsNotFound() {
-            requestedRow(ResourceOwnerType.CHAT_MESSAGE, 7L);
+            requestedRow(UploadPurpose.CHAT_MEDIA, 7L);
 
             Throwable thrown = catchThrowable(
-                    () -> service.lockPendingUpload(RESOURCE_ID, ResourceOwnerType.CHAT_MESSAGE, 8L, principal));
+                    () -> service.lockPendingUpload(RESOURCE_ID, UploadPurpose.CHAT_MEDIA, 8L, principal));
 
             assertNotFound(thrown, RESOURCE_ID);
             verifyNoInteractions(permissionService);
@@ -149,21 +146,22 @@ class ResourceServiceImplConfirmTest {
 
         @Test
         void nullExpectedOwnerEntity_skipsEntityCheck() {
-            ResourceMetadata row = requestedRow(ResourceOwnerType.GAME, 5L);
+            ResourceMetadata row = requestedRow(UploadPurpose.GAME_MEDIA, 5L);
 
-            ResourceMetadata result = service.lockPendingUpload(RESOURCE_ID, ResourceOwnerType.GAME, null, principal);
+            ResourceMetadata result = service.lockPendingUpload(RESOURCE_ID, UploadPurpose.GAME_MEDIA, null, principal);
 
             assertThat(result).isSameAs(row);
         }
 
         @Test
-        void notUploader_throwsAccessDenied() {
-            requestedRow(ResourceOwnerType.USER, principal.id());
+        void notUploader_throwsNotFound_identicalToUnknownId() {
+            requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
             allowConfirm(false);
 
-            assertThatThrownBy(() ->
-                            service.lockPendingUpload(RESOURCE_ID, ResourceOwnerType.USER, principal.id(), principal))
-                    .isInstanceOf(AccessDeniedException.class);
+            Throwable thrown = catchThrowable(() -> service.lockPendingUpload(
+                    RESOURCE_ID, UploadPurpose.USER_PROFILE_PICTURE, principal.id(), principal));
+
+            assertNotFound(thrown, RESOURCE_ID);
         }
     }
 
@@ -172,7 +170,7 @@ class ResourceServiceImplConfirmTest {
 
         @Test
         void objectMissing_throwsNotFound_statusUnchanged() {
-            ResourceMetadata row = requestedRow(ResourceOwnerType.USER, principal.id());
+            ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
             when(s3StorageClient.objectExists(KEY)).thenReturn(false);
 
             Throwable thrown = catchThrowable(() -> service.verifyAndPromote(row, null));
@@ -184,7 +182,7 @@ class ResourceServiceImplConfirmTest {
 
         @Test
         void objectPresent_setsPermanent_keepsOwnerWhenLinkNull() {
-            ResourceMetadata row = requestedRow(ResourceOwnerType.GAME, 5L);
+            ResourceMetadata row = requestedRow(UploadPurpose.GAME_MEDIA, 5L);
             when(s3StorageClient.objectExists(KEY)).thenReturn(true);
 
             ResourceMetadata result = service.verifyAndPromote(row, null);
@@ -196,7 +194,7 @@ class ResourceServiceImplConfirmTest {
 
         @Test
         void linkOwnerEntityId_overwritesOwnerEntity() {
-            ResourceMetadata row = requestedRow(ResourceOwnerType.CHAT_MESSAGE, 7L);
+            ResourceMetadata row = requestedRow(UploadPurpose.CHAT_MEDIA, 7L);
             when(s3StorageClient.objectExists(KEY)).thenReturn(true);
 
             ResourceMetadata result = service.verifyAndPromote(row, 99L);
@@ -211,7 +209,7 @@ class ResourceServiceImplConfirmTest {
 
         @Test
         void gameRow_throwsNotFound() {
-            requestedRow(ResourceOwnerType.GAME, 5L);
+            requestedRow(UploadPurpose.GAME_MEDIA, 5L);
 
             Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
 
@@ -222,7 +220,7 @@ class ResourceServiceImplConfirmTest {
 
         @Test
         void ownProfilePicture_promotes() {
-            requestedRow(ResourceOwnerType.USER, principal.id());
+            requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
             when(s3StorageClient.objectExists(KEY)).thenReturn(true);
 
             ResourceMetadata result = service.confirmUpload(RESOURCE_ID, principal);

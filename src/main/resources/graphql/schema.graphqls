@@ -690,6 +690,12 @@ type Mutation {
   cancelGameInvitation(input: CancelGameInvitationInput!): CancelGameInvitationResult!
   """
   Request a presigned upload URL. Phase 1 of the upload flow.
+  Checks the target first: UploadTargetNotFoundError when it is missing or not visible, UploadNotPermittedError
+  when the caller may not upload to it, or InvalidInputError with a null field and code
+  TARGET_NOT_ACCEPTING_MEDIA or TARGET_READ_ONLY. Then checks the declared file: InvalidInputError on mimeType
+  (UNSUPPORTED_FILE_TYPE) or size (FILE_TOO_LARGE). mimeType must be the file's canonical type, and the PUT must
+  send that same value as Content-Type.
+  Rate limited (RateLimitedError): bursts of 30, then 30 per minute; bursts of 200, then 200 per hour; refused requests do not count.
   """
   requestUpload(input: RequestUploadInput!): RequestUploadResult!
   """
@@ -703,11 +709,11 @@ type Mutation {
   """
   Confirm a game media upload. Creates the GameMedia record.
   Phase 2 of the upload flow for game media specifically.
-  An unreadable or missing game returns GameNotFoundError; lacking game_media:create, or confirming another user's upload, is top-level FORBIDDEN. The game must be IN_PROGRESS, COMPLETE or FINALIZED (GameNotInProgressError). A resourceId not requested for game media returns ResourceNotFoundError.
+  An unreadable or missing game returns GameNotFoundError; lacking game_media:create is top-level FORBIDDEN. The game must be IN_PROGRESS, COMPLETE or FINALIZED (GameNotInProgressError). A resourceId not requested for game media, or requested by another user, returns ResourceNotFoundError.
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """
-  Delete a resource and its backing file.
+  Delete a resource and its backing file. Only for userProfilePicture uploads; game and chat media are removed through deleteGameMedia and deleteChatMessage, and their ids return ResourceNotFoundError. Only the uploader may delete.
   """
   deleteResource(input: DeleteResourceInput!): DeleteResourceResult!
 }

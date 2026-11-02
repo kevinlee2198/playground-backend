@@ -6,7 +6,7 @@
 # (User.profilePicture, Game.media, MediaChatMessage.resource)
 # rather than through generic polymorphic queries.
 #
-# Backend-only concerns (ownerType, storageType, resourceStatus) are not
+# Backend-only concerns (purpose, resourceStatus) are not
 # exposed in the public schema.
 # ============================================================================
 
@@ -21,7 +21,7 @@ interface Resource implements Node {
   id: ID!
   filename: String!
   """
-  File size in bytes.
+  The file size in bytes as declared at upload request; it is not measured from the stored file.
   """
   size: Long!
   mimeType: String!
@@ -84,39 +84,40 @@ type ResourceConnection implements Connection {
 # ============================================================================
 
 """
-Identifies what entity the resource will be attached to.
-Enables per-context server-side validation (e.g., profile pictures must be images).
+Identifies what entity the resource will be attached to. The purpose it implies sets which declared file types and sizes requestUpload accepts; until the stored bytes are verified, the limits apply to the declared values only.
 """
 input UploadContextInput @oneOf {
   """
-  Upload a profile picture for the current user.
+  Upload a profile picture for the current user. JPEG, PNG or WebP, up to 5 MiB.
   """
-  userProfilePicture: UserProfilePictureUploadContext
+  userProfilePicture: UserProfilePictureUploadContextInput
   """
   Upload media (photo/video) to a game.
+  JPEG, PNG, WebP or GIF up to 10 MiB; MP4, MOV or WebM up to 100 MiB.
   """
-  gameMedia: GameMediaUploadContext
+  gameMedia: GameMediaUploadContextInput
   """
   Upload a file/image to a chat room. The resource is linked to the
   chat message when sendChatMessage is called with the resourceId.
   For chat media, sendChatMessage is the confirmation step — do NOT
   call confirmUpload separately.
+  JPEG, PNG, WebP or GIF up to 10 MiB; MP4, MOV or WebM up to 100 MiB.
   """
-  chatMedia: ChatMediaUploadContext
+  chatMedia: ChatMediaUploadContextInput
 }
 
-input UserProfilePictureUploadContext {
+input UserProfilePictureUploadContextInput {
   """
-  If true, this is a placeholder upload (no resize support yet).
+  Unused; present because input objects need one field.
   """
   placeholder: Boolean
 }
 
-input GameMediaUploadContext {
+input GameMediaUploadContextInput {
   gameId: ID!
 }
 
-input ChatMediaUploadContext {
+input ChatMediaUploadContextInput {
   chatRoomId: ID!
 }
 
@@ -130,9 +131,8 @@ input RequestUploadInput {
 type RequestUploadResponse {
   """
   Presigned PUT URL. Client uploads file bytes directly to this URL.
-  Null when using LOCAL storage (dev environments only).
   """
-  uploadUrl: String
+  uploadUrl: String!
   """
   Resource ID. Use this to confirm the upload (phase 2) or to
   reference the resource when sending a chat message.
@@ -174,6 +174,6 @@ type DeleteResourceResponse implements DeleteResponse {
 # Resource Result Unions
 # ============================================================================
 
-union RequestUploadResult = RequestUploadResponse | InvalidUploadContextError
+union RequestUploadResult = RequestUploadResponse | InvalidInputError | UploadTargetNotFoundError | UploadNotPermittedError | RateLimitedError
 union ConfirmUploadResult = ConfirmUploadResponse | ResourceNotFoundError
 union DeleteResourceResult = DeleteResourceResponse | ResourceNotFoundError

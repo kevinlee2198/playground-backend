@@ -4,7 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import java.time.Instant;
@@ -14,14 +14,13 @@ import org.springframework.data.domain.Window;
 /**
  * Manages resource (file) metadata and coordinates with storage for persistence.
  *
- * <p>Upload follows a two-phase flow regardless of storage type:
+ * <p>Upload follows a two-phase flow:
  * <ol>
- *   <li>{@link #requestUpload} — saves metadata as REQUESTED and (for REMOTE) generates a presigned PUT URL.</li>
+ *   <li>{@link #requestUpload} — saves metadata as REQUESTED and generates a presigned PUT URL.</li>
  *   <li>{@link #confirmUpload} — verifies the file exists and transitions status to PERMANENT.</li>
  * </ol>
  *
- * <p>For REMOTE storage the client uploads directly to S3 using the presigned URL.
- * For LOCAL storage the presigned URL is {@code null} and the client uploads via a REST multipart endpoint.
+ * <p>The client uploads directly to S3 using the presigned URL.
  *
  * <p>Stale REQUESTED resources (uploads that were never confirmed) are cleaned up by
  * {@link #cleanupStaleResources}, which is invoked by a scheduled job.
@@ -34,13 +33,22 @@ public interface ResourceService {
     /**
      * Phase 1: save resource metadata as REQUESTED and generate a presigned PUT URL.
      *
-     * <p>For {@code LOCAL} storage the returned URL is {@code null}; the client should use
-     * the REST multipart endpoint instead. The metadata is still saved as {@code REQUESTED}
-     * and must be confirmed via {@link #confirmUpload}.
+     * <p>Checks, in order: the purpose's target guard (the target exists and the caller may upload to it, and
+     * it is accepting media), the declared file type and size, then the per-user rate limit, so a rejected
+     * request does not consume the limit. A stranger gets the same answer for a missing target as for one
+     * they cannot see.
      *
-     * @param request   upload details (owner, filename, mime type, size, storage type)
+     * @param request   upload details (purpose, target, filename, mime type, size)
      * @param principal the authenticated user requesting the upload
-     * @return presigned URL (null for LOCAL), S3 key, and the resource metadata ID
+     * @return presigned URL, S3 key, and the resource metadata ID
+     * @throws com.wilton.playground.resource.service.exception.UploadTargetNotFoundException if the target does
+     *         not exist or the caller may not know of it
+     * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the caller can see
+     *         the target but may not upload to it
+     * @throws com.wilton.playground.common.exception.InvalidInputException if the target is not accepting
+     *         media (no field), or the declared type is not allowed ({@code mimeType}) or too large ({@code size})
+     * @throws com.wilton.playground.resource.service.exception.UploadRateLimitException if the caller has
+     *         requested too many uploads recently
      */
     PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal);
 
@@ -48,8 +56,7 @@ public interface ResourceService {
      * Phase 2: confirm that the client has finished uploading the file.
      *
      * <p>Only {@code userProfilePicture} uploads; game and chat resources return not-found.
-     * For REMOTE storage, verifies the object exists in S3 via {@code headObject}.
-     * For LOCAL storage, verifies the file exists on disk.
+     * Verifies the object exists in S3 via {@code headObject}.
      * Transitions the resource status from {@code REQUESTED} to {@code PERMANENT}.
      * Only the user who initiated the upload may confirm it.
      *
@@ -57,8 +64,8 @@ public interface ResourceService {
      * @param principal  the authenticated user confirming the upload
      * @return the updated resource metadata
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED profile-picture
-     *         resource of the caller exists with this ID, or its object was never uploaded
-     * @throws org.springframework.security.access.AccessDeniedException       if the caller is not the uploader
+     *         resource of the caller exists with this ID, its object was never uploaded, or the caller is
+     *         not the uploader
      */
     ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal);
 
@@ -66,25 +73,22 @@ public interface ResourceService {
      * Load and lock a pending (REQUESTED) upload and check that it belongs to the expected context.
      * Must run inside the caller's transaction, which holds the row lock until it ends.
      *
-     * <p>Checks, in order: the row exists and is REQUESTED; its owner type is {@code expectedOwnerType};
+     * <p>Checks, in order: the row exists and is REQUESTED; its purpose is {@code expectedPurpose};
      * its owner entity is {@code expectedOwnerEntityId} (skipped when that is {@code null}); the caller
-     * may {@code confirm} it (only the uploader). Every context failure is the same
-     * {@code ResourceNotFoundException} as an unknown id, so a wrong context reveals nothing.
+     * may {@code confirm} it (only the uploader). Every context failure, and a non-uploader, is the same
+     * {@code ResourceNotFoundException} as an unknown id, so a wrong context or someone else's upload
+     * reveals nothing.
      *
      * @param resourceId            the ID of the resource metadata created in phase 1
-     * @param expectedOwnerType     the owner type the confirming path accepts
+     * @param expectedPurpose       the purpose the confirming path accepts
      * @param expectedOwnerEntityId the owner entity the row must have, or {@code null} to skip that check
      * @param principal             the authenticated user confirming the upload
      * @return the locked, still-REQUESTED resource metadata
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the row is missing, not
-     *         REQUESTED, or in another context
-     * @throws org.springframework.security.access.AccessDeniedException       if the caller is not the uploader
+     *         REQUESTED, in another context, or the caller is not the uploader
      */
     ResourceMetadata lockPendingUpload(
-            Long resourceId,
-            ResourceOwnerType expectedOwnerType,
-            Long expectedOwnerEntityId,
-            PlaygroundPrincipal principal);
+            Long resourceId, UploadPurpose expectedPurpose, Long expectedOwnerEntityId, PlaygroundPrincipal principal);
 
     /**
      * Verify that a pending upload's object exists, then promote it to PERMANENT, optionally re-linking
@@ -101,10 +105,8 @@ public interface ResourceService {
     /**
      * Generate a presigned GET URL for downloading a PERMANENT resource.
      *
-     * <p>For {@code LOCAL} storage, returns a filesystem path instead.
-     *
      * @param resourceId the ID of the resource
-     * @return the presigned download URL or local path
+     * @return the presigned download URL
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no PERMANENT resource exists with this ID
      */
     String generateDownloadUrl(Long resourceId);
@@ -112,7 +114,9 @@ public interface ResourceService {
     /**
      * Delete a resource's metadata and its backing file.
      *
-     * <p>Only the user who uploaded the resource may delete it.
+     * <p>Only the user who uploaded the resource may delete it, and only for purposes confirmed through
+     * the generic confirm path. Game and chat media are removed through their owning module, so their
+     * ids are reported as not found.
      *
      * @param resourceId the ID of the resource to delete
      * @param principal  the authenticated user requesting deletion
@@ -136,29 +140,33 @@ public interface ResourceService {
     /**
      * Return PERMANENT resources belonging to the given owner with pagination.
      *
-     * @param ownerType     the type of owner (USER, GAME, CHAT_MESSAGE)
+     * @param purpose       the upload purpose
      * @param ownerEntityId the owner's entity ID
      * @param scrollable    pagination parameters
      * @return window of confirmed resources
      */
-    Window<ResourceMetadata> getResourcesByOwner(
-            ResourceOwnerType ownerType, Long ownerEntityId, Scrollable scrollable);
+    Window<ResourceMetadata> getResourcesByOwner(UploadPurpose purpose, Long ownerEntityId, Scrollable scrollable);
 
     /**
      * Return PERMANENT resources belonging to the given owners.
      *
-     * @param ownerType      the type of owner (USER, GAME, CHAT_MESSAGE)
+     * @param purpose        the upload purpose
      * @param ownerEntityIds the owner IDs to look up
      * @param scrollable     pagination parameters
      * @return window of confirmed resources
      */
     Window<ResourceMetadata> getResourcesByOwners(
-            ResourceOwnerType ownerType, Collection<Long> ownerEntityIds, Scrollable scrollable);
+            UploadPurpose purpose, Collection<Long> ownerEntityIds, Scrollable scrollable);
 
     /**
      * Delete REQUESTED resources whose {@code createdDate} is before the given threshold.
      *
-     * <p>Called by the stale-resource cleanup job. Deletes both metadata and backing files.
+     * <p>Called by the stale-resource cleanup job. Deletes both metadata and backing files, in batches of
+     * 1,000 that each lock their rows, so a row confirmed in the meantime is skipped.
+     *
+     * <p>The whole run is a single transaction. If it fails part-way, every row delete rolls back, but
+     * the S3 deletes of batches that already ran stand: those rows are left pointing at missing objects
+     * until the next run deletes them.
      *
      * @param threshold resources created before this instant are considered stale
      * @return the number of deleted rows

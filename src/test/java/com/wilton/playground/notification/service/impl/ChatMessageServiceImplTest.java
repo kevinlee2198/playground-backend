@@ -42,7 +42,7 @@ import com.wilton.playground.notification.service.dto.SendMediaChatMessageReques
 import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
@@ -269,7 +269,7 @@ class ChatMessageServiceImplTest {
             @Test
             void locksResourceForThisRoom_beforeSavingMessage_thenLinksToMessage() {
                 ResourceMetadata pending = new ResourceMetadata();
-                when(resourceService.lockPendingUpload(RESOURCE_ID, ResourceOwnerType.CHAT_MESSAGE, ROOM_ID, principal))
+                when(resourceService.lockPendingUpload(RESOURCE_ID, UploadPurpose.CHAT_MEDIA, ROOM_ID, principal))
                         .thenReturn(pending);
                 MediaChatMessage savedMessage = new MediaChatMessage();
                 savedMessage.setId(MESSAGE_ID);
@@ -281,7 +281,7 @@ class ChatMessageServiceImplTest {
                 assertThat(result).isSameAs(savedMessage);
                 InOrder inOrder = inOrder(resourceService, chatMessageRepository);
                 inOrder.verify(resourceService)
-                        .lockPendingUpload(RESOURCE_ID, ResourceOwnerType.CHAT_MESSAGE, ROOM_ID, principal);
+                        .lockPendingUpload(RESOURCE_ID, UploadPurpose.CHAT_MEDIA, ROOM_ID, principal);
                 inOrder.verify(chatMessageRepository).save(any(MediaChatMessage.class));
                 inOrder.verify(resourceService).verifyAndPromote(pending, MESSAGE_ID);
             }
@@ -299,7 +299,7 @@ class ChatMessageServiceImplTest {
 
             @Test
             void resourceNotFound_neverSavesMessage() {
-                when(resourceService.lockPendingUpload(RESOURCE_ID, ResourceOwnerType.CHAT_MESSAGE, ROOM_ID, principal))
+                when(resourceService.lockPendingUpload(RESOURCE_ID, UploadPurpose.CHAT_MEDIA, ROOM_ID, principal))
                         .thenThrow(new ResourceNotFoundException(ResourceService.RESOURCE_NAME, "id", RESOURCE_ID));
 
                 assertThatThrownBy(() -> chatMessageService.sendChatMessage(mediaRequest(), principal))

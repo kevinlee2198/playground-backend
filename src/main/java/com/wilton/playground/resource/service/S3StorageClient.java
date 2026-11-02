@@ -4,7 +4,6 @@ import com.wilton.playground.configuration.ResourceStorageProperties;
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.Delete;
@@ -20,7 +19,6 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 @Component
-@ConditionalOnProperty(name = "playground.storage.s3.bucket-name")
 public class S3StorageClient {
     private final S3Client s3Client;
     private final S3Presigner presigner;

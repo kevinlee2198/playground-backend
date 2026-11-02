@@ -1,6 +1,9 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -14,11 +17,12 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
  * {@code sendChatMessage} with a media message through the real controller, service transaction and
- * Cerbos: only a CHAT_MESSAGE upload requested for the same room is linked, every other resource id is
+ * Cerbos: only a CHAT_MEDIA upload requested for the same room is linked, every other resource id is
  * a {@code ResourceNotFoundError} that leaves the row untouched and saves no message, and two concurrent
  * sends of one upload link it exactly once.
  */
@@ -86,19 +90,35 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void uploaderDeleteResource_onOwnSentChatMedia_returnsResourceNotFoundError_messageKeepsResource() {
+        String resourceId = fixtures.requestUpload(member, chatMedia(roomA), MIME);
+        assertThat(send(member, roomA, resourceId)).isEqualTo("SendChatMessageResponse");
+
+        assertThat(fixtures.typename(member, "deleteResource", "resourceId: " + resourceId))
+                .isEqualTo("ResourceNotFoundError");
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        assertThat(mediaMessageIds(roomA)).hasSize(1);
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(resourceId)))
+                .isEqualTo(1);
+        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    @Test
     void profilePictureResource_viaSendChatMessage_returnsResourceNotFoundError_rowUntouched() {
         String resourceId = fixtures.requestUpload(sender, "userProfilePicture: { placeholder: false }", MIME);
 
         assertThat(send(sender, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
-        assertThat(fixtures.ownerType(resourceId)).isEqualTo("USER");
+        assertThat(fixtures.purpose(resourceId)).isEqualTo("USER_PROFILE_PICTURE");
         assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(getCurrentUserId(sender));
         assertThat(mediaMessageIds(roomA)).isEmpty();
         // S4: before the fix the row became the PERMANENT profile picture of the user whose id equals the
         // new message id. No user may have gained a profile picture.
         assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from resource_metadata where owner_type = 'USER'"
+                        "select count(*) from resource_metadata where purpose = 'USER_PROFILE_PICTURE'"
                                 + " and resource_status = 'PERMANENT'",
                         Long.class))
                 .isZero();
@@ -139,12 +159,23 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     @Test
     void gameMediaResource_viaSendChatMessage_returnsResourceNotFoundError() {
         String gameId = createTennisSinglesGameAndGetId(sender);
-        String resourceId = fixtures.requestUpload(sender, "gameMedia: { gameId: %s }".formatted(gameId), MIME);
+        String resourceId =
+                fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(sender), MIME);
 
         assertThat(send(sender, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
-        assertThat(fixtures.ownerType(resourceId)).isEqualTo("GAME");
+        assertThat(fixtures.purpose(resourceId)).isEqualTo("GAME_MEDIA");
+        assertThat(mediaMessageIds(roomA)).isEmpty();
+    }
+
+    @Test
+    void memberSendsAnotherMembersPendingUpload_returnsResourceNotFoundError() {
+        String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
+
+        assertThat(send(member, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(mediaMessageIds(roomA)).isEmpty();
     }
 

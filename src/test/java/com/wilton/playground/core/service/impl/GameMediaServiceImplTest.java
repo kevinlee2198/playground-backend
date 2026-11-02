@@ -44,7 +44,7 @@ import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -128,7 +128,8 @@ class GameMediaServiceImplTest {
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
-                gameService);
+                gameService,
+                new GameMediaCreateCheck(permissionService, gameParticipantUserIdResolver, gameOwnershipResolver));
     }
 
     @Nested
@@ -519,11 +520,11 @@ class GameMediaServiceImplTest {
         private ResourceMetadata stubPendingUpload(GameStatus gameStatus, String mimeType, String key) {
             ResourceMetadata pending = new ResourceMetadata();
             pending.setId(10L);
-            pending.setOwnerType(ResourceOwnerType.GAME);
+            pending.setPurpose(UploadPurpose.GAME_MEDIA);
             pending.setOwnerEntityId(1L);
             pending.setMimeType(mimeType);
             pending.setKey(key);
-            when(resourceService.lockPendingUpload(10L, ResourceOwnerType.GAME, null, principal))
+            when(resourceService.lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal))
                     .thenReturn(pending);
             when(resourceService.verifyAndPromote(pending, null)).thenReturn(pending);
 
@@ -548,7 +549,7 @@ class GameMediaServiceImplTest {
 
             service.confirmUploadedMedia(10L, principal);
 
-            verify(resourceService).lockPendingUpload(10L, ResourceOwnerType.GAME, null, principal);
+            verify(resourceService).lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal);
         }
 
         @Test
@@ -558,7 +559,7 @@ class GameMediaServiceImplTest {
             service.confirmUploadedMedia(10L, principal);
 
             InOrder inOrder = inOrder(resourceService, gameService, permissionService, gameMediaRepository);
-            inOrder.verify(resourceService).lockPendingUpload(10L, ResourceOwnerType.GAME, null, principal);
+            inOrder.verify(resourceService).lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal);
             inOrder.verify(gameService).isReadable(any(Game.class), eq(principal));
             inOrder.verify(permissionService)
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));

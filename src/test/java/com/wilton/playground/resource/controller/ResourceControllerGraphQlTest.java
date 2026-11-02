@@ -1,5 +1,6 @@
 package com.wilton.playground.resource.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -7,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
@@ -19,10 +21,16 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
+import com.wilton.playground.resource.service.dto.RequestUploadRequest;
+import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
+import com.wilton.playground.resource.service.exception.UploadRateLimitException;
+import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -81,7 +89,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                               uploadUrl
                               resourceId
                             }
-                            ... on InvalidUploadContextError {
+                            ... on InvalidInputError {
                               message
                             }
                           }
@@ -96,37 +104,152 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("42");
     }
 
-    @Test
-    void requestUpload_returnsError_whenServiceThrowsIllegalArgument() {
-        var principal = TestConstants.principal(2L);
-        setAuthentication(principal);
+    private static String requestUploadDocument(String contextLiteral, String selection) {
+        return """
+                mutation {
+                  requestUpload(input: {
+                    filename: "photo.jpg"
+                    mimeType: "image/jpeg"
+                    size: 1024
+                    context: { %s }
+                  }) {
+                    __typename
+                    %s
+                  }
+                }
+                """.formatted(contextLiteral, selection);
+    }
 
+    private void assertRequestTargets(String contextLiteral, UploadPurpose purpose, Long targetId) {
+        var principal = TestConstants.principal(8L);
+        setAuthentication(principal);
         when(resourceService.requestUpload(any(), eq(principal)))
-                .thenThrow(new IllegalArgumentException("Invalid upload context"));
+                .thenReturn(new PresignedUrlResponse("https://s3.example.com/upload", "uploads/x", 7L));
 
         graphQlTester
-                .document("""
-                        mutation {
-                          requestUpload(input: {
-                            filename: "photo.jpg"
-                            mimeType: "image/jpeg"
-                            size: 1024
-                            context: { gameMedia: { gameId: 1 } }
-                          }) {
-                            ... on RequestUploadResponse {
-                              uploadUrl
-                              resourceId
-                            }
-                            ... on InvalidUploadContextError {
-                              message
-                            }
-                          }
-                        }
-                        """)
+                .document(requestUploadDocument(contextLiteral, ""))
                 .execute()
+                .path("requestUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("RequestUploadResponse");
+
+        ArgumentCaptor<RequestUploadRequest> captor = ArgumentCaptor.forClass(RequestUploadRequest.class);
+        verify(resourceService).requestUpload(captor.capture(), eq(principal));
+        assertThat(captor.getValue().purpose()).isEqualTo(purpose);
+        assertThat(captor.getValue().targetId()).isEqualTo(targetId);
+    }
+
+    @Test
+    void requestUpload_userProfilePicture_targetsThePrincipal() {
+        assertRequestTargets("userProfilePicture: { placeholder: false }", UploadPurpose.USER_PROFILE_PICTURE, 8L);
+    }
+
+    @Test
+    void requestUpload_gameMedia_targetsTheGame() {
+        assertRequestTargets("gameMedia: { gameId: 5 }", UploadPurpose.GAME_MEDIA, 5L);
+    }
+
+    @Test
+    void requestUpload_chatMedia_targetsTheRoom() {
+        assertRequestTargets("chatMedia: { chatRoomId: 6 }", UploadPurpose.CHAT_MEDIA, 6L);
+    }
+
+    @Test
+    void requestUpload_targetNotFound_returnsErrorWithTargetId() {
+        var principal = TestConstants.principal(2L);
+        setAuthentication(principal);
+        when(resourceService.requestUpload(any(), eq(principal))).thenThrow(new UploadTargetNotFoundException(5L));
+
+        graphQlTester
+                .document(requestUploadDocument(
+                        "gameMedia: { gameId: 5 }", "... on UploadTargetNotFoundError { message targetId }"))
+                .execute()
+                .path("requestUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("UploadTargetNotFoundError")
                 .path("requestUpload.message")
                 .entity(String.class)
-                .isEqualTo("Invalid upload context");
+                .isEqualTo("Upload target not found")
+                .path("requestUpload.targetId")
+                .entity(String.class)
+                .isEqualTo("5");
+    }
+
+    @Test
+    void requestUpload_rateLimited_returnsRetryAfter() {
+        var principal = TestConstants.principal(2L);
+        setAuthentication(principal);
+        when(resourceService.requestUpload(any(), eq(principal))).thenThrow(new UploadRateLimitException(12));
+
+        graphQlTester
+                .document(requestUploadDocument(
+                        "gameMedia: { gameId: 5 }", "... on RateLimitedError { message retryAfterSeconds }"))
+                .execute()
+                .path("requestUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("RateLimitedError")
+                .path("requestUpload.message")
+                .entity(String.class)
+                .isEqualTo("You are requesting uploads too quickly. Please try again shortly.")
+                .path("requestUpload.retryAfterSeconds")
+                .entity(Integer.class)
+                .isEqualTo(12);
+    }
+
+    @Test
+    void requestUpload_notPermitted_isAnAuthorizationError() {
+        var principal = TestConstants.principal(2L);
+        setAuthentication(principal);
+        when(resourceService.requestUpload(any(), eq(principal))).thenThrow(new UploadNotPermittedException());
+
+        graphQlTester
+                .document(requestUploadDocument("gameMedia: { gameId: 5 }", "... on AuthorizationError { message }"))
+                .execute()
+                .path("requestUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("UploadNotPermittedError")
+                .path("requestUpload.message")
+                .entity(String.class)
+                .isEqualTo("You cannot upload to this target");
+    }
+
+    @Test
+    void requestUpload_invalidInput_returnsFieldAndCode() {
+        var principal = TestConstants.principal(2L);
+        setAuthentication(principal);
+        when(resourceService.requestUpload(any(), eq(principal)))
+                .thenThrow(new InvalidInputException(null, "TARGET_READ_ONLY"));
+
+        graphQlTester
+                .document(requestUploadDocument(
+                        "chatMedia: { chatRoomId: 6 }", "... on InvalidInputError { message field code }"))
+                .execute()
+                .path("requestUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("InvalidInputError")
+                .path("requestUpload.message")
+                .entity(String.class)
+                .isEqualTo("This conversation is read-only.")
+                .path("requestUpload.field")
+                .valueIsNull()
+                .path("requestUpload.code")
+                .entity(String.class)
+                .isEqualTo("TARGET_READ_ONLY");
+    }
+
+    @Test
+    void requestUpload_twoContextArms_rejectedBeforeTheResolver() {
+        setAuthentication(TestConstants.principal(2L));
+
+        graphQlTester
+                .document(requestUploadDocument("gameMedia: { gameId: 1 }, chatMedia: { chatRoomId: 2 }", ""))
+                .execute()
+                .errors()
+                .satisfy(errors -> assertThat(errors)
+                        .singleElement()
+                        .satisfies(error -> assertThat(error.getMessage()).contains("Exactly one key")));
+
+        verify(resourceService, never()).requestUpload(any(), any());
     }
 
     private void assertRequestUploadBadRequest(String filename, String mimeType, long size) {

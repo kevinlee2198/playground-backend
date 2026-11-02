@@ -29,7 +29,7 @@ import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.ResourceOwnerType;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
@@ -214,7 +214,7 @@ public class ChatMessageController {
 
         Map<Long, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
         try {
-            fetchResourcesByOwners(ResourceOwnerType.CHAT_MESSAGE, ownerIds, resourcesByOwner);
+            fetchResourcesByOwners(UploadPurpose.CHAT_MEDIA, ownerIds, resourcesByOwner);
         } catch (Exception e) {
             log.warn("Failed to fetch resources for MediaChatMessage batch, returning nulls", e);
             Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
@@ -236,12 +236,12 @@ public class ChatMessageController {
     }
 
     private void fetchResourcesByOwners(
-            ResourceOwnerType ownerType, Set<Long> ownerIds, Map<Long, List<ResourceGraphQLDto>> resourcesByOwner) {
+            UploadPurpose purpose, Set<Long> ownerIds, Map<Long, List<ResourceGraphQLDto>> resourcesByOwner) {
         Scrollable scrollable = Scrollable.unbounded();
 
         boolean hasNext;
         do {
-            Window<ResourceMetadata> window = resourceService.getResourcesByOwners(ownerType, ownerIds, scrollable);
+            Window<ResourceMetadata> window = resourceService.getResourcesByOwners(purpose, ownerIds, scrollable);
 
             for (ResourceMetadata resource : window) {
                 ResourceGraphQLDto dto = conversionService.convert(resource, ResourceGraphQLDto.class);

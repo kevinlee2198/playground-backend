@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.util.UUID;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -82,6 +83,29 @@ final class UploadTestFixtures {
     }
 
     /**
+     * Inserts a REQUESTED row without going through {@code requestUpload} and returns its id. For confirm-path
+     * tests of a row that lost access after the request, which {@code requestUpload} itself now refuses.
+     */
+    String seedPendingUpload(String purpose, Long ownerEntityId, Long uploaderId, String mimeType) {
+        Long id = jdbcTemplate.queryForObject(
+                """
+                insert into resource_metadata
+                    (purpose, owner_entity_id, user_id, created_by, filename, key, size, mime_type, resource_status,
+                     created_date)
+                values (?, ?, ?, ?, 'f.png', ?, 1024, ?, 'REQUESTED', now())
+                returning id
+                """,
+                Long.class,
+                purpose,
+                ownerEntityId,
+                uploaderId,
+                uploaderId,
+                UUID.randomUUID().toString(),
+                mimeType);
+        return String.valueOf(id);
+    }
+
+    /**
      * Executes {@code mutation { <field>(input: { <inputLiteral> }) { __typename } }}, fails on any
      * top-level error, and returns the result's {@code __typename}.
      */
@@ -95,12 +119,26 @@ final class UploadTestFixtures {
                 .get();
     }
 
+    /**
+     * Executes {@code mutation { <field>(input: { <inputLiteral> }) { ... on Error { message } } }}, fails on any
+     * top-level error, and returns the error's {@code message}.
+     */
+    String errorMessage(HttpGraphQlTester t, String field, String inputLiteral) {
+        return t.document("mutation { %s(input: { %s }) { ... on Error { message } } }".formatted(field, inputLiteral))
+                .execute()
+                .errors()
+                .verify()
+                .path(field + ".message")
+                .entity(String.class)
+                .get();
+    }
+
     String status(String resourceId) {
         return column("resource_status", resourceId, String.class);
     }
 
-    String ownerType(String resourceId) {
-        return column("owner_type", resourceId, String.class);
+    String purpose(String resourceId) {
+        return column("purpose", resourceId, String.class);
     }
 
     Long ownerEntityId(String resourceId) {
@@ -109,6 +147,10 @@ final class UploadTestFixtures {
 
     String key(String resourceId) {
         return column("key", resourceId, String.class);
+    }
+
+    String filename(String resourceId) {
+        return column("filename", resourceId, String.class);
     }
 
     private <T> T column(String column, String resourceId, Class<T> type) {
