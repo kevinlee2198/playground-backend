@@ -71,6 +71,9 @@ class ResourceServiceImplDeleteTest {
     @Mock
     private UploadTargetGuards uploadTargetGuards;
 
+    @Mock
+    private UploadRateLimiter uploadRateLimiter;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
     private ResourceMetadata row;
@@ -84,7 +87,8 @@ class ResourceServiceImplDeleteTest {
                 s3StorageClient,
                 playgroundUserRepository,
                 permissionService,
-                uploadTargetGuards);
+                uploadTargetGuards,
+                uploadRateLimiter);
         principal = TestConstants.principal(1L);
 
         row = new ResourceMetadata();

@@ -1,6 +1,7 @@
 package com.wilton.playground.resource.controller;
 
 import com.wilton.playground.common.controller.dto.error.InvalidInputError;
+import com.wilton.playground.common.controller.dto.error.RateLimitedError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -22,6 +23,7 @@ import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
+import com.wilton.playground.resource.service.exception.UploadRateLimitException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -73,6 +75,8 @@ public class ResourceController {
             return new UploadTargetNotFoundError(e.getMessage(), e.getTargetId());
         } catch (UploadNotPermittedException e) {
             return new UploadNotPermittedError(e.getMessage());
+        } catch (UploadRateLimitException e) {
+            return new RateLimitedError(e.getMessage(), e.getRetryAfterSeconds());
         }
     }
 

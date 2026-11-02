@@ -167,6 +167,43 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void repeatedRequestsInAMinute_eventuallyReturnRateLimitedError() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        int succeeded = 0;
+        Map<String, Object> limited = null;
+        for (int i = 0; i < 40 && limited == null; i++) {
+            Map<String, Object> result = requestUpload(player, gameMedia(gameId));
+            if ("RateLimitedError".equals(result.get("__typename"))) {
+                limited = result;
+            } else {
+                assertThat(result).containsEntry("__typename", "RequestUploadResponse");
+                succeeded++;
+            }
+        }
+
+        assertThat(succeeded).isGreaterThanOrEqualTo(30);
+        assertThat(limited).isNotNull();
+        assertThat(limited.get("retryAfterSeconds")).isInstanceOf(Integer.class);
+        assertThat((Integer) limited.get("retryAfterSeconds")).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    void rejectedRequests_doNotConsumeRateLimit() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        for (int i = 0; i < 31; i++) {
+            Map<String, Object> rejected =
+                    request(player, gameMedia(gameId), "f.png", "image/png", 10L * 1024 * 1024 + 1);
+            assertThat(rejected).containsEntry("__typename", "InvalidInputError");
+        }
+
+        assertThat(requestUpload(player, gameMedia(gameId))).containsEntry("__typename", "RequestUploadResponse");
+    }
+
+    @Test
     void pdfAsProfilePicture_returnsUnsupportedFileType() {
         Map<String, Object> result =
                 request(player, "userProfilePicture: { placeholder: true }", "f.pdf", "application/pdf", 1024L);
@@ -238,6 +275,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
                             ... on Error { message }
                             ... on InvalidInputError { field code }
                             ... on UploadTargetNotFoundError { targetId }
+                            ... on RateLimitedError { retryAfterSeconds }
                           }
                         }
                         """.formatted(contextLiteral))

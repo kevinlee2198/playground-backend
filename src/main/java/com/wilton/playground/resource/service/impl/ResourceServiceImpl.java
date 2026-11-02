@@ -60,6 +60,7 @@ public class ResourceServiceImpl implements ResourceService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
     private final UploadTargetGuards uploadTargetGuards;
+    private final UploadRateLimiter uploadRateLimiter;
 
     @Autowired
     public ResourceServiceImpl(
@@ -67,12 +68,14 @@ public class ResourceServiceImpl implements ResourceService {
             S3StorageClient s3StorageClient,
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
-            UploadTargetGuards uploadTargetGuards) {
+            UploadTargetGuards uploadTargetGuards,
+            UploadRateLimiter uploadRateLimiter) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.s3StorageClient = s3StorageClient;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
         this.uploadTargetGuards = uploadTargetGuards;
+        this.uploadRateLimiter = uploadRateLimiter;
     }
 
     @Override
@@ -88,6 +91,7 @@ public class ResourceServiceImpl implements ResourceService {
                 throw new InvalidInputException(null, unavailable.code());
         }
         acceptedFormat(request);
+        uploadRateLimiter.consume(principal.id());
 
         String key = ResourceKeyGenerator.generateKey(request.purpose(), request.targetId(), request.filename());
 

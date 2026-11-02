@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,6 +26,7 @@ import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
+import com.wilton.playground.resource.service.exception.UploadRateLimitException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,6 +62,9 @@ class ResourceServiceImplRequestUploadTest {
     @Mock
     private UploadTargetGuard guard;
 
+    @Mock
+    private UploadRateLimiter uploadRateLimiter;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
     private RequestUploadRequest request;
@@ -72,7 +77,8 @@ class ResourceServiceImplRequestUploadTest {
                 s3StorageClient,
                 playgroundUserRepository,
                 permissionService,
-                uploadTargetGuards);
+                uploadTargetGuards,
+                uploadRateLimiter);
         principal = TestConstants.principal(1L);
         request = new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.png", MIME, 1024L);
         when(uploadTargetGuards.forPurpose(UploadPurpose.GAME_MEDIA)).thenReturn(guard);
@@ -139,6 +145,58 @@ class ResourceServiceImplRequestUploadTest {
             assertThat(thrown).isNotNull();
             assertThat(thrown.getField()).isNull();
             assertThat(thrown.getCode()).isEqualTo("TARGET_READ_ONLY");
+            assertNothingWritten();
+        }
+    }
+
+    @Nested
+    class RateLimit {
+
+        @Test
+        void rateLimit_runsAfterGuardAndPolicy_beforeWrite() {
+            guardDecides(new UploadTargetDecision.Allowed());
+            when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(s3StorageClient.generatePresignedUploadUrl(anyString(), eq(MIME)))
+                    .thenReturn(UPLOAD_URL);
+
+            service.requestUpload(request, principal);
+
+            InOrder inOrder = inOrder(guard, uploadRateLimiter, resourceMetadataRepository, s3StorageClient);
+            inOrder.verify(guard).check(UploadPurpose.GAME_MEDIA, TARGET_ID, principal);
+            inOrder.verify(uploadRateLimiter).consume(principal.id());
+            inOrder.verify(resourceMetadataRepository).save(any(ResourceMetadata.class));
+            inOrder.verify(s3StorageClient).generatePresignedUploadUrl(anyString(), eq(MIME));
+        }
+
+        @Test
+        void guardRefusal_doesNotConsume() {
+            guardDecides(new UploadTargetDecision.Denied());
+
+            assertThatThrownBy(() -> service.requestUpload(request, principal))
+                    .isInstanceOf(UploadNotPermittedException.class);
+
+            verifyNoInteractions(uploadRateLimiter);
+        }
+
+        @Test
+        void policyRefusal_doesNotConsume() {
+            guardDecides(new UploadTargetDecision.Allowed());
+            RequestUploadRequest pdf =
+                    new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.pdf", "application/pdf", 1L);
+
+            assertThatThrownBy(() -> service.requestUpload(pdf, principal)).isInstanceOf(InvalidInputException.class);
+
+            verifyNoInteractions(uploadRateLimiter);
+        }
+
+        @Test
+        void limitExceeded_writesNothing() {
+            guardDecides(new UploadTargetDecision.Allowed());
+            doThrow(new UploadRateLimitException(12)).when(uploadRateLimiter).consume(principal.id());
+
+            assertThatThrownBy(() -> service.requestUpload(request, principal))
+                    .isInstanceOf(UploadRateLimitException.class);
+
             assertNothingWritten();
         }
     }

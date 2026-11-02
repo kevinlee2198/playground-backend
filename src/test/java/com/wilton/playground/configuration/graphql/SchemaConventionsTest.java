@@ -323,7 +323,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                             "RequestUploadResponse",
                             "InvalidInputError",
                             "UploadTargetNotFoundError",
-                            "UploadNotPermittedError");
+                            "UploadNotPermittedError",
+                            "RateLimitedError");
         }
 
         @Test

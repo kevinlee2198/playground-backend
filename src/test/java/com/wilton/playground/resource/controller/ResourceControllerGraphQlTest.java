@@ -26,6 +26,7 @@ import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
+import com.wilton.playground.resource.service.exception.UploadRateLimitException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -172,6 +173,27 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("requestUpload.targetId")
                 .entity(String.class)
                 .isEqualTo("5");
+    }
+
+    @Test
+    void requestUpload_rateLimited_returnsRetryAfter() {
+        var principal = TestConstants.principal(2L);
+        setAuthentication(principal);
+        when(resourceService.requestUpload(any(), eq(principal))).thenThrow(new UploadRateLimitException(12));
+
+        graphQlTester
+                .document(requestUploadDocument(
+                        "gameMedia: { gameId: 5 }", "... on RateLimitedError { message retryAfterSeconds }"))
+                .execute()
+                .path("requestUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("RateLimitedError")
+                .path("requestUpload.message")
+                .entity(String.class)
+                .isEqualTo("You are requesting uploads too quickly. Please try again shortly.")
+                .path("requestUpload.retryAfterSeconds")
+                .entity(Integer.class)
+                .isEqualTo(12);
     }
 
     @Test

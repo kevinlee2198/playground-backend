@@ -53,6 +53,9 @@ class ResourceServiceImplConfirmTest {
     @Mock
     private UploadTargetGuards uploadTargetGuards;
 
+    @Mock
+    private UploadRateLimiter uploadRateLimiter;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
 
@@ -64,7 +67,8 @@ class ResourceServiceImplConfirmTest {
                 s3StorageClient,
                 playgroundUserRepository,
                 permissionService,
-                uploadTargetGuards);
+                uploadTargetGuards,
+                uploadRateLimiter);
         principal = TestConstants.principal(1L);
         allowConfirm(true);
         when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
