@@ -21,7 +21,7 @@ interface Resource implements Node {
   id: ID!
   filename: String!
   """
-  File size in bytes.
+  The file size in bytes as declared at upload request; it is not measured from the stored file.
   """
   size: Long!
   mimeType: String!
@@ -84,7 +84,7 @@ type ResourceConnection implements Connection {
 # ============================================================================
 
 """
-Identifies what entity the resource will be attached to. The purpose it implies sets which file types and sizes are accepted.
+Identifies what entity the resource will be attached to. The purpose it implies sets which declared file types and sizes requestUpload accepts; until the stored bytes are verified, the limits apply to the declared values only.
 """
 input UploadContextInput @oneOf {
   """

@@ -13,7 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Bucket4j-backed limiter for {@code requestUpload}: 30 per user per minute and 200 per hour, refilled greedily.
+ * Bucket4j-backed limiter for {@code requestUpload}: per user, bursts of 30 then 30 per minute, and bursts
+ * of 200 then 200 per hour, refilled greedily.
  * Buckets are created lazily and held in memory only. Deliberately a third copy of the per-user limiter shape
  * ({@code ResolveUrlRateLimiterImpl}, {@code IcalTokenRateLimiter}), because {@code resource} may not depend on
  * {@code core}.

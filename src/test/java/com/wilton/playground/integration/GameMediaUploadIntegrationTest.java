@@ -187,6 +187,27 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
+    /** A CHAT_MEDIA row is not game media: the purpose gate answers not-found and leaves it untouched. */
+    @Test
+    void chatMediaResource_returnsResourceNotFoundError() {
+        String roomId = player.document("""
+                        mutation {
+                          createGroupChat(input: { name: "Cross", userIds: [%d] }) {
+                            ... on CreateGroupChatResponse { chatRoom { id } }
+                          }
+                        }
+                        """.formatted(getCurrentUserId(owner)))
+                .execute()
+                .path("createGroupChat.chatRoom.id")
+                .entity(String.class)
+                .get();
+        String resourceId = fixtures.requestUpload(player, "chatMedia: { chatRoomId: %s }".formatted(roomId), MIME);
+
+        assertThat(confirm(player, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        assertThat(fixtures.purpose(resourceId)).isEqualTo("CHAT_MEDIA");
+    }
+
     /** S11 regression: no controller transaction turns a typed error into INTERNAL_ERROR. */
     @Test
     void unknownResourceId_returnsResourceNotFoundError() {

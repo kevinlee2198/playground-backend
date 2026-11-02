@@ -4,7 +4,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * What each kind of upload accepts. The table lives in code so that a policy change is a reviewed diff.
+ * What each kind of upload may declare. The table lives in code so that a policy change is a reviewed diff.
  */
 public enum UploadPurpose {
     USER_PROFILE_PICTURE("user", FileFormats.STILL_IMAGES, 5 * Limits.MIB, 0, true, false),
@@ -49,7 +49,11 @@ public enum UploadPurpose {
         return format.category() == FileFormat.Category.VIDEO ? maxVideoBytes : maxImageBytes;
     }
 
-    /** Whether the generic confirm path serves this purpose; game and chat media confirm in their own modules. */
+    /**
+     * Whether the generic resource path is meant to serve this purpose; game and chat media are handled in their own
+     * modules. Today only {@code deleteResource} reads it: {@code confirmUpload} hard-codes the profile-picture
+     * purpose. U4 will make {@code confirmUpload} use this flag.
+     */
     public boolean confirmedGenerically() {
         return confirmedGenerically;
     }

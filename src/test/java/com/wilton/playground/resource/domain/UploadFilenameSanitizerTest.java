@@ -26,6 +26,9 @@ class UploadFilenameSanitizerTest {
                 "\u0000|upload.png",
                 "﻿name.png|name.png",
                 "a‍b.png|ab.png",
+                " |upload.png",
+                "  |upload.png",
+                "my photo one.png|my photo one.png",
             })
     void sanitize_png(String input, String expected) {
         assertThat(UploadFilenameSanitizer.sanitize(input, FileFormat.PNG)).isEqualTo(expected);
