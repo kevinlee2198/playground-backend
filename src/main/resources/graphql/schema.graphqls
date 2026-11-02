@@ -713,7 +713,7 @@ type Mutation {
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """
-  Delete a resource and its backing file.
+  Delete a resource and its backing file. Only for userProfilePicture uploads; game and chat media are removed through deleteGameMedia and deleteChatMessage, and their ids return ResourceNotFoundError. Only the uploader may delete.
   """
   deleteResource(input: DeleteResourceInput!): DeleteResourceResult!
 }

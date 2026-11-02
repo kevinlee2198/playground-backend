@@ -86,6 +86,21 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void uploaderDeleteResource_onOwnSentChatMedia_returnsResourceNotFoundError_messageKeepsResource() {
+        String resourceId = fixtures.requestUpload(member, chatMedia(roomA), MIME);
+        assertThat(send(member, roomA, resourceId)).isEqualTo("SendChatMessageResponse");
+
+        assertThat(fixtures.typename(member, "deleteResource", "resourceId: " + resourceId))
+                .isEqualTo("ResourceNotFoundError");
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        assertThat(mediaMessageIds(roomA)).hasSize(1);
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(resourceId)))
+                .isEqualTo(1);
+    }
+
+    @Test
     void profilePictureResource_viaSendChatMessage_returnsResourceNotFoundError_rowUntouched() {
         String resourceId = fixtures.requestUpload(sender, "userProfilePicture: { placeholder: false }", MIME);
 

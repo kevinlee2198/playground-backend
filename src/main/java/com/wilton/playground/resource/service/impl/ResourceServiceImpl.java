@@ -197,6 +197,9 @@ public class ResourceServiceImpl implements ResourceService {
         ResourceMetadata resourceMetadata = resourceMetadataRepository
                 .findById(resourceId)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+        if (!resourceMetadata.getPurpose().confirmedGenerically()) {
+            throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
+        }
 
         SecurityUtil.canUserPerformActionStrict(
                 permissionService,

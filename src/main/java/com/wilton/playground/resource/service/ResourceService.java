@@ -101,7 +101,9 @@ public interface ResourceService {
     /**
      * Delete a resource's metadata and its backing file.
      *
-     * <p>Only the user who uploaded the resource may delete it.
+     * <p>Only the user who uploaded the resource may delete it, and only for purposes confirmed through
+     * the generic confirm path. Game and chat media are removed through their owning module, so their
+     * ids are reported as not found.
      *
      * @param resourceId the ID of the resource to delete
      * @param principal  the authenticated user requesting deletion

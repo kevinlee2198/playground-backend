@@ -172,6 +172,29 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> oldKey.equals(r.key())));
     }
 
+    /** D6: a non-uploader's delete of a profile picture is still the Cerbos top-level FORBIDDEN. */
+    @Test
+    void nonUploader_deleteProfilePicture_staysTopLevelForbidden() {
+        HttpGraphQlTester uploader = authenticatedTester("rc-del-uploader");
+        HttpGraphQlTester other = authenticatedTester("rc-del-other");
+        provisionUser(other);
+        String resourceId = fixtures.requestUpload(uploader, PROFILE_PICTURE, MIME);
+        fixtures.typename(uploader, "confirmUpload", "resourceId: " + resourceId);
+
+        other.document("""
+                        mutation {
+                          deleteResource(input: { resourceId: %s }) {
+                            ... on DeleteResourceResponse { id }
+                          }
+                        }
+                        """.formatted(resourceId))
+                .execute()
+                .errors()
+                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")));
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+    }
+
     private static String currentProfilePictureId(HttpGraphQlTester user) {
         return user.document("query { me { profilePicture { id } } }")
                 .execute()

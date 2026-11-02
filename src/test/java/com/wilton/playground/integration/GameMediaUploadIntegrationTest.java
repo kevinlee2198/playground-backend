@@ -218,6 +218,19 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void uploaderDeleteResource_onOwnConfirmedGameMedia_returnsResourceNotFoundError_mediaIntact() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+        assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
+
+        assertThat(fixtures.typename(player, "deleteResource", "resourceId: " + resourceId))
+                .isEqualTo("ResourceNotFoundError");
+
+        assertThat(gameMediaRows(gameId)).isEqualTo(1);
+        assertThat(resourceRows(resourceId)).isEqualTo(1);
+    }
+
+    @Test
     void deleteGameMedia_s3DeleteFails_stillReturnsResponse() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);

@@ -24,6 +24,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -35,6 +36,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -94,6 +97,7 @@ class ResourceServiceImplDeleteTest {
         row = new ResourceMetadata();
         row.setId(RESOURCE_ID);
         row.setKey(KEY);
+        row.setPurpose(UploadPurpose.USER_PROFILE_PICTURE);
         row.setCreatedBy(principal.id());
         when(resourceMetadataRepository.findById(RESOURCE_ID)).thenReturn(Optional.of(row));
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
@@ -119,6 +123,34 @@ class ResourceServiceImplDeleteTest {
 
         synchronizations().forEach(TransactionSynchronization::afterCommit);
 
+        verify(s3StorageClient).deleteObject(KEY);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = UploadPurpose.class,
+            names = {"GAME_MEDIA", "CHAT_MEDIA"})
+    void deleteResource_gameOrChatRow_throwsNotFound_beforeCerbos_keepsRow(UploadPurpose purpose) {
+        row.setPurpose(purpose);
+
+        assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining(RESOURCE_ID.toString());
+
+        verifyNoInteractions(permissionService);
+        verify(resourceMetadataRepository, never()).delete(any(ResourceMetadata.class));
+        verify(s3StorageClient, never()).deleteObject(any());
+        assertThat(synchronizations()).isEmpty();
+    }
+
+    @Test
+    void deleteForOwningModule_gameRow_stillDeletes() {
+        row.setPurpose(UploadPurpose.GAME_MEDIA);
+
+        service.deleteForOwningModule(RESOURCE_ID);
+
+        verify(resourceMetadataRepository).delete(row);
+        synchronizations().forEach(TransactionSynchronization::afterCommit);
         verify(s3StorageClient).deleteObject(KEY);
     }
 
