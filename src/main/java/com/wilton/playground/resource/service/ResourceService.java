@@ -51,8 +51,8 @@ public interface ResourceService {
      * @param principal  the authenticated user confirming the upload
      * @return the updated resource metadata
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED profile-picture
-     *         resource of the caller exists with this ID, or its object was never uploaded
-     * @throws org.springframework.security.access.AccessDeniedException       if the caller is not the uploader
+     *         resource of the caller exists with this ID, its object was never uploaded, or the caller is
+     *         not the uploader
      */
     ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal);
 
@@ -62,8 +62,9 @@ public interface ResourceService {
      *
      * <p>Checks, in order: the row exists and is REQUESTED; its purpose is {@code expectedPurpose};
      * its owner entity is {@code expectedOwnerEntityId} (skipped when that is {@code null}); the caller
-     * may {@code confirm} it (only the uploader). Every context failure is the same
-     * {@code ResourceNotFoundException} as an unknown id, so a wrong context reveals nothing.
+     * may {@code confirm} it (only the uploader). Every context failure, and a non-uploader, is the same
+     * {@code ResourceNotFoundException} as an unknown id, so a wrong context or someone else's upload
+     * reveals nothing.
      *
      * @param resourceId            the ID of the resource metadata created in phase 1
      * @param expectedPurpose       the purpose the confirming path accepts
@@ -71,8 +72,7 @@ public interface ResourceService {
      * @param principal             the authenticated user confirming the upload
      * @return the locked, still-REQUESTED resource metadata
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the row is missing, not
-     *         REQUESTED, or in another context
-     * @throws org.springframework.security.access.AccessDeniedException       if the caller is not the uploader
+     *         REQUESTED, in another context, or the caller is not the uploader
      */
     ResourceMetadata lockPendingUpload(
             Long resourceId, UploadPurpose expectedPurpose, Long expectedOwnerEntityId, PlaygroundPrincipal principal);

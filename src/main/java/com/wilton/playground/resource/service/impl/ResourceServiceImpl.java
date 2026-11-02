@@ -148,13 +148,22 @@ public class ResourceServiceImpl implements ResourceService {
             throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
         }
 
-        SecurityUtil.canUserPerformActionStrict(
+        if (!SecurityUtil.canUserPerformAction(
                 permissionService,
                 principal,
                 RESOURCE_NAME,
                 pending,
                 PlaygroundResourceAction.CONFIRM,
-                resourceOwnerEnricher(pending));
+                resourceOwnerEnricher(pending))) {
+            log.warn(
+                    "authz_denied principalId={} kind={} id={} action={} outcome={}",
+                    principal.id(),
+                    RESOURCE_NAME,
+                    resourceId,
+                    PlaygroundResourceAction.CONFIRM,
+                    "NOT_FOUND");
+            throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
+        }
         return pending;
     }
 

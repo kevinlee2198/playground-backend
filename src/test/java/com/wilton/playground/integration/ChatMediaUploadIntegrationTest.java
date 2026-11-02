@@ -150,6 +150,16 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void memberSendsAnotherMembersPendingUpload_returnsResourceNotFoundError() {
+        String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
+
+        assertThat(send(member, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        assertThat(mediaMessageIds(roomA)).isEmpty();
+    }
+
+    @Test
     void objectMissing_returnsResourceNotFoundError_noMessage() {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
         fixtures.stubObjectMissing();

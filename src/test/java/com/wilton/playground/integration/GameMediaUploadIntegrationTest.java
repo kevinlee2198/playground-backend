@@ -92,18 +92,14 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
-    /** Ruling U1-R1 / O2: confirming another user's upload stays a top-level FORBIDDEN in U1. */
+    /** Ruling U1-R1: confirming another user's upload answers exactly like an unknown id. */
     @Test
-    void nonUploader_confirmsOthersGameUpload_forbidden_noRow_staysRequested() {
+    void nonUploader_confirmsOthersGameUpload_returnsResourceNotFoundError_noRow_staysRequested() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
 
-        stranger.document("mutation { confirmGameMediaUpload(input: { resourceId: %s }) { __typename } }"
-                        .formatted(resourceId))
-                .execute()
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
+        assertThat(fixtures.typename(stranger, "confirmGameMediaUpload", "resourceId: %s".formatted(resourceId)))
+                .isEqualTo("ResourceNotFoundError");
 
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");

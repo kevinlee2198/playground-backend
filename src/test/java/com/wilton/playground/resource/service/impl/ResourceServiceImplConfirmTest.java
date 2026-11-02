@@ -1,7 +1,6 @@
 package com.wilton.playground.resource.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -31,7 +30,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.security.access.AccessDeniedException;
 
 class ResourceServiceImplConfirmTest {
 
@@ -156,13 +154,14 @@ class ResourceServiceImplConfirmTest {
         }
 
         @Test
-        void notUploader_throwsAccessDenied() {
+        void notUploader_throwsNotFound_identicalToUnknownId() {
             requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
             allowConfirm(false);
 
-            assertThatThrownBy(() -> service.lockPendingUpload(
-                            RESOURCE_ID, UploadPurpose.USER_PROFILE_PICTURE, principal.id(), principal))
-                    .isInstanceOf(AccessDeniedException.class);
+            Throwable thrown = catchThrowable(() -> service.lockPendingUpload(
+                    RESOURCE_ID, UploadPurpose.USER_PROFILE_PICTURE, principal.id(), principal));
+
+            assertNotFound(thrown, RESOURCE_ID);
         }
     }
 
