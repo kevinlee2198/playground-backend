@@ -7,8 +7,10 @@ import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.StoredObject;
 import com.wilton.playground.resource.service.dto.UploadHeader;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -182,8 +184,14 @@ public class S3StorageClient {
                 .delete(Delete.builder().objects(objectIds).build())
                 .overrideConfiguration(CLEANUP.asOverride())
                 .build());
-        return new DeleteOutcome(
-                response.errors().stream().map(S3Error::key).collect(Collectors.toUnmodifiableSet()),
-                response.errors().stream().map(S3Error::code).collect(Collectors.toUnmodifiableSet()));
+        // An error without a key still counts as a failure, so the null stays in the set (an unmodifiable view of a
+        // HashSet accepts it); the caller only logs the count.
+        Set<String> failedKeys = Collections.unmodifiableSet(
+                response.errors().stream().map(S3Error::key).collect(Collectors.toSet()));
+        Set<String> errorCodes = response.errors().stream()
+                .map(S3Error::code)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toUnmodifiableSet());
+        return new DeleteOutcome(failedKeys, errorCodes);
     }
 }

@@ -124,6 +124,37 @@ class StaleResourceCleanupIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void keptRowInTheFirstBatch_doesNotStopPagingToTheNextBatch() {
+        seedStaleRequestedRows(BATCH_SIZE + 3);
+        // The last row of the first batch: paging must advance from it although it is kept.
+        String failedKey = "stale/" + BATCH_SIZE;
+        keysS3FailsToDelete.add(failedKey);
+
+        int deleted = resourceService.cleanupStaleResources(threshold);
+
+        assertThat(deleted).isEqualTo(BATCH_SIZE + 2);
+        assertThat(jdbcTemplate.queryForList("select key from resource_metadata", String.class))
+                .containsExactly(failedKey);
+        assertThat(deletedKeyBatches.stream().map(List::size).toList()).containsExactly(BATCH_SIZE, 3);
+    }
+
+    @Test
+    void skippedLockedRow_isDeletedOnTheNextRun() throws Exception {
+        seedStaleRequestedRows(3);
+        Long lockedId = jdbcTemplate.queryForObject(
+                "select id from resource_metadata order by id offset 1 limit 1", Long.class);
+
+        try (GameRowLockGate gate = GameRowLockGate.forResourceMetadata(transactionManager, jdbcTemplate, lockedId)) {
+            gate.hold();
+            assertThat(resourceService.cleanupStaleResources(threshold)).isEqualTo(2);
+        }
+        assertThat(resourceRows()).isEqualTo(1);
+
+        assertThat(resourceService.cleanupStaleResources(threshold)).isEqualTo(1);
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
     void keptRow_isDeletedOnTheNextRun() {
         seedStaleRequestedRows(1);
         keysS3FailsToDelete.add("stale/1");

@@ -333,6 +333,24 @@ class S3StorageClientTest {
         }
 
         @Test
+        void deleteObjects_errorWithoutKeyOrCode_stillCountsAsAFailure() {
+            when(s3Client.deleteObjects(any(DeleteObjectsRequest.class)))
+                    .thenReturn(DeleteObjectsResponse.builder()
+                            .errors(
+                                    S3Error.builder()
+                                            .key("k2")
+                                            .code("AccessDenied")
+                                            .build(),
+                                    S3Error.builder().build())
+                            .build());
+
+            DeleteOutcome outcome = client.deleteObjects(List.of("k1", "k2"));
+
+            assertThat(outcome.failedKeys()).hasSize(2).contains("k2");
+            assertThat(outcome.errorCodes()).containsExactly("AccessDenied");
+        }
+
+        @Test
         void deleteObjects_noErrors_returnsAnEmptyOutcome() {
             when(s3Client.deleteObjects(any(DeleteObjectsRequest.class)))
                     .thenReturn(DeleteObjectsResponse.builder().build());
