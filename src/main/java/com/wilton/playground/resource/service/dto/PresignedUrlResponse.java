@@ -1,3 +1,5 @@
 package com.wilton.playground.resource.service.dto;
 
-public record PresignedUrlResponse(String url, String key, Long resourceId) {}
+import java.util.List;
+
+public record PresignedUrlResponse(String url, List<UploadHeader> headers, String key, Long resourceId) {}

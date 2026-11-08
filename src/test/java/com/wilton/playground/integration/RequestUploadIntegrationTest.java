@@ -8,10 +8,12 @@ import static org.mockito.Mockito.verify;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
@@ -60,6 +62,21 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         String resourceId = (String) result.get("resourceId");
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(Long.valueOf(gameId));
+    }
+
+    @Test
+    void presign_bindsDeclaredSizeCanonicalTypeAndWriteOnce() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        request(player, gameMedia(gameId), "f.png", "image/png", 2048L);
+
+        ArgumentCaptor<PutObjectPresignRequest> captor = ArgumentCaptor.forClass(PutObjectPresignRequest.class);
+        verify(s3Presigner).presignPutObject(captor.capture());
+        PutObjectRequest put = captor.getValue().putObjectRequest();
+        assertThat(put.contentLength()).isEqualTo(2048L);
+        assertThat(put.contentType()).isEqualTo("image/png");
+        assertThat(put.ifNoneMatch()).isEqualTo("*");
     }
 
     @Test

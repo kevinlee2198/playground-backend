@@ -2,7 +2,11 @@ package com.wilton.playground.resource.service;
 
 import com.wilton.playground.configuration.ResourceStorageProperties;
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
+import com.wilton.playground.resource.service.dto.PresignedUpload;
+import com.wilton.playground.resource.service.dto.UploadHeader;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -16,10 +20,13 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 @Component
 public class S3StorageClient {
+    private static final Set<String> BROWSER_SET_HEADERS = Set.of("host", "content-length");
+
     private final S3Client s3Client;
     private final S3Presigner presigner;
     private final ResourceStorageProperties.S3 s3Properties;
@@ -32,11 +39,19 @@ public class S3StorageClient {
         this.s3Properties = configProperties.getStorage().getS3();
     }
 
-    public String generatePresignedUploadUrl(String key, String mimeType) {
+    /**
+     * Presigns a write-once PUT for exactly {@code contentLength} bytes of {@code mimeType}. The signature covers
+     * {@code Content-Length} and {@code If-None-Match: *}, so S3 refuses a different size and an overwrite.
+     * The returned headers are the signed ones the browser must send, minus {@code host} and
+     * {@code content-length}, which a browser sets itself.
+     */
+    public PresignedUpload presignUpload(String key, String mimeType, long contentLength) {
         PutObjectRequest objectRequest = PutObjectRequest.builder()
                 .bucket(s3Properties.getBucketName())
                 .key(key)
                 .contentType(mimeType)
+                .contentLength(contentLength)
+                .ifNoneMatch("*")
                 .build();
 
         PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
@@ -44,7 +59,13 @@ public class S3StorageClient {
                 .signatureDuration(s3Properties.getPresignDuration())
                 .build();
 
-        return presigner.presignPutObject(presignRequest).url().toString();
+        PresignedPutObjectRequest presigned = presigner.presignPutObject(presignRequest);
+        List<UploadHeader> headers = presigned.signedHeaders().entrySet().stream()
+                .filter(header -> !BROWSER_SET_HEADERS.contains(header.getKey()))
+                .map(header -> new UploadHeader(header.getKey(), String.join(",", header.getValue())))
+                .sorted(Comparator.comparing(UploadHeader::name))
+                .toList();
+        return new PresignedUpload(presigned.url().toString(), headers);
     }
 
     public String generatePresignedDownloadUrl(String key) {

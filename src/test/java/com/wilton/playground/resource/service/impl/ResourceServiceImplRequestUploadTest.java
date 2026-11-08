@@ -23,12 +23,14 @@ import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
+import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
 import com.wilton.playground.resource.service.exception.UploadRateLimitException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -44,6 +46,7 @@ class ResourceServiceImplRequestUploadTest {
     private static final Long TARGET_ID = 7L;
     private static final String MIME = "image/png";
     private static final String UPLOAD_URL = "https://bucket.test/put";
+    private static final PresignedUpload UPLOAD = new PresignedUpload(UPLOAD_URL, List.of());
 
     @Mock
     private ResourceMetadataRepository resourceMetadataRepository;
@@ -101,8 +104,8 @@ class ResourceServiceImplRequestUploadTest {
         void guardRunsBeforeAnyWrite() {
             guardDecides(new UploadTargetDecision.Allowed());
             when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(s3StorageClient.generatePresignedUploadUrl(anyString(), eq(MIME)))
-                    .thenReturn(UPLOAD_URL);
+            when(s3StorageClient.presignUpload(anyString(), eq(MIME), eq(1024L)))
+                    .thenReturn(UPLOAD);
 
             PresignedUrlResponse response = service.requestUpload(request, principal);
 
@@ -110,7 +113,7 @@ class ResourceServiceImplRequestUploadTest {
             InOrder inOrder = inOrder(guard, resourceMetadataRepository, s3StorageClient);
             inOrder.verify(guard).check(UploadPurpose.GAME_MEDIA, TARGET_ID, principal);
             inOrder.verify(resourceMetadataRepository).save(any(ResourceMetadata.class));
-            inOrder.verify(s3StorageClient).generatePresignedUploadUrl(anyString(), eq(MIME));
+            inOrder.verify(s3StorageClient).presignUpload(anyString(), eq(MIME), eq(1024L));
         }
 
         @Test
@@ -157,8 +160,8 @@ class ResourceServiceImplRequestUploadTest {
         void rateLimit_runsAfterGuardAndPolicy_beforeWrite() {
             guardDecides(new UploadTargetDecision.Allowed());
             when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(s3StorageClient.generatePresignedUploadUrl(anyString(), eq(MIME)))
-                    .thenReturn(UPLOAD_URL);
+            when(s3StorageClient.presignUpload(anyString(), eq(MIME), eq(1024L)))
+                    .thenReturn(UPLOAD);
 
             service.requestUpload(request, principal);
 
@@ -166,7 +169,7 @@ class ResourceServiceImplRequestUploadTest {
             inOrder.verify(guard).check(UploadPurpose.GAME_MEDIA, TARGET_ID, principal);
             inOrder.verify(uploadRateLimiter).consume(principal.id());
             inOrder.verify(resourceMetadataRepository).save(any(ResourceMetadata.class));
-            inOrder.verify(s3StorageClient).generatePresignedUploadUrl(anyString(), eq(MIME));
+            inOrder.verify(s3StorageClient).presignUpload(anyString(), eq(MIME), eq(1024L));
         }
 
         @Test
@@ -221,8 +224,8 @@ class ResourceServiceImplRequestUploadTest {
 
         private void assertAccepted(RequestUploadRequest declared) {
             when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(s3StorageClient.generatePresignedUploadUrl(anyString(), eq(declared.mimeType())))
-                    .thenReturn(UPLOAD_URL);
+            when(s3StorageClient.presignUpload(anyString(), eq(declared.mimeType()), eq(declared.size())))
+                    .thenReturn(UPLOAD);
 
             PresignedUrlResponse response = service.requestUpload(declared, principal);
 
@@ -302,8 +305,8 @@ class ResourceServiceImplRequestUploadTest {
                     new RequestUploadRequest(UploadPurpose.GAME_MEDIA, 5L, filename, mime, 1024L);
             when(guard.check(UploadPurpose.GAME_MEDIA, 5L, principal)).thenReturn(new UploadTargetDecision.Allowed());
             when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(s3StorageClient.generatePresignedUploadUrl(anyString(), anyString()))
-                    .thenReturn(UPLOAD_URL);
+            when(s3StorageClient.presignUpload(anyString(), anyString(), eq(1024L)))
+                    .thenReturn(UPLOAD);
 
             service.requestUpload(declared, principal);
 
@@ -325,7 +328,7 @@ class ResourceServiceImplRequestUploadTest {
             ResourceMetadata saved = upload("f.png", "image/png");
 
             assertThat(saved.getMimeType()).isEqualTo("image/png");
-            verify(s3StorageClient).generatePresignedUploadUrl(saved.getKey(), "image/png");
+            verify(s3StorageClient).presignUpload(saved.getKey(), "image/png", 1024L);
         }
     }
 }

@@ -24,6 +24,7 @@ import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
+import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
@@ -107,10 +108,10 @@ public class ResourceServiceImpl implements ResourceService {
         resourceMetadata.setResourceStatus(ResourceStatus.REQUESTED);
         resourceMetadata = resourceMetadataRepository.save(resourceMetadata);
 
-        String url = s3StorageClient.generatePresignedUploadUrl(key, format.mimeType());
+        PresignedUpload upload = s3StorageClient.presignUpload(key, format.mimeType(), request.size());
 
         log.debug("Upload requested for resource {}", resourceMetadata.getId());
-        return new PresignedUrlResponse(url, key, resourceMetadata.getId());
+        return new PresignedUrlResponse(upload.url(), upload.headers(), key, resourceMetadata.getId());
     }
 
     /** The declared type must be allowed for the purpose, checked before the size so a video is never "too large". */

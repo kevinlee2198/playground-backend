@@ -28,6 +28,7 @@ import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
 import com.wilton.playground.resource.service.exception.UploadRateLimitException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -72,7 +73,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         PresignedUrlResponse presignedUrlResponse =
-                new PresignedUrlResponse("https://s3.example.com/upload", "uploads/photo.jpg", 42L);
+                new PresignedUrlResponse("https://s3.example.com/upload", List.of(), "uploads/photo.jpg", 42L);
 
         when(resourceService.requestUpload(any(), eq(principal))).thenReturn(presignedUrlResponse);
 
@@ -124,7 +125,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(8L);
         setAuthentication(principal);
         when(resourceService.requestUpload(any(), eq(principal)))
-                .thenReturn(new PresignedUrlResponse("https://s3.example.com/upload", "uploads/x", 7L));
+                .thenReturn(new PresignedUrlResponse("https://s3.example.com/upload", List.of(), "uploads/x", 7L));
 
         graphQlTester
                 .document(requestUploadDocument(contextLiteral, ""))
@@ -316,7 +317,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(2L);
         setAuthentication(principal);
         when(resourceService.requestUpload(any(), eq(principal)))
-                .thenReturn(new PresignedUrlResponse("https://s3.example.com/upload", "uploads/x", 7L));
+                .thenReturn(new PresignedUrlResponse("https://s3.example.com/upload", List.of(), "uploads/x", 7L));
 
         graphQlTester
                 .document("""

@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,6 +17,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
@@ -37,16 +40,30 @@ final class UploadTestFixtures {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /** {@code presignPutObject} returns a request whose URL is {@code https://bucket.test/put}. */
+    /**
+     * {@code presignPutObject} returns a request whose URL is {@code https://bucket.test/put} and whose signed
+     * headers echo the request's {@code content-type} and {@code content-length}, plus {@code host} and
+     * {@code if-none-match: *}, as the real presigner signs them.
+     */
     void stubPresign() {
-        PresignedPutObjectRequest presigned = mock(PresignedPutObjectRequest.class);
-        try {
-            when(presigned.url())
-                    .thenReturn(URI.create("https://bucket.test/put").toURL());
-        } catch (MalformedURLException e) {
-            throw new IllegalStateException(e);
-        }
-        when(s3Presigner.presignPutObject(any(PutObjectPresignRequest.class))).thenReturn(presigned);
+        when(s3Presigner.presignPutObject(any(PutObjectPresignRequest.class))).thenAnswer(invocation -> {
+            PutObjectRequest put =
+                    invocation.<PutObjectPresignRequest>getArgument(0).putObjectRequest();
+            PresignedPutObjectRequest presigned = mock(PresignedPutObjectRequest.class);
+            try {
+                when(presigned.url())
+                        .thenReturn(URI.create("https://bucket.test/put").toURL());
+            } catch (MalformedURLException e) {
+                throw new IllegalStateException(e);
+            }
+            when(presigned.signedHeaders())
+                    .thenReturn(Map.of(
+                            "content-type", List.of(put.contentType()),
+                            "content-length", List.of(String.valueOf(put.contentLength())),
+                            "host", List.of("bucket.test"),
+                            "if-none-match", List.of("*")));
+            return presigned;
+        });
     }
 
     /** HEAD finds the object. Uses {@code doReturn} so it can replace a throwing stub. */
