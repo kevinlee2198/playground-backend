@@ -93,33 +93,33 @@ public class FormatSniffer {
     /** Walks the EBML header's children for DocType; {@code webm} is WebM, everything else is refused. */
     private static Optional<FileFormat> sniffEbml(byte[] prefix) {
         int sizeOffset = 4;
-        long[] header = readVint(prefix, sizeOffset, false);
-        if (header == null || header[2] == 1) {
+        Vint header = readVint(prefix, sizeOffset, false);
+        if (header == null || header.unknownSize()) {
             return Optional.empty();
         }
-        long bodyStart = sizeOffset + header[1];
-        long bodyEnd = Math.min(bodyStart + header[0], prefix.length);
+        long bodyStart = sizeOffset + header.length();
+        long bodyEnd = Math.min(bodyStart + header.value(), prefix.length);
         long pos = bodyStart;
         while (pos < bodyEnd) {
-            long[] id = readVint(prefix, (int) pos, true);
-            if (id == null || id[1] > 4) {
+            Vint id = readVint(prefix, (int) pos, true);
+            if (id == null || id.length() > 4) {
                 return Optional.empty();
             }
-            long sizePos = pos + id[1];
+            long sizePos = pos + id.length();
             if (sizePos >= bodyEnd) {
                 return Optional.empty();
             }
-            long[] size = readVint(prefix, (int) sizePos, false);
-            if (size == null || size[2] == 1) {
+            Vint size = readVint(prefix, (int) sizePos, false);
+            if (size == null || size.unknownSize()) {
                 return Optional.empty();
             }
-            long valueStart = sizePos + size[1];
-            long valueEnd = valueStart + size[0];
+            long valueStart = sizePos + size.length();
+            long valueEnd = valueStart + size.value();
             if (valueEnd > bodyEnd) {
                 return Optional.empty();
             }
-            if (id[0] == EBML_DOCTYPE_ID) {
-                String docType = new String(prefix, (int) valueStart, (int) size[0], StandardCharsets.ISO_8859_1);
+            if (id.value() == EBML_DOCTYPE_ID) {
+                String docType = new String(prefix, (int) valueStart, (int) size.value(), StandardCharsets.ISO_8859_1);
                 return "webm".equals(docType) ? Optional.of(FileFormat.WEBM) : Optional.empty();
             }
             pos = valueEnd;
@@ -127,11 +127,14 @@ public class FormatSniffer {
         return Optional.empty();
     }
 
+    /** An EBML variable-length integer: its value, its encoded byte length, and whether every value bit is set. */
+    private record Vint(long value, int length, boolean unknownSize) {}
+
     /**
-     * Reads an EBML variable-length integer at {@code offset}. Returns {value, length, unknownSize} or null if
-     * malformed or truncated. With {@code keepMarker} the length-marker bit stays in the value (element IDs).
+     * Reads an EBML variable-length integer at {@code offset}, or returns null if malformed or truncated. With
+     * {@code keepMarker} the length-marker bit stays in the value (element IDs).
      */
-    private static long[] readVint(byte[] data, int offset, boolean keepMarker) {
+    private static Vint readVint(byte[] data, int offset, boolean keepMarker) {
         if (offset >= data.length) {
             return null;
         }
@@ -150,7 +153,7 @@ public class FormatSniffer {
             value = (value << 8) | b;
             allOnes &= b == 0xFF;
         }
-        return new long[] {value, length, !keepMarker && allOnes ? 1 : 0};
+        return new Vint(value, length, !keepMarker && allOnes);
     }
 
     private static boolean startsWith(byte[] data, int offset, int... expected) {

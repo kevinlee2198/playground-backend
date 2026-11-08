@@ -180,14 +180,13 @@ public interface ResourceService {
     /**
      * Delete REQUESTED resources whose {@code createdDate} is before the given threshold.
      *
-     * <p>Called by the stale-resource cleanup job. Deletes both metadata and backing files, in batches of
-     * 1,000 that each lock their rows, so a row confirmed in the meantime is not deleted.
-     * Locked rows are skipped. Rows whose object S3 failed to delete are kept and retried next run; a kept row
-     * stays confirmable.
+     * <p>Called by the stale-resource cleanup job. Deletes both metadata and backing files, in batches of 1,000
+     * that each lock their rows, so a row confirmed in the meantime is not deleted. Locked rows are skipped. Rows
+     * whose object S3 failed to delete are kept and retried next run; a kept row stays confirmable.
      *
-     * <p>The whole run is a single transaction. If it fails part-way, every row delete rolls back, but
-     * the S3 deletes of batches that already ran stand: those rows are left pointing at missing objects
-     * until the next run deletes them.
+     * <p>The whole run is a single transaction. If it fails part-way, every row delete rolls back, but the S3
+     * deletes of batches that already ran stand: those rows are left pointing at missing objects until the next
+     * run deletes them.
      *
      * @param threshold resources created before this instant are considered stale
      * @return the number of deleted rows

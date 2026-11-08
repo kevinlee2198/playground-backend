@@ -17,11 +17,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Holds the pessimistic row lock on one row (a {@code game} row by default, or a {@code resource_metadata}
- * row via {@link #forResourceMetadata}), or an owner's slot lock via {@link #forOwnerSlot}, from a background
- * transaction, so a test can queue concurrent
- * writers behind it, wait until they are all blocked on the lock, and then let them run. Makes
- * lock-ordering races deterministic without sleeps.
+ * Holds the pessimistic row lock on one row (a {@code game} row by default, or a {@code resource_metadata} row via
+ * {@link #forResourceMetadata}), or an owner's slot lock via {@link #forOwnerSlot}, from a background transaction,
+ * so a test can queue concurrent writers behind it, wait until they are all blocked on the lock, and then let them
+ * run. Makes lock-ordering races deterministic without sleeps.
  */
 final class GameRowLockGate implements AutoCloseable {
 

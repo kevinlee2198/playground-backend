@@ -7,7 +7,6 @@ import com.wilton.playground.resource.domain.FileFormat;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Optional;
 import java.util.Random;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -122,7 +121,7 @@ class FormatSnifferTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("rejected")
     void unsupportedFormat_isEmpty(String name, byte[] prefix) {
-        assertThat(sniffer.sniff(prefix)).isEqualTo(Optional.empty());
+        assertThat(sniffer.sniff(prefix)).isEmpty();
     }
 
     @Test
@@ -149,6 +148,16 @@ class FormatSnifferTest {
             assertNeverThrows("random ftyp body #" + i, concat(ftypPrefix, body));
             assertNeverThrows("random ebml body #" + i, concat(ebmlPrefix, body));
         }
+    }
+
+    @Test
+    void emptyPrefix_isEmpty() {
+        assertThat(sniffer.sniff(new byte[0])).isEmpty();
+    }
+
+    @Test
+    void truncatedSignature_isEmpty() {
+        assertThat(sniffer.sniff(Arrays.copyOf(SniffFixtures.png(), 4))).isEmpty();
     }
 
     private void assertNeverThrows(String caseName, byte[] bytes) {
@@ -182,15 +191,5 @@ class FormatSnifferTest {
             out.writeBytes(part);
         }
         return out.toByteArray();
-    }
-
-    @Test
-    void emptyPrefix_isEmpty() {
-        assertThat(sniffer.sniff(new byte[0])).isEmpty();
-    }
-
-    @Test
-    void truncatedSignature_isEmpty() {
-        assertThat(sniffer.sniff(Arrays.copyOf(SniffFixtures.png(), 4))).isEmpty();
     }
 }
