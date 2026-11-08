@@ -84,7 +84,7 @@ type ResourceConnection implements Connection {
 # ============================================================================
 
 """
-Identifies what entity the resource will be attached to. The purpose it implies sets which declared file types and sizes requestUpload accepts; until the stored bytes are verified, the limits apply to the declared values only.
+Identifies what entity the resource will be attached to. The purpose it implies sets which declared file types and sizes requestUpload accepts, checked on the declared values at requestUpload and on the stored bytes at confirm.
 """
 input UploadContextInput @oneOf {
   """
@@ -128,11 +128,25 @@ input RequestUploadInput {
   context: UploadContextInput!
 }
 
+"""A header the client must send, with exactly this value, on the presigned PUT."""
+type UploadHeader {
+  """Lowercase header name, as signed."""
+  name: String!
+  """The exact value to send."""
+  value: String!
+}
+
 type RequestUploadResponse {
   """
-  Presigned PUT URL. Client uploads file bytes directly to this URL.
+  Presigned PUT URL, valid for 15 minutes. Write-once: once an object is stored at it, another PUT fails with
+  412, which means the bytes are already stored and the client should confirm.
   """
   uploadUrl: String!
+  """
+  Headers the PUT must send verbatim. The body must be exactly the declared size; any other header value or
+  size fails with 403.
+  """
+  uploadHeaders: [UploadHeader!]!
   """
   Resource ID. Use this to confirm the upload (phase 2) or to
   reference the resource when sending a chat message.

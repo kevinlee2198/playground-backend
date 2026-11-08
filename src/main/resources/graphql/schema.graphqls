@@ -693,8 +693,8 @@ type Mutation {
   Checks the target first: UploadTargetNotFoundError when it is missing or not visible, UploadNotPermittedError
   when the caller may not upload to it, or InvalidInputError with a null field and code
   TARGET_NOT_ACCEPTING_MEDIA or TARGET_READ_ONLY. Then checks the declared file: InvalidInputError on mimeType
-  (UNSUPPORTED_FILE_TYPE) or size (FILE_TOO_LARGE). mimeType must be the file's canonical type, and the PUT must
-  send that same value as Content-Type.
+  (UNSUPPORTED_FILE_TYPE) or size (FILE_TOO_LARGE). mimeType is matched case-insensitively and without parameters; image/jpg and video/x-m4v are accepted as JPEG and
+  MP4. The PUT must send uploadHeaders verbatim and exactly size bytes.
   Rate limited (RateLimitedError): bursts of 30, then 30 per minute; bursts of 200, then 200 per hour; refused requests do not count.
   """
   requestUpload(input: RequestUploadInput!): RequestUploadResult!

@@ -18,6 +18,7 @@ import java.util.EnumSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -39,16 +40,19 @@ class UploadPolicyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "image/jpg",
-                "IMAGE/PNG",
-                "image/png; charset=x",
-                "image/svg+xml",
-                "image/heic",
-                "application/pdf",
-                ""
-            })
+    @CsvSource({
+        "image/jpg, JPEG",
+        "IMAGE/PNG, PNG",
+        "'image/png; charset=x', PNG",
+        "' image/webp ', WEBP",
+        "video/x-m4v, MP4"
+    })
+    void fromMime_normalizesAndAcceptsAliases(String mime, FileFormat expected) {
+        assertThat(FileFormat.fromMime(mime)).contains(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"image/svg+xml", "image/heic", "application/pdf", "", "image/", ";"})
     void fromMime_rejectsEverythingElse(String mime) {
         assertThat(FileFormat.fromMime(mime)).isEmpty();
     }

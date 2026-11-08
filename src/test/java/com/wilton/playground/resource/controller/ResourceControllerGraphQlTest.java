@@ -25,6 +25,7 @@ import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
+import com.wilton.playground.resource.service.dto.UploadHeader;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
 import com.wilton.playground.resource.service.exception.UploadRateLimitException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
@@ -103,6 +104,35 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("requestUpload.resourceId")
                 .entity(String.class)
                 .isEqualTo("42");
+    }
+
+    @Test
+    void requestUpload_returnsUploadHeaders() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        when(resourceService.requestUpload(any(), eq(principal)))
+                .thenReturn(new PresignedUrlResponse(
+                        "https://s3.example.com/upload",
+                        List.of(new UploadHeader("content-type", "image/jpeg"), new UploadHeader("if-none-match", "*")),
+                        "uploads/photo.jpg",
+                        42L));
+
+        graphQlTester
+                .document(requestUploadDocument(
+                        "gameMedia: { gameId: 1 }", "... on RequestUploadResponse { uploadHeaders { name value } }"))
+                .execute()
+                .path("requestUpload.uploadHeaders[0].name")
+                .entity(String.class)
+                .isEqualTo("content-type")
+                .path("requestUpload.uploadHeaders[0].value")
+                .entity(String.class)
+                .isEqualTo("image/jpeg")
+                .path("requestUpload.uploadHeaders[1].name")
+                .entity(String.class)
+                .isEqualTo("if-none-match")
+                .path("requestUpload.uploadHeaders[1].value")
+                .entity(String.class)
+                .isEqualTo("*");
     }
 
     private static String requestUploadDocument(String contextLiteral, String selection) {

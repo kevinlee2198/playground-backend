@@ -14,6 +14,7 @@ import com.wilton.playground.resource.controller.dto.RequestUploadInputGraphQLDt
 import com.wilton.playground.resource.controller.dto.RequestUploadResponseGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.UploadContextInputGraphQLDto;
+import com.wilton.playground.resource.controller.dto.UploadHeaderGraphQLDto;
 import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
 import com.wilton.playground.resource.controller.dto.error.UploadNotPermittedError;
 import com.wilton.playground.resource.controller.dto.error.UploadTargetNotFoundError;
@@ -68,7 +69,10 @@ public class ResourceController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             PresignedUrlResponse response = resourceService.requestUpload(toRequest(input, principal), principal);
-            return new RequestUploadResponseGraphQLDto(response.url(), response.resourceId());
+            List<UploadHeaderGraphQLDto> headers = response.headers().stream()
+                    .map(header -> new UploadHeaderGraphQLDto(header.name(), header.value()))
+                    .toList();
+            return new RequestUploadResponseGraphQLDto(response.url(), headers, response.resourceId());
         } catch (InvalidInputException e) {
             return InvalidInputError.from(e);
         } catch (UploadTargetNotFoundException e) {

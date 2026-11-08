@@ -315,6 +315,15 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void uploadHeadersIsNonNullListOfNonNull() {
+            GraphQLObjectType type = graphQlSource.schema().getObjectType("RequestUploadResponse");
+
+            assertThat(GraphQLTypeUtil.simplePrint(
+                            type.getFieldDefinition("uploadHeaders").getType()))
+                    .isEqualTo("[UploadHeader!]!");
+        }
+
+        @Test
         void requestUploadResult_hasExactlyTheDeclaredMembers() {
             GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("RequestUploadResult");
 

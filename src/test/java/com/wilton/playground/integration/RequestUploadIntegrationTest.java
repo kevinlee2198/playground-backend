@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,19 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(put.contentLength()).isEqualTo(2048L);
         assertThat(put.contentType()).isEqualTo("image/png");
         assertThat(put.ifNoneMatch()).isEqualTo("*");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void jpgAlias_returnsCanonicalContentTypeHeader() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        Map<String, Object> result = request(player, gameMedia(gameId), "f.jpg", "image/jpg", 1024L);
+
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
+        assertThat((List<Map<String, Object>>) result.get("uploadHeaders"))
+                .contains(Map.of("name", "content-type", "value", "image/jpeg"));
     }
 
     @Test
@@ -323,7 +337,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
                             filename: $filename, mimeType: $mimeType, size: $size, context: { %s }
                           }) {
                             __typename
-                            ... on RequestUploadResponse { uploadUrl resourceId }
+                            ... on RequestUploadResponse { uploadUrl uploadHeaders { name value } resourceId }
                             ... on Error { message }
                             ... on InvalidInputError { field code }
                             ... on UploadTargetNotFoundError { targetId }

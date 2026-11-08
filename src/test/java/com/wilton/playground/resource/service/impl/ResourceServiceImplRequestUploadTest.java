@@ -324,6 +324,14 @@ class ResourceServiceImplRequestUploadTest {
         }
 
         @Test
+        void aliasMime_isStoredAndSignedAsCanonical() {
+            ResourceMetadata saved = upload("f.jpg", "image/jpg");
+
+            assertThat(saved.getMimeType()).isEqualTo("image/jpeg");
+            verify(s3StorageClient).presignUpload(saved.getKey(), "image/jpeg", 1024L);
+        }
+
+        @Test
         void storedMimeAndSignedMime_areCanonical() {
             ResourceMetadata saved = upload("f.png", "image/png");
 
