@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
@@ -89,6 +91,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
                 .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
                 .verify();
 
+        verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
@@ -164,6 +167,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         String resourceId = seedGameUpload(owner, gameId);
 
         assertThat(confirm(owner, resourceId)).isEqualTo("GameNotInProgressError");
+        verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
@@ -245,11 +249,13 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     void videoBytesDeclaredImage_returnsContentMismatch_noGameMedia() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
+        String key = fixtures.key(resourceId);
         fixtures.stubStoredObject(SniffFixtures.ftyp("isom", "isom"), 1024);
 
         assertThat(fixtures.rejectionReason(player, "confirmGameMediaUpload", "resourceId: " + resourceId))
                 .isEqualTo("CONTENT_MISMATCH");
 
+        verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }

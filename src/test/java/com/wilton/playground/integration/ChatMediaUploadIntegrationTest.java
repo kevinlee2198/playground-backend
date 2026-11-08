@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -198,6 +199,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     @Test
     void htmlBytes_returnsContentMismatch_noMessage_rowStaysRequested() {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
+        String key = fixtures.key(resourceId);
         fixtures.stubStoredObject(SniffFixtures.html(), 1024);
 
         assertThat(fixtures.rejectionReason(
@@ -206,6 +208,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
                         "mediaMessage: { chatRoomId: %s, resourceId: %s }".formatted(roomA, resourceId)))
                 .isEqualTo("CONTENT_MISMATCH");
 
+        verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(mediaMessageIds(roomA)).isEmpty();
     }

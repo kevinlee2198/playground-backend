@@ -243,7 +243,7 @@ class ResourceServiceImplConfirmTest {
         }
 
         @Test
-        void objectPresent_setsPermanent_keepsOwnerWhenLinkNull() {
+        void verified_setsPermanent_keepsOwnerWhenLinkNull() {
             ResourceMetadata row = requestedRow(UploadPurpose.GAME_MEDIA, 5L);
             when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
 

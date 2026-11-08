@@ -38,11 +38,13 @@ public class UploadVerifier {
      */
     public VerifiedUpload verify(ResourceMetadata pending) {
         String key = pending.getKey();
-        StoredObject stored = s3StorageClient
-                .head(key)
-                .orElseThrow(() -> new UploadRejectedException(UploadRejectionReason.NOT_UPLOADED));
         FileFormat declared = FileFormat.fromMime(pending.getMimeType())
                 .orElseThrow(() -> new IllegalStateException("Pending upload has a non-canonical MIME type"));
+        StoredObject stored = s3StorageClient.head(key).orElse(null);
+        if (stored == null) {
+            logRejection(pending, declared, null, UploadRejectionReason.NOT_UPLOADED);
+            throw new UploadRejectedException(UploadRejectionReason.NOT_UPLOADED);
+        }
 
         // The signed Content-Length makes this unreachable, so reaching it means something is badly wrong.
         if (stored.size() != pending.getSize()) {
@@ -74,13 +76,18 @@ public class UploadVerifier {
                     pending.getId(),
                     e.getClass().getSimpleName());
         }
+        logRejection(pending, declared, detected, UploadRejectionReason.CONTENT_MISMATCH);
+        return new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH);
+    }
+
+    private void logRejection(
+            ResourceMetadata pending, FileFormat declared, FileFormat detected, UploadRejectionReason reason) {
         log.warn(
                 "upload_rejected resourceId={} purpose={} reason={} declared={} detected={}",
                 pending.getId(),
                 pending.getPurpose(),
-                UploadRejectionReason.CONTENT_MISMATCH,
+                reason,
                 declared,
                 detected == null ? "UNRECOGNIZED" : detected);
-        return new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH);
     }
 }

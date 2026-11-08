@@ -1279,11 +1279,21 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
 
             graphQlTester
-                    .document(CONFIRM.formatted("11"))
+                    .document("""
+                            mutation {
+                              confirmGameMediaUpload(input: { resourceId: "11" }) {
+                                __typename
+                                ... on UploadRejectedError { reason }
+                              }
+                            }
+                            """)
                     .execute()
                     .path("confirmGameMediaUpload.__typename")
                     .entity(String.class)
-                    .isEqualTo("UploadRejectedError");
+                    .isEqualTo("UploadRejectedError")
+                    .path("confirmGameMediaUpload.reason")
+                    .entity(String.class)
+                    .isEqualTo("CONTENT_MISMATCH");
         }
 
         @Test
