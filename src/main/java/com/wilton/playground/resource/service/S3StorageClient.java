@@ -2,6 +2,7 @@ package com.wilton.playground.resource.service;
 
 import com.wilton.playground.configuration.ResourceStorageProperties;
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
+import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.StoredObject;
 import com.wilton.playground.resource.service.dto.UploadHeader;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
@@ -18,11 +20,13 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -161,18 +165,25 @@ public class S3StorageClient {
                 .build());
     }
 
-    public void deleteObjects(List<String> keys) {
+    /**
+     * Batch-deletes the objects. S3 answers 200 with a per-key error list when some deletes fail, so the caller must
+     * check the returned outcome; a thrown {@link S3Exception} means the whole call failed.
+     */
+    public DeleteOutcome deleteObjects(List<String> keys) {
         if (keys.isEmpty()) {
-            return;
+            return new DeleteOutcome(Set.of(), Set.of());
         }
         List<ObjectIdentifier> objectIds = keys.stream()
                 .map(k -> ObjectIdentifier.builder().key(k).build())
                 .toList();
 
-        s3Client.deleteObjects(DeleteObjectsRequest.builder()
+        DeleteObjectsResponse response = s3Client.deleteObjects(DeleteObjectsRequest.builder()
                 .bucket(s3Properties.getBucketName())
                 .delete(Delete.builder().objects(objectIds).build())
                 .overrideConfiguration(CLEANUP.asOverride())
                 .build());
+        return new DeleteOutcome(
+                response.errors().stream().map(S3Error::key).collect(Collectors.toUnmodifiableSet()),
+                response.errors().stream().map(S3Error::code).collect(Collectors.toUnmodifiableSet()));
     }
 }

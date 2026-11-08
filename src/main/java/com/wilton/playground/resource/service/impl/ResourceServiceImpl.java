@@ -25,6 +25,7 @@ import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
+import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
@@ -38,6 +39,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -338,9 +340,16 @@ public class ResourceServiceImpl implements ResourceService {
                 ResourceStatus.REQUESTED, threshold, scrollPosition, limit, sort);
 
         while (!batch.isEmpty()) {
-            deleteBackingFiles(batch);
-            resourceMetadataRepository.deleteAll(batch);
-            numDeleted += batch.size();
+            DeleteOutcome outcome = deleteBackingFiles(batch);
+            Set<String> failedKeys = outcome.failedKeys();
+            List<ResourceMetadata> deletable = batch.stream()
+                    .filter(resource -> !failedKeys.contains(resource.getKey()))
+                    .toList();
+            resourceMetadataRepository.deleteAll(deletable);
+            numDeleted += deletable.size();
+            if (!failedKeys.isEmpty()) {
+                log.warn("stale_object_delete_failed count={} codes={}", failedKeys.size(), outcome.errorCodes());
+            }
 
             if (!batch.hasNext()) {
                 break;
@@ -392,8 +401,8 @@ public class ResourceServiceImpl implements ResourceService {
                 PermissionAttribute.stringValue(resourceMetadata.getCreatedBy().toString()));
     }
 
-    private void deleteBackingFiles(Window<ResourceMetadata> resources) {
+    private DeleteOutcome deleteBackingFiles(Window<ResourceMetadata> resources) {
         List<String> s3Keys = resources.stream().map(ResourceMetadata::getKey).toList();
-        s3StorageClient.deleteObjects(s3Keys);
+        return s3StorageClient.deleteObjects(s3Keys);
     }
 }

@@ -4,6 +4,7 @@ import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -16,6 +17,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,9 +65,11 @@ public interface ResourceMetadataRepository
 
     /**
      * Locks each stale row so a confirm cannot promote it between this read and the cleanup's delete, which
-     * re-checks only {@code id}. A waiter re-evaluates {@code resource_status} and skips promoted rows.
+     * re-checks only {@code id}. Skips rows another transaction holds, such as a confirm in flight; they are
+     * retried next run.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
     Window<ResourceMetadata> findWithLockByResourceStatusAndCreatedDateBefore(
             ResourceStatus status, Instant threshold, ScrollPosition position, Limit limit, Sort sort);
 }

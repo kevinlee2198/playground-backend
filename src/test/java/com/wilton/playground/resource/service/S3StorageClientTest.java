@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.ContentDispositions;
+import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.StoredObject;
 import com.wilton.playground.resource.service.dto.UploadHeader;
@@ -36,11 +38,13 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
@@ -301,7 +305,55 @@ class S3StorageClientTest {
         }
 
         @Test
+        void deleteObjects_returnsTheKeysAndCodesS3ReportedAsFailed() {
+            when(s3Client.deleteObjects(any(DeleteObjectsRequest.class)))
+                    .thenReturn(DeleteObjectsResponse.builder()
+                            .errors(
+                                    S3Error.builder()
+                                            .key("k2")
+                                            .code("AccessDenied")
+                                            .build(),
+                                    S3Error.builder()
+                                            .key("k3")
+                                            .code("AccessDenied")
+                                            .build(),
+                                    S3Error.builder()
+                                            .key("k4")
+                                            .code("InternalError")
+                                            .build())
+                            .build());
+
+            DeleteOutcome outcome = client.deleteObjects(List.of("k1", "k2", "k3", "k4"));
+
+            assertThat(outcome.failedKeys()).containsExactlyInAnyOrder("k2", "k3", "k4");
+            assertThat(outcome.errorCodes()).containsExactlyInAnyOrder("AccessDenied", "InternalError");
+        }
+
+        @Test
+        void deleteObjects_noErrors_returnsAnEmptyOutcome() {
+            when(s3Client.deleteObjects(any(DeleteObjectsRequest.class)))
+                    .thenReturn(DeleteObjectsResponse.builder().build());
+
+            DeleteOutcome outcome = client.deleteObjects(List.of("k1"));
+
+            assertThat(outcome.failedKeys()).isEmpty();
+            assertThat(outcome.errorCodes()).isEmpty();
+        }
+
+        @Test
+        void deleteObjects_noKeys_makesNoCall() {
+            DeleteOutcome outcome = client.deleteObjects(List.of());
+
+            verifyNoInteractions(s3Client);
+            assertThat(outcome.failedKeys()).isEmpty();
+            assertThat(outcome.errorCodes()).isEmpty();
+        }
+
+        @Test
         void deleteObjects_carriesTheCleanupBudget() {
+            when(s3Client.deleteObjects(any(DeleteObjectsRequest.class)))
+                    .thenReturn(DeleteObjectsResponse.builder().build());
+
             client.deleteObjects(List.of("a", "b"));
 
             ArgumentCaptor<DeleteObjectsRequest> captor = ArgumentCaptor.forClass(DeleteObjectsRequest.class);
