@@ -7,12 +7,12 @@ import java.util.Set;
  * What each kind of upload may declare. The table lives in code so that a policy change is a reviewed diff.
  */
 public enum UploadPurpose {
-    USER_PROFILE_PICTURE("user", FileFormats.STILL_IMAGES, 5 * Limits.MIB, 0, true, false),
-    GAME_MEDIA("game", FileFormats.ALL, 10 * Limits.MIB, 100 * Limits.MIB, false, false),
-    CHAT_MEDIA("chat", FileFormats.ALL, 10 * Limits.MIB, 100 * Limits.MIB, false, false),
-    LEAGUE_LOGO("league", FileFormats.STILL_IMAGES, 2 * Limits.MIB, 0, true, true),
-    GROUP_LOGO("group", FileFormats.STILL_IMAGES, 2 * Limits.MIB, 0, true, true),
-    ORGANIZATION_LOGO("organization", FileFormats.STILL_IMAGES, 2 * Limits.MIB, 0, true, true);
+    USER_PROFILE_PICTURE("user", FileFormats.STILL_IMAGES, 5 * Limits.MIB, 0, true, false, true),
+    GAME_MEDIA("game", FileFormats.ALL, 10 * Limits.MIB, 100 * Limits.MIB, false, false, false),
+    CHAT_MEDIA("chat", FileFormats.ALL, 10 * Limits.MIB, 100 * Limits.MIB, false, false, false),
+    LEAGUE_LOGO("league", FileFormats.STILL_IMAGES, 2 * Limits.MIB, 0, true, true, true),
+    GROUP_LOGO("group", FileFormats.STILL_IMAGES, 2 * Limits.MIB, 0, true, true, true),
+    ORGANIZATION_LOGO("organization", FileFormats.STILL_IMAGES, 2 * Limits.MIB, 0, true, true, true);
 
     private final String keyPrefix;
     private final Set<FileFormat> formats;
@@ -20,6 +20,7 @@ public enum UploadPurpose {
     private final long maxVideoBytes;
     private final boolean confirmedGenerically;
     private final boolean logo;
+    private final boolean single;
 
     UploadPurpose(
             String keyPrefix,
@@ -27,13 +28,15 @@ public enum UploadPurpose {
             long maxImageBytes,
             long maxVideoBytes,
             boolean confirmedGenerically,
-            boolean logo) {
+            boolean logo,
+            boolean single) {
         this.keyPrefix = keyPrefix;
         this.formats = formats;
         this.maxImageBytes = maxImageBytes;
         this.maxVideoBytes = maxVideoBytes;
         this.confirmedGenerically = confirmedGenerically;
         this.logo = logo;
+        this.single = single;
     }
 
     public String keyPrefix() {
@@ -60,6 +63,19 @@ public enum UploadPurpose {
 
     public boolean isLogo() {
         return logo;
+    }
+
+    /**
+     * Whether an owner has at most one current (PERMANENT) file of this purpose: confirming a new one replaces the
+     * previous one. Must match the purpose list of {@code resource_metadata_single_current_uidx} in V1.
+     */
+    public boolean single() {
+        return single;
+    }
+
+    /** The key of one owner's slot for this purpose, which a replacing confirm locks; {@code <PURPOSE>:<owner>}. */
+    public String slotKey(Long ownerEntityId) {
+        return name() + ":" + ownerEntityId;
     }
 
     private static final class Limits {

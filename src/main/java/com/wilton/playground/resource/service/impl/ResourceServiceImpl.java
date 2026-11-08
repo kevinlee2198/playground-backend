@@ -34,6 +34,7 @@ import dev.cerbos.sdk.PlanResourcesResult;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -177,6 +178,9 @@ public class ResourceServiceImpl implements ResourceService {
         FileFormat declared = FileFormat.fromMime(pending.getMimeType())
                 .orElseThrow(() -> new IllegalStateException("Pending upload has a non-canonical MIME type"));
         UploadVerifier.VerifiedUpload verified = uploadVerifier.verify(pending);
+        if (pending.getPurpose().single()) {
+            replaceCurrent(pending, linkOwnerEntityId != null ? linkOwnerEntityId : pending.getOwnerEntityId());
+        }
 
         if (verified.format() != declared) {
             pending.setFilename(UploadFilenameSanitizer.withExtension(pending.getFilename(), verified.format()));
@@ -188,6 +192,25 @@ public class ResourceServiceImpl implements ResourceService {
             pending.setOwnerEntityId(linkOwnerEntityId);
         }
         return resourceMetadataRepository.save(pending);
+    }
+
+    /**
+     * Deletes the owner's current file of a single purpose, under the owner's slot lock, so that promoting
+     * {@code pending} leaves exactly one. Runs before {@code pending} is mutated: the bulk delete auto-flushes, and
+     * a flushed promote ahead of the delete would trip {@code resource_metadata_single_current_uidx}. Keep
+     * {@code deleteAllInBatch}: {@code delete}, {@code deleteAll} and derived deletes queue per-entity DELETEs
+     * that Hibernate flushes after the UPDATE.
+     */
+    private void replaceCurrent(ResourceMetadata pending, Long owner) {
+        UploadPurpose purpose = pending.getPurpose();
+        resourceMetadataRepository.lockOwnerSlot(purpose.slotKey(owner));
+        List<ResourceMetadata> previous = resourceMetadataRepository.findByPurposeAndOwnerEntityIdAndResourceStatus(
+                purpose, owner, ResourceStatus.PERMANENT);
+        if (previous.isEmpty()) {
+            return;
+        }
+        resourceMetadataRepository.deleteAllInBatch(previous);
+        previous.forEach(this::deleteBackingFileAfterCommit);
     }
 
     @Override
@@ -278,6 +301,24 @@ public class ResourceServiceImpl implements ResourceService {
                 scrollable.position(),
                 scrollable.limit(),
                 scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, ResourceMetadata> getCurrentByOwners(UploadPurpose purpose, Collection<Long> ownerEntityIds) {
+        if (!purpose.single()) {
+            throw new IllegalArgumentException("Not a single-file purpose: " + purpose);
+        }
+        if (ownerEntityIds.isEmpty()) {
+            return Map.of();
+        }
+        // The partial unique index guarantees at most one PERMANENT row per owner.
+        Map<Long, ResourceMetadata> current = new HashMap<>();
+        for (ResourceMetadata resource : resourceMetadataRepository.findByPurposeAndOwnerEntityIdInAndResourceStatus(
+                purpose, ownerEntityIds, ResourceStatus.PERMANENT)) {
+            current.put(resource.getOwnerEntityId(), resource);
+        }
+        return current;
     }
 
     @Override

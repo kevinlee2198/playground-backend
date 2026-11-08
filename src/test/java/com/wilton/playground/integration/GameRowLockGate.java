@@ -1,6 +1,8 @@
 package com.wilton.playground.integration;
 
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -16,7 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Holds the pessimistic row lock on one row (a {@code game} row by default, or a {@code resource_metadata}
- * row via {@link #forResourceMetadata}) from a background transaction, so a test can queue concurrent
+ * row via {@link #forResourceMetadata}), or an owner's slot lock via {@link #forOwnerSlot}, from a background
+ * transaction, so a test can queue concurrent
  * writers behind it, wait until they are all blocked on the lock, and then let them run. Makes
  * lock-ordering races deterministic without sleeps.
  */
@@ -73,6 +76,21 @@ final class GameRowLockGate implements AutoCloseable {
                 () -> jdbcTemplate.queryForObject(
                         "select id from resource_metadata where id = ? for update", Long.class, resourceId),
                 "Resource " + resourceId);
+    }
+
+    /**
+     * Gate on one owner's single-purpose slot: the advisory lock a replacing confirm takes, taken through the same
+     * repository method. {@code pg_blocking_pids} reports advisory waiters, so {@link #awaitWaiters} works unchanged.
+     */
+    static GameRowLockGate forOwnerSlot(
+            PlatformTransactionManager transactionManager,
+            ResourceMetadataRepository repository,
+            JdbcTemplate jdbcTemplate,
+            UploadPurpose purpose,
+            Long ownerEntityId) {
+        String slotKey = purpose.slotKey(ownerEntityId);
+        return new GameRowLockGate(
+                transactionManager, jdbcTemplate, () -> repository.lockOwnerSlot(slotKey), "Slot " + slotKey);
     }
 
     /** Takes the row lock on a background thread and returns once it is held. */

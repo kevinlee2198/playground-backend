@@ -9,6 +9,7 @@ import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Map;
 import org.springframework.data.domain.Window;
 
 /**
@@ -57,7 +58,8 @@ public interface ResourceService {
      *
      * <p>Only {@code userProfilePicture} uploads; game and chat resources return not-found.
      * Verifies the stored bytes (see {@link #verifyAndPromote}), then transitions the resource status from
-     * {@code REQUESTED} to {@code PERMANENT}. Only the user who initiated the upload may confirm it.
+     * {@code REQUESTED} to {@code PERMANENT}, replacing the caller's current profile picture. Only the user who
+     * initiated the upload may confirm it.
      *
      * @param resourceId the ID of the resource metadata created in phase 1
      * @param principal  the authenticated user confirming the upload
@@ -96,6 +98,9 @@ public interface ResourceService {
      * filename takes the detected extension when the detected format differs from the declared one. Must run
      * inside the transaction that locked {@code pending} via {@link #lockPendingUpload}; on failure the row
      * stays REQUESTED.
+     *
+     * <p>For a {@link UploadPurpose#single() single-file} purpose, the owner's current file is replaced: its row is
+     * deleted under the owner's slot lock, and its object after commit.
      *
      * @param pending           the row returned by {@link #lockPendingUpload}
      * @param linkOwnerEntityId the new owner entity ID (e.g. a chat message ID), or {@code null} to keep it
@@ -160,6 +165,17 @@ public interface ResourceService {
      */
     Window<ResourceMetadata> getResourcesByOwners(
             UploadPurpose purpose, Collection<Long> ownerEntityIds, Scrollable scrollable);
+
+    /**
+     * Return each owner's current (PERMANENT) file of a single-file purpose, keyed by owner ID. Owners without one
+     * are absent from the map.
+     *
+     * @param purpose        a purpose for which {@link UploadPurpose#single()} holds
+     * @param ownerEntityIds the owner IDs to look up
+     * @return the current file per owner; empty, without a query, when {@code ownerEntityIds} is empty
+     * @throws IllegalArgumentException if {@code purpose} allows more than one file per owner
+     */
+    Map<Long, ResourceMetadata> getCurrentByOwners(UploadPurpose purpose, Collection<Long> ownerEntityIds);
 
     /**
      * Delete REQUESTED resources whose {@code createdDate} is before the given threshold.

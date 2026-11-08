@@ -15,6 +15,7 @@ import java.lang.reflect.Method;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,10 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ResourceMetadataRepositoryTest extends AbstractDataJpaTest {
 
@@ -34,6 +39,9 @@ class ResourceMetadataRepositoryTest extends AbstractDataJpaTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Long requestedId;
 
@@ -138,15 +146,61 @@ class ResourceMetadataRepositoryTest extends AbstractDataJpaTest {
                     .hasMessageContaining("resource_metadata_key_uq");
         }
 
-        /** U3 deletes this test: the partial unique index lands with replace-on-confirm (D3). */
-        @Test
-        void secondPermanentProfilePicture_sameOwner_isAllowedUntilU3() {
-            insertResource("USER_PROFILE_PICTURE", 1L, "PERMANENT", "user/1/first.png");
-            insertResource("USER_PROFILE_PICTURE", 1L, "PERMANENT", "user/1/second.png");
-            entityManager.flush();
+        /** D8: the partial index's purpose list is pinned to {@link UploadPurpose#single()}. */
+        @ParameterizedTest
+        @EnumSource(UploadPurpose.class)
+        void secondPermanentRow_sameOwner_isRejectedExactlyForSinglePurposes(UploadPurpose purpose) {
+            insertResource(purpose.name(), 1L, "PERMANENT", "uploads/" + purpose.name() + "/first");
+            ThrowingCallable second = () -> {
+                insertResource(purpose.name(), 1L, "PERMANENT", "uploads/" + purpose.name() + "/second");
+                entityManager.flush();
+            };
 
-            assertThat(findByPurposeAndOwners(UploadPurpose.USER_PROFILE_PICTURE, 1L, ResourceStatus.PERMANENT))
-                    .hasSize(2);
+            if (purpose.single()) {
+                assertThatThrownBy(second)
+                        .isInstanceOf(PersistenceException.class)
+                        .hasMessageContaining("resource_metadata_single_current_uidx");
+            } else {
+                assertThatCode(second).doesNotThrowAnyException();
+            }
+        }
+
+        @Test
+        void requestedRowBesideTheCurrentOne_isAllowed() {
+            insertResource("USER_PROFILE_PICTURE", 1L, "PERMANENT", "user/1/current.png");
+
+            assertThatCode(() -> {
+                        insertResource("USER_PROFILE_PICTURE", 1L, "REQUESTED", "user/1/replacement.png");
+                        entityManager.flush();
+                    })
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    class LockOwnerSlot {
+
+        @Test
+        void lockOwnerSlot_takesExactlyOneAdvisoryLock() {
+            Integer result = resourceMetadataRepository.lockOwnerSlot(UploadPurpose.USER_PROFILE_PICTURE.slotKey(1L));
+
+            assertThat(result).isEqualTo(1);
+            Number advisoryLocks = (Number) entityManager
+                    .createNativeQuery(
+                            "select count(*) from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()")
+                    .getSingleResult();
+            assertThat(advisoryLocks.longValue()).isEqualTo(1);
+        }
+
+        /** Outside a transaction the lock would be released at once, so the call must fail instead (D7). */
+        @Test
+        void lockOwnerSlot_outsideATransaction_throws() {
+            TransactionTemplate noTransaction = new TransactionTemplate(transactionManager);
+            noTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+
+            assertThatThrownBy(() -> noTransaction.executeWithoutResult(_ ->
+                            resourceMetadataRepository.lockOwnerSlot(UploadPurpose.USER_PROFILE_PICTURE.slotKey(1L))))
+                    .isInstanceOf(IllegalTransactionStateException.class);
         }
     }
 

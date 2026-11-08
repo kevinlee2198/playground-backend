@@ -1051,6 +1051,10 @@ CREATE TABLE resource_metadata
 CREATE INDEX resource_metadata_owner_idx ON resource_metadata (purpose, owner_entity_id);
 CREATE INDEX resource_metadata_cleanup_idx ON resource_metadata (resource_status, created_date);
 CREATE INDEX resource_metadata_user_idx ON resource_metadata (user_id);
+-- At most one current file per owner for single-file purposes; confirmUpload replaces the previous one.
+CREATE UNIQUE INDEX resource_metadata_single_current_uidx ON resource_metadata (purpose, owner_entity_id)
+    WHERE resource_status = 'PERMANENT'
+      AND purpose IN ('USER_PROFILE_PICTURE', 'LEAGUE_LOGO', 'GROUP_LOGO', 'ORGANIZATION_LOGO');
 
 
 CREATE TABLE game_media

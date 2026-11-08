@@ -704,6 +704,7 @@ type Mutation {
   Not needed for chat media — sendChatMessage confirms chat resources automatically.
   Not needed for game media — use confirmGameMediaUpload instead.
   Only for userProfilePicture uploads. A resourceId requested for game or chat media returns ResourceNotFoundError.
+  Replaces the caller's current profile picture; the previous file is deleted after commit. Do not deleteResource the old one.
   """
   confirmUpload(input: ConfirmUploadInput!): ConfirmUploadResult!
   """

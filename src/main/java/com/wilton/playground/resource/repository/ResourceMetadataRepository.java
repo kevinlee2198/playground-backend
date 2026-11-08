@@ -6,6 +6,7 @@ import com.wilton.playground.resource.domain.UploadPurpose;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
@@ -14,6 +15,10 @@ import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface ResourceMetadataRepository
         extends JpaRepository<ResourceMetadata, Long>, JpaSpecificationExecutor<ResourceMetadata> {
@@ -32,6 +37,20 @@ public interface ResourceMetadataRepository
             ScrollPosition position,
             Limit limit,
             Sort sort);
+
+    List<ResourceMetadata> findByPurposeAndOwnerEntityIdAndResourceStatus(
+            UploadPurpose purpose, Long ownerEntityId, ResourceStatus resourceStatus);
+
+    List<ResourceMetadata> findByPurposeAndOwnerEntityIdInAndResourceStatus(
+            UploadPurpose purpose, Collection<Long> ownerEntityIds, ResourceStatus resourceStatus);
+
+    /**
+     * Serializes single-purpose replaces per owner; the lock is held until the transaction ends. Requires READ
+     * COMMITTED: the read after this lock must see the previous holder's commit. Collisions only add waiting.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = "select 1 from pg_advisory_xact_lock(hashtextextended(:slotKey, 0))", nativeQuery = true)
+    Integer lockOwnerSlot(@Param("slotKey") String slotKey);
 
     Optional<ResourceMetadata> findByIdAndResourceStatus(Long id, ResourceStatus resourceStatus);
 

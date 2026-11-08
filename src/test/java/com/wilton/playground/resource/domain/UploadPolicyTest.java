@@ -139,6 +139,20 @@ class UploadPolicyTest {
         }
     }
 
+    @Test
+    void single_isTrueForProfilePictureAndLogosOnly() {
+        for (UploadPurpose purpose : UploadPurpose.values()) {
+            boolean singleFile = purpose == USER_PROFILE_PICTURE || LOGOS.contains(purpose);
+            assertThat(purpose.single()).as(purpose.name()).isEqualTo(singleFile);
+        }
+    }
+
+    @Test
+    void slotKey_isPurposeColonOwner() {
+        assertThat(USER_PROFILE_PICTURE.slotKey(7L)).isEqualTo("USER_PROFILE_PICTURE:7");
+        assertThat(LEAGUE_LOGO.slotKey(42L)).isEqualTo("LEAGUE_LOGO:42");
+    }
+
     private static void assertStillImagesOnly(UploadPurpose purpose) {
         assertThat(purpose.allows(JPEG)).isTrue();
         assertThat(purpose.allows(PNG)).isTrue();
