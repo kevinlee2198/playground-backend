@@ -223,7 +223,9 @@ public class ResourceServiceImpl implements ResourceService {
                 .findByIdAndResourceStatus(resourceId, ResourceStatus.PERMANENT)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
-        FileFormat format = FileFormat.fromMime(resourceMetadata.getMimeType()).orElseThrow(IllegalStateException::new);
+        FileFormat format = FileFormat.fromMime(resourceMetadata.getMimeType())
+                .orElseThrow(() ->
+                        new IllegalStateException("Stored resource " + resourceId + " has a non-canonical MIME type"));
         return s3StorageClient.generatePresignedDownloadUrl(
                 resourceMetadata.getKey(),
                 format.mimeType(),

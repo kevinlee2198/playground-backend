@@ -30,6 +30,12 @@ class ResourceMetadataToResourceGraphQLDtoTest {
         assertThat(convert("video/webm")).isInstanceOf(FileResourceGraphQLDto.class);
     }
 
+    /** Guard: a null type already maps to FileResource. */
+    @Test
+    void nullType_isFileResource() {
+        assertThat(convert(null)).isInstanceOf(FileResourceGraphQLDto.class);
+    }
+
     @Test
     void unknownType_isFileResource() {
         assertThat(convert("image/svg+xml")).isInstanceOf(FileResourceGraphQLDto.class);

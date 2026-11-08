@@ -2,6 +2,8 @@ package com.wilton.playground.resource.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -81,9 +83,22 @@ class ResourceServiceImplDownloadTest {
     }
 
     @Test
-    void generateDownloadUrl_unparseableStoredType_throwsIllegalState() {
+    void generateDownloadUrl_nonCanonicalStoredType_isServedAsTheCanonicalType() {
+        row.setMimeType("image/jpg");
+
+        service.generateDownloadUrl(RESOURCE_ID);
+
+        verify(s3StorageClient).generatePresignedDownloadUrl(eq(KEY), eq("image/jpeg"), anyString());
+    }
+
+    @Test
+    void generateDownloadUrl_unparseableStoredType_throwsIllegalState_namingOnlyTheId() {
         row.setMimeType("image/svg+xml");
 
-        assertThatThrownBy(() -> service.generateDownloadUrl(RESOURCE_ID)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.generateDownloadUrl(RESOURCE_ID))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(String.valueOf(RESOURCE_ID))
+                .hasMessageNotContaining(KEY)
+                .hasMessageNotContaining("résumé");
     }
 }

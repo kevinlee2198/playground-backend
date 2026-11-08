@@ -15,8 +15,9 @@ public final class ContentDispositions {
 
     /**
      * {@code inline} with an ASCII {@code filename} fallback and the exact {@code filename*} in UTF-8. The name is
-     * capped at 150 UTF-8 bytes on a code point boundary, keeping its extension. The extension already matches the
-     * stored format, so nothing else is rewritten.
+     * capped at 150 UTF-8 bytes on a code point boundary, keeping its extension unless the extension alone is 150
+     * bytes or more, in which case the whole name is cut. The extension already matches the stored format, so
+     * nothing else is rewritten.
      */
     public static String inline(String filename) {
         String name = capLength(filename);
@@ -28,9 +29,13 @@ public final class ContentDispositions {
             return name;
         }
         int dot = name.lastIndexOf('.');
+        // An extension that alone fills the cap cannot be kept: cap the whole name as if it had none.
+        if (dot >= 0 && utf8Length(name.substring(dot)) >= MAX_NAME_BYTES) {
+            dot = -1;
+        }
         String base = dot < 0 ? name : name.substring(0, dot);
         String extension = dot < 0 ? "" : name.substring(dot);
-        int budget = Math.max(0, MAX_NAME_BYTES - utf8Length(extension));
+        int budget = MAX_NAME_BYTES - utf8Length(extension);
 
         StringBuilder kept = new StringBuilder();
         int bytes = 0;

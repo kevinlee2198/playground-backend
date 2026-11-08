@@ -28,10 +28,48 @@ class ContentDispositionsTest {
         assertThat(ContentDispositions.inline(filename)).isEqualTo(expected);
     }
 
+    private static Stream<String> hostileNames() {
+        return Stream.of(
+                "a\u0000b.png",
+                "a\u007Fb.png",
+                "a\tb.png",
+                "a b.png",
+                "a\uD800b.png",
+                "́́́́.png",
+                ".png",
+                "a." + "x".repeat(200),
+                "😀".repeat(100),
+                "a\"b\\c%d.png");
+    }
+
     @ParameterizedTest
-    @MethodSource("rows")
-    void everyOutput_isPrintableAscii(String filename, String ignored) {
-        assertThat(ContentDispositions.inline(filename)).matches("^[\\x20-\\x7E]*$");
+    @MethodSource("hostileNames")
+    void everyOutput_isPrintableAscii_withNoQuoteOrBackslashInsideTheFallback(String filename) {
+        String header = ContentDispositions.inline(filename);
+
+        assertThat(header).matches("^[\\x20-\\x7E]*$");
+        String fallback = header.substring("inline; filename=\"".length(), header.indexOf("\"; filename*=UTF-8''"));
+        assertThat(fallback).doesNotContain("\"").doesNotContain("\\");
+    }
+
+    private static String decodedFilenameStar(String header) {
+        String encoded = header.substring(header.indexOf("filename*=UTF-8''") + "filename*=UTF-8''".length());
+        return URLDecoder.decode(encoded.replace("+", "%2B"), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void extensionLongerThanTheCap_stillCapsTheWholeName_keepingABase() {
+        String decoded = decodedFilenameStar(ContentDispositions.inline("a." + "x".repeat(200)));
+
+        assertThat(decoded.getBytes(StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(150);
+        assertThat(decoded).startsWith("a.");
+    }
+
+    @Test
+    void dotOnlyNameWithHugeExtension_isCappedAt150Bytes() {
+        String decoded = decodedFilenameStar(ContentDispositions.inline("." + "x".repeat(200)));
+
+        assertThat(decoded.getBytes(StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(150);
     }
 
     @Test

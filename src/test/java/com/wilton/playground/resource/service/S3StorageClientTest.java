@@ -188,6 +188,9 @@ class S3StorageClientTest {
 
             String carried = query(url).get("response-content-disposition");
             assertThat(carried).isEqualTo(disposition).matches("^[\\x20-\\x7E]*$");
+            assertThat(carried)
+                    .isEqualTo("inline; filename=\"a_b;____.png\"; "
+                            + "filename*=UTF-8''a%22b%3B%C3%A9%0D%0A%F0%9F%98%80.png");
         }
     }
 

@@ -57,7 +57,7 @@ type ImageResource implements Resource & Node {
 }
 
 """
-A generic file resource (documents, etc.).
+A non-image file resource, such as a video.
 """
 type FileResource implements Resource & Node {
   id: ID!

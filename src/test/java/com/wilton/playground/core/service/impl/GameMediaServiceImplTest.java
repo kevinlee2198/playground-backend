@@ -645,7 +645,9 @@ class GameMediaServiceImplTest {
             stubPendingUpload(GameStatus.IN_PROGRESS, "application/pdf", "game-media/1/a.pdf");
 
             assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("10")
+                    .hasMessageNotContaining("game-media/1/a.pdf");
             verify(gameMediaRepository, never()).save(any());
         }
 
