@@ -63,6 +63,7 @@ public class ResourceServiceImpl implements ResourceService {
     private final PermissionService permissionService;
     private final UploadTargetGuards uploadTargetGuards;
     private final UploadRateLimiter uploadRateLimiter;
+    private final UploadVerifier uploadVerifier;
 
     @Autowired
     public ResourceServiceImpl(
@@ -71,13 +72,15 @@ public class ResourceServiceImpl implements ResourceService {
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
             UploadTargetGuards uploadTargetGuards,
-            UploadRateLimiter uploadRateLimiter) {
+            UploadRateLimiter uploadRateLimiter,
+            UploadVerifier uploadVerifier) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.s3StorageClient = s3StorageClient;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
         this.uploadTargetGuards = uploadTargetGuards;
         this.uploadRateLimiter = uploadRateLimiter;
+        this.uploadVerifier = uploadVerifier;
     }
 
     @Override
@@ -171,10 +174,15 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId) {
-        if (!s3StorageClient.objectExists(pending.getKey())) {
-            throw new ResourceNotFoundException(RESOURCE_NAME, "id", pending.getId());
-        }
+        FileFormat declared = FileFormat.fromMime(pending.getMimeType())
+                .orElseThrow(() -> new IllegalStateException("Pending upload has a non-canonical MIME type"));
+        UploadVerifier.VerifiedUpload verified = uploadVerifier.verify(pending);
 
+        if (verified.format() != declared) {
+            pending.setFilename(UploadFilenameSanitizer.withExtension(pending.getFilename(), verified.format()));
+        }
+        pending.setMimeType(verified.format().mimeType());
+        pending.setSize(verified.size());
         pending.setResourceStatus(ResourceStatus.PERMANENT);
         if (linkOwnerEntityId != null) {
             pending.setOwnerEntityId(linkOwnerEntityId);

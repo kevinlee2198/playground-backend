@@ -517,7 +517,7 @@ type Mutation {
   """
   leaveChatRoom(input: LeaveChatRoomInput!): LeaveChatRoomResult!
   """
-  Send a chat message
+  Send a chat message. A media message verifies its upload first (UploadRejectedError, as for confirmUpload).
   """
   sendChatMessage(input: SendChatMessageInput!): SendChatMessageResult!
   """
@@ -700,7 +700,7 @@ type Mutation {
   requestUpload(input: RequestUploadInput!): RequestUploadResult!
   """
   Confirm that an upload is complete. Phase 2 of the upload flow.
-  Transitions resource status from REQUESTED to PERMANENT.
+  Verifies the stored bytes, then transitions the resource from REQUESTED to PERMANENT. UploadRejectedError when nothing is stored yet or the bytes are not an allowed format of the declared kind.
   Not needed for chat media — sendChatMessage confirms chat resources automatically.
   Not needed for game media — use confirmGameMediaUpload instead.
   Only for userProfilePicture uploads. A resourceId requested for game or chat media returns ResourceNotFoundError.
@@ -710,6 +710,7 @@ type Mutation {
   Confirm a game media upload. Creates the GameMedia record.
   Phase 2 of the upload flow for game media specifically.
   An unreadable or missing game returns GameNotFoundError; lacking game_media:create is top-level FORBIDDEN. The game must be IN_PROGRESS, COMPLETE or FINALIZED (GameNotInProgressError). A resourceId not requested for game media, or requested by another user, returns ResourceNotFoundError.
+  The stored bytes are verified as for confirmUpload (UploadRejectedError).
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """

@@ -27,10 +27,27 @@ public final class UploadFilenameSanitizer {
                 || cleaned.equals("..")) {
             return "upload." + format.extension();
         }
-        if (cleaned.codePointCount(0, cleaned.length()) > MAX_CODE_POINTS) {
-            return cleaned.substring(0, cleaned.offsetByCodePoints(0, MAX_CODE_POINTS))
+        return capCodePoints(cleaned, MAX_CODE_POINTS);
+    }
+
+    /**
+     * Gives an already-sanitized stored name the extension of the detected format: the text after the last
+     * {@code .} is replaced, or the extension is appended when there is no dot or the only dot starts the name.
+     * The whole result stays within the code point cap, which is taken from the base.
+     */
+    public static String withExtension(String filename, FileFormat format) {
+        int dot = filename.lastIndexOf('.');
+        String base = dot > 0 ? filename.substring(0, dot) : filename;
+        String suffix = "." + format.extension();
+        String cappedBase = capCodePoints(base, MAX_CODE_POINTS - suffix.length());
+        return cappedBase + suffix;
+    }
+
+    private static String capCodePoints(String value, int maxCodePoints) {
+        if (value.codePointCount(0, value.length()) > maxCodePoints) {
+            return value.substring(0, value.offsetByCodePoints(0, maxCodePoints))
                     .strip();
         }
-        return cleaned;
+        return value;
     }
 }

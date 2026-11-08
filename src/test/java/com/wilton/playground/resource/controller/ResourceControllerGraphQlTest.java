@@ -22,7 +22,9 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.dto.UploadHeader;
@@ -464,6 +466,35 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("confirmUpload.message")
                 .entity(String.class)
                 .matches(msg -> msg.contains("resource"));
+    }
+
+    @Test
+    void confirm_rejected_returnsUploadRejectedErrorWithReason() {
+        var principal = TestConstants.principal(4L);
+        setAuthentication(principal);
+
+        when(resourceService.confirmUpload(eq(98L), eq(principal)))
+                .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmUpload(input: { resourceId: 98 }) {
+                            __typename
+                            ... on UploadRejectedError {
+                              message
+                              reason
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("UploadRejectedError")
+                .path("confirmUpload.reason")
+                .entity(String.class)
+                .isEqualTo("CONTENT_MISMATCH");
     }
 
     // =========================================================================

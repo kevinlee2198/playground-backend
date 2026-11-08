@@ -34,7 +34,9 @@ import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.core.service.exception.UrlResolutionException;
+import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.List;
@@ -1266,6 +1268,22 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("confirmGameMediaUpload.__typename")
                     .entity(String.class)
                     .isEqualTo("ResourceNotFoundError");
+        }
+
+        @Test
+        void confirm_rejected_returnsUploadRejectedErrorWithReason() {
+            PlaygroundPrincipal principal = TestConstants.principal(44L);
+            setAuthentication(principal);
+
+            when(gameMediaService.confirmUploadedMedia(eq(11L), eq(principal)))
+                    .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
+
+            graphQlTester
+                    .document(CONFIRM.formatted("11"))
+                    .execute()
+                    .path("confirmGameMediaUpload.__typename")
+                    .entity(String.class)
+                    .isEqualTo("UploadRejectedError");
         }
 
         @Test

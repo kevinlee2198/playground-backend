@@ -69,6 +69,9 @@ class ResourceServiceImplRequestUploadTest {
     @Mock
     private UploadRateLimiter uploadRateLimiter;
 
+    @Mock
+    private UploadVerifier uploadVerifier;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
     private RequestUploadRequest request;
@@ -82,7 +85,8 @@ class ResourceServiceImplRequestUploadTest {
                 playgroundUserRepository,
                 permissionService,
                 uploadTargetGuards,
-                uploadRateLimiter);
+                uploadRateLimiter,
+                uploadVerifier);
         principal = TestConstants.principal(1L);
         request = new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.png", MIME, 1024L);
         when(uploadTargetGuards.forPurpose(UploadPurpose.GAME_MEDIA)).thenReturn(guard);

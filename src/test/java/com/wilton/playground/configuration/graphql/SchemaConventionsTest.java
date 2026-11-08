@@ -6,6 +6,7 @@ import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.integration.AbstractIntegrationTest;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
+import com.wilton.playground.resource.domain.UploadRejectionReason;
 import graphql.GraphQLContext;
 import graphql.TypeResolutionEnvironment;
 import graphql.execution.TypeResolutionParameters;
@@ -29,6 +30,7 @@ import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -360,6 +362,29 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
             assertThat(schema.getImplementations(authorizationError).stream().map(GraphQLObjectType::getName))
                     .contains("UploadNotPermittedError");
+        }
+
+        @Test
+        void confirmUnions_carryUploadRejectedError() {
+            GraphQLSchema schema = graphQlSource.schema();
+
+            for (String unionName :
+                    List.of("ConfirmUploadResult", "ConfirmGameMediaUploadResult", "SendChatMessageResult")) {
+                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
+                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                        .as(unionName)
+                        .contains("UploadRejectedError");
+            }
+        }
+
+        @Test
+        void uploadRejectionReason_sdlValuesEqualTheJavaEnum() {
+            GraphQLEnumType sdl = graphQlSource.schema().getTypeAs("UploadRejectionReason");
+
+            assertThat(sdl.getValues().stream().map(GraphQLEnumValueDefinition::getName))
+                    .containsExactlyInAnyOrderElementsOf(Arrays.stream(UploadRejectionReason.values())
+                            .map(Enum::name)
+                            .toList());
         }
     }
 

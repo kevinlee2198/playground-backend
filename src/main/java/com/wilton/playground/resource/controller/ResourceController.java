@@ -17,10 +17,12 @@ import com.wilton.playground.resource.controller.dto.UploadContextInputGraphQLDt
 import com.wilton.playground.resource.controller.dto.UploadHeaderGraphQLDto;
 import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
 import com.wilton.playground.resource.controller.dto.error.UploadNotPermittedError;
+import com.wilton.playground.resource.controller.dto.error.UploadRejectedError;
 import com.wilton.playground.resource.controller.dto.error.UploadTargetNotFoundError;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
@@ -114,6 +116,8 @@ public class ResourceController {
                     conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new ResourceNotFoundError(e.getMessage());
+        } catch (UploadRejectedException e) {
+            return new UploadRejectedError(e.getMessage(), e.getReason());
         }
     }
 

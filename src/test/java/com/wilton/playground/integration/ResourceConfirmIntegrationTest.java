@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 
 import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.impl.SniffFixtures;
 import com.wilton.playground.resource.service.impl.UploadTargetGuards;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -132,14 +133,44 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
 
         fixtures.stubObjectMissing();
-        assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
-                .isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.rejectionReason(user, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("NOT_UPLOADED");
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
 
         fixtures.stubObjectPresent();
         assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
                 .isEqualTo("ConfirmUploadResponse");
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+    }
+
+    @Test
+    void htmlBytes_onProfilePicture_returnsContentMismatch_deletesObject_rowStaysRequested() {
+        HttpGraphQlTester user = authenticatedTester("rc-html");
+        String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        String key = fixtures.key(resourceId);
+        fixtures.stubStoredObject(SniffFixtures.html(), 1024);
+
+        assertThat(fixtures.rejectionReason(user, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("CONTENT_MISMATCH");
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
+    }
+
+    @Test
+    void pngBytesDeclaredJpeg_isStoredAndReturnedAsPng() {
+        HttpGraphQlTester user = authenticatedTester("rc-png-as-jpeg");
+        String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, "image/jpeg");
+
+        assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
+                .isEqualTo("ConfirmUploadResponse");
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "select mime_type from resource_metadata where id = ?", String.class, Long.valueOf(resourceId)))
+                .isEqualTo("image/png");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select filename from resource_metadata where id = ?", String.class, Long.valueOf(resourceId)))
+                .isEqualTo("f.png");
     }
 
     @Test

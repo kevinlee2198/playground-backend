@@ -56,16 +56,16 @@ public interface ResourceService {
      * Phase 2: confirm that the client has finished uploading the file.
      *
      * <p>Only {@code userProfilePicture} uploads; game and chat resources return not-found.
-     * Verifies the object exists in S3 via {@code headObject}.
-     * Transitions the resource status from {@code REQUESTED} to {@code PERMANENT}.
-     * Only the user who initiated the upload may confirm it.
+     * Verifies the stored bytes (see {@link #verifyAndPromote}), then transitions the resource status from
+     * {@code REQUESTED} to {@code PERMANENT}. Only the user who initiated the upload may confirm it.
      *
      * @param resourceId the ID of the resource metadata created in phase 1
      * @param principal  the authenticated user confirming the upload
      * @return the updated resource metadata
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED profile-picture
-     *         resource of the caller exists with this ID, its object was never uploaded, or the caller is
-     *         not the uploader
+     *         resource of the caller exists with this ID, or the caller is not the uploader
+     * @throws UploadRejectedException if nothing is stored yet ({@code NOT_UPLOADED}) or the stored bytes are
+     *         not an allowed format of the declared kind ({@code CONTENT_MISMATCH}); the row stays REQUESTED
      */
     ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal);
 
@@ -91,14 +91,17 @@ public interface ResourceService {
             Long resourceId, UploadPurpose expectedPurpose, Long expectedOwnerEntityId, PlaygroundPrincipal principal);
 
     /**
-     * Verify that a pending upload's object exists, then promote it to PERMANENT, optionally re-linking
-     * it to {@code linkOwnerEntityId}. Must run inside the transaction that locked {@code pending} via
-     * {@link #lockPendingUpload}; on failure the row stays REQUESTED, so the same id can be retried.
+     * Verify the bytes S3 stored for a pending upload, then promote it to PERMANENT, optionally re-linking
+     * it to {@code linkOwnerEntityId}. The stored type and size replace the declared ones, and the display
+     * filename takes the detected extension when the detected format differs from the declared one. Must run
+     * inside the transaction that locked {@code pending} via {@link #lockPendingUpload}; on failure the row
+     * stays REQUESTED.
      *
      * @param pending           the row returned by {@link #lockPendingUpload}
      * @param linkOwnerEntityId the new owner entity ID (e.g. a chat message ID), or {@code null} to keep it
      * @return the promoted resource metadata
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the object was never uploaded
+     * @throws UploadRejectedException if nothing is stored yet ({@code NOT_UPLOADED}) or the stored bytes are
+     *         not an allowed format of the declared kind ({@code CONTENT_MISMATCH}, the object is deleted)
      */
     ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId);
 

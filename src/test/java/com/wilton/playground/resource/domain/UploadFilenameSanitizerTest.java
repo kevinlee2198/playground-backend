@@ -73,4 +73,26 @@ class UploadFilenameSanitizerTest {
 
         assertThat(result).isEqualTo("a".repeat(254));
     }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "photo.jpg|PNG|photo.png",
+                "photo|PNG|photo.png",
+                ".jpg|PNG|.jpg.png",
+                "a.b.jpeg|WEBP|a.b.webp",
+            })
+    void withExtension_replacesOrAppendsTheExtension(String name, FileFormat format, String expected) {
+        assertThat(UploadFilenameSanitizer.withExtension(name, format)).isEqualTo(expected);
+    }
+
+    @Test
+    void withExtension_capsTheBaseAt255CodePoints() {
+        String result = UploadFilenameSanitizer.withExtension("😀".repeat(260) + ".jpg", FileFormat.PNG);
+
+        assertThat(result.codePointCount(0, result.length())).isEqualTo(255);
+        assertThat(result).endsWith(".png");
+        assertThat(result.substring(0, result.length() - 4)).isEqualTo("😀".repeat(251));
+    }
 }

@@ -103,26 +103,6 @@ public class S3StorageClient {
     }
 
     /**
-     * HEADs the object. Returns {@code false} when S3 answers 404 (including {@code NoSuchKeyException});
-     * rethrows any other {@link S3Exception}, such as 403, so a misconfiguration is not mistaken for a
-     * missing upload.
-     */
-    public boolean objectExists(String key) {
-        try {
-            s3Client.headObject(HeadObjectRequest.builder()
-                    .bucket(s3Properties.getBucketName())
-                    .key(key)
-                    .build());
-            return true;
-        } catch (S3Exception e) {
-            if (e.statusCode() == 404) {
-                return false;
-            }
-            throw e;
-        }
-    }
-
-    /**
      * HEADs the object. Empty when S3 answers 404; rethrows any other {@link S3Exception}, such as 403, so a
      * misconfiguration is not mistaken for a missing upload.
      */

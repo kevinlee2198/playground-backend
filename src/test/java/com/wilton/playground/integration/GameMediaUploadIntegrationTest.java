@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -215,12 +216,40 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void objectMissing_returnsResourceNotFoundError_rowStaysRequested() {
+    void objectMissing_returnsNotUploaded_rowStaysRequested() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
         fixtures.stubObjectMissing();
 
-        assertThat(confirm(player, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.rejectionReason(player, "confirmGameMediaUpload", "resourceId: " + resourceId))
+                .isEqualTo("NOT_UPLOADED");
+        assertThat(gameMediaRows(gameId)).isZero();
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+    }
+
+    @Test
+    void movBytesDeclaredMp4_createsVideoMedia_storedAsQuicktime() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = fixtures.requestUpload(player, "gameMedia: { gameId: %s }".formatted(gameId), "video/mp4");
+        fixtures.stubStoredObject(SniffFixtures.ftyp("qt  ", "qt  "), 1024);
+
+        assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
+
+        assertThat(mediaTypenames(player, gameId)).containsExactly("VideoMedia");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select mime_type from resource_metadata where id = ?", String.class, Long.valueOf(resourceId)))
+                .isEqualTo("video/quicktime");
+    }
+
+    @Test
+    void videoBytesDeclaredImage_returnsContentMismatch_noGameMedia() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+        fixtures.stubStoredObject(SniffFixtures.ftyp("isom", "isom"), 1024);
+
+        assertThat(fixtures.rejectionReason(player, "confirmGameMediaUpload", "resourceId: " + resourceId))
+                .isEqualTo("CONTENT_MISMATCH");
+
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }

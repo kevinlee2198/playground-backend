@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.util.List;
@@ -13,7 +14,10 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -66,9 +70,22 @@ final class UploadTestFixtures {
         });
     }
 
-    /** HEAD finds the object. Uses {@code doReturn} so it can replace a throwing stub. */
+    /** The stored object is a PNG of the fixtures' declared size, matching the {@code image/png} they declare. */
     void stubObjectPresent() {
-        doReturn(HeadObjectResponse.builder().build()).when(s3Client).headObject(any(HeadObjectRequest.class));
+        stubStoredObject(SniffFixtures.png(), 1024);
+    }
+
+    /**
+     * HEAD reports {@code size} bytes with a fixed ETag and the ranged GET returns {@code prefix}. Uses
+     * {@code doReturn} so it can replace a throwing stub.
+     */
+    void stubStoredObject(byte[] prefix, long size) {
+        doReturn(HeadObjectResponse.builder().contentLength(size).eTag("\"e1\"").build())
+                .when(s3Client)
+                .headObject(any(HeadObjectRequest.class));
+        doReturn(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), prefix))
+                .when(s3Client)
+                .getObjectAsBytes(any(GetObjectRequest.class));
     }
 
     /** HEAD answers 404, as S3 does for an object that was never uploaded. */
@@ -132,6 +149,21 @@ final class UploadTestFixtures {
                 .errors()
                 .verify()
                 .path(field + ".__typename")
+                .entity(String.class)
+                .get();
+    }
+
+    /**
+     * Executes {@code mutation { <field>(input: { <inputLiteral> }) { ... on UploadRejectedError { reason } } }},
+     * fails on any top-level error, and returns the rejection {@code reason}.
+     */
+    String rejectionReason(HttpGraphQlTester t, String field, String inputLiteral) {
+        return t.document("mutation { %s(input: { %s }) { ... on UploadRejectedError { reason } } }"
+                        .formatted(field, inputLiteral))
+                .execute()
+                .errors()
+                .verify()
+                .path(field + ".reason")
                 .entity(String.class)
                 .get();
     }

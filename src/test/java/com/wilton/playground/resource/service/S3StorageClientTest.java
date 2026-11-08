@@ -254,38 +254,4 @@ class S3StorageClientTest {
                     Duration.ofSeconds(8));
         }
     }
-
-    @Nested
-    class ObjectExists {
-
-        @Test
-        void objectExists_404_returnsFalse() {
-            when(s3Client.headObject(any(HeadObjectRequest.class)))
-                    .thenThrow(NoSuchKeyException.builder()
-                            .statusCode(404)
-                            .message("missing")
-                            .build());
-
-            assertThat(client.objectExists("k")).isFalse();
-        }
-
-        @Test
-        void objectExists_403_rethrows() {
-            when(s3Client.headObject(any(HeadObjectRequest.class)))
-                    .thenThrow(S3Exception.builder()
-                            .statusCode(403)
-                            .message("denied")
-                            .build());
-
-            assertThatThrownBy(() -> client.objectExists("k")).isInstanceOf(S3Exception.class);
-        }
-
-        @Test
-        void objectExists_ok_returnsTrue() {
-            when(s3Client.headObject(any(HeadObjectRequest.class)))
-                    .thenReturn(HeadObjectResponse.builder().build());
-
-            assertThat(client.objectExists("k")).isTrue();
-        }
-    }
 }

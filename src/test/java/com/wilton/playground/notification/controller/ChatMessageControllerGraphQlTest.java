@@ -20,7 +20,9 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
+import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.user.service.FollowService;
 import java.util.List;
 import java.util.Optional;
@@ -293,6 +295,38 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("sendChatMessage.__typename")
                 .entity(String.class)
                 .isEqualTo("ResourceNotFoundError");
+    }
+
+    @Test
+    void confirm_rejected_returnsUploadRejectedErrorWithReason() {
+        var principal = TestConstants.principal(4L);
+        setAuthentication(principal);
+
+        when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(null);
+        when(chatMessageService.sendChatMessage(any(), any()))
+                .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          sendChatMessage(input: { mediaMessage: { chatRoomId: 1, resourceId: 99 } }) {
+                            __typename
+                            ... on UploadRejectedError {
+                              message
+                              reason
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("sendChatMessage.__typename")
+                .entity(String.class)
+                .isEqualTo("UploadRejectedError")
+                .path("sendChatMessage.reason")
+                .entity(String.class)
+                .isEqualTo("CONTENT_MISMATCH");
     }
 
     // =========================================================================
