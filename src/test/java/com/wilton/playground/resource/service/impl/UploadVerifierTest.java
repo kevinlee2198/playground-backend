@@ -10,6 +10,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -17,12 +21,14 @@ import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.resource.service.dto.StoredObject;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.core.exception.SdkClientException;
 
 @ExtendWith(MockitoExtension.class)
@@ -73,7 +79,7 @@ class UploadVerifierTest {
     }
 
     @Test
-    void pngDeclaredPng_isAccepted_withTheHeadSize() {
+    void pngDeclaredPng_isAccepted() {
         byte[] png = SniffFixtures.png();
         stored(png);
 
@@ -183,6 +189,100 @@ class UploadVerifierTest {
         verifier.verify(pendingFor(UploadPurpose.GAME_MEDIA, "image/png", png));
 
         verify(s3).readPrefix(KEY, ETAG, 8192);
+    }
+
+    @Test
+    void contentMismatch_logsOneFullUploadRejectedWarning() {
+        byte[] html = SniffFixtures.html();
+        stored(html);
+
+        List<ILoggingEvent> events =
+                logsDuring(() -> verifier.verify(pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html)));
+
+        assertThat(warnings(events, "upload_rejected"))
+                .containsExactly("upload_rejected resourceId=7 purpose=GAME_MEDIA reason=CONTENT_MISMATCH"
+                        + " declared=JPEG detected=UNRECOGNIZED");
+    }
+
+    @Test
+    void disallowedDetectedFormat_logsTheDetectedFormat() {
+        byte[] gif = SniffFixtures.gif();
+        stored(gif);
+
+        List<ILoggingEvent> events =
+                logsDuring(() -> verifier.verify(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, "image/jpeg", gif)));
+
+        assertThat(warnings(events, "upload_rejected"))
+                .containsExactly("upload_rejected resourceId=7 purpose=USER_PROFILE_PICTURE"
+                        + " reason=CONTENT_MISMATCH declared=JPEG detected=GIF");
+    }
+
+    @Test
+    void sizeMismatch_logsAnErrorWithSizesAndRejectsWithUnrecognizedDetected() {
+        byte[] png = SniffFixtures.png();
+        when(s3.head(KEY)).thenReturn(Optional.of(new StoredObject(png.length, ETAG)));
+
+        List<ILoggingEvent> events =
+                logsDuring(() -> verifier.verify(pending(UploadPurpose.GAME_MEDIA, "image/png", png.length + 1L)));
+
+        assertThat(events)
+                .filteredOn(event -> event.getLevel() == Level.ERROR)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly(
+                        "upload_size_mismatch resourceId=7 declared=" + (png.length + 1L) + " stored=" + png.length);
+        assertThat(warnings(events, "upload_rejected"))
+                .containsExactly("upload_rejected resourceId=7 purpose=GAME_MEDIA reason=CONTENT_MISMATCH"
+                        + " declared=PNG detected=UNRECOGNIZED");
+    }
+
+    @Test
+    void deleteFailure_alsoLogsOrphanedObject() {
+        byte[] html = SniffFixtures.html();
+        stored(html);
+        doThrow(SdkClientException.create("timeout")).when(s3).deleteRejectedObject(KEY);
+
+        List<ILoggingEvent> events =
+                logsDuring(() -> verifier.verify(pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html)));
+
+        assertThat(warnings(events, "orphaned_object")).hasSize(1);
+        assertThat(warnings(events, "upload_rejected")).hasSize(1);
+    }
+
+    @Test
+    void noLoggedMessageContainsTheKeyOrFilename() {
+        byte[] html = SniffFixtures.html();
+        stored(html);
+        ResourceMetadata pending = pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html);
+        pending.setFilename("holiday-photo.jpg");
+        doThrow(SdkClientException.create("timeout " + KEY)).when(s3).deleteRejectedObject(KEY);
+
+        List<ILoggingEvent> events = logsDuring(() -> verifier.verify(pending));
+
+        assertThat(events).isNotEmpty();
+        assertThat(events)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .noneMatch(message -> message.contains(KEY) || message.contains("holiday-photo"));
+    }
+
+    private List<ILoggingEvent> logsDuring(Runnable action) {
+        Logger logger = (Logger) LoggerFactory.getLogger(UploadVerifier.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThatThrownBy(action::run).isInstanceOf(UploadRejectedException.class);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return appender.list;
+    }
+
+    private List<String> warnings(List<ILoggingEvent> events, String prefix) {
+        return events.stream()
+                .filter(event -> event.getLevel() == Level.WARN)
+                .map(ILoggingEvent::getFormattedMessage)
+                .filter(message -> message.startsWith(prefix))
+                .toList();
     }
 
     private void assertContentMismatch(ResourceMetadata pending) {

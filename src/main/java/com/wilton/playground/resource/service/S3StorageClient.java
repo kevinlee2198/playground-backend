@@ -144,7 +144,8 @@ public class S3StorageClient {
 
     /**
      * Reads the first {@code bytes} bytes of the object, but only if its ETag is still {@code eTag}, so the bytes
-     * read are the bytes {@link #head} described. A changed object fails with 412.
+     * read are the bytes {@link #head} described. If the object changed or vanished after the HEAD, S3 answers 412
+     * or 404; that propagates as a server fault and the confirm can be retried.
      */
     public byte[] readPrefix(String key, String eTag, int bytes) {
         return s3Client.getObjectAsBytes(GetObjectRequest.builder()

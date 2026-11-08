@@ -6,6 +6,7 @@ import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.resource.service.dto.StoredObject;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,27 +46,41 @@ public class UploadVerifier {
 
         // The signed Content-Length makes this unreachable, so reaching it means something is badly wrong.
         if (stored.size() != pending.getSize()) {
-            throw reject(pending, key);
+            log.error(
+                    "upload_size_mismatch resourceId={} declared={} stored={}",
+                    pending.getId(),
+                    pending.getSize(),
+                    stored.size());
+            throw reject(pending, declared, null);
         }
 
-        FileFormat detected = formatSniffer
-                .sniff(s3StorageClient.readPrefix(key, stored.eTag(), FormatSniffer.WINDOW_BYTES))
-                .filter(format -> pending.getPurpose().allows(format))
-                .filter(format -> format.category() == declared.category())
-                .orElseThrow(() -> reject(pending, key));
-        return new VerifiedUpload(detected, stored.size());
+        Optional<FileFormat> detected =
+                formatSniffer.sniff(s3StorageClient.readPrefix(key, stored.eTag(), FormatSniffer.WINDOW_BYTES));
+        if (detected.isPresent()
+                && pending.getPurpose().allows(detected.get())
+                && detected.get().category() == declared.category()) {
+            return new VerifiedUpload(detected.get(), stored.size());
+        }
+        throw reject(pending, declared, detected.orElse(null));
     }
 
-    private UploadRejectedException reject(ResourceMetadata pending, String key) {
+    /** Deletes the rejected object, logs the rejection, and returns the exception to throw. {@code detected} may be null. */
+    private UploadRejectedException reject(ResourceMetadata pending, FileFormat declared, FileFormat detected) {
         try {
-            s3StorageClient.deleteRejectedObject(key);
+            s3StorageClient.deleteRejectedObject(pending.getKey());
         } catch (RuntimeException e) {
             log.warn(
                     "orphaned_object resourceId={} reason={}",
                     pending.getId(),
                     e.getClass().getSimpleName());
         }
-        log.warn("upload_rejected resourceId={} reason={}", pending.getId(), UploadRejectionReason.CONTENT_MISMATCH);
+        log.warn(
+                "upload_rejected resourceId={} purpose={} reason={} declared={} detected={}",
+                pending.getId(),
+                pending.getPurpose(),
+                UploadRejectionReason.CONTENT_MISMATCH,
+                declared,
+                detected == null ? "UNRECOGNIZED" : detected);
         return new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH);
     }
 }
