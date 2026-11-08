@@ -40,7 +40,10 @@ public class FormatSniffer {
         if (asciiAt(prefix, 0, "GIF87a") || asciiAt(prefix, 0, "GIF89a")) {
             return Optional.of(FileFormat.GIF);
         }
-        if (asciiAt(prefix, 0, "RIFF") && asciiAt(prefix, 8, "WEBP")) {
+        // The WebP spec requires the first chunk to be VP8, VP8L or VP8X, which also rules out RIFF/HTML polyglots.
+        if (asciiAt(prefix, 0, "RIFF")
+                && asciiAt(prefix, 8, "WEBP")
+                && (asciiAt(prefix, 12, "VP8 ") || asciiAt(prefix, 12, "VP8L") || asciiAt(prefix, 12, "VP8X"))) {
             return Optional.of(FileFormat.WEBP);
         }
         if (asciiAt(prefix, 4, "ftyp")) {

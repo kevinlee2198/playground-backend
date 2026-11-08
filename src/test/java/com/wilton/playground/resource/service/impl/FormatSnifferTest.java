@@ -43,6 +43,33 @@ class FormatSnifferTest {
                         withFtypSize(SniffFixtures.ftyp("XXXX", "XXXX", "mp42"), 64),
                         FileFormat.MP4),
                 Arguments.of(
+                        "major mp4 wins over compatible qt",
+                        SniffFixtures.ftyp("isom", "isom", "qt  "),
+                        FileFormat.MP4),
+                Arguments.of(
+                        "compatible qt wins over compatible mp4",
+                        SniffFixtures.ftyp("XXXX", "XXXX", "mp42", "qt  "),
+                        FileFormat.QUICKTIME),
+                Arguments.of(
+                        "webm with 8-byte size beyond int range, body clamped to prefix",
+                        concat(
+                                new byte[] {
+                                    0x1A,
+                                    0x45,
+                                    (byte) 0xDF,
+                                    (byte) 0xA3,
+                                    0x01,
+                                    (byte) 0xFF,
+                                    (byte) 0xFF,
+                                    (byte) 0xFF,
+                                    (byte) 0xFF,
+                                    (byte) 0xFF,
+                                    (byte) 0xFF,
+                                    (byte) 0xFE
+                                },
+                                SniffFixtures.element(new byte[] {0x42, (byte) 0x82}, ascii("webm"))),
+                        FileFormat.WEBM),
+                Arguments.of(
                         "webm with DocType after unknown child",
                         SniffFixtures.ebmlHeader(
                                 SniffFixtures.element(new byte[] {(byte) 0xEC}, new byte[] {1, 2, 3}),
@@ -73,8 +100,12 @@ class FormatSnifferTest {
                     (byte) 0xFF
                 }),
                 Arguments.of(
-                        "unknown-size EBML header",
-                        new byte[] {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, (byte) 0xFF, 0x42, (byte) 0x82}),
+                        "unknown-size EBML header followed by a complete webm DocType",
+                        concat(
+                                new byte[] {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, (byte) 0xFF},
+                                SniffFixtures.element(new byte[] {0x42, (byte) 0x82}, ascii("webm")))),
+                Arguments.of(
+                        "RIFF WEBP polyglot with HTML chunk", concat(ascii("RIFF"), new byte[4], ascii("WEBP<htm"))),
                 Arguments.of("heic", SniffFixtures.heic()),
                 Arguments.of("heic mif1 major", SniffFixtures.ftyp("mif1", "mif1", "heic")),
                 Arguments.of("html", SniffFixtures.html()),
@@ -96,23 +127,34 @@ class FormatSnifferTest {
 
     @Test
     void neverThrows_onNullTruncatedOrRandomInput() {
-        assertThatCode(() -> sniffer.sniff(null)).doesNotThrowAnyException();
-        assertThatCode(() -> sniffer.sniff(new byte[0])).doesNotThrowAnyException();
-        Stream.of(recognised(), rejected())
-                .flatMap(s -> s)
-                .map(args -> (byte[]) args.get()[1])
-                .forEach(fixture -> {
-                    for (int length = 0; length <= fixture.length; length++) {
-                        byte[] truncated = Arrays.copyOf(fixture, length);
-                        assertThatCode(() -> sniffer.sniff(truncated)).doesNotThrowAnyException();
-                    }
-                });
+        assertThatCode(() -> sniffer.sniff(null)).as("null").doesNotThrowAnyException();
+        assertNeverThrows("empty", new byte[0]);
+        Stream.of(recognised(), rejected()).flatMap(s -> s).forEach(args -> {
+            byte[] fixture = (byte[]) args.get()[1];
+            for (int length = 0; length <= fixture.length; length++) {
+                assertNeverThrows("truncated " + args.get()[0], Arrays.copyOf(fixture, length));
+            }
+        });
         Random random = new Random(42);
         for (int i = 0; i < 1000; i++) {
             byte[] bytes = new byte[64];
             random.nextBytes(bytes);
-            assertThatCode(() -> sniffer.sniff(bytes)).doesNotThrowAnyException();
+            assertNeverThrows("random #" + i, bytes);
         }
+        byte[] ftypPrefix = {0, 0, 0, 0x40, 'f', 't', 'y', 'p'};
+        byte[] ebmlPrefix = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3};
+        for (int i = 0; i < 1000; i++) {
+            byte[] body = new byte[64];
+            random.nextBytes(body);
+            assertNeverThrows("random ftyp body #" + i, concat(ftypPrefix, body));
+            assertNeverThrows("random ebml body #" + i, concat(ebmlPrefix, body));
+        }
+    }
+
+    private void assertNeverThrows(String caseName, byte[] bytes) {
+        assertThatCode(() -> sniffer.sniff(bytes))
+                .as("%s, length=%d", caseName, bytes.length)
+                .doesNotThrowAnyException();
     }
 
     /** A header whose DocType is the last element, with the final two bytes of its value cut off. */
