@@ -3,6 +3,7 @@ package com.wilton.playground.resource.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,7 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,6 +49,8 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 class S3StorageClientTest {
 
@@ -131,6 +135,34 @@ class S3StorageClientTest {
             assertThat(upload.headers())
                     .containsExactly(
                             new UploadHeader("content-type", "image/png"), new UploadHeader("if-none-match", "*"));
+        }
+
+        @Test
+        void presignUpload_headersAreSortedByNameBrowserSetOnesDroppedAndMultiValuesJoined() throws Exception {
+            PresignedPutObjectRequest presigned = mock(PresignedPutObjectRequest.class);
+            Map<String, List<String>> signed = new LinkedHashMap<>();
+            signed.put("x-amz-meta-b", List.of("one", "two"));
+            signed.put("host", List.of("b.s3.amazonaws.com"));
+            signed.put("if-none-match", List.of("*"));
+            signed.put("content-length", List.of("2048"));
+            signed.put("content-type", List.of("image/png"));
+            when(presigned.signedHeaders()).thenReturn(signed);
+            when(presigned.url())
+                    .thenReturn(URI.create("https://b.s3.amazonaws.com/k").toURL());
+            when(presigner.presignPutObject(any(PutObjectPresignRequest.class))).thenReturn(presigned);
+
+            PlaygroundConfigurationProperties properties = new PlaygroundConfigurationProperties();
+            properties.getStorage().getS3().setBucketName("b");
+            properties.getStorage().getS3().setPresignDuration(Duration.ofMinutes(15));
+
+            PresignedUpload upload =
+                    new S3StorageClient(s3Client, presigner, properties).presignUpload("k", "image/png", 2048L);
+
+            assertThat(upload.headers())
+                    .containsExactly(
+                            new UploadHeader("content-type", "image/png"),
+                            new UploadHeader("if-none-match", "*"),
+                            new UploadHeader("x-amz-meta-b", "one,two"));
         }
     }
 

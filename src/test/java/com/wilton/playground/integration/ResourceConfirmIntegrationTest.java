@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,6 +35,9 @@ import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
@@ -310,6 +314,30 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.status(current)).isEqualTo("PERMANENT");
         assertThat(fixtures.status(replacement)).isEqualTo("REQUESTED");
         verify(s3Client, never()).deleteObject(argThat((DeleteObjectRequest r) -> currentKey.equals(r.key())));
+    }
+
+    /** D5: an S3 fault while verifying is a top-level INTERNAL_ERROR, never a rejection, and deletes nothing. */
+    @ParameterizedTest
+    @ValueSource(strings = {"headObject", "getObjectAsBytes"})
+    void s3FaultWhileVerifying_isTopLevelInternalError_deletesNothing_rowStaysRequested(String failingCall) {
+        HttpGraphQlTester user = authenticatedTester("rc-s3-fault-" + failingCall);
+        String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        S3Exception fault = (S3Exception)
+                S3Exception.builder().statusCode(500).message("boom").build();
+        if ("headObject".equals(failingCall)) {
+            doThrow(fault).when(s3Client).headObject(any(HeadObjectRequest.class));
+        } else {
+            doThrow(fault).when(s3Client).getObjectAsBytes(any(GetObjectRequest.class));
+        }
+
+        user.document("mutation { confirmUpload(input: { resourceId: %s }) { __typename } }".formatted(resourceId))
+                .execute()
+                .errors()
+                .expect(error -> "INTERNAL_ERROR".equals(String.valueOf(error.getErrorType())))
+                .verify();
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
     @Test

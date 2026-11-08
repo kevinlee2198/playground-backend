@@ -1,7 +1,7 @@
 # ============================================================================
 # Resource / File Management (v2)
 #
-# Resources are files (images, documents, videos) stored in S3.
+# Resources are files (images, videos) stored in S3.
 # Clients interact with resources through fields on parent types
 # (User.profilePicture, Game.media, MediaChatMessage.resource)
 # rather than through generic polymorphic queries.
@@ -19,6 +19,9 @@ A stored file. Concrete types carry format-specific metadata.
 """
 interface Resource implements Node {
   id: ID!
+  """
+  The display name. When verification detects a different format than declared, its extension is the detected one.
+  """
   filename: String!
   """
   The stored file's size in bytes, measured when the upload was confirmed.
@@ -141,7 +144,7 @@ type UploadHeader {
 
 type RequestUploadResponse {
   """
-  Presigned PUT URL, valid for 15 minutes. Write-once: once an object is stored at it, another PUT fails with
+  Presigned PUT URL, valid for a limited time. Write-once: once an object is stored at it, another PUT fails with
   412, which means the bytes are already stored and the client should confirm.
   """
   uploadUrl: String!
