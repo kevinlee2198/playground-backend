@@ -21,12 +21,15 @@ interface Resource implements Node {
   id: ID!
   filename: String!
   """
-  The file size in bytes as declared at upload request; it is not measured from the stored file.
+  The stored file's size in bytes, measured when the upload was confirmed.
   """
   size: Long!
+  """
+  The verified type, detected from the stored bytes at confirm.
+  """
   mimeType: String!
   """
-  Presigned download URL. Ephemeral — generated on demand by the resolver.
+  Presigned download URL. Ephemeral — generated on demand by the resolver. Served inline with the verified Content-Type and the filename.
   """
   downloadUrl: String!
   createdDate: DateTime!

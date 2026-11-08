@@ -34,6 +34,7 @@ import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
@@ -414,12 +415,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     }
 
     private MediaType determineMediaTypeFromMime(String mimeType) {
-        if (mimeType == null) {
-            return MediaType.IMAGE;
-        }
-        if (mimeType.startsWith("video/")) {
-            return MediaType.VIDEO;
-        }
-        return MediaType.IMAGE;
+        FileFormat format = FileFormat.fromMime(mimeType).orElseThrow(IllegalStateException::new);
+        return format.category() == FileFormat.Category.VIDEO ? MediaType.VIDEO : MediaType.IMAGE;
     }
 }

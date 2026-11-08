@@ -14,6 +14,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.resource.domain.ContentDispositions;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceKeyGenerator;
 import com.wilton.playground.resource.domain.ResourceMetadata;
@@ -220,7 +221,11 @@ public class ResourceServiceImpl implements ResourceService {
                 .findByIdAndResourceStatus(resourceId, ResourceStatus.PERMANENT)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
-        return s3StorageClient.generatePresignedDownloadUrl(resourceMetadata.getKey());
+        FileFormat format = FileFormat.fromMime(resourceMetadata.getMimeType()).orElseThrow(IllegalStateException::new);
+        return s3StorageClient.generatePresignedDownloadUrl(
+                resourceMetadata.getKey(),
+                format.mimeType(),
+                ContentDispositions.inline(resourceMetadata.getFilename()));
     }
 
     @Override

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
+import com.wilton.playground.resource.domain.ContentDispositions;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.StoredObject;
 import com.wilton.playground.resource.service.dto.UploadHeader;
@@ -126,6 +127,63 @@ class S3StorageClientTest {
             assertThat(upload.headers())
                     .containsExactly(
                             new UploadHeader("content-type", "image/png"), new UploadHeader("if-none-match", "*"));
+        }
+    }
+
+    @Nested
+    class DownloadUrl {
+
+        private S3Presigner realPresigner;
+        private S3StorageClient realClient;
+
+        @BeforeEach
+        void setUpRealPresigner() {
+            realPresigner = S3Presigner.builder()
+                    .region(Region.US_EAST_1)
+                    .credentialsProvider(
+                            StaticCredentialsProvider.create(AwsBasicCredentials.create("AKIAEXAMPLE", "secret")))
+                    .build();
+            PlaygroundConfigurationProperties properties = new PlaygroundConfigurationProperties();
+            properties.getStorage().getS3().setBucketName("b");
+            properties.getStorage().getS3().setPresignDuration(Duration.ofMinutes(15));
+            realClient = new S3StorageClient(s3Client, realPresigner, properties);
+        }
+
+        @AfterEach
+        void closePresigner() {
+            realPresigner.close();
+        }
+
+        private Map<String, String> query(String url) {
+            Map<String, String> params = new TreeMap<>();
+            for (String pair : URI.create(url).getRawQuery().split("&")) {
+                String[] parts = pair.split("=", 2);
+                params.put(
+                        URLDecoder.decode(parts[0], StandardCharsets.UTF_8),
+                        URLDecoder.decode(parts[1], StandardCharsets.UTF_8));
+            }
+            return params;
+        }
+
+        @Test
+        void downloadUrl_signsResponseContentTypeAndDisposition() {
+            String url = realClient.generatePresignedDownloadUrl(
+                    "game/1/a.png", "image/png", ContentDispositions.inline("a.png"));
+
+            Map<String, String> params = query(url);
+            assertThat(params).containsEntry("response-content-type", "image/png");
+            assertThat(params).containsKey("response-content-disposition");
+            assertThat(params).containsEntry("X-Amz-SignedHeaders", "host");
+        }
+
+        @Test
+        void downloadUrl_withHostileFilename_carriesTheEncodedDispositionVerbatim() {
+            String disposition = ContentDispositions.inline("a\"b;é\r\n😀.png");
+
+            String url = realClient.generatePresignedDownloadUrl("game/1/a.png", "image/png", disposition);
+
+            String carried = query(url).get("response-content-disposition");
+            assertThat(carried).isEqualTo(disposition).matches("^[\\x20-\\x7E]*$");
         }
     }
 

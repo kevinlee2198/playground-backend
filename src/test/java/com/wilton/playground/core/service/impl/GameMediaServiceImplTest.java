@@ -624,6 +624,31 @@ class GameMediaServiceImplTest {
             assertThat(result.getSource()).isEqualTo(MediaSource.UPLOAD);
         }
 
+        /** Guard: passes on the startsWith("video/") implementation too. */
+        @Test
+        void confirmUploadedMedia_quicktime_isVideo() {
+            stubPendingUpload(GameStatus.IN_PROGRESS, "video/quicktime", "game-media/1/clip.mov");
+
+            assertThat(service.confirmUploadedMedia(10L, principal).getType()).isEqualTo(MediaType.VIDEO);
+        }
+
+        /** Guard: passes on the startsWith("video/") implementation too. */
+        @Test
+        void confirmUploadedMedia_gif_isImage() {
+            stubPendingUpload(GameStatus.IN_PROGRESS, "image/gif", "game-media/1/a.gif");
+
+            assertThat(service.confirmUploadedMedia(10L, principal).getType()).isEqualTo(MediaType.IMAGE);
+        }
+
+        @Test
+        void confirmUploadedMedia_unparseableType_throwsIllegalState() {
+            stubPendingUpload(GameStatus.IN_PROGRESS, "application/pdf", "game-media/1/a.pdf");
+
+            assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
+                    .isInstanceOf(IllegalStateException.class);
+            verify(gameMediaRepository, never()).save(any());
+        }
+
         @Test
         void resourceFkIsSet() {
             stubPendingUpload(GameStatus.IN_PROGRESS, "image/png", "game-media/1/img.png");

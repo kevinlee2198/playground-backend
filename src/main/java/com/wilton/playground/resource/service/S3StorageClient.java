@@ -88,10 +88,16 @@ public class S3StorageClient {
         return new PresignedUpload(presigned.url().toString(), headers);
     }
 
-    public String generatePresignedDownloadUrl(String key) {
+    /**
+     * Presigns a GET that S3 answers with the given {@code Content-Type} and {@code Content-Disposition}, whatever
+     * the object was stored with. Both are signed into the query string.
+     */
+    public String generatePresignedDownloadUrl(String key, String contentType, String contentDisposition) {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                 .bucket(s3Properties.getBucketName())
                 .key(key)
+                .responseContentType(contentType)
+                .responseContentDisposition(contentDisposition)
                 .build();
 
         GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
