@@ -379,7 +379,7 @@ type ConfirmGameMediaUploadResponse {
   gameMedia: GameMedia!
 }
 
-union ConfirmGameMediaUploadResult = ConfirmGameMediaUploadResponse | ResourceNotFoundError | GameNotFoundError | GameNotInProgressError
+union ConfirmGameMediaUploadResult = ConfirmGameMediaUploadResponse | ResourceNotFoundError | GameNotFoundError | GameNotInProgressError | UploadRejectedError
 
 # ============================================================================
 # Error Types

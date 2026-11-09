@@ -422,6 +422,6 @@ union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | ChatRoomNotFou
 union RenameChatRoomResult = RenameChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError
 union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | InvalidRoleTransitionError
 union LeaveChatRoomResult = LeaveChatRoomResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | OwnerCannotLeaveError
-union SendChatMessageResult = SendChatMessageResponse | ChatRoomNotFoundError | MutualFollowRequiredError | ChatRoomReadOnlyError | ResourceNotFoundError
+union SendChatMessageResult = SendChatMessageResponse | ChatRoomNotFoundError | MutualFollowRequiredError | ChatRoomReadOnlyError | ResourceNotFoundError | UploadRejectedError
 union UpdateChatMessageResult = UpdateChatMessageResponse | ChatMessageNotFoundError | MessageNotEditableError
 union DeleteChatMessageResult = DeleteChatMessageResponse | ChatMessageNotFoundError

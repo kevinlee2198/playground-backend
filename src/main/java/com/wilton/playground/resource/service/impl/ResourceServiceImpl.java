@@ -14,6 +14,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.resource.domain.ContentDispositions;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceKeyGenerator;
 import com.wilton.playground.resource.domain.ResourceMetadata;
@@ -24,6 +25,8 @@ import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
+import com.wilton.playground.resource.service.dto.DeleteOutcome;
+import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
@@ -33,8 +36,10 @@ import dev.cerbos.sdk.PlanResourcesResult;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +67,7 @@ public class ResourceServiceImpl implements ResourceService {
     private final PermissionService permissionService;
     private final UploadTargetGuards uploadTargetGuards;
     private final UploadRateLimiter uploadRateLimiter;
+    private final UploadVerifier uploadVerifier;
 
     @Autowired
     public ResourceServiceImpl(
@@ -70,13 +76,15 @@ public class ResourceServiceImpl implements ResourceService {
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
             UploadTargetGuards uploadTargetGuards,
-            UploadRateLimiter uploadRateLimiter) {
+            UploadRateLimiter uploadRateLimiter,
+            UploadVerifier uploadVerifier) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.s3StorageClient = s3StorageClient;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
         this.uploadTargetGuards = uploadTargetGuards;
         this.uploadRateLimiter = uploadRateLimiter;
+        this.uploadVerifier = uploadVerifier;
     }
 
     @Override
@@ -107,10 +115,10 @@ public class ResourceServiceImpl implements ResourceService {
         resourceMetadata.setResourceStatus(ResourceStatus.REQUESTED);
         resourceMetadata = resourceMetadataRepository.save(resourceMetadata);
 
-        String url = s3StorageClient.generatePresignedUploadUrl(key, format.mimeType());
+        PresignedUpload upload = s3StorageClient.presignUpload(key, format.mimeType(), request.size());
 
         log.debug("Upload requested for resource {}", resourceMetadata.getId());
-        return new PresignedUrlResponse(url, key, resourceMetadata.getId());
+        return new PresignedUrlResponse(upload.url(), upload.headers(), key, resourceMetadata.getId());
     }
 
     /** The declared type must be allowed for the purpose, checked before the size so a video is never "too large". */
@@ -170,15 +178,42 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId) {
-        if (!s3StorageClient.objectExists(pending.getKey())) {
-            throw new ResourceNotFoundException(RESOURCE_NAME, "id", pending.getId());
+        FileFormat declared = FileFormat.fromMime(pending.getMimeType())
+                .orElseThrow(() -> new IllegalStateException("Pending upload has a non-canonical MIME type"));
+        UploadVerifier.VerifiedUpload verified = uploadVerifier.verify(pending);
+        if (pending.getPurpose().single()) {
+            replaceCurrent(pending, linkOwnerEntityId != null ? linkOwnerEntityId : pending.getOwnerEntityId());
         }
 
+        if (verified.format() != declared) {
+            pending.setFilename(UploadFilenameSanitizer.withExtension(pending.getFilename(), verified.format()));
+        }
+        pending.setMimeType(verified.format().mimeType());
+        pending.setSize(verified.size());
         pending.setResourceStatus(ResourceStatus.PERMANENT);
         if (linkOwnerEntityId != null) {
             pending.setOwnerEntityId(linkOwnerEntityId);
         }
         return resourceMetadataRepository.save(pending);
+    }
+
+    /**
+     * Deletes the owner's current file of a single purpose, under the owner's slot lock, so that promoting
+     * {@code pending} leaves exactly one. Runs before {@code pending} is mutated: the bulk delete auto-flushes, and
+     * a flushed promote ahead of the delete would trip {@code resource_metadata_single_current_uidx}. Keep
+     * {@code deleteAllInBatch}: {@code delete}, {@code deleteAll} and derived deletes queue per-entity DELETEs
+     * that Hibernate flushes after the UPDATE.
+     */
+    private void replaceCurrent(ResourceMetadata pending, Long owner) {
+        UploadPurpose purpose = pending.getPurpose();
+        resourceMetadataRepository.lockOwnerSlot(purpose.slotKey(owner));
+        List<ResourceMetadata> previous = resourceMetadataRepository.findByPurposeAndOwnerEntityIdAndResourceStatus(
+                purpose, owner, ResourceStatus.PERMANENT);
+        if (previous.isEmpty()) {
+            return;
+        }
+        resourceMetadataRepository.deleteAllInBatch(previous);
+        previous.forEach(this::deleteBackingFileAfterCommit);
     }
 
     @Override
@@ -188,7 +223,13 @@ public class ResourceServiceImpl implements ResourceService {
                 .findByIdAndResourceStatus(resourceId, ResourceStatus.PERMANENT)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
-        return s3StorageClient.generatePresignedDownloadUrl(resourceMetadata.getKey());
+        FileFormat format = FileFormat.fromMime(resourceMetadata.getMimeType())
+                .orElseThrow(() ->
+                        new IllegalStateException("Stored resource " + resourceId + " has a non-canonical MIME type"));
+        return s3StorageClient.generatePresignedDownloadUrl(
+                resourceMetadata.getKey(),
+                format.mimeType(),
+                ContentDispositions.inline(resourceMetadata.getFilename()));
     }
 
     @Override
@@ -272,6 +313,24 @@ public class ResourceServiceImpl implements ResourceService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Map<Long, ResourceMetadata> getCurrentByOwners(UploadPurpose purpose, Collection<Long> ownerEntityIds) {
+        if (!purpose.single()) {
+            throw new IllegalArgumentException("Not a single-file purpose: " + purpose);
+        }
+        if (ownerEntityIds.isEmpty()) {
+            return Map.of();
+        }
+        // The partial unique index guarantees at most one PERMANENT row per owner.
+        Map<Long, ResourceMetadata> current = new HashMap<>();
+        for (ResourceMetadata resource : resourceMetadataRepository.findByPurposeAndOwnerEntityIdInAndResourceStatus(
+                purpose, ownerEntityIds, ResourceStatus.PERMANENT)) {
+            current.put(resource.getOwnerEntityId(), resource);
+        }
+        return current;
+    }
+
+    @Override
     @Transactional
     public int cleanupStaleResources(Instant threshold) {
         ScrollPosition scrollPosition = ScrollPosition.keyset();
@@ -283,9 +342,16 @@ public class ResourceServiceImpl implements ResourceService {
                 ResourceStatus.REQUESTED, threshold, scrollPosition, limit, sort);
 
         while (!batch.isEmpty()) {
-            deleteBackingFiles(batch);
-            resourceMetadataRepository.deleteAll(batch);
-            numDeleted += batch.size();
+            DeleteOutcome outcome = deleteBackingFiles(batch);
+            Set<String> failedKeys = outcome.failedKeys();
+            List<ResourceMetadata> deletable = batch.stream()
+                    .filter(resource -> !failedKeys.contains(resource.getKey()))
+                    .toList();
+            resourceMetadataRepository.deleteAll(deletable);
+            numDeleted += deletable.size();
+            if (!failedKeys.isEmpty()) {
+                log.warn("stale_object_delete_failed count={} codes={}", failedKeys.size(), outcome.errorCodes());
+            }
 
             if (!batch.hasNext()) {
                 break;
@@ -337,8 +403,8 @@ public class ResourceServiceImpl implements ResourceService {
                 PermissionAttribute.stringValue(resourceMetadata.getCreatedBy().toString()));
     }
 
-    private void deleteBackingFiles(Window<ResourceMetadata> resources) {
+    private DeleteOutcome deleteBackingFiles(Window<ResourceMetadata> resources) {
         List<String> s3Keys = resources.stream().map(ResourceMetadata::getKey).toList();
-        s3StorageClient.deleteObjects(s3Keys);
+        return s3StorageClient.deleteObjects(s3Keys);
     }
 }

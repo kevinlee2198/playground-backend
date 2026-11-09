@@ -2,7 +2,6 @@ package com.wilton.playground.resource.controller;
 
 import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.controller.dto.error.RateLimitedError;
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -14,12 +13,15 @@ import com.wilton.playground.resource.controller.dto.RequestUploadInputGraphQLDt
 import com.wilton.playground.resource.controller.dto.RequestUploadResponseGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.UploadContextInputGraphQLDto;
+import com.wilton.playground.resource.controller.dto.UploadHeaderGraphQLDto;
 import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
 import com.wilton.playground.resource.controller.dto.error.UploadNotPermittedError;
+import com.wilton.playground.resource.controller.dto.error.UploadRejectedError;
 import com.wilton.playground.resource.controller.dto.error.UploadTargetNotFoundError;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
@@ -28,7 +30,6 @@ import com.wilton.playground.resource.service.exception.UploadTargetNotFoundExce
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import jakarta.validation.Valid;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -68,7 +68,10 @@ public class ResourceController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             PresignedUrlResponse response = resourceService.requestUpload(toRequest(input, principal), principal);
-            return new RequestUploadResponseGraphQLDto(response.url(), response.resourceId());
+            List<UploadHeaderGraphQLDto> headers = response.headers().stream()
+                    .map(header -> new UploadHeaderGraphQLDto(header.name(), header.value()))
+                    .toList();
+            return new RequestUploadResponseGraphQLDto(response.url(), headers, response.resourceId());
         } catch (InvalidInputException e) {
             return InvalidInputError.from(e);
         } catch (UploadTargetNotFoundException e) {
@@ -110,6 +113,8 @@ public class ResourceController {
                     conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new ResourceNotFoundError(e.getMessage());
+        } catch (UploadRejectedException e) {
+            return new UploadRejectedError(e.getMessage(), e.getReason());
         }
     }
 
@@ -137,15 +142,13 @@ public class ResourceController {
 
     private <T> Map<T, ResourceGraphQLDto> resolveProfilePictures(List<T> dtos, Function<T, Long> idExtractor) {
         Set<Long> ownerIds = dtos.stream().map(idExtractor).collect(Collectors.toSet());
-
-        Map<Long, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
-        fetchResourcesByOwners(UploadPurpose.USER_PROFILE_PICTURE, ownerIds, resourcesByOwner);
+        Map<Long, ResourceMetadata> current =
+                resourceService.getCurrentByOwners(UploadPurpose.USER_PROFILE_PICTURE, ownerIds);
 
         Map<T, ResourceGraphQLDto> result = new HashMap<>();
         for (T dto : dtos) {
-            List<ResourceGraphQLDto> resources = resourcesByOwner.get(idExtractor.apply(dto));
-            // Rows scroll ascending by id, so the last is the newest. Interim until U3's single-cardinality replace.
-            result.put(dto, resources != null && !resources.isEmpty() ? resources.getLast() : null);
+            ResourceMetadata resource = current.get(idExtractor.apply(dto));
+            result.put(dto, resource != null ? conversionService.convert(resource, ResourceGraphQLDto.class) : null);
         }
         return result;
     }
@@ -158,27 +161,5 @@ public class ResourceController {
     @SchemaMapping(typeName = "FileResource", field = "downloadUrl")
     public String fileResourceDownloadUrl(ResourceGraphQLDto resource) {
         return resourceService.generateDownloadUrl(resource.getId());
-    }
-
-    private void fetchResourcesByOwners(
-            UploadPurpose purpose, Set<Long> ownerIds, Map<Long, List<ResourceGraphQLDto>> resourcesByOwner) {
-        Scrollable scrollable = Scrollable.unbounded();
-
-        boolean hasNext;
-        do {
-            Window<ResourceMetadata> window = resourceService.getResourcesByOwners(purpose, ownerIds, scrollable);
-
-            for (ResourceMetadata resource : window) {
-                ResourceGraphQLDto dto = conversionService.convert(resource, ResourceGraphQLDto.class);
-                resourcesByOwner
-                        .computeIfAbsent(resource.getOwnerEntityId(), _ -> new ArrayList<>())
-                        .add(dto);
-            }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
     }
 }

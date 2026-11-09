@@ -39,7 +39,9 @@ import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.core.service.exception.UrlResolutionException;
 import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
+import com.wilton.playground.resource.controller.dto.error.UploadRejectedError;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -302,6 +304,8 @@ public class GameMediaController {
             return new ResourceNotFoundError(e.getMessage());
         } catch (GameNotInProgressException e) {
             return new GameNotInProgressError(e.getMessage());
+        } catch (UploadRejectedException e) {
+            return new UploadRejectedError(e.getMessage(), e.getReason());
         }
     }
 

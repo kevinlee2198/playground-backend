@@ -28,9 +28,11 @@ import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
+import com.wilton.playground.resource.controller.dto.error.UploadRejectedError;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import java.util.ArrayList;
@@ -175,6 +177,8 @@ public class ChatMessageController {
             return new MutualFollowRequiredError(e.getMessage());
         } catch (ChatRoomReadOnlyException e) {
             return new ChatRoomReadOnlyError(e.getMessage(), e.getChatRoomId());
+        } catch (UploadRejectedException e) {
+            return new UploadRejectedError(e.getMessage(), e.getReason());
         }
     }
 

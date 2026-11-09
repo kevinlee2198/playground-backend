@@ -29,8 +29,10 @@ public interface GameMediaService {
     /**
      * Confirm a pending game-media upload and create its {@link GameMedia}, in one transaction. Order (C2): lock the
      * REQUESTED GAME upload, {@code game:read} (absent and unreadable games are the same not-found), {@code
-     * game_media:create} (access denied), game status in {@link #MEDIA_ADD_STATUSES}, object exists, then promote
-     * and insert. Any failure rolls back, so the upload stays REQUESTED and the same id can be confirmed later.
+     * game_media:create} (access denied), game status in {@link #MEDIA_ADD_STATUSES}, verification of the stored bytes, then
+     * promote and insert. Any failure rolls back, so the upload stays REQUESTED. After {@code NOT_UPLOADED} the same
+     * id can be confirmed again; after {@code CONTENT_MISMATCH} the stored file is deleted and the client must
+     * request a new upload.
      */
     GameMedia confirmUploadedMedia(Long resourceId, PlaygroundPrincipal principal);
 

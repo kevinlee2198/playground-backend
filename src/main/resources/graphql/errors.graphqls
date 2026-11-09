@@ -197,3 +197,21 @@ domain because it spans games and chat rooms.
 type UploadNotPermittedError implements Error & AuthorizationError {
   message: String!
 }
+
+"""
+The stored bytes failed verification at confirm. The upload stays pending. After NOT_UPLOADED, PUT the file and
+confirm again while the upload URL is valid, or request a new upload once it has expired. After
+CONTENT_MISMATCH the stored file has been deleted, so request a new upload.
+"""
+type UploadRejectedError implements Error {
+  message: String!
+  """Why verification failed."""
+  reason: UploadRejectionReason!
+}
+
+enum UploadRejectionReason {
+  """Nothing is stored at the upload URL yet."""
+  NOT_UPLOADED
+  """The stored bytes are not an allowed format of the kind declared at requestUpload."""
+  CONTENT_MISMATCH
+}

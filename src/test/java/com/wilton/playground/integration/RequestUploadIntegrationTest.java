@@ -5,13 +5,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
@@ -60,6 +63,34 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         String resourceId = (String) result.get("resourceId");
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(Long.valueOf(gameId));
+    }
+
+    @Test
+    void presign_bindsDeclaredSizeCanonicalTypeAndWriteOnce() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        request(player, gameMedia(gameId), "f.png", "image/png", 2048L);
+
+        ArgumentCaptor<PutObjectPresignRequest> captor = ArgumentCaptor.forClass(PutObjectPresignRequest.class);
+        verify(s3Presigner).presignPutObject(captor.capture());
+        PutObjectRequest put = captor.getValue().putObjectRequest();
+        assertThat(put.contentLength()).isEqualTo(2048L);
+        assertThat(put.contentType()).isEqualTo("image/png");
+        assertThat(put.ifNoneMatch()).isEqualTo("*");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void jpgAlias_returnsCanonicalContentTypeHeader() {
+        String gameId = gameWithPlayer();
+        startGame(owner, gameId);
+
+        Map<String, Object> result = request(player, gameMedia(gameId), "f.jpg", "image/jpg", 1024L);
+
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
+        assertThat((List<Map<String, Object>>) result.get("uploadHeaders"))
+                .contains(Map.of("name", "content-type", "value", "image/jpeg"));
     }
 
     @Test
@@ -306,7 +337,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
                             filename: $filename, mimeType: $mimeType, size: $size, context: { %s }
                           }) {
                             __typename
-                            ... on RequestUploadResponse { uploadUrl resourceId }
+                            ... on RequestUploadResponse { uploadUrl uploadHeaders { name value } resourceId }
                             ... on Error { message }
                             ... on InvalidInputError { field code }
                             ... on UploadTargetNotFoundError { targetId }

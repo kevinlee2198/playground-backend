@@ -1,7 +1,7 @@
 # ============================================================================
 # Resource / File Management (v2)
 #
-# Resources are files (images, documents, videos) stored in S3.
+# Resources are files (images, videos) stored in S3.
 # Clients interact with resources through fields on parent types
 # (User.profilePicture, Game.media, MediaChatMessage.resource)
 # rather than through generic polymorphic queries.
@@ -19,14 +19,20 @@ A stored file. Concrete types carry format-specific metadata.
 """
 interface Resource implements Node {
   id: ID!
+  """
+  The display name. When verification detects a different format than declared, its extension is the detected one.
+  """
   filename: String!
   """
-  The file size in bytes as declared at upload request; it is not measured from the stored file.
+  The stored file's size in bytes, measured when the upload was confirmed.
   """
   size: Long!
+  """
+  The verified type, detected from the stored bytes at confirm.
+  """
   mimeType: String!
   """
-  Presigned download URL. Ephemeral — generated on demand by the resolver.
+  Presigned download URL. Ephemeral — generated on demand by the resolver. Served inline with the verified Content-Type and the filename.
   """
   downloadUrl: String!
   createdDate: DateTime!
@@ -54,7 +60,7 @@ type ImageResource implements Resource & Node {
 }
 
 """
-A generic file resource (documents, etc.).
+A non-image file resource, such as a video.
 """
 type FileResource implements Resource & Node {
   id: ID!
@@ -84,7 +90,7 @@ type ResourceConnection implements Connection {
 # ============================================================================
 
 """
-Identifies what entity the resource will be attached to. The purpose it implies sets which declared file types and sizes requestUpload accepts; until the stored bytes are verified, the limits apply to the declared values only.
+Identifies what entity the resource will be attached to. The purpose it implies sets which declared file types and sizes requestUpload accepts, checked on the declared values at requestUpload and on the stored bytes at confirm.
 """
 input UploadContextInput @oneOf {
   """
@@ -128,11 +134,25 @@ input RequestUploadInput {
   context: UploadContextInput!
 }
 
+"""A header the client must send, with exactly this value, on the presigned PUT."""
+type UploadHeader {
+  """Lowercase header name, as signed."""
+  name: String!
+  """The exact value to send."""
+  value: String!
+}
+
 type RequestUploadResponse {
   """
-  Presigned PUT URL. Client uploads file bytes directly to this URL.
+  Presigned PUT URL, valid for a limited time. Write-once: once an object is stored at it, another PUT fails with
+  412, which means the bytes are already stored and the client should confirm.
   """
   uploadUrl: String!
+  """
+  Headers the PUT must send verbatim. The body must be exactly the declared size; any other header value or
+  size fails with 403.
+  """
+  uploadHeaders: [UploadHeader!]!
   """
   Resource ID. Use this to confirm the upload (phase 2) or to
   reference the resource when sending a chat message.
@@ -175,5 +195,5 @@ type DeleteResourceResponse implements DeleteResponse {
 # ============================================================================
 
 union RequestUploadResult = RequestUploadResponse | InvalidInputError | UploadTargetNotFoundError | UploadNotPermittedError | RateLimitedError
-union ConfirmUploadResult = ConfirmUploadResponse | ResourceNotFoundError
+union ConfirmUploadResult = ConfirmUploadResponse | ResourceNotFoundError | UploadRejectedError
 union DeleteResourceResult = DeleteResourceResponse | ResourceNotFoundError

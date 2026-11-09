@@ -9,6 +9,7 @@ import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Map;
 import org.springframework.data.domain.Window;
 
 /**
@@ -56,16 +57,17 @@ public interface ResourceService {
      * Phase 2: confirm that the client has finished uploading the file.
      *
      * <p>Only {@code userProfilePicture} uploads; game and chat resources return not-found.
-     * Verifies the object exists in S3 via {@code headObject}.
-     * Transitions the resource status from {@code REQUESTED} to {@code PERMANENT}.
-     * Only the user who initiated the upload may confirm it.
+     * Verifies the stored bytes (see {@link #verifyAndPromote}), then transitions the resource status from
+     * {@code REQUESTED} to {@code PERMANENT}, replacing the caller's current profile picture. Only the user who
+     * initiated the upload may confirm it.
      *
      * @param resourceId the ID of the resource metadata created in phase 1
      * @param principal  the authenticated user confirming the upload
      * @return the updated resource metadata
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED profile-picture
-     *         resource of the caller exists with this ID, its object was never uploaded, or the caller is
-     *         not the uploader
+     *         resource of the caller exists with this ID, or the caller is not the uploader
+     * @throws UploadRejectedException if nothing is stored yet ({@code NOT_UPLOADED}) or the stored bytes are
+     *         not an allowed format of the declared kind ({@code CONTENT_MISMATCH}); the row stays REQUESTED
      */
     ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal);
 
@@ -91,14 +93,20 @@ public interface ResourceService {
             Long resourceId, UploadPurpose expectedPurpose, Long expectedOwnerEntityId, PlaygroundPrincipal principal);
 
     /**
-     * Verify that a pending upload's object exists, then promote it to PERMANENT, optionally re-linking
-     * it to {@code linkOwnerEntityId}. Must run inside the transaction that locked {@code pending} via
-     * {@link #lockPendingUpload}; on failure the row stays REQUESTED, so the same id can be retried.
+     * Verify the bytes S3 stored for a pending upload, then promote it to PERMANENT, optionally re-linking
+     * it to {@code linkOwnerEntityId}. The stored type and size replace the declared ones, and the display
+     * filename takes the detected extension when the detected format differs from the declared one. Must run
+     * inside the transaction that locked {@code pending} via {@link #lockPendingUpload}; on failure the row
+     * stays REQUESTED.
+     *
+     * <p>For a {@link UploadPurpose#single() single-file} purpose, the owner's current file is replaced: its row is
+     * deleted under the owner's slot lock, and its object after commit.
      *
      * @param pending           the row returned by {@link #lockPendingUpload}
      * @param linkOwnerEntityId the new owner entity ID (e.g. a chat message ID), or {@code null} to keep it
      * @return the promoted resource metadata
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the object was never uploaded
+     * @throws UploadRejectedException if nothing is stored yet ({@code NOT_UPLOADED}) or the stored bytes are
+     *         not an allowed format of the declared kind ({@code CONTENT_MISMATCH}, the object is deleted)
      */
     ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId);
 
@@ -159,14 +167,26 @@ public interface ResourceService {
             UploadPurpose purpose, Collection<Long> ownerEntityIds, Scrollable scrollable);
 
     /**
+     * Return each owner's current (PERMANENT) file of a single-file purpose, keyed by owner ID. Owners without one
+     * are absent from the map.
+     *
+     * @param purpose        a purpose for which {@link UploadPurpose#single()} holds
+     * @param ownerEntityIds the owner IDs to look up
+     * @return the current file per owner; empty, without a query, when {@code ownerEntityIds} is empty
+     * @throws IllegalArgumentException if {@code purpose} allows more than one file per owner
+     */
+    Map<Long, ResourceMetadata> getCurrentByOwners(UploadPurpose purpose, Collection<Long> ownerEntityIds);
+
+    /**
      * Delete REQUESTED resources whose {@code createdDate} is before the given threshold.
      *
-     * <p>Called by the stale-resource cleanup job. Deletes both metadata and backing files, in batches of
-     * 1,000 that each lock their rows, so a row confirmed in the meantime is skipped.
+     * <p>Called by the stale-resource cleanup job. Deletes both metadata and backing files, in batches of 1,000
+     * that each lock their rows, so a row confirmed in the meantime is not deleted. Locked rows are skipped. Rows
+     * whose object S3 failed to delete are kept and retried next run; a kept row stays confirmable.
      *
-     * <p>The whole run is a single transaction. If it fails part-way, every row delete rolls back, but
-     * the S3 deletes of batches that already ran stand: those rows are left pointing at missing objects
-     * until the next run deletes them.
+     * <p>The whole run is a single transaction. If it fails part-way, every row delete rolls back, but the S3
+     * deletes of batches that already ran stand: those rows are left pointing at missing objects until the next
+     * run deletes them.
      *
      * @param threshold resources created before this instant are considered stale
      * @return the number of deleted rows

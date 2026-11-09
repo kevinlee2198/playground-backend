@@ -2,9 +2,11 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -180,12 +182,33 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void objectMissing_returnsResourceNotFoundError_noMessage() {
+    void objectMissing_returnsNotUploaded_noMessage() {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
         fixtures.stubObjectMissing();
 
-        assertThat(send(sender, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.rejectionReason(
+                        sender,
+                        "sendChatMessage",
+                        "mediaMessage: { chatRoomId: %s, resourceId: %s }".formatted(roomA, resourceId)))
+                .isEqualTo("NOT_UPLOADED");
 
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        assertThat(mediaMessageIds(roomA)).isEmpty();
+    }
+
+    @Test
+    void htmlBytes_returnsContentMismatch_noMessage_rowStaysRequested() {
+        String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
+        String key = fixtures.key(resourceId);
+        fixtures.stubStoredObject(SniffFixtures.html(), 1024);
+
+        assertThat(fixtures.rejectionReason(
+                        sender,
+                        "sendChatMessage",
+                        "mediaMessage: { chatRoomId: %s, resourceId: %s }".formatted(roomA, resourceId)))
+                .isEqualTo("CONTENT_MISMATCH");
+
+        verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(mediaMessageIds(roomA)).isEmpty();
     }

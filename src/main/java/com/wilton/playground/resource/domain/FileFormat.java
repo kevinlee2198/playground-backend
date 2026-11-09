@@ -1,6 +1,7 @@
 package com.wilton.playground.resource.domain;
 
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Optional;
 
 /** The closed set of file formats an upload may declare. */
@@ -40,10 +41,23 @@ public enum FileFormat {
         return category;
     }
 
-    /** Exact match on the canonical MIME type: no case folding, parameters or aliases. */
+    /**
+     * Matches a declared MIME type case-insensitively, ignoring parameters and surrounding whitespace, and accepts
+     * the aliases {@code image/jpg} (JPEG) and {@code video/x-m4v} (MP4). Aliases are safe because the PUT's
+     * Content-Type comes from uploadHeaders, which always carry the canonical type.
+     */
     public static Optional<FileFormat> fromMime(String mimeType) {
-        return Arrays.stream(values())
-                .filter(format -> format.mimeType.equals(mimeType))
-                .findFirst();
+        if (mimeType == null) {
+            return Optional.empty();
+        }
+        String normalized = mimeType.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+        return switch (normalized) {
+            case "image/jpg" -> Optional.of(JPEG);
+            case "video/x-m4v" -> Optional.of(MP4);
+            default ->
+                Arrays.stream(values())
+                        .filter(format -> format.mimeType.equals(normalized))
+                        .findFirst();
+        };
     }
 }

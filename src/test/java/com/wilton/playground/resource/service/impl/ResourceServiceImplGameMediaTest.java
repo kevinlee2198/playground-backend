@@ -59,6 +59,9 @@ class ResourceServiceImplGameMediaTest {
     @Mock
     private UploadRateLimiter uploadRateLimiter;
 
+    @Mock
+    private UploadVerifier uploadVerifier;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -68,7 +71,8 @@ class ResourceServiceImplGameMediaTest {
                 playgroundUserRepository,
                 permissionService,
                 uploadTargetGuards,
-                uploadRateLimiter);
+                uploadRateLimiter,
+                uploadVerifier);
     }
 
     @Test

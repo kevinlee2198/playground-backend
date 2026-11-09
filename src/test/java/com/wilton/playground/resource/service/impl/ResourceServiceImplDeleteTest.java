@@ -27,12 +27,14 @@ import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.S3StorageClient;
+import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,6 +79,9 @@ class ResourceServiceImplDeleteTest {
     @Mock
     private UploadRateLimiter uploadRateLimiter;
 
+    @Mock
+    private UploadVerifier uploadVerifier;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
     private ResourceMetadata row;
@@ -91,7 +96,8 @@ class ResourceServiceImplDeleteTest {
                 playgroundUserRepository,
                 permissionService,
                 uploadTargetGuards,
-                uploadRateLimiter);
+                uploadRateLimiter,
+                uploadVerifier);
         principal = TestConstants.principal(1L);
 
         row = new ResourceMetadata();
@@ -218,12 +224,59 @@ class ResourceServiceImplDeleteTest {
         when(resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
                         ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(1_000), Sort.by("id")))
                 .thenReturn(batch);
+        when(s3StorageClient.deleteObjects(List.of(KEY))).thenReturn(new DeleteOutcome(Set.of(), Set.of()));
 
         int deleted = service.cleanupStaleResources(threshold);
 
         assertThat(deleted).isEqualTo(1);
         InOrder inOrder = inOrder(s3StorageClient, resourceMetadataRepository);
         inOrder.verify(s3StorageClient).deleteObjects(List.of(KEY));
-        inOrder.verify(resourceMetadataRepository).deleteAll(batch);
+        inOrder.verify(resourceMetadataRepository).deleteAll(List.of(row));
+    }
+
+    @Test
+    void cleanupStaleResources_allKeysFailed_deletesNoRows() {
+        Instant threshold = Instant.parse("2026-01-01T00:00:00Z");
+        Window<ResourceMetadata> batch = Window.from(List.of(row), _ -> ScrollPosition.keyset(), false);
+        when(resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
+                        ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(1_000), Sort.by("id")))
+                .thenReturn(batch);
+        when(s3StorageClient.deleteObjects(List.of(KEY)))
+                .thenReturn(new DeleteOutcome(Set.of(KEY), Set.of("AccessDenied")));
+
+        int deleted = service.cleanupStaleResources(threshold);
+
+        assertThat(deleted).isZero();
+        verify(resourceMetadataRepository).deleteAll(List.of());
+    }
+
+    @Test
+    void cleanupStaleResources_failedKeys_areLoggedByCountAndCodeWithoutKeys() {
+        Instant threshold = Instant.parse("2026-01-01T00:00:00Z");
+        Window<ResourceMetadata> batch = Window.from(List.of(row), _ -> ScrollPosition.keyset(), false);
+        when(resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
+                        ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(1_000), Sort.by("id")))
+                .thenReturn(batch);
+        when(s3StorageClient.deleteObjects(List.of(KEY)))
+                .thenReturn(new DeleteOutcome(Set.of(KEY), Set.of("AccessDenied")));
+
+        Logger logger = (Logger) LoggerFactory.getLogger(ResourceServiceImpl.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            service.cleanupStaleResources(threshold);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).hasSize(1);
+        ILoggingEvent event = appender.list.getFirst();
+        assertThat(event.getLevel()).isEqualTo(Level.WARN);
+        assertThat(event.getFormattedMessage())
+                .contains("stale_object_delete_failed")
+                .contains("count=1")
+                .contains("AccessDenied")
+                .doesNotContain(KEY);
     }
 }

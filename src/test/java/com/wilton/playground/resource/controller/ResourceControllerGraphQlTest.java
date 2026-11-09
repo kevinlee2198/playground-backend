@@ -22,12 +22,16 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
+import com.wilton.playground.resource.service.dto.UploadHeader;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
 import com.wilton.playground.resource.service.exception.UploadRateLimitException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -72,7 +76,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         PresignedUrlResponse presignedUrlResponse =
-                new PresignedUrlResponse("https://s3.example.com/upload", "uploads/photo.jpg", 42L);
+                new PresignedUrlResponse("https://s3.example.com/upload", List.of(), "uploads/photo.jpg", 42L);
 
         when(resourceService.requestUpload(any(), eq(principal))).thenReturn(presignedUrlResponse);
 
@@ -104,6 +108,35 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("42");
     }
 
+    @Test
+    void requestUpload_returnsUploadHeaders() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        when(resourceService.requestUpload(any(), eq(principal)))
+                .thenReturn(new PresignedUrlResponse(
+                        "https://s3.example.com/upload",
+                        List.of(new UploadHeader("content-type", "image/jpeg"), new UploadHeader("if-none-match", "*")),
+                        "uploads/photo.jpg",
+                        42L));
+
+        graphQlTester
+                .document(requestUploadDocument(
+                        "gameMedia: { gameId: 1 }", "... on RequestUploadResponse { uploadHeaders { name value } }"))
+                .execute()
+                .path("requestUpload.uploadHeaders[0].name")
+                .entity(String.class)
+                .isEqualTo("content-type")
+                .path("requestUpload.uploadHeaders[0].value")
+                .entity(String.class)
+                .isEqualTo("image/jpeg")
+                .path("requestUpload.uploadHeaders[1].name")
+                .entity(String.class)
+                .isEqualTo("if-none-match")
+                .path("requestUpload.uploadHeaders[1].value")
+                .entity(String.class)
+                .isEqualTo("*");
+    }
+
     private static String requestUploadDocument(String contextLiteral, String selection) {
         return """
                 mutation {
@@ -124,7 +157,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(8L);
         setAuthentication(principal);
         when(resourceService.requestUpload(any(), eq(principal)))
-                .thenReturn(new PresignedUrlResponse("https://s3.example.com/upload", "uploads/x", 7L));
+                .thenReturn(new PresignedUrlResponse("https://s3.example.com/upload", List.of(), "uploads/x", 7L));
 
         graphQlTester
                 .document(requestUploadDocument(contextLiteral, ""))
@@ -316,7 +349,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(2L);
         setAuthentication(principal);
         when(resourceService.requestUpload(any(), eq(principal)))
-                .thenReturn(new PresignedUrlResponse("https://s3.example.com/upload", "uploads/x", 7L));
+                .thenReturn(new PresignedUrlResponse("https://s3.example.com/upload", List.of(), "uploads/x", 7L));
 
         graphQlTester
                 .document("""
@@ -433,6 +466,35 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("confirmUpload.message")
                 .entity(String.class)
                 .matches(msg -> msg.contains("resource"));
+    }
+
+    @Test
+    void confirm_rejected_returnsUploadRejectedErrorWithReason() {
+        var principal = TestConstants.principal(4L);
+        setAuthentication(principal);
+
+        when(resourceService.confirmUpload(eq(98L), eq(principal)))
+                .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmUpload(input: { resourceId: 98 }) {
+                            __typename
+                            ... on UploadRejectedError {
+                              message
+                              reason
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("UploadRejectedError")
+                .path("confirmUpload.reason")
+                .entity(String.class)
+                .isEqualTo("CONTENT_MISMATCH");
     }
 
     // =========================================================================

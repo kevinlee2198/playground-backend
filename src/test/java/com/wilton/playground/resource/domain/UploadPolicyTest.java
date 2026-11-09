@@ -18,6 +18,7 @@ import java.util.EnumSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -39,16 +40,19 @@ class UploadPolicyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "image/jpg",
-                "IMAGE/PNG",
-                "image/png; charset=x",
-                "image/svg+xml",
-                "image/heic",
-                "application/pdf",
-                ""
-            })
+    @CsvSource({
+        "image/jpg, JPEG",
+        "IMAGE/PNG, PNG",
+        "'image/png; charset=x', PNG",
+        "' image/webp ', WEBP",
+        "video/x-m4v, MP4"
+    })
+    void fromMime_normalizesAndAcceptsAliases(String mime, FileFormat expected) {
+        assertThat(FileFormat.fromMime(mime)).contains(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"image/svg+xml", "image/heic", "application/pdf", "", "image/", ";"})
     void fromMime_rejectsEverythingElse(String mime) {
         assertThat(FileFormat.fromMime(mime)).isEmpty();
     }
@@ -133,6 +137,20 @@ class UploadPolicyTest {
         for (UploadPurpose purpose : UploadPurpose.values()) {
             assertThat(purpose.isLogo()).as(purpose.name()).isEqualTo(LOGOS.contains(purpose));
         }
+    }
+
+    @Test
+    void single_isTrueForProfilePictureAndLogosOnly() {
+        for (UploadPurpose purpose : UploadPurpose.values()) {
+            boolean singleFile = purpose == USER_PROFILE_PICTURE || LOGOS.contains(purpose);
+            assertThat(purpose.single()).as(purpose.name()).isEqualTo(singleFile);
+        }
+    }
+
+    @Test
+    void slotKey_isPurposeColonOwner() {
+        assertThat(USER_PROFILE_PICTURE.slotKey(7L)).isEqualTo("USER_PROFILE_PICTURE:7");
+        assertThat(LEAGUE_LOGO.slotKey(42L)).isEqualTo("LEAGUE_LOGO:42");
     }
 
     private static void assertStillImagesOnly(UploadPurpose purpose) {
