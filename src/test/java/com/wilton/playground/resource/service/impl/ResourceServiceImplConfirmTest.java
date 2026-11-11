@@ -27,6 +27,11 @@ import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadRejectedException;
+import com.wilton.playground.resource.service.UploadTargetDecision;
+import com.wilton.playground.resource.service.UploadTargetGuard;
+import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
+import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
+import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +41,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -61,6 +68,9 @@ class ResourceServiceImplConfirmTest {
 
     @Mock
     private UploadTargetGuards uploadTargetGuards;
+
+    @Mock
+    private UploadTargetGuard guard;
 
     @Mock
     private UploadRateLimiter uploadRateLimiter;
@@ -411,15 +421,33 @@ class ResourceServiceImplConfirmTest {
     @Nested
     class ConfirmUpload {
 
-        @Test
-        void gameRow_throwsNotFound() {
-            requestedRow(UploadPurpose.GAME_MEDIA, 5L);
+        @BeforeEach
+        void stubGuard() {
+            when(uploadTargetGuards.forPurpose(any())).thenReturn(guard);
+            when(guard.check(any(), any(), any())).thenReturn(new UploadTargetDecision.Allowed());
+        }
+
+        private void guardDecides(UploadTargetDecision decision) {
+            when(guard.check(any(), any(), any())).thenReturn(decision);
+        }
+
+        private void assertNothingVerifiedOrSaved() {
+            verify(uploadVerifier, never()).verify(any());
+            verify(resourceMetadataRepository, never()).save(any());
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = UploadPurpose.class,
+                names = {"GAME_MEDIA", "CHAT_MEDIA"})
+        void nonGenericRow_throwsNotFound_beforeGuard(UploadPurpose purpose) {
+            requestedRow(purpose, 5L);
 
             Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
 
             assertNotFound(thrown, RESOURCE_ID);
-            verify(uploadVerifier, never()).verify(any());
-            verify(resourceMetadataRepository, never()).save(any());
+            verifyNoInteractions(guard);
+            assertNothingVerifiedOrSaved();
         }
 
         @Test
@@ -431,6 +459,81 @@ class ResourceServiceImplConfirmTest {
 
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
             assertThat(result.getOwnerEntityId()).isEqualTo(principal.id());
+        }
+
+        @Test
+        void logoRow_isConfirmedGenerically_guardRunsOnTheRowOwner_thenPromotes() {
+            ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
+
+            ResourceMetadata result = service.confirmUpload(RESOURCE_ID, principal);
+
+            assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
+            assertThat(result.getOwnerEntityId()).isEqualTo(9L);
+            verify(guard).check(UploadPurpose.LEAGUE_LOGO, 9L, principal);
+        }
+
+        @Test
+        void notUploader_throwsNotFound_beforeGuard() {
+            requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            allowConfirm(false);
+
+            Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
+
+            assertNotFound(thrown, RESOURCE_ID);
+            verifyNoInteractions(guard);
+            assertNothingVerifiedOrSaved();
+        }
+
+        @Test
+        void guardNotFound_throwsUploadTargetNotFound_withRowOwner_nothingVerified() {
+            requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            guardDecides(new UploadTargetDecision.NotFound());
+
+            Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
+
+            assertThat(thrown).isInstanceOf(UploadTargetNotFoundException.class);
+            assertThat(((UploadTargetNotFoundException) thrown).getTargetId()).isEqualTo(9L);
+            assertNothingVerifiedOrSaved();
+        }
+
+        @Test
+        void guardDenied_throwsUploadNotPermitted_nothingVerified() {
+            requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            guardDecides(new UploadTargetDecision.Denied());
+
+            Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
+
+            assertThat(thrown).isInstanceOf(UploadNotPermittedException.class);
+            assertNothingVerifiedOrSaved();
+        }
+
+        @Test
+        void guardUnavailable_throwsUploadTargetUnavailable_withCode_nothingVerified() {
+            requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            guardDecides(new UploadTargetDecision.Unavailable("TARGET_ARCHIVED"));
+
+            Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
+
+            assertThat(thrown).isInstanceOf(UploadTargetUnavailableException.class);
+            assertThat(((UploadTargetUnavailableException) thrown).getCode()).isEqualTo("TARGET_ARCHIVED");
+            assertNothingVerifiedOrSaved();
+        }
+
+        @Test
+        void inOrder_lock_uploaderCheck_guard_verify() {
+            ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
+
+            service.confirmUpload(RESOURCE_ID, principal);
+
+            InOrder inOrder = inOrder(resourceMetadataRepository, permissionService, guard, uploadVerifier);
+            inOrder.verify(resourceMetadataRepository)
+                    .findWithLockByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.REQUESTED);
+            inOrder.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            inOrder.verify(guard).check(UploadPurpose.LEAGUE_LOGO, 9L, principal);
+            inOrder.verify(uploadVerifier).verify(row);
         }
     }
 }

@@ -13,6 +13,7 @@ public record InvalidInputError(String message, String field, String code) {
             case "TARGET_READ_ONLY" -> "This conversation is read-only.";
             case "UNSUPPORTED_FILE_TYPE" -> "This file type can't be uploaded here.";
             case "FILE_TOO_LARGE" -> "This file is too large.";
+            case "TARGET_ARCHIVED" -> "This has been archived and can't be changed.";
             default -> "Invalid value.";
         };
     }

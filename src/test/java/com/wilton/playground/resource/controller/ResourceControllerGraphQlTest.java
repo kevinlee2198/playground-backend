@@ -8,7 +8,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
@@ -31,6 +30,7 @@ import com.wilton.playground.resource.service.dto.UploadHeader;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
 import com.wilton.playground.resource.service.exception.UploadRateLimitException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
+import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -251,7 +251,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(2L);
         setAuthentication(principal);
         when(resourceService.requestUpload(any(), eq(principal)))
-                .thenThrow(new InvalidInputException(null, "TARGET_READ_ONLY"));
+                .thenThrow(new UploadTargetUnavailableException("TARGET_READ_ONLY"));
 
         graphQlTester
                 .document(requestUploadDocument(
@@ -495,6 +495,74 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("confirmUpload.reason")
                 .entity(String.class)
                 .isEqualTo("CONTENT_MISMATCH");
+    }
+
+    private static final String CONFIRM_TARGET_ERRORS_DOCUMENT = """
+            mutation {
+              confirmUpload(input: { resourceId: 97 }) {
+                __typename
+                ... on UploadTargetNotFoundError { message targetId }
+                ... on UploadNotPermittedError { message }
+                ... on InvalidInputError { message field code }
+              }
+            }
+            """;
+
+    @Test
+    void confirmUpload_targetNotFound_returnsUploadTargetNotFoundError() {
+        var principal = TestConstants.principal(4L);
+        setAuthentication(principal);
+        when(resourceService.confirmUpload(eq(97L), eq(principal))).thenThrow(new UploadTargetNotFoundException(9L));
+
+        graphQlTester
+                .document(CONFIRM_TARGET_ERRORS_DOCUMENT)
+                .execute()
+                .path("confirmUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("UploadTargetNotFoundError")
+                .path("confirmUpload.targetId")
+                .entity(String.class)
+                .isEqualTo("9");
+    }
+
+    @Test
+    void confirmUpload_notPermitted_returnsUploadNotPermittedError() {
+        var principal = TestConstants.principal(4L);
+        setAuthentication(principal);
+        when(resourceService.confirmUpload(eq(97L), eq(principal))).thenThrow(new UploadNotPermittedException());
+
+        graphQlTester
+                .document(CONFIRM_TARGET_ERRORS_DOCUMENT)
+                .execute()
+                .path("confirmUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("UploadNotPermittedError")
+                .path("confirmUpload.message")
+                .entity(String.class)
+                .isEqualTo("You cannot upload to this target");
+    }
+
+    @Test
+    void confirmUpload_targetArchived_returnsInvalidInputErrorWithNullField() {
+        var principal = TestConstants.principal(4L);
+        setAuthentication(principal);
+        when(resourceService.confirmUpload(eq(97L), eq(principal)))
+                .thenThrow(new UploadTargetUnavailableException("TARGET_ARCHIVED"));
+
+        graphQlTester
+                .document(CONFIRM_TARGET_ERRORS_DOCUMENT)
+                .execute()
+                .path("confirmUpload.__typename")
+                .entity(String.class)
+                .isEqualTo("InvalidInputError")
+                .path("confirmUpload.field")
+                .valueIsNull()
+                .path("confirmUpload.code")
+                .entity(String.class)
+                .isEqualTo("TARGET_ARCHIVED")
+                .path("confirmUpload.message")
+                .entity(String.class)
+                .isEqualTo("This has been archived and can't be changed.");
     }
 
     // =========================================================================

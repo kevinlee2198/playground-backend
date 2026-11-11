@@ -29,6 +29,7 @@ import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
 import com.wilton.playground.resource.service.exception.UploadRateLimitException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
+import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -144,14 +145,13 @@ class ResourceServiceImplRequestUploadTest {
         }
 
         @Test
-        void unavailable_throwsInvalidInput_withNullField() {
+        void unavailable_throwsUploadTargetUnavailable_withCode() {
             guardDecides(new UploadTargetDecision.Unavailable("TARGET_READ_ONLY"));
 
-            InvalidInputException thrown =
-                    catchThrowableOfType(InvalidInputException.class, () -> service.requestUpload(request, principal));
+            UploadTargetUnavailableException thrown = catchThrowableOfType(
+                    UploadTargetUnavailableException.class, () -> service.requestUpload(request, principal));
 
             assertThat(thrown).isNotNull();
-            assertThat(thrown.getField()).isNull();
             assertThat(thrown.getCode()).isEqualTo("TARGET_READ_ONLY");
             assertNothingWritten();
         }

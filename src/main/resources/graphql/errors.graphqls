@@ -183,7 +183,7 @@ type ResourceNotFoundError implements Error {
 
 """
 The upload target does not exist or is not visible to the caller. One generic type because the resource
-module cannot build per-domain not-found errors. Echoes only the id the caller supplied.
+module cannot build per-domain not-found errors. Echoes only the id the caller supplied; at confirmUpload, the target the upload was requested for.
 """
 type UploadTargetNotFoundError implements Error {
   message: String!

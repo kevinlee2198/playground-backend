@@ -700,6 +700,7 @@ type Mutation {
   requestUpload(input: RequestUploadInput!): RequestUploadResult!
   """
   Confirm that an upload is complete. Phase 2 of the upload flow.
+  Only the uploader may confirm. Re-checks the target as requestUpload does, before reading the stored bytes: UploadTargetNotFoundError, UploadNotPermittedError, or InvalidInputError with a null field (for example TARGET_ARCHIVED).
   Verifies the stored bytes, then transitions the resource from REQUESTED to PERMANENT. UploadRejectedError when nothing is stored yet or the bytes are not an allowed format of the declared kind.
   Not needed for chat media — sendChatMessage confirms chat resources automatically.
   Not needed for game media — use confirmGameMediaUpload instead.

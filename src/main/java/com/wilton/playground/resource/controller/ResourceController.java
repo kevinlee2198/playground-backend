@@ -27,6 +27,7 @@ import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
 import com.wilton.playground.resource.service.exception.UploadRateLimitException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
+import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import jakarta.validation.Valid;
@@ -78,9 +79,16 @@ public class ResourceController {
             return new UploadTargetNotFoundError(e.getMessage(), e.getTargetId());
         } catch (UploadNotPermittedException e) {
             return new UploadNotPermittedError(e.getMessage());
+        } catch (UploadTargetUnavailableException e) {
+            return targetUnavailable(e);
         } catch (UploadRateLimitException e) {
             return new RateLimitedError(e.getMessage(), e.getRetryAfterSeconds());
         }
+    }
+
+    /** A null field: the refusal is about the target, not an input value. Never build this via InvalidInputException. */
+    private static InvalidInputError targetUnavailable(UploadTargetUnavailableException e) {
+        return new InvalidInputError(InvalidInputError.messageFor(e.getCode()), null, e.getCode());
     }
 
     private RequestUploadRequest toRequest(RequestUploadInputGraphQLDto input, PlaygroundPrincipal principal) {
@@ -115,6 +123,12 @@ public class ResourceController {
             return new ResourceNotFoundError(e.getMessage());
         } catch (UploadRejectedException e) {
             return new UploadRejectedError(e.getMessage(), e.getReason());
+        } catch (UploadTargetNotFoundException e) {
+            return new UploadTargetNotFoundError(e.getMessage(), e.getTargetId());
+        } catch (UploadNotPermittedException e) {
+            return new UploadNotPermittedError(e.getMessage());
+        } catch (UploadTargetUnavailableException e) {
+            return targetUnavailable(e);
         }
     }
 

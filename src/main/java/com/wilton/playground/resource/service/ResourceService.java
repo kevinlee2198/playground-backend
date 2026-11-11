@@ -46,8 +46,10 @@ public interface ResourceService {
      *         not exist or the caller may not know of it
      * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the caller can see
      *         the target but may not upload to it
-     * @throws com.wilton.playground.common.exception.InvalidInputException if the target is not accepting
-     *         media (no field), or the declared type is not allowed ({@code mimeType}) or too large ({@code size})
+     * @throws com.wilton.playground.resource.service.exception.UploadTargetUnavailableException if the target is
+     *         not accepting media
+     * @throws com.wilton.playground.common.exception.InvalidInputException if the declared type is not allowed
+     *         ({@code mimeType}) or too large ({@code size})
      * @throws com.wilton.playground.resource.service.exception.UploadRateLimitException if the caller has
      *         requested too many uploads recently
      */
@@ -56,16 +58,24 @@ public interface ResourceService {
     /**
      * Phase 2: confirm that the client has finished uploading the file.
      *
-     * <p>Only {@code userProfilePicture} uploads; game and chat resources return not-found.
-     * Verifies the stored bytes (see {@link #verifyAndPromote}), then transitions the resource status from
-     * {@code REQUESTED} to {@code PERMANENT}, replacing the caller's current profile picture. Only the user who
-     * initiated the upload may confirm it.
+     * <p>Serves every purpose that is confirmed generically (profile picture and the logos); game and chat
+     * resources return not-found. Checks, in order: the pending row is locked and is of such a purpose; the
+     * caller is the uploader; the purpose's target guard re-checks the row's target, as {@code requestUpload}
+     * did; then the stored bytes are verified (see {@link #verifyAndPromote}) and the status goes from
+     * {@code REQUESTED} to {@code PERMANENT}, replacing the owner's current file of a single-file purpose.
+     * The guard runs before any storage call.
      *
      * @param resourceId the ID of the resource metadata created in phase 1
      * @param principal  the authenticated user confirming the upload
      * @return the updated resource metadata
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED profile-picture
-     *         resource of the caller exists with this ID, or the caller is not the uploader
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED resource of a
+     *         generically confirmed purpose exists with this ID, or the caller is not the uploader
+     * @throws com.wilton.playground.resource.service.exception.UploadTargetNotFoundException if the target
+     *         no longer exists or the caller may no longer know of it
+     * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the caller can see
+     *         the target but may no longer change it
+     * @throws com.wilton.playground.resource.service.exception.UploadTargetUnavailableException if the target
+     *         is no longer accepting changes (for example archived)
      * @throws UploadRejectedException if nothing is stored yet ({@code NOT_UPLOADED}) or the stored bytes are
      *         not an allowed format of the declared kind ({@code CONTENT_MISMATCH}); the row stays REQUESTED
      */
