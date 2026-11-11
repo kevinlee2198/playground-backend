@@ -353,6 +353,15 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void deleteResourceResult_hasExactlyTheDeclaredMembers() {
+            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("DeleteResourceResult");
+
+            assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                    .containsExactlyInAnyOrder(
+                            "DeleteResourceResponse", "ResourceNotFoundError", "UploadNotPermittedError");
+        }
+
+        @Test
         void invalidUploadContextErrorIsGone() {
             assertThat(graphQlSource.schema().getType("InvalidUploadContextError"))
                     .isNull();

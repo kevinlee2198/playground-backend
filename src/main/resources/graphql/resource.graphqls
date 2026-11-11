@@ -196,4 +196,4 @@ type DeleteResourceResponse implements DeleteResponse {
 
 union RequestUploadResult = RequestUploadResponse | InvalidInputError | UploadTargetNotFoundError | UploadNotPermittedError | RateLimitedError
 union ConfirmUploadResult = ConfirmUploadResponse | ResourceNotFoundError | UploadRejectedError | UploadTargetNotFoundError | UploadNotPermittedError | InvalidInputError
-union DeleteResourceResult = DeleteResourceResponse | ResourceNotFoundError
+union DeleteResourceResult = DeleteResourceResponse | ResourceNotFoundError | UploadNotPermittedError

@@ -264,19 +264,31 @@ public class ResourceServiceImpl implements ResourceService {
     @Transactional
     public void deleteResource(Long resourceId, PlaygroundPrincipal principal) {
         ResourceMetadata resourceMetadata = resourceMetadataRepository
-                .findById(resourceId)
+                .findByIdAndResourceStatus(resourceId, ResourceStatus.PERMANENT)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
-        if (!resourceMetadata.getPurpose().confirmedGenerically()) {
+        UploadPurpose purpose = resourceMetadata.getPurpose();
+        if (!purpose.confirmedGenerically()) {
             throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
         }
 
-        SecurityUtil.canUserPerformActionStrict(
-                permissionService,
-                principal,
-                RESOURCE_NAME,
-                resourceMetadata,
-                PlaygroundResourceAction.DELETE,
-                resourceOwnerEnricher(resourceMetadata));
+        Long owner = resourceMetadata.getOwnerEntityId();
+        switch (uploadTargetGuards.forPurpose(purpose).check(purpose, owner, principal)) {
+            // PO-U4-1: an archived owner's logo may still be removed; only logo guards answer Unavailable for generic
+            // purposes.
+            case UploadTargetDecision.Allowed _, UploadTargetDecision.Unavailable _ -> {}
+            case UploadTargetDecision.NotFound _ ->
+                throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
+            case UploadTargetDecision.Denied _ -> throw new UploadNotPermittedException();
+        }
+
+        if (purpose.single()) {
+            resourceMetadataRepository.lockOwnerSlot(purpose.slotKey(owner));
+            // Must query: findById/getReferenceById return the entity cached at step 1 and miss a replace that
+            // committed while we waited on the slot.
+            if (!resourceMetadataRepository.existsById(resourceId)) {
+                throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
+            }
+        }
 
         resourceMetadataRepository.delete(resourceMetadata);
         deleteBackingFileAfterCommit(resourceMetadata);

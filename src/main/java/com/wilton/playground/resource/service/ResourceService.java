@@ -130,16 +130,25 @@ public interface ResourceService {
     String generateDownloadUrl(Long resourceId);
 
     /**
-     * Delete a resource's metadata and its backing file.
+     * Delete a confirmed resource's metadata now and its backing file after commit.
      *
-     * <p>Only the user who uploaded the resource may delete it, and only for purposes confirmed through
-     * the generic confirm path. Game and chat media are removed through their owning module, so their
-     * ids are reported as not found.
+     * <p>Only confirmed (PERMANENT) rows of {@link UploadPurpose#confirmedGenerically() generically confirmed}
+     * purposes. A pending row cannot be deleted safely: with the owner slot, the delete would deadlock against its
+     * confirm; without it, it would delete the file that confirm just promoted, leaving the owner no current file.
+     * Game and chat media are removed through their owning module, so their ids are reported as not found.
+     *
+     * <p>Authorized by the purpose's upload guard on the row's owner: a logo by any holder of its owner's
+     * {@code *:update}, an archived owner's included; a profile picture by its owner. Cerbos
+     * {@code resource_metadata:delete} is not consulted, so no {@code AccessDeniedException} is thrown. For a
+     * {@link UploadPurpose#single() single-file} purpose the owner's slot is taken first, so a concurrent replace
+     * either completes before the delete (which then reports not found) or finds no current file.
      *
      * @param resourceId the ID of the resource to delete
      * @param principal  the authenticated user requesting deletion
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the resource does not exist
-     * @throws org.springframework.security.access.AccessDeniedException       if the caller is not the uploader
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the resource is unknown, pending,
+     *         game or chat media, or its owner is not readable by the caller
+     * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the owner is readable
+     *         but the caller may not change its file
      */
     void deleteResource(Long resourceId, PlaygroundPrincipal principal);
 
@@ -149,6 +158,9 @@ public interface ResourceService {
      * <p><b>No Cerbos check is performed here.</b> The caller must already have authorized the delete
      * through its own resource (e.g. {@code game_media:delete}); only the owning module's delete path
      * may call this. Must run inside the caller's transaction.
+     *
+     * <p>Multi-file purposes only: single-purpose files are removed through {@link #deleteResource} under the owner
+     * slot.
      *
      * @param resourceId the ID of the resource to delete
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the resource does not exist

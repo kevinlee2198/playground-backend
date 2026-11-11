@@ -18,21 +18,20 @@ import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.S3StorageClient;
+import com.wilton.playground.resource.service.UploadTargetDecision;
+import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.dto.DeleteOutcome;
+import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -60,9 +59,14 @@ class ResourceServiceImplDeleteTest {
 
     private static final Long RESOURCE_ID = 10L;
     private static final String KEY = "uploads/secret-storage-key.png";
+    /** The principal's id: a profile picture's owner is its uploader. */
+    private static final Long OWNER = 1L;
 
     @Mock
     private ResourceMetadataRepository resourceMetadataRepository;
+
+    @Mock
+    private UploadTargetGuard guard;
 
     @Mock
     private S3StorageClient s3StorageClient;
@@ -98,16 +102,30 @@ class ResourceServiceImplDeleteTest {
                 uploadTargetGuards,
                 uploadRateLimiter,
                 uploadVerifier);
-        principal = TestConstants.principal(1L);
+        principal = TestConstants.principal(OWNER);
 
         row = new ResourceMetadata();
         row.setId(RESOURCE_ID);
         row.setKey(KEY);
         row.setPurpose(UploadPurpose.USER_PROFILE_PICTURE);
+        row.setOwnerEntityId(OWNER);
         row.setCreatedBy(principal.id());
+        when(resourceMetadataRepository.findByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.PERMANENT))
+                .thenReturn(Optional.of(row));
         when(resourceMetadataRepository.findById(RESOURCE_ID)).thenReturn(Optional.of(row));
-        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(Map.of(PlaygroundResourceAction.DELETE, true));
+        when(resourceMetadataRepository.existsById(RESOURCE_ID)).thenReturn(true);
+        when(uploadTargetGuards.forPurpose(any())).thenReturn(guard);
+        when(guard.check(any(), any(), any())).thenReturn(new UploadTargetDecision.Allowed());
+    }
+
+    private void guardDecides(UploadTargetDecision decision) {
+        when(guard.check(any(), any(), any())).thenReturn(decision);
+    }
+
+    private void assertNothingDeleted() {
+        verify(resourceMetadataRepository, never()).delete(any(ResourceMetadata.class));
+        verify(s3StorageClient, never()).deleteObject(any());
+        assertThat(synchronizations()).isEmpty();
     }
 
     @AfterEach
@@ -136,17 +154,98 @@ class ResourceServiceImplDeleteTest {
     @EnumSource(
             value = UploadPurpose.class,
             names = {"GAME_MEDIA", "CHAT_MEDIA"})
-    void deleteResource_gameOrChatRow_throwsNotFound_beforeCerbos_keepsRow(UploadPurpose purpose) {
+    void deleteResource_gameOrChatRow_throwsNotFound_beforeGuard_keepsRow(UploadPurpose purpose) {
         row.setPurpose(purpose);
 
         assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining(RESOURCE_ID.toString());
 
+        verifyNoInteractions(guard);
+        assertNothingDeleted();
+    }
+
+    @Test
+    void pendingOrUnknownRow_throwsNotFound_noGuard_noSlot() {
+        when(resourceMetadataRepository.findByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.PERMANENT))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining(RESOURCE_ID.toString());
+
+        verifyNoInteractions(guard);
+        verify(resourceMetadataRepository, never()).lockOwnerSlot(any());
+        assertNothingDeleted();
+    }
+
+    @Test
+    void authorizesThroughTheGuardOnTheRowOwner_notCerbos() {
+        service.deleteResource(RESOURCE_ID, principal);
+
+        verify(uploadTargetGuards).forPurpose(UploadPurpose.USER_PROFILE_PICTURE);
+        verify(guard).check(UploadPurpose.USER_PROFILE_PICTURE, OWNER, principal);
         verifyNoInteractions(permissionService);
-        verify(resourceMetadataRepository, never()).delete(any(ResourceMetadata.class));
-        verify(s3StorageClient, never()).deleteObject(any());
-        assertThat(synchronizations()).isEmpty();
+    }
+
+    @Test
+    void guardNotFound_isResourceNotFound_deletesNothing_noSlot() {
+        guardDecides(new UploadTargetDecision.NotFound());
+
+        assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining(RESOURCE_ID.toString());
+
+        verify(resourceMetadataRepository, never()).lockOwnerSlot(any());
+        assertNothingDeleted();
+    }
+
+    @Test
+    void guardDenied_isUploadNotPermitted_deletesNothing_noSlot() {
+        guardDecides(new UploadTargetDecision.Denied());
+
+        assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
+                .isInstanceOf(UploadNotPermittedException.class);
+
+        verify(resourceMetadataRepository, never()).lockOwnerSlot(any());
+        assertNothingDeleted();
+    }
+
+    @Test
+    void guardUnavailable_isAllowed_deletes() {
+        // PO-U4-1: an archived owner's logo may still be removed.
+        row.setPurpose(UploadPurpose.LEAGUE_LOGO);
+        guardDecides(new UploadTargetDecision.Unavailable("TARGET_ARCHIVED"));
+
+        service.deleteResource(RESOURCE_ID, principal);
+
+        verify(resourceMetadataRepository).lockOwnerSlot("LEAGUE_LOGO:" + OWNER);
+        verify(resourceMetadataRepository).existsById(RESOURCE_ID);
+        verify(resourceMetadataRepository).delete(row);
+    }
+
+    @Test
+    void single_inOrder_guard_slot_recheck_delete() {
+        service.deleteResource(RESOURCE_ID, principal);
+
+        InOrder inOrder = inOrder(guard, resourceMetadataRepository);
+        inOrder.verify(guard).check(UploadPurpose.USER_PROFILE_PICTURE, OWNER, principal);
+        inOrder.verify(resourceMetadataRepository).lockOwnerSlot("USER_PROFILE_PICTURE:" + OWNER);
+        inOrder.verify(resourceMetadataRepository).existsById(RESOURCE_ID);
+        inOrder.verify(resourceMetadataRepository).delete(row);
+        verify(resourceMetadataRepository, never()).findById(any());
+    }
+
+    @Test
+    void rowReplacedWhileWaitingOnTheSlot_isResourceNotFound_deletesNothing() {
+        when(resourceMetadataRepository.existsById(RESOURCE_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining(RESOURCE_ID.toString());
+
+        verify(resourceMetadataRepository).lockOwnerSlot("USER_PROFILE_PICTURE:" + OWNER);
+        assertNothingDeleted();
     }
 
     @Test

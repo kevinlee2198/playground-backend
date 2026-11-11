@@ -621,6 +621,30 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .matches(msg -> msg.contains("resource"));
     }
 
+    @Test
+    void deleteResource_notPermitted_returnsUploadNotPermittedError() {
+        var principal = TestConstants.principal(6L);
+        setAuthentication(principal);
+        doThrow(new UploadNotPermittedException()).when(resourceService).deleteResource(eq(78L), eq(principal));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          deleteResource(input: { resourceId: 78 }) {
+                            __typename
+                            ... on UploadNotPermittedError { message }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("deleteResource.__typename")
+                .entity(String.class)
+                .isEqualTo("UploadNotPermittedError")
+                .path("deleteResource.message")
+                .entity(String.class)
+                .isEqualTo("You cannot upload to this target");
+    }
+
     // =========================================================================
     // SchemaMapping: Game.media
     // =========================================================================

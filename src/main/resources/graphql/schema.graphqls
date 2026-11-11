@@ -716,7 +716,7 @@ type Mutation {
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """
-  Delete a resource and its backing file. Only for userProfilePicture uploads; game and chat media are removed through deleteGameMedia and deleteChatMessage, and their ids return ResourceNotFoundError. Only the uploader may delete.
+  Delete a confirmed file and its backing object. For profile pictures and logos; game and chat media are removed through deleteGameMedia and deleteChatMessage, and their ids return ResourceNotFoundError. An unconfirmed upload cannot be deleted (ResourceNotFoundError); it expires on its own. Authorized like an upload to the file's target: a profile picture by its owner, a logo by an admin of its league, group or organization, even an archived one. A target the caller cannot see returns ResourceNotFoundError; a refusal returns UploadNotPermittedError.
   """
   deleteResource(input: DeleteResourceInput!): DeleteResourceResult!
 }

@@ -141,6 +141,8 @@ public class ResourceController {
             return new DeleteResourceResponseGraphQLDto(input.resourceId());
         } catch (ResourceNotFoundException e) {
             return new ResourceNotFoundError(e.getMessage());
+        } catch (UploadNotPermittedException e) {
+            return new UploadNotPermittedError(e.getMessage());
         }
     }
 
