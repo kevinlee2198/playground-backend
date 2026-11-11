@@ -21,8 +21,6 @@ type Organization implements Node {
   slug: String!
   name: String!
   description: String
-  """Logo resource. Null when no logo is set."""
-  logoResourceId: ID
   """
   Soft-archive timestamp. Null when the Organization is active. Archived
   orgs are filtered from discovery queries; their Leagues continue to
@@ -93,14 +91,12 @@ input OrganizationFilterInput {
 input CreateOrganizationInput {
   name: String!
   description: String
-  logoResourceId: ID
 }
 
 input UpdateOrganizationInput {
   organizationId: ID!
   name: String
   description: String
-  logoResourceId: ID
   """Optimistic concurrency token."""
   expectedVersion: Long
 }

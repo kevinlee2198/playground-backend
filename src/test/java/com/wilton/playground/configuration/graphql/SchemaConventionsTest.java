@@ -603,6 +603,36 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class LogoSchema {
+
+        @Test
+        void noTypeOrInputDeclaresLogoResourceId() {
+            List<String> offenders = new ArrayList<>();
+            for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
+                if (type.getName().startsWith("__")) {
+                    continue;
+                }
+                if (type instanceof GraphQLFieldsContainer container) {
+                    for (GraphQLFieldDefinition field : container.getFieldDefinitions()) {
+                        if (field.getName().equals("logoResourceId")) {
+                            offenders.add(type.getName() + "." + field.getName());
+                        }
+                    }
+                } else if (type instanceof GraphQLInputObjectType input) {
+                    input.getFieldDefinitions().forEach(field -> {
+                        if (field.getName().equals("logoResourceId")) {
+                            offenders.add(type.getName() + "." + field.getName());
+                        }
+                    });
+                }
+            }
+            assertThat(offenders)
+                    .as("logoResourceId was an unvalidated pointer; logos come from the upload system")
+                    .isEmpty();
+        }
+    }
+
+    @Nested
     class TypeResolution {
 
         private final Map<String, Class<?>> classesBySchemaTypeName = scanMainClasses();

@@ -11,11 +11,6 @@ public class UpdateGroupInputGraphQLDtoToUpdateGroupRequest
     @Override
     public @Nullable UpdateGroupRequest convert(UpdateGroupInputGraphQLDto source) {
         return new UpdateGroupRequest(
-                source.groupId(),
-                source.name(),
-                source.description(),
-                source.timezone(),
-                source.logoResourceId(),
-                source.expectedVersion());
+                source.groupId(), source.name(), source.description(), source.timezone(), source.expectedVersion());
     }
 }

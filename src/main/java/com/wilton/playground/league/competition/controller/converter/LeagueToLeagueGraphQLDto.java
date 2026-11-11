@@ -21,7 +21,6 @@ public class LeagueToLeagueGraphQLDto implements Converter<League, LeagueGraphQL
         dto.setStatus(source.getStatus());
         dto.setTimezone(source.getTimezone());
         dto.setChatRoomId(source.getChatRoomId());
-        dto.setLogoResourceId(source.getLogoResourceId());
         dto.setCreatedByUserId(source.getCreatedByUserId());
         dto.setVersion(source.getVersion());
         dto.setGameDefaults(source.getGameDefaults());

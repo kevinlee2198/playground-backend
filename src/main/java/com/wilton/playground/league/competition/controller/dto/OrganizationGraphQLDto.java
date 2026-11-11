@@ -7,7 +7,6 @@ public class OrganizationGraphQLDto {
     private String slug;
     private String name;
     private String description;
-    private Long logoResourceId;
     private Instant archivedAt;
     private Long createdByUserId;
     private Long version;
@@ -42,14 +41,6 @@ public class OrganizationGraphQLDto {
 
     public void setDescription(String description) {
         this.description = description;
-    }
-
-    public Long getLogoResourceId() {
-        return logoResourceId;
-    }
-
-    public void setLogoResourceId(Long logoResourceId) {
-        this.logoResourceId = logoResourceId;
     }
 
     public Instant getArchivedAt() {

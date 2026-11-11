@@ -129,7 +129,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         league.setVisibility(request.visibility() != null ? request.visibility() : LeagueVisibility.PUBLIC);
         league.setStatus(LeagueStatus.ACTIVE);
         league.setTimezone(request.timezone());
-        league.setLogoResourceId(request.logoResourceId());
         league.setGameDefaults(request.gameDefaults());
         league.setCreatedByUserId(principal.id());
         League saved = leagueRepository.save(league);
@@ -187,9 +186,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         }
         if (request.visibility() != null) {
             league.setVisibility(request.visibility());
-        }
-        if (request.logoResourceId() != null) {
-            league.setLogoResourceId(request.logoResourceId());
         }
 
         try {

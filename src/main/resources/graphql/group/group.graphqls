@@ -67,8 +67,6 @@ type Group implements Owner & Node {
   status: GroupStatus!
   """IANA timezone id (e.g., `America/New_York`). Drives series materialization."""
   timezone: String!
-  """Logo resource. Null when no logo is set."""
-  logoResourceId: ID
   createdBy: User!
   """
   Dedicated chat room for group-wide discussion. Created atomically with
@@ -180,7 +178,6 @@ input CreateGroupInput {
   visibility: GroupVisibility = UNLISTED
   """IANA timezone id. Required — drives game-series materialization."""
   timezone: String!
-  logoResourceId: ID
 }
 
 input UpdateGroupInput {
@@ -188,7 +185,6 @@ input UpdateGroupInput {
   name: String
   description: String
   timezone: String
-  logoResourceId: ID
   expectedVersion: Long
 }
 

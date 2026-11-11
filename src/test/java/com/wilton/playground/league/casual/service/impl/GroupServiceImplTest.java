@@ -142,7 +142,7 @@ class GroupServiceImplTest {
 
     private static CreateGroupRequest createRequest() {
         return new CreateGroupRequest(
-                "My Group", SportType.BASKETBALL, null, null, GroupVisibility.UNLISTED, "America/New_York", null);
+                "My Group", SportType.BASKETBALL, null, null, GroupVisibility.UNLISTED, "America/New_York");
     }
 
     private static GroupMembership membership(Long groupId) {
@@ -197,7 +197,7 @@ class GroupServiceImplTest {
 
         @Test
         void invalidTimezone_throwsBeforeAnyWrite() {
-            CreateGroupRequest request = new CreateGroupRequest("My Group", null, null, null, null, "Not/AZone", null);
+            CreateGroupRequest request = new CreateGroupRequest("My Group", null, null, null, null, "Not/AZone");
 
             assertThatThrownBy(() -> service.createGroup(request, principal()))
                     .isInstanceOf(InvalidTimezoneException.class);
@@ -243,7 +243,7 @@ class GroupServiceImplTest {
             group.setVersion(3L);
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
 
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, null, 2L);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, 2L);
 
             assertThatThrownBy(() -> service.updateGroup(request, principal())).isInstanceOf(StaleWriteException.class);
             verify(groupRepository, never()).save(any());
@@ -255,7 +255,7 @@ class GroupServiceImplTest {
             group.setVersion(3L);
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
 
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, null, 3L);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, 3L);
             Group result = service.updateGroup(request, principal());
 
             assertThat(result.getName()).isEqualTo("New Name");
@@ -266,7 +266,7 @@ class GroupServiceImplTest {
         void unknownGroup_throwsNotFound() {
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.empty());
 
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, null, null);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, null);
 
             assertThatThrownBy(() -> service.updateGroup(request, principal()))
                     .isInstanceOf(GroupNotFoundException.class);

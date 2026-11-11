@@ -19,7 +19,6 @@ public class CreateLeagueInputGraphQLDtoToCreateLeagueRequest
                 source.description(),
                 source.visibility(),
                 source.timezone(),
-                source.logoResourceId(),
                 GameDefaultsInputGraphQLDtoToGameDefaults.toGameDefaults(source.gameDefaults()));
     }
 }

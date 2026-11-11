@@ -11,10 +11,6 @@ public class UpdateOrganizationInputGraphQLDtoToUpdateOrganizationRequest
     @Override
     public @Nullable UpdateOrganizationRequest convert(UpdateOrganizationInputGraphQLDto source) {
         return new UpdateOrganizationRequest(
-                source.organizationId(),
-                source.name(),
-                source.description(),
-                source.logoResourceId(),
-                source.expectedVersion());
+                source.organizationId(), source.name(), source.description(), source.expectedVersion());
     }
 }

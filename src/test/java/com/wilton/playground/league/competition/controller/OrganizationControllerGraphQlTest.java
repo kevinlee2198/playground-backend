@@ -61,7 +61,7 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
 
     private void stubCreateRequestConverter() {
         when(conversionService.convert(any(), eq(CreateOrganizationRequest.class)))
-                .thenAnswer(a -> new CreateOrganizationRequest("My Org", null, null));
+                .thenAnswer(a -> new CreateOrganizationRequest("My Org", null));
     }
 
     @Test

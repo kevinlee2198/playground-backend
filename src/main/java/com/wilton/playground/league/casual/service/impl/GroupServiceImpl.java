@@ -113,7 +113,6 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         group.setVisibility(request.visibility() != null ? request.visibility() : GroupVisibility.UNLISTED);
         group.setStatus(GroupStatus.ACTIVE);
         group.setTimezone(request.timezone());
-        group.setLogoResourceId(request.logoResourceId());
         group.setCreatedByUserId(principal.id());
         Group saved = groupRepository.save(group);
 
@@ -164,9 +163,6 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         }
         if (request.description() != null) {
             group.setDescription(request.description());
-        }
-        if (request.logoResourceId() != null) {
-            group.setLogoResourceId(request.logoResourceId());
         }
 
         try {

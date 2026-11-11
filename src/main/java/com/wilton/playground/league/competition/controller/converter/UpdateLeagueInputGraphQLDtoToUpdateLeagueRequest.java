@@ -16,7 +16,6 @@ public class UpdateLeagueInputGraphQLDtoToUpdateLeagueRequest
                 source.description(),
                 source.visibility(),
                 source.timezone(),
-                source.logoResourceId(),
                 source.expectedVersion());
     }
 }

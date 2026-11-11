@@ -14,7 +14,6 @@ public class OrganizationToOrganizationGraphQLDto implements Converter<Organizat
         dto.setSlug(source.getSlug());
         dto.setName(source.getName());
         dto.setDescription(source.getDescription());
-        dto.setLogoResourceId(source.getLogoResourceId());
         dto.setArchivedAt(source.getArchivedAt());
         dto.setCreatedByUserId(source.getCreatedByUserId());
         dto.setVersion(source.getVersion());

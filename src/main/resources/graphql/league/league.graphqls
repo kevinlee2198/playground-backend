@@ -69,8 +69,6 @@ type League implements Owner & Node {
   status: LeagueStatus!
   """IANA timezone id (e.g., `America/New_York`). Used for season end-of-day auto-transitions."""
   timezone: String!
-  """Logo resource. Null when no logo is set."""
-  logoResourceId: ID
   createdBy: User!
   """
   Dedicated chat room for league-wide discussion. Created atomically with
@@ -200,7 +198,6 @@ input CreateLeagueInput {
   visibility: LeagueVisibility = PUBLIC
   """IANA timezone id. Required — drives season end-of-day transitions."""
   timezone: String!
-  logoResourceId: ID
 }
 
 input UpdateLeagueInput {
@@ -213,7 +210,6 @@ input UpdateLeagueInput {
   """
   visibility: LeagueVisibility
   timezone: String
-  logoResourceId: ID
   expectedVersion: Long
 }
 
