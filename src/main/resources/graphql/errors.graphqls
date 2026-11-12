@@ -192,7 +192,7 @@ type UploadTargetNotFoundError implements Error {
 
 """
 The caller can see the upload target but may not upload to it. Named for the target rather than a role
-domain because it spans games and chat rooms.
+domain because it spans games, chat rooms and logo owners.
 """
 type UploadNotPermittedError implements Error & AuthorizationError {
   message: String!

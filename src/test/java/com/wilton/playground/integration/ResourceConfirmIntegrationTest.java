@@ -79,10 +79,8 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = UploadPurpose.class,
-            names = {"USER_PROFILE_PICTURE", "GAME_MEDIA", "CHAT_MEDIA"})
-    void everyNonLogoPurposeHasAGuardInTheRealContext(UploadPurpose purpose) {
+    @EnumSource(UploadPurpose.class)
+    void everyPurposeHasAGuardInTheRealContext(UploadPurpose purpose) {
         assertThat(uploadTargetGuards.forPurpose(purpose).purposes()).contains(purpose);
     }
 

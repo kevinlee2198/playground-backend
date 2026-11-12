@@ -110,6 +110,21 @@ input UploadContextInput @oneOf {
   JPEG, PNG, WebP or GIF up to 10 MiB; MP4, MOV or WebM up to 100 MiB.
   """
   chatMedia: ChatMediaUploadContextInput
+  """
+  Upload a logo for a league. JPEG, PNG or WebP, up to 2 MiB. Requires league admin (organization admins
+  included). confirmUpload replaces the current logo; deleteResource removes it.
+  """
+  leagueLogo: LeagueLogoUploadContextInput
+  """
+  Upload a logo for a group. JPEG, PNG or WebP, up to 2 MiB. Requires group admin. confirmUpload replaces the
+  current logo; deleteResource removes it.
+  """
+  groupLogo: GroupLogoUploadContextInput
+  """
+  Upload a logo for an organization. JPEG, PNG or WebP, up to 2 MiB. Requires organization admin. confirmUpload
+  replaces the current logo; deleteResource removes it.
+  """
+  organizationLogo: OrganizationLogoUploadContextInput
 }
 
 input UserProfilePictureUploadContextInput {
@@ -125,6 +140,18 @@ input GameMediaUploadContextInput {
 
 input ChatMediaUploadContextInput {
   chatRoomId: ID!
+}
+
+input LeagueLogoUploadContextInput {
+  leagueId: ID!
+}
+
+input GroupLogoUploadContextInput {
+  groupId: ID!
+}
+
+input OrganizationLogoUploadContextInput {
+  organizationId: ID!
 }
 
 input RequestUploadInput {

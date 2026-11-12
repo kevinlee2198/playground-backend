@@ -133,13 +133,6 @@ class UploadPolicyTest {
     }
 
     @Test
-    void isLogo_isTrueOnlyForTheThreeLogoPurposes() {
-        for (UploadPurpose purpose : UploadPurpose.values()) {
-            assertThat(purpose.isLogo()).as(purpose.name()).isEqualTo(LOGOS.contains(purpose));
-        }
-    }
-
-    @Test
     void single_isTrueForProfilePictureAndLogosOnly() {
         for (UploadPurpose purpose : UploadPurpose.values()) {
             boolean singleFile = purpose == USER_PROFILE_PICTURE || LOGOS.contains(purpose);

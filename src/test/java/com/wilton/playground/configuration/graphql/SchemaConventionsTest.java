@@ -379,6 +379,30 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void uploadContextInput_hasTheThreeLogoArms() {
+            GraphQLSchema schema = graphQlSource.schema();
+            GraphQLInputObjectType context = schema.getTypeAs("UploadContextInput");
+            Map<String, String[]> arms = Map.of(
+                    "leagueLogo", new String[] {"LeagueLogoUploadContextInput", "leagueId"},
+                    "groupLogo", new String[] {"GroupLogoUploadContextInput", "groupId"},
+                    "organizationLogo", new String[] {"OrganizationLogoUploadContextInput", "organizationId"});
+
+            arms.forEach((arm, typeAndIdField) -> {
+                assertThat(context.getFieldDefinition(arm)).as(arm).isNotNull();
+                assertThat(GraphQLTypeUtil.simplePrint(
+                                context.getFieldDefinition(arm).getType()))
+                        .as(arm)
+                        .isEqualTo(typeAndIdField[0]);
+                GraphQLInputObjectType input = schema.getTypeAs(typeAndIdField[0]);
+                assertThat(input.getFieldDefinitions()).as(typeAndIdField[0]).hasSize(1);
+                assertThat(GraphQLTypeUtil.simplePrint(
+                                input.getFieldDefinition(typeAndIdField[1]).getType()))
+                        .as(typeAndIdField[0] + "." + typeAndIdField[1])
+                        .isEqualTo("ID!");
+            });
+        }
+
+        @Test
         void uploadNotPermittedError_isAnAuthorizationError() {
             GraphQLSchema schema = graphQlSource.schema();
             GraphQLInterfaceType authorizationError = (GraphQLInterfaceType) schema.getType("AuthorizationError");

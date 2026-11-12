@@ -103,6 +103,15 @@ public class ResourceController {
         } else if (context.gameMedia() != null) {
             purpose = UploadPurpose.GAME_MEDIA;
             targetId = context.gameMedia().gameId();
+        } else if (context.leagueLogo() != null) {
+            purpose = UploadPurpose.LEAGUE_LOGO;
+            targetId = context.leagueLogo().leagueId();
+        } else if (context.groupLogo() != null) {
+            purpose = UploadPurpose.GROUP_LOGO;
+            targetId = context.groupLogo().groupId();
+        } else if (context.organizationLogo() != null) {
+            purpose = UploadPurpose.ORGANIZATION_LOGO;
+            targetId = context.organizationLogo().organizationId();
         } else {
             purpose = UploadPurpose.CHAT_MEDIA;
             targetId = context.chatMedia().chatRoomId();
