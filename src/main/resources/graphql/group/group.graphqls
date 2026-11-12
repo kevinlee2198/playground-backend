@@ -67,6 +67,11 @@ type Group implements Owner & Node {
   status: GroupStatus!
   """IANA timezone id (e.g., `America/New_York`). Drives series materialization."""
   timezone: String!
+  """
+  Current logo, always an ImageResource. Null when no logo is set. Set it with requestUpload (leagueLogo,
+  groupLogo or organizationLogo) and confirmUpload; remove it with deleteResource.
+  """
+  logo: Resource
   createdBy: User!
   """
   Dedicated chat room for group-wide discussion. Created atomically with

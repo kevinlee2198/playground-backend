@@ -69,6 +69,11 @@ type League implements Owner & Node {
   status: LeagueStatus!
   """IANA timezone id (e.g., `America/New_York`). Used for season end-of-day auto-transitions."""
   timezone: String!
+  """
+  Current logo, always an ImageResource. Null when no logo is set. Set it with requestUpload (leagueLogo,
+  groupLogo or organizationLogo) and confirmUpload; remove it with deleteResource.
+  """
+  logo: Resource
   createdBy: User!
   """
   Dedicated chat room for league-wide discussion. Created atomically with

@@ -677,6 +677,19 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .as("logoResourceId was an unvalidated pointer; logos come from the upload system")
                     .isEmpty();
         }
+
+        @Test
+        void leagueGroupOrganizationAndOwnerDeclareLogoAsNullableResource() {
+            GraphQLSchema schema = graphQlSource.schema();
+            for (String typeName : List.of("League", "Group", "Organization", "Owner")) {
+                GraphQLFieldDefinition logo =
+                        ((GraphQLFieldsContainer) schema.getType(typeName)).getFieldDefinition("logo");
+                assertThat(logo).as(typeName + ".logo").isNotNull();
+                assertThat(GraphQLTypeUtil.simplePrint(logo.getType()))
+                        .as(typeName + ".logo")
+                        .isEqualTo("Resource");
+            }
+        }
     }
 
     @Nested

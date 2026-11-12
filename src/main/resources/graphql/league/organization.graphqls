@@ -22,6 +22,11 @@ type Organization implements Node {
   name: String!
   description: String
   """
+  Current logo, always an ImageResource. Null when no logo is set. Set it with requestUpload (leagueLogo,
+  groupLogo or organizationLogo) and confirmUpload; remove it with deleteResource.
+  """
+  logo: Resource
+  """
   Soft-archive timestamp. Null when the Organization is active. Archived
   orgs are filtered from discovery queries; their Leagues continue to
   enforce their own archive state independently.
