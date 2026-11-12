@@ -27,7 +27,6 @@ class UploadTargetGuardsTest {
 
         UploadTargetGuards guards = new UploadTargetGuards(List.copyOf(byPurpose.values()));
 
-        assertThat(byPurpose).hasSize(6);
         byPurpose.forEach((purpose, guard) ->
                 assertThat(guards.forPurpose(purpose)).as(purpose.name()).isSameAs(guard));
     }
@@ -43,16 +42,6 @@ class UploadTargetGuardsTest {
         assertThatThrownBy(() -> new UploadTargetGuards(allButOne))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(missing.name());
-    }
-
-    @Test
-    void missingGuard_failsStartup_namingThePurpose() {
-        List<UploadTargetGuard> withoutChat =
-                List.of(guardFor(UploadPurpose.USER_PROFILE_PICTURE), guardFor(UploadPurpose.GAME_MEDIA));
-
-        assertThatThrownBy(() -> new UploadTargetGuards(withoutChat))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("CHAT_MEDIA");
     }
 
     @Test

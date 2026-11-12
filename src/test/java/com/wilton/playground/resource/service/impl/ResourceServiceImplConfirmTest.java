@@ -487,36 +487,39 @@ class ResourceServiceImplConfirmTest {
 
         @Test
         void guardNotFound_throwsUploadTargetNotFound_withRowOwner_nothingVerified() {
-            requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
             guardDecides(new UploadTargetDecision.NotFound());
 
             Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
 
             assertThat(thrown).isInstanceOf(UploadTargetNotFoundException.class);
             assertThat(((UploadTargetNotFoundException) thrown).getTargetId()).isEqualTo(9L);
+            assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
             assertNothingVerifiedOrSaved();
         }
 
         @Test
         void guardDenied_throwsUploadNotPermitted_nothingVerified() {
-            requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
             guardDecides(new UploadTargetDecision.Denied());
 
             Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
 
             assertThat(thrown).isInstanceOf(UploadNotPermittedException.class);
+            assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
             assertNothingVerifiedOrSaved();
         }
 
         @Test
         void guardUnavailable_throwsUploadTargetUnavailable_withCode_nothingVerified() {
-            requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
             guardDecides(new UploadTargetDecision.Unavailable("TARGET_ARCHIVED"));
 
             Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
 
             assertThat(thrown).isInstanceOf(UploadTargetUnavailableException.class);
             assertThat(((UploadTargetUnavailableException) thrown).getCode()).isEqualTo("TARGET_ARCHIVED");
+            assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
             assertNothingVerifiedOrSaved();
         }
 

@@ -200,6 +200,29 @@ class LogoUploadGuardTest {
                             "authz_denied principalId=1 kind=%s id=7 action=READ outcome=NOT_FOUND".formatted(kind));
         }
 
+        /** No verdict for the resource at all reads as unreadable, never as an exception. */
+        @Test
+        void noVerdictForTheResource_isNotFound() {
+            stubTarget(false);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
+                    .thenReturn(Map.of());
+
+            assertThat(check()).isEqualTo(new UploadTargetDecision.NotFound());
+        }
+
+        /** A verdict that answers READ but omits UPDATE reads as no update permission. */
+        @Test
+        void verdictWithoutUpdate_isDenied() {
+            stubTarget(false);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
+                    .thenAnswer(invocation -> {
+                        List<PermissionActionsOnResource> sent = invocation.getArgument(1);
+                        return Map.of(sent.getFirst().getResource(), Map.of(PlaygroundResourceAction.READ, true));
+                    });
+
+            assertThat(check()).isEqualTo(new UploadTargetDecision.Denied());
+        }
+
         @Test
         void readableNotAdmin_isDenied() {
             stubTarget(false);

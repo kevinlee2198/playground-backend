@@ -4,6 +4,8 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -123,6 +125,29 @@ final class GameRowLockGate implements AutoCloseable {
         released.countDown();
         if (holder != null) {
             holder.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /**
+     * Holds the lock, queues {@code first}, then {@code second}, behind it so each acquires it in that order, then
+     * releases and lets them run. Each callable fails on a top-level error. Returns their results in submission
+     * order.
+     */
+    List<String> runInQueueOrder(Callable<String> first, Callable<String> second) throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<String> firstResult;
+            Future<String> secondResult;
+            // Release before the pool closes: closing waits for the queued requests, which wait on the gate.
+            try {
+                hold();
+                firstResult = pool.submit(first);
+                awaitWaiters(1);
+                secondResult = pool.submit(second);
+                awaitWaiters(2);
+            } finally {
+                release();
+            }
+            return List.of(firstResult.get(10, TimeUnit.SECONDS), secondResult.get(10, TimeUnit.SECONDS));
         }
     }
 

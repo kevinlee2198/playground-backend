@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,9 +21,6 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -165,6 +163,20 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void nonOrgAdmin_organizationLogo_returnsUploadNotPermittedError_noRow() {
+        LeagueSetup setup = leagueSetup("lg-req-org-nonadmin", "PUBLIC");
+        HttpGraphQlTester leagueAdmin = leagueAdmin(setup, "lg-req-org-nonadmin-a");
+        HttpGraphQlTester stranger = provisioned("lg-req-org-nonadmin-s");
+
+        // A league admin is not an organization admin; organizations are readable by everyone.
+        assertThat(requestLogo(leagueAdmin, organizationLogo(setup.orgId()), PNG, SIZE))
+                .containsEntry("__typename", "UploadNotPermittedError");
+        assertThat(requestLogo(stranger, organizationLogo(setup.orgId()), PNG, SIZE))
+                .containsEntry("__typename", "UploadNotPermittedError");
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
     void groupAdmin_and_orgAdmin_getUrls() {
         GroupSetup group = groupSetup("lg-req-gadmin");
         HttpGraphQlTester groupAdmin = groupAdmin(group, "lg-req-gadmin-a");
@@ -232,6 +244,35 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(resourceRows()).isZero();
     }
 
+    /** The declared-file policy end to end: exactly the limit is accepted, and so are JPEG and WebP. */
+    @Test
+    void exactly2MiB_isAccepted() {
+        LeagueSetup setup = leagueSetup("lg-req-limit", "PUBLIC");
+        fixtures.stubStoredObject(SniffFixtures.png(), 2L * 1024 * 1024);
+
+        Map<String, Object> result = requestLogo(setup.creator(), leagueLogo(setup.leagueId()), PNG, 2L * 1024 * 1024);
+
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
+        assertThat(confirm(setup.creator(), (String) result.get("resourceId")))
+                .containsEntry("__typename", "ConfirmUploadResponse");
+    }
+
+    @Test
+    void jpeg_and_webp_areAccepted() {
+        LeagueSetup setup = leagueSetup("lg-req-formats", "PUBLIC");
+
+        fixtures.stubStoredObject(SniffFixtures.jpeg(), SIZE);
+        String jpeg = requestLogoOfType(setup.creator(), leagueLogo(setup.leagueId()), "image/jpeg");
+        assertThat(confirm(setup.creator(), jpeg)).containsEntry("__typename", "ConfirmUploadResponse");
+
+        fixtures.stubStoredObject(SniffFixtures.webp(), SIZE);
+        String webp = requestLogoOfType(setup.creator(), leagueLogo(setup.leagueId()), "image/webp");
+        assertThat(confirm(setup.creator(), webp)).containsEntry("__typename", "ConfirmUploadResponse");
+
+        assertThat(permanentLogoIds(UploadPurpose.LEAGUE_LOGO, setup.leagueId()))
+                .containsExactly(webp);
+    }
+
     // ---- confirmUpload ----
 
     @Test
@@ -275,6 +316,38 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(confirm(admin, resourceId))
                 .containsEntry("__typename", "UploadTargetNotFoundError")
                 .containsEntry("targetId", group.groupId());
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
+    }
+
+    @Test
+    void groupAdminDemotedAfterRequest_confirm_returnsUploadNotPermittedError_nothingVerified() {
+        GroupSetup group = groupSetup("lg-conf-gdemoted");
+        HttpGraphQlTester admin = groupAdmin(group, "lg-conf-gdemoted-a");
+        String resourceId = requestedLogo(admin, groupLogo(group.groupId()));
+        assertMutation(
+                group.creator(),
+                "demoteFromGroupAdmin(input: { groupId: %s, userId: %d })"
+                        .formatted(group.groupId(), getCurrentUserId(admin)),
+                "DemoteFromGroupAdminResponse");
+
+        assertThat(confirm(admin, resourceId)).containsEntry("__typename", "UploadNotPermittedError");
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
+    }
+
+    @Test
+    void groupArchivedAfterRequest_confirm_returnsTargetArchived_rowStaysRequested() {
+        GroupSetup group = groupSetup("lg-conf-garchived");
+        String resourceId = requestedLogo(group.creator(), groupLogo(group.groupId()));
+        assertMutation(group.creator(), "archiveGroup(groupId: %s)".formatted(group.groupId()), "ArchiveGroupResponse");
+
+        assertThat(confirm(group.creator(), resourceId))
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", null)
+                .containsEntry("code", "TARGET_ARCHIVED");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
@@ -356,7 +429,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 UploadPurpose.LEAGUE_LOGO,
                 Long.valueOf(setup.leagueId()))) {
-            typenames = submitInQueueOrder(gate, () -> confirmTypename(admin1, a), () -> confirmTypename(admin2, b));
+            typenames = gate.runInQueueOrder(() -> confirmTypename(admin1, a), () -> confirmTypename(admin2, b));
         }
 
         assertThat(typenames).containsExactly("ConfirmUploadResponse", "ConfirmUploadResponse");
@@ -421,6 +494,33 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(foreignMessage.replace(resourceId, "<id>")).isEqualTo(unknownMessage.replace(UNKNOWN_ID, "<id>"));
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    /** DS-M7 on an UNLISTED league: the stranger cannot read it, so the resource id looks unknown; the row stays. */
+    @Test
+    void stranger_deletesUnlistedLeaguesLogo_returnsResourceNotFoundError_rowStays() {
+        LeagueSetup setup = leagueSetup("lg-del-unlisted", "UNLISTED");
+        HttpGraphQlTester stranger = provisioned("lg-del-unlisted-s");
+        String resourceId = confirmedLogo(setup.creator(), leagueLogo(setup.leagueId()));
+
+        assertThat(remove(stranger, resourceId)).isEqualTo("ResourceNotFoundError");
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    /** One round trip through real Cerbos for an organization: request, confirm, current, delete, gone. */
+    @Test
+    void orgAdmin_organizationLogo_roundTrip() {
+        LeagueSetup setup = leagueSetup("lg-del-orgcycle", "PUBLIC");
+        HttpGraphQlTester orgAdmin = setup.creator();
+
+        String resourceId = confirmedLogo(orgAdmin, organizationLogo(setup.orgId()));
+
+        assertThat(logoOf(orgAdmin, "organization", setup.orgId())).containsEntry("id", resourceId);
+        assertThat(remove(orgAdmin, resourceId)).isEqualTo("DeleteResourceResponse");
+        assertThat(logoOf(orgAdmin, "organization", setup.orgId())).isNull();
+        assertThat(rowCount(resourceId)).isZero();
     }
 
     /** PO-U4-1: an archived league's logo can no longer be set, but it can still be taken down. */
@@ -610,7 +710,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 UploadPurpose.LEAGUE_LOGO,
                 Long.valueOf(setup.leagueId()))) {
-            return submitInQueueOrder(gate, first, second);
+            return gate.runInQueueOrder(first, second);
         }
     }
 
@@ -783,6 +883,12 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
+    private String requestLogoOfType(HttpGraphQlTester t, String contextLiteral, String mimeType) {
+        Map<String, Object> result = requestLogo(t, contextLiteral, mimeType, SIZE);
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
+        return (String) result.get("resourceId");
+    }
+
     private String requestedLogo(HttpGraphQlTester t, String contextLiteral) {
         Map<String, Object> result = requestLogo(t, contextLiteral, PNG, SIZE);
         assertThat(result).containsEntry("__typename", "RequestUploadResponse");
@@ -838,29 +944,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> copy = new HashMap<>(result);
         copy.remove("targetId");
         return copy;
-    }
-
-    /**
-     * Queues {@code first}, then {@code second}, behind the held lock, so each acquires it in that order, then lets
-     * them run. Each callable fails on a top-level error. Returns their {@code __typename}s in submission order.
-     */
-    private List<String> submitInQueueOrder(GameRowLockGate gate, Callable<String> first, Callable<String> second)
-            throws Exception {
-        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
-            Future<String> firstResult;
-            Future<String> secondResult;
-            // Release before the pool closes: closing waits for the queued requests, which wait on the gate.
-            try {
-                gate.hold();
-                firstResult = pool.submit(first);
-                gate.awaitWaiters(1);
-                secondResult = pool.submit(second);
-                gate.awaitWaiters(2);
-            } finally {
-                gate.release();
-            }
-            return List.of(firstResult.get(10, TimeUnit.SECONDS), secondResult.get(10, TimeUnit.SECONDS));
-        }
     }
 
     private List<String> permanentLogoIds(UploadPurpose purpose, String ownerId) {

@@ -214,12 +214,16 @@ class ResourceServiceImplDeleteTest {
     @Test
     void guardUnavailable_isAllowed_deletes() {
         // PO-U4-1: an archived owner's logo may still be removed.
+        // The owner (a league) is not the principal: the guard and the slot lock must use the row's owner.
+        Long leagueId = 7L;
         row.setPurpose(UploadPurpose.LEAGUE_LOGO);
+        row.setOwnerEntityId(leagueId);
         guardDecides(new UploadTargetDecision.Unavailable("TARGET_ARCHIVED"));
 
         service.deleteResource(RESOURCE_ID, principal);
 
-        verify(resourceMetadataRepository).lockOwnerSlot("LEAGUE_LOGO:" + OWNER);
+        verify(guard).check(UploadPurpose.LEAGUE_LOGO, leagueId, principal);
+        verify(resourceMetadataRepository).lockOwnerSlot("LEAGUE_LOGO:7");
         verify(resourceMetadataRepository).existsById(RESOURCE_ID);
         verify(resourceMetadataRepository).delete(row);
     }

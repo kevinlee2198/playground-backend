@@ -115,7 +115,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(result)
                 .containsEntry("__typename", "UploadNotPermittedError")
-                .containsEntry("message", "You cannot upload to this target");
+                .containsEntry("message", "You don't have permission to change this.");
         assertThat(resourceRows()).isZero();
     }
 

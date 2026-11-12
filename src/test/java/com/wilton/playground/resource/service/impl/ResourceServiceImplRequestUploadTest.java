@@ -139,7 +139,7 @@ class ResourceServiceImplRequestUploadTest {
 
             assertThatThrownBy(() -> service.requestUpload(request, principal))
                     .isInstanceOf(UploadNotPermittedException.class)
-                    .hasMessage("You cannot upload to this target");
+                    .hasMessage("You don't have permission to change this.");
 
             assertNothingWritten();
         }

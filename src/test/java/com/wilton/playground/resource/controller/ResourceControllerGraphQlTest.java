@@ -243,11 +243,11 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("UploadNotPermittedError")
                 .path("requestUpload.message")
                 .entity(String.class)
-                .isEqualTo("You cannot upload to this target");
+                .isEqualTo("You don't have permission to change this.");
     }
 
     @Test
-    void requestUpload_invalidInput_returnsFieldAndCode() {
+    void requestUpload_targetUnavailable_returnsInvalidInputErrorWithNullField() {
         var principal = TestConstants.principal(2L);
         setAuthentication(principal);
         when(resourceService.requestUpload(any(), eq(principal)))
@@ -539,7 +539,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("UploadNotPermittedError")
                 .path("confirmUpload.message")
                 .entity(String.class)
-                .isEqualTo("You cannot upload to this target");
+                .isEqualTo("You don't have permission to change this.");
     }
 
     @Test
@@ -642,7 +642,7 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("UploadNotPermittedError")
                 .path("deleteResource.message")
                 .entity(String.class)
-                .isEqualTo("You cannot upload to this target");
+                .isEqualTo("You don't have permission to change this.");
     }
 
     // =========================================================================
