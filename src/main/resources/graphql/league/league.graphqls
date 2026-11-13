@@ -408,8 +408,10 @@ extend type Mutation {
   """
   createLeague(input: CreateLeagueInput!): CreateLeagueResult!
   """
-  Edit the League's settings. Once the League is archived every call returns LeagueArchivedError, an empty input included.
-  Callers who may not update the League get the same error they would get for an active League.
+  Edit the League's settings. Once the League is archived every call returns
+  LeagueArchivedError, an empty input included.
+  Callers who may not update the League get the same error they would get
+  for an active League.
   """
   updateLeague(input: UpdateLeagueInput!): UpdateLeagueResult!
   """Soft-archive a League. Terminal write-freeze — status becomes `ARCHIVED`."""

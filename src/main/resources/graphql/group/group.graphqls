@@ -398,8 +398,10 @@ extend type Mutation {
   """
   createGroup(input: CreateGroupInput!): CreateGroupResult!
   """
-  Edit the Group's settings. Once the Group is archived every call returns GroupArchivedError, an empty input included.
-  Callers who may not update the Group get the same error they would get for an active Group.
+  Edit the Group's settings. Once the Group is archived every call returns
+  GroupArchivedError, an empty input included.
+  Callers who may not update the Group get the same error they would get for
+  an active Group.
   """
   updateGroup(input: UpdateGroupInput!): UpdateGroupResult!
   """
